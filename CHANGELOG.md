@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Gmail accounts can be added with an app password, from a link under the providers.
+- Windows and signed Mac release builds work again.
+
 ## 0.3.0
 
 - Categories sync with Gmail as labels and with Outlook through Microsoft Graph.
