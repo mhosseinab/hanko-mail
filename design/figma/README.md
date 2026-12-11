@@ -2,6 +2,8 @@
 
 Read from the Figma file `bsfg3qgFBQND8NlUaHwe8k` ("HankoMail — Mail, thoughtfully
 redesigned") on 2026-12-10, with the Figma connector's read tools only.
+The pictures were exported again on 2026-12-11, after the file took the HankoMail
+name and the round-seal logo; frame ids, sizes and the json files did not change.
 
 - `<screen>.png`: the frame at 1×. `<screen>-dark.png`: its dark copy, for the
   screens whose json has a `darkFrame`. Overlays (snooze, move, source, labels,
