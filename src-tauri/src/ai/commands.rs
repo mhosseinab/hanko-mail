@@ -34,7 +34,7 @@ pub struct Status {
 pub async fn ai_status(state: State<'_, AppState>) -> Result<Status> {
     let config = Config::load(&state.conn())?;
     Ok(Status {
-        configured: config.complete(),
+        configured: config.entered(),
         host: config.host(),
         has_key: secret(KEY_ENTRY).await?.is_some(),
     })

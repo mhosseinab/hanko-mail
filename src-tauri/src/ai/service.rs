@@ -36,7 +36,23 @@ impl Config {
     }
 
     pub fn complete(&self) -> bool {
-        self.on && !self.server.is_empty() && !self.model.is_empty()
+        self.on && self.entered()
+    }
+
+    /// Why a request cannot go yet, in the words the settings show.
+    pub fn missing(&self) -> Option<&'static str> {
+        if !self.entered() {
+            Some("Enter the server's address and a model first.")
+        } else if !self.on {
+            Some("AI is off. Turn it on at the top of this page first.")
+        } else {
+            None
+        }
+    }
+
+    /// A server and a model are entered: enough to test the connection, which sends no mail.
+    pub fn entered(&self) -> bool {
+        !self.server.is_empty() && !self.model.is_empty()
     }
 
     /// The model as the list of requests names it.
@@ -185,10 +201,8 @@ pub(super) async fn timed<T>(
 /// Send one short question that holds no mail, to check the server, the key and the model.
 pub(super) async fn ping(state: &AppState) -> Result<String> {
     let config = Config::load(&state.conn())?;
-    if !config.complete() {
-        return Err(Error(
-            "Enter the server's address and a model first.".into(),
-        ));
+    if let Some(missing) = config.missing() {
+        return Err(Error(missing.into()));
     }
     chat(
         &config,
