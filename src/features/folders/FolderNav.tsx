@@ -45,6 +45,10 @@ function Drop({ onIds, children }: { onIds: (ids: number[]) => void; children: R
     </div>
   );
 }
+/** An account's folders as in Outlook: the standard ones in this order, then its own. */
+const ROLE_ORDER = ["inbox", "junk", "drafts", "sent", "trash", "archive", "custom"];
+const ROLE_ICON: Record<string, IconName> = { inbox: "inbox", junk: "alert-triangle", drafts: "pencil", sent: "send", trash: "trash", archive: "archive", custom: "folder" };
+
 const providerOf = (kind: string) => (kind === "gmail" ? "Gmail" : kind === "outlook" ? "Microsoft" : "Email");
 
 /** Up and down move between the rows; enter opens the one with the focus (it is a button). */
@@ -77,7 +81,7 @@ export function FolderNav() {
   return (
     <nav aria-label="Folders" onKeyDown={arrows} className="flex size-full flex-col gap-1 overflow-y-auto p-4">
       <Button variant="primary" size={44} iconStart="pencil" wide onClick={() => compose()}>New message</Button>
-      <span className="h-3 shrink-0" />
+      <div className="flex h-9 shrink-0 items-end px-3 pb-1"><Text variant="caption" tone="muted">FAVORITES</Text></div>
       {VIEWS.map((v) => {
         const item = <NavItem key={v.id} icon={v.icon} label={v.label} count={counts[v.id]} selected={folderId === v.id && !label} onClick={() => selectFolder(v.id)} />;
         // Rows dropped on Archive or Trash go there, from whichever account they belong to.
@@ -92,16 +96,19 @@ export function FolderNav() {
       </div>
       {accounts.map((a, i) => {
         const open = expanded.includes(String(a.id));
-        const own = folders.filter((f) => f.accountId === a.id && f.role === "custom");
+        const own = folders.filter((f) => f.accountId === a.id).sort((x, y) => ROLE_ORDER.indexOf(x.role) - ROLE_ORDER.indexOf(y.role));
         return (
           <div key={a.id} className="flex flex-col gap-1">
             <AccountRow initials={providerOf(a.kind)[0]} name={a.name} provider={providerOf(a.kind)} expanded={open} tone={i === 0 ? "soft" : "avatar"} onToggle={() => toggle(a.id)} />
-            {open &&
-              own.map((f) => (
-                <Drop key={f.id} onIds={(ids) => void moveMessages(ids, { folderId: f.id })}>
-                  <NavItem icon="folder" label={f.name} count={f.unread} selected={folderId === f.id} onClick={() => selectFolder(f.id)} />
-                </Drop>
-              ))}
+            {open && (
+              <div role="group" aria-label={a.name} className="flex flex-col gap-1 pl-4">
+                {own.map((f) => (
+                  <Drop key={f.id} onIds={(ids) => void moveMessages(ids, { folderId: f.id })}>
+                    <NavItem icon={ROLE_ICON[f.role]} label={f.name} count={f.unread} selected={folderId === f.id} onClick={() => selectFolder(f.id)} />
+                  </Drop>
+                ))}
+              </div>
+            )}
           </div>
         );
       })}

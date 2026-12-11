@@ -36,5 +36,5 @@ export const settings = new Map<string, string>([
   ["block_images", "on"],
   ["list_density", "cozy"],
   ["reading_pane", "right"],
-  ["nav_expanded", "[\"1\"]"],
+  ["nav_expanded", "[]"],
 ]);

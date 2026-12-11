@@ -74,8 +74,10 @@ export const selectThread = (s: MailSlice) => s.thread;
 
 /** A reload that no longer has the open message keeps its row where it was. */
 function keepOpen(before: MessageSummary[], loaded: MessageSummary[], open: number | null): MessageSummary[] {
+  // A list that has the open message again (the filter was removed) holds it on its own.
+  if (loaded.some((m) => m.id === open)) return (kept = null), loaded;
   const at = before.findIndex((m) => m.id === open);
-  if (at < 0 || loaded.some((m) => m.id === open)) return loaded;
+  if (at < 0) return loaded;
   kept = open;
   return [...loaded.slice(0, at), before[at], ...loaded.slice(at)];
 }

@@ -68,7 +68,7 @@ export function MailRow(p: MailRowProps) {
               ))}
             </span>
           ) : null}
-          <span className={`w-[58px] shrink-0 text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden") : ""}`}>{p.time}</span>
+          <span className={`w-[58px] shrink-0 text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.time}</span>
           {p.quick && <span className={`w-[102px] shrink-0 ${p.hover ? "block" : "hidden group-hover:block"}`} aria-hidden />}
         </span>
         <span className={`truncate text-primary ${text}`}>{p.subject}</span>

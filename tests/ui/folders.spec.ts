@@ -30,3 +30,14 @@ test("folders: an account error shows the error line, which opens the account", 
   const line = nav(page).getByRole("button", { name: "Work needs attention" });
   await expect(line).toBeVisible();
 });
+
+test("folders: an account opens to its own folders, Inbox first, and a click shows that folder", async ({ page }) => {
+  await page.goto("/?screen=inbox&theme=light");
+  const work = nav(page).getByRole("group", { name: "Work" });
+  await nav(page).getByRole("button", { name: /^Work/ }).click();
+  await expect(work.getByRole("button")).toHaveText([/^Inbox/, /^Junk/, /^Drafts/, /^Sent/, /^Trash/, /^Archive/]);
+  await work.getByRole("button", { name: /^Inbox/ }).click();
+  await expect(work.getByRole("button", { name: /^Inbox/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("list", { name: "Message list" })).toContainText("Launch checklist — final review");
+  await expect(page.getByRole("list", { name: "Message list" })).not.toContainText("Your monthly receipt");
+});

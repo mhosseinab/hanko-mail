@@ -69,3 +69,17 @@ test("header: under Unread, a message read stays until another is opened", async
   await expect(rows(page)).toHaveCount(11);
   await expect(row(page, "Design review moved to 14:00")).toHaveCount(0);
 });
+
+test("header: a message read under Unread stays listed after the filter is removed and another opens", async ({ page }) => {
+  await openInbox(page);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Unread" }).click();
+  await row(page, "Design review moved to 14:00").getByRole("button", { name: "Design review moved to 14:00" }).click();
+  await engineRefresh(page);
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "All" }).click();
+  await expect(row(page, "Design review moved to 14:00")).toHaveCount(1);
+  await row(page, "Your monthly receipt").getByRole("button", { name: "Your monthly receipt" }).click();
+  const subjects = await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().items.map((m) => m.subject));
+  expect(subjects).toContain("Design review moved to 14:00");
+});

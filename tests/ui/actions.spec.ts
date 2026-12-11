@@ -126,3 +126,13 @@ test("actions: the app's scrollbars fade while a menu floats over them, and come
   await expect(page.getByRole("menu", { name: "Message actions" })).toHaveCount(0);
   expect(await overlays()).toBeNull();
 });
+
+test("actions: a row with the focus shows its quick actions in place of the time, not over it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=inbox&theme=light");
+  const item = page.getByRole("list", { name: "Message list" }).getByRole("listitem").filter({ hasText: "Your monthly receipt" });
+  await item.getByRole("button", { name: "Your monthly receipt" }).focus();
+  await page.mouse.move(0, 0);
+  await expect(item.getByRole("button", { name: "Archive" })).toBeVisible();
+  await expect(item.getByText(/^\d{1,2}:\d{2}$/)).toBeHidden();
+});
