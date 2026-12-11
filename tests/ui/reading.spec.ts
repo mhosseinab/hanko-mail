@@ -47,3 +47,17 @@ test("reading: next and previous follow the list", async ({ page }) => {
   await pane(page).getByRole("button", { name: "Previous message" }).click();
   await expect(pane(page).getByRole("heading", { name: "Launch checklist — final review" })).toBeVisible();
 });
+
+test("reading: opening another message starts it at the top", async ({ page }) => {
+  await open(page, 7);
+  await page.setViewportSize({ width: 1440, height: 420 }); // short, so both messages scroll
+  await expect(page.frameLocator("iframe[title=Message]").getByText("Pinned mail stays put")).toBeVisible();
+  const conversation = pane(page).getByLabel("Conversation", { exact: true });
+  await conversation.evaluate((el) => (el.scrollTop = 400));
+  expect(await conversation.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selectMessage(1));
+  await expect.poll(() => page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { detail: { id: number } | null } } } }).hankomail.store.getState().detail?.id)).toBe(1);
+  const after = pane(page).getByLabel("Conversation", { exact: true });
+  expect(await after.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  expect(await after.evaluate((el) => el.scrollTop)).toBe(0);
+});

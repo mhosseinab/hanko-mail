@@ -78,7 +78,8 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
         </>
       )}
       <div className="min-h-0 flex-1">
-      <Surface tone="surface" scroll focusable label="Conversation">
+      {/* Keyed by message, so each one opens at its top. */}
+      <Surface key={m.id} tone="surface" scroll focusable label="Conversation">
       <div className={narrow ? "p-4" : "px-8 py-6"}>
         <Stack gap={narrow ? 3 : 5}>
           <ConversationHeader narrow={narrow} subject={m.subject || "(no subject)"} tags={[...(folder && !narrow ? [{ label: folder.name, tone: "neutral" as const }] : []), ...m.categories.map((c) => ({ label: c, tone: "brand" as const }))]} count={s.thread.length > 1 ? `${s.thread.length} messages` : narrow ? "1 message" : undefined} />
