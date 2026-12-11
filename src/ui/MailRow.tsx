@@ -30,6 +30,8 @@ export interface MailRowProps {
   hover?: boolean;
   density?: Density;
   onClick: (e: MouseEvent) => void;
+  /** Clicking the avatar circle ticks the message for a bulk action. */
+  onCheck?: () => void;
   /** Archive, Delete, Snooze, Flag on hover (45:4096); left out where the list has no such actions. */
   quick?: { archive: () => void; remove: () => void; snooze: () => void; flag: () => void };
   node?: string;
@@ -40,14 +42,21 @@ export function MailRow(p: MailRowProps) {
   const text = strong ? "text-strong" : "text-ui";
   const back = p.selected ? "bg-selected border-l-[3px] border-brand pl-[13px]" : p.checked ? "bg-selected pl-4" : p.selected ? "bg-selected border-l-[3px] border-brand pl-[13px]" : p.hover ? "bg-subtle pl-4" : "bg-surface hover:bg-subtle pl-4";
   const indicators: IconName[] = [...(p.attachment ? ["paperclip" as const] : []), ...(p.flagged ? ["flag" as const] : [])];
+  const circle = p.checked ? (
+    <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-pill bg-brand" aria-label="Selected">
+      <Icon name="check" size={16} tone="on-accent" />
+    </span>
+  ) : (
+    <Avatar initials={p.initials} brand={p.brand} />
+  );
   return (
     <div data-node={p.node} className={`group relative flex w-full items-center gap-3 pr-4 ${pad[p.density ?? "cozy"]} ${back}`}>
-      {p.checked ? (
-        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-pill bg-brand" aria-label="Selected">
-          <Icon name="check" size={16} tone="on-accent" />
-        </span>
+      {p.onCheck ? (
+        <button type="button" onClick={p.onCheck} aria-pressed={!!p.checked} aria-label={p.checked ? "Deselect" : "Select"} className={`relative z-10 shrink-0 cursor-pointer rounded-pill ${FOCUS}`}>
+          {circle}
+        </button>
       ) : (
-        <Avatar initials={p.initials} brand={p.brand} />
+        circle
       )}
       <button type="button" onClick={p.onClick} aria-current={p.selected || undefined} className={`flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left after:absolute after:inset-0 ${FOCUS}`}>
         <span className="flex h-5 w-full items-center gap-2">

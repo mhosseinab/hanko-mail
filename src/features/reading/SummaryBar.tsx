@@ -10,11 +10,21 @@ import { shape } from "../ai/answer";
 // The conversation summary over the message (D01 7:478 collapsed, D02 7:877 expanded): Summarize,
 // then Stop while it runs, the summary with its citations, or why there is none.
 
-export function SummaryBar({ messageId, warned, node, narrow }: { messageId: number; warned: boolean; node?: string; /** One full-width button before a summary (R02, 15:1854). */ narrow?: boolean }) {
+export function SummaryBar({ messageId, warned, node, narrow, chip }: {
+  messageId: number;
+  warned: boolean;
+  node?: string;
+  /** One full-width button before a summary (R02, 15:1854). */
+  narrow?: boolean;
+  /** Nothing before a summary: the sender line's SummarizeButton asks for one. */
+  chip?: boolean;
+}) {
   const s = useApp();
   const st = s.summaries[messageId];
   const [folded, setFolded] = useState(false);
   const consent = s.settings.ai_consent === "yes";
+  // Before a summary the wide pane offers it as a button on the sender line (SummarizeButton).
+  if (chip && (!consent || !st)) return null;
   if (!consent)
     return <AiSurface icon="sparkles" title="AI off" action={{ label: "Set up AI", onClick: () => s.setDialog("settings", "ai") }} node={node} />;
   if (!st && narrow)
@@ -59,5 +69,16 @@ export function SummaryBar({ messageId, warned, node, narrow }: { messageId: num
         </div>
       )}
     </AiSurface>
+  );
+}
+
+/** Summarize as one sparkle button, for the sender line; Set up AI while AI is off. */
+export function SummarizeButton({ messageId, warned }: { messageId: number; warned: boolean }) {
+  const s = useApp();
+  if (s.summaries[messageId]) return null;
+  return s.settings.ai_consent === "yes" ? (
+    <IconButton icon="sparkles" label="Summarize this conversation" onClick={() => void s.summarize(messageId, warned)} />
+  ) : (
+    <IconButton icon="sparkles" label="Set up AI to summarize" onClick={() => s.setDialog("settings", "ai")} />
   );
 }

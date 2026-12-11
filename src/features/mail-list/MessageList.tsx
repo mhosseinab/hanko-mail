@@ -37,7 +37,7 @@ function Mail({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: numbe
   // "Keep pinned messages at the top" off: pinned mail sits by date with the rest.
   const list = entries(s.items, s.pinned, now, searching || s.settings.pinned_top === "off");
   const visible = s.visibleMessages();
-  const bulk = s.selected.length > 1;
+  const bulk = s.checking || s.selected.length > 1;
   const focused = s.settings.focused_inbox === "on" && folder?.role === "inbox";
   // With Focused and Other on, the filters are All, Focused, Other, Unread (frame 22, 33:3317).
   const filters: { value: Filter; label: string }[] = focused
@@ -70,6 +70,7 @@ function Mail({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: numbe
             hover={hoverId === m.id}
             density={density}
             onClick={(ev) => open(m.id, ev)}
+            onCheck={() => s.checkMessage(m.id)}
             quick={{
               archive: () => void s.moveMessages([m.id], { role: "archive" }),
               remove: () => void s.deleteMessages([m.id]),

@@ -1,9 +1,9 @@
 import interFile from "@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fontStack } from "../../lib/font";
+import { REMOTE } from "../../lib/privacy";
 import { useApp } from "../../state";
 import { Text } from "../../ui/Text";
-import { Well } from "../../ui/Well";
 
 // The text of a message (Figma 7:510). Plain text follows the theme, paragraphs 12 apart, at most
 // 720 wide. Formatted mail sits in the locked-down frame of the old HtmlBody, unchanged in
@@ -59,7 +59,7 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
     // A hidden image keeps its box and says what it was (D27 41:4073): nothing is requested for it.
     if (!images) {
       for (const img of Array.from(parsed.querySelectorAll("img"))) {
-        if (!/^https?:/i.test(img.getAttribute("src") ?? "")) continue;
+        if (!REMOTE.test(img.getAttribute("src") ?? "")) continue;
         const box = parsed.createElement("div");
         box.className = "hidden-image";
         const w = img.getAttribute("width");
@@ -89,8 +89,8 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
     return parsed.body.innerHTML;
   }, [html, images]);
 
-  // Mail with its own layout (a table, fixed widths) sits on the sunken ground with room around it
-  // (41:3949) and keeps its white sheet in both themes. Simple formatted text reads like plain text,
+  // Mail with its own layout (a table, fixed widths) sits on the pane from the left, as Outlook shows
+  // it, and keeps its white sheet in both themes. Simple formatted text reads like plain text,
   // edge to edge in the app's own colours (the warnings frame, light and dark). Mail that sets any colour of its
   // own counts as authored, so its text never lands on a ground it was not written for.
   const authored = /<table|\swidth=["']?\d{3}|color\s*:|bgcolor|background/i.test(html ?? "");
@@ -106,12 +106,12 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
 <style>
   @font-face { font-family: "HankoMail Sans"; src: url("${fontUrl}") format("woff2"); font-weight: 200 1000; }
   html, body { margin: 0; padding: 0; }
-  body { font: 400 ${textSize}px/1.6 ${family}; color: ${token(ink.text)}; background: ${token(authored ? "--color-sheet-ground" : ink.ground)}; padding: ${authored && !narrow ? "24px" : "0"}; overflow-wrap: anywhere; }
+  body { font: 400 ${textSize}px/1.6 ${family}; color: ${token(ink.text)}; background: ${token(ink.ground)}; padding: 0; overflow-wrap: break-word; }
   ${narrow ? "/* Narrow window (R08): fixed widths give way to the pane first; what is still wider is scaled. */ table { width: 100% !important; max-width: 100% !important; table-layout: fixed; } td { display: block; width: auto !important; text-align: left !important; } td[style*='padding:'] { padding-left: 20px !important; padding-right: 20px !important; padding-bottom: 4px !important; } img { width: auto !important; max-width: 100% !important; height: auto !important; } .hidden-image { display: flex !important; width: 100% !important; max-width: 100% !important; height: auto !important; aspect-ratio: 3 / 1; }" : ""}
   p { margin: 0; }
   p + p { margin-top: 12px; }
   ${authored ? "" : "p { max-width: 720px; }"}
-  /* The mail on its white sheet, as wide as its own layout (a 600 px newsletter stays 600) or the pane. */
+  /* The mail on its white sheet, as wide as its own layout (a 600 px newsletter stays 600) or the pane, centred in the pane as in Gmail. */
   .sheet { background: ${token(ink.ground)}; width: fit-content; max-width: 100%; margin: 0 auto; box-sizing: border-box; }
   img { max-width: 100%; height: auto; }
   .hidden-image { box-sizing: border-box; max-width: 100%; overflow: hidden; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: ${token("--color-sheet-ground")}; color: ${token("--color-sheet-muted")}; font-size: 12px; line-height: 18px; text-align: center; }
@@ -119,6 +119,8 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
   .hidden-image:has(.alt) .what { font-size: 14px; line-height: 20px; font-weight: 500; color: ${token("--color-sheet-secondary")}; }
   a { color: ${token(ink.link)}; }
   blockquote { margin: 0 0 0 8px; padding-left: 10px; border-left: 3px solid ${token(ink.line)}; }
+  /* Text the mail's own style sheet hid, such as a preheader (the engine marks it). */
+  .hanko-hidden { display: none !important; }
 </style></head><body><div class="sheet">${framed}</div></body></html>`;
       // theme: the tokens read above change with it.
   }, [framed, images, font, systemFont, textSize, authored, theme, narrow]);
@@ -181,7 +183,7 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
   );
 }
 
-/** Authored mail sits in a rounded well; simple mail takes the frame as it is. */
+/** The mail sits straight on the reading pane, as in Outlook; authored mail keeps its white sheet with rounded corners. */
 function Wrap({ authored, node, children }: { authored: boolean; node?: string; children: ReactNode }) {
-  return authored ? <Well node={node}>{children}</Well> : <div data-node={node} className="w-full">{children}</div>;
+  return <div data-node={node} className={authored ? "w-full overflow-hidden rounded-lg" : "w-full"}>{children}</div>;
 }

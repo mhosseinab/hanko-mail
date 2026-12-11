@@ -78,6 +78,26 @@ describe("selection slice", () => {
     expect(store.getState().selected).toEqual([3, 4, 5, 6, 7]);
     expect(store.getState().targets()).toEqual([3, 4, 5, 6, 7]);
   });
+
+  it("checks messages from the circle without dropping the others", () => {
+    const store = createAppStore();
+    store.setState({ items: all.slice(0, 10), messageId: 3, selected: [3] });
+    store.getState().checkMessage(5); // one open message: checking starts with only this one
+    expect(store.getState()).toMatchObject({ checking: true, selected: [5] });
+    store.getState().checkMessage(6);
+    expect(store.getState().selected).toEqual([5, 6]);
+    store.getState().checkMessage(5);
+    store.getState().checkMessage(6);
+    expect(store.getState()).toMatchObject({ checking: false, selected: [] });
+  });
+
+  it("adds to a Ctrl-click selection from the circle", async () => {
+    const store = createAppStore();
+    store.setState({ items: all.slice(0, 10), messageId: 3, selected: [3] });
+    await store.getState().selectMessage(4, "toggle");
+    store.getState().checkMessage(7);
+    expect(store.getState()).toMatchObject({ checking: true, selected: [3, 4, 7] });
+  });
 });
 
 describe("compose slice", () => {

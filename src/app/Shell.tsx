@@ -85,12 +85,13 @@ export function Shell({ panes = {}, platform, paneNodes, dialogNodes }: { panes?
   const dismissToast = useApp((s) => s.dismissToast);
   const pauseToast = useApp((s) => s.pauseToast);
   const resumeToast = useApp((s) => s.resumeToast);
+  const checking = useApp((s) => s.checking);
   const outboxOpen = useApp((s) => (s.folderId === OUTBOX ? s.outboxOpen : null));
   const wide = layoutFor(useWindowWidth()) === "three";
   const slotNow = draft ? "composer" : null;
   // In the composer the notices sit over it, above its instruction and Send (D04b, 36:3621), not over the list.
   const toastPlace = slotNow && wide && !composeMax ? { left: 220 + (askOpen ? 300 : 340), right: askOpen ? 340 : 0, bottom: 174 } : undefined;
-  const slot: MainSlot = draft ? "composer" : selected.length > 1 ? "selection" : messageId !== null || outboxOpen !== null ? "reading" : "empty";
+  const slot: MainSlot = draft ? "composer" : selected.length > 1 || checking ? "selection" : messageId !== null || outboxOpen !== null ? "reading" : "empty";
   // One pane: Ask Hanko takes the whole window (R03); the list's top is the narrow one (R01).
   const narrowAsk = compact && askOpen && !draft && !!panes.ask;
   const wideNow = settingsOpen && panes.settings ? panes.settings : query.trim() ? panes.search : undefined;

@@ -4,6 +4,8 @@ import { AttachmentCard } from "../../ui/AttachmentCard";
 import { ExpandBar } from "../../ui/ExpandBar";
 import { Well } from "../../ui/Well";
 import { Banner } from "../../ui/Banner";
+import { InfoLine } from "../../ui/InfoLine";
+import { TextButton } from "../../ui/TextButton";
 import { MailRow, type MailRowProps } from "../../ui/MailRow";
 import { NavItem } from "../../ui/NavItem";
 import { SettingRow } from "../../ui/SettingRow";
@@ -42,6 +44,11 @@ export function Mail() {
           <Banner tone="warning" title="Title" text="Explanation" action={{ label: "Action", onClick: noop }} node="25:1979" />
           <Banner tone="danger" title="Title" text="Explanation" action={{ label: "Action", onClick: noop }} node="25:1997" />
           <Banner tone="info" title="Title" text="Explanation" action={{ label: "Action", onClick: noop }} node="25:2014" />
+          <InfoLine>
+            <span>Privacy: 2 tracking images removed.</span>
+            <span>Images from the internet are hidden.</span>
+            <TextButton label="Show images" link onClick={noop} />
+          </InfoLine>
         </Stack>
       </div>
       <div className="absolute" style={at(220, 2506)}><WindowControls platform="macos" onMinimise={noop} onMaximise={noop} onClose={noop} node="32:3107" parts={{ close: "32:3108" }} /></div>

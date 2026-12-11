@@ -1,7 +1,7 @@
 // What the reading pane warns about (plan D22), from the rules in src/lib/privacy.ts, unchanged:
 // a sender that may be forged, remote images, and a mailing list.
 import { useMemo } from "react";
-import { authProblem, cleanMail, nameProblem, senderConfirmed } from "../../lib/privacy";
+import { asksForRemoteImages, authProblem, cleanMail, nameProblem, senderConfirmed } from "../../lib/privacy";
 import { useApp } from "../../state";
 import type { MessageDetail } from "../../types";
 
@@ -52,7 +52,7 @@ export function useWarnings(m: MessageDetail): Warnings {
   return {
     reasons,
     html,
-    remoteImages: !!html && /<img[^>]+src=["']?https?:/i.test(html),
+    remoteImages: !!html && asksForRemoteImages(html),
     confirmed,
     alwaysImages: confirmed && imageSenders(stored).includes(m.fromAddress.trim().toLowerCase()),
     note: parts.length ? `Privacy: ${parts.join(", ")}.` : null,

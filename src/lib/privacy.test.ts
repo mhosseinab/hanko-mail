@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { brandFor } from "./brands";
-import { authProblem, cleanMail, lookAlike, nameProblem, readableHost, registrable, senderConfirmed } from "./privacy";
+import { asksForRemoteImages, authProblem, cleanMail, lookAlike, nameProblem, readableHost, registrable, senderConfirmed } from "./privacy";
 
 describe("registrable", () => {
   it("finds the registered part of a host", () => {
@@ -173,5 +173,20 @@ describe("cleanMail", () => {
     expect(pixels).toBe(0);
     expect(html).toContain("o.gif");
     expect(mismatches).toHaveLength(1);
+  });
+});
+
+describe("asksForRemoteImages", () => {
+  it("finds every picture the frame's policy would block, so the reader is told", () => {
+    expect(asksForRemoteImages('<img src="https://x.test/a.png">')).toBe(true);
+    expect(asksForRemoteImages('<img alt="logo" src="//x.test/a.png">')).toBe(true);
+    expect(asksForRemoteImages('<table><tr><td style="background-image: url(\'https://x.test/bg.png\')">x</td></tr></table>')).toBe(true);
+    expect(asksForRemoteImages('<div style="background:url(//x.test/bg.png) no-repeat">')).toBe(true);
+    expect(asksForRemoteImages('<table background="https://x.test/bg.png">')).toBe(true);
+  });
+
+  it("is quiet for mail with nothing from the internet", () => {
+    expect(asksForRemoteImages('<p>Hi</p><img src="cid:logo"><img src="data:image/png;base64,AA==">')).toBe(false);
+    expect(asksForRemoteImages('<a href="https://x.test">https://x.test/a.png</a>')).toBe(false);
   });
 });

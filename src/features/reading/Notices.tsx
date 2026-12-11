@@ -1,8 +1,8 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useApp } from "../../state";
 import { Banner } from "../../ui/Banner";
-import { IconButton } from "../../ui/IconButton";
-import { Menu, MenuItem } from "../../ui/Menu";
+import { InfoLine } from "../../ui/InfoLine";
+import { TextButton } from "../../ui/TextButton";
 import { Text } from "../../ui/Text";
 import type { MessageDetail } from "../../types";
 import { imageSenders, type Warnings } from "./warnings";
@@ -20,15 +20,13 @@ export function Notices({ m, w, imagesShown, onShowImages, nodes = {} }: Notices
   const narrow = useApp((x) => x.narrow);
   const s = useApp();
   const [why, setWhy] = useState(false);
-  const [menu, setMenu] = useState(false);
-  const more = useRef<HTMLSpanElement>(null);
   const address = m.fromAddress.trim().toLowerCase();
   const always = () => {
     const trusted = imageSenders(s.settings.image_senders);
     void s.setSetting("image_senders", JSON.stringify([...trusted.filter((a) => a !== address), address]));
-    setMenu(false);
     onShowImages();
   };
+  const images = w.remoteImages && !imagesShown && !w.alwaysImages;
   const claimed = m.fromName || m.fromAddress;
   return (
     <>
@@ -50,31 +48,28 @@ export function Notices({ m, w, imagesShown, onShowImages, nodes = {} }: Notices
           ))}
         </ul>
       )}
-      {w.remoteImages && !imagesShown && !w.alwaysImages && (
-        <Banner
-          tone="warning"
-          line={narrow}
-          title={narrow ? "Images from the internet are hidden." : "Images from the internet are hidden"}
-          text="Loading them can tell the sender that you opened this mail."
-          action={{ label: "Show images", onClick: onShowImages }}
-          extra={
-            w.confirmed && (
-              <span ref={more}>
-                <IconButton icon="chevron-down" label="More image choices" onClick={() => setMenu(true)} />
-              </span>
-            )
-          }
-          node={nodes.images}
-        />
+      {narrow ? (
+        <>
+          {w.remoteImages && !imagesShown && !w.alwaysImages && (
+            <Banner tone="warning" line title="Images from the internet are hidden." text="Loading them can tell the sender that you opened this mail." action={{ label: "Show images", onClick: onShowImages }} node={nodes.images} />
+          )}
+          {/* A narrow window has Unsubscribe in More (R08 draws no list notice). */}
+          {w.note && <Text variant="small" tone="muted">{w.note}</Text>}
+        </>
+      ) : (
+        (w.note || images) && (
+          <InfoLine node={nodes.images}>
+            {w.note && <span>{w.note}</span>}
+            {images && (
+              <>
+                <span>Images from the internet are hidden.</span>
+                <TextButton label="Show images" link onClick={onShowImages} />
+                {w.confirmed && <TextButton label="Always show from this sender" link onClick={always} />}
+              </>
+            )}
+          </InfoLine>
+        )
       )}
-      <Menu anchor={more} open={menu} onClose={() => setMenu(false)} label="Images" width={280}>
-        <MenuItem label="Always from this sender" onSelect={always} />
-      </Menu>
-      {/* A narrow window has Unsubscribe in More (R08 draws no list notice). */}
-      {m.unsubscribe && !narrow && (
-        <Banner tone="info" title="This is a mailing list" text="You can ask to be taken off it without leaving HankoMail." action={{ label: "Unsubscribe", onClick: () => void s.unsubscribe() }} node={nodes.list} />
-      )}
-      {w.note && <Text variant="small" tone="muted">{w.note}</Text>}
     </>
   );
 }

@@ -232,6 +232,20 @@ function tiny(img: Element): boolean {
  * Remove tracking from mail HTML and find misleading links.
  * `blockTrackers` false leaves the HTML as it is and only inspects the links.
  */
+/** An address on the internet, written in full or without its scheme (//host/...). */
+export const REMOTE = /^\s*(https?:)?\/\//i;
+
+/** Whether the mail asks for any picture from the internet: an image, a background attribute, or a
+ * CSS url() in a style. The reading frame's policy blocks all of them until the reader allows it. */
+export function asksForRemoteImages(html: string): boolean {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const remote = (value: string | null) => !!value && REMOTE.test(value);
+  if (Array.from(doc.querySelectorAll("img")).some((img) => remote(img.getAttribute("src")))) return true;
+  if (Array.from(doc.querySelectorAll("[background]")).some((el) => remote(el.getAttribute("background")))) return true;
+  const css = [...Array.from(doc.querySelectorAll("[style]"), (el) => el.getAttribute("style") ?? ""), ...Array.from(doc.querySelectorAll("style"), (el) => el.textContent ?? "")];
+  return css.some((text) => /url\(\s*["']?\s*(https?:)?\/\//i.test(text));
+}
+
 export function cleanMail(html: string, blockTrackers = true): Cleaned {
   const doc = new DOMParser().parseFromString(html, "text/html");
   let pixels = 0;

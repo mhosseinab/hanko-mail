@@ -1,5 +1,7 @@
 //! Turning raw mail into the fields we store.
 
+mod hidden;
+
 use mail_parser::{
     Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
 };
@@ -336,8 +338,10 @@ pub struct Body {
 /// checks, which look at `<a href>` only. Positioning is removed from inline styles, so
 /// a message cannot lay text over the rest of the page, such as a fake "verified" mark.
 pub fn sanitize_html(html: &str) -> String {
+    let hidden = hidden::hidden_classes(html);
     ammonia::Builder::default()
         .add_generic_attributes([
+            "class",
             "style",
             "align",
             "valign",
@@ -352,9 +356,11 @@ pub fn sanitize_html(html: &str) -> String {
         .rm_tags(["map", "area"])
         .add_url_schemes(["cid"])
         .link_rel(Some("noopener noreferrer"))
-        .attribute_filter(|_, attribute, value| {
+        .attribute_filter(move |_, attribute, value| {
             Some(if attribute == "style" {
                 without_positioning(value).into()
+            } else if attribute == "class" {
+                hidden::class_attribute(value, &hidden)?.into()
             } else {
                 value.into()
             })
