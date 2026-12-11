@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - POP3 accounts: mail is downloaded over TLS and kept here; deleting here can also delete it on the server, if you choose.
-- Adding an account: IMAP or POP3 is a two-way choice, the server fields line up, and the window can be moved and closed.
+- A server with its own certificate can be trusted when adding an account, after a warning that shows its fingerprint.
+- Adding an account is calmer: each server is its address and port, with IMAP or POP3 and TLS or STARTTLS as one quiet line under it, and the window can be moved and closed.
+- Drop-down menus look and work like the app's other menus, also inside dialogs.
 - Error banners show an alert icon.
 
 ## 0.3.1
