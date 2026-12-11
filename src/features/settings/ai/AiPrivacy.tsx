@@ -3,9 +3,7 @@ import { neverSendList } from "../../../lib/ai";
 import { Card } from "../../../patterns/Card";
 import { useApp } from "../../../state";
 import { Button } from "../../../ui/Button";
-import { Dialog } from "../../../ui/Dialog";
 import { Icon, type IconName } from "../../../ui/Icon";
-import { SettingRow } from "../../../ui/SettingRow";
 import { Switch } from "../../../ui/Switch";
 import { Tag } from "../../../ui/Tag";
 import { Text } from "../../../ui/Text";
@@ -14,14 +12,13 @@ import type { NeverSend } from "../../../types";
 import { NeverSendAdd } from "./NeverSendAdd";
 
 // What may be sent: preview before sharing, what is always left out
-// (guard.rs), the never-send list (setting ai_never_send), a sample preview and the history.
+// (guard.rs), the never-send list (setting ai_never_send), and a sample preview.
 
 const KIND: Record<NeverSend["kind"], [string, IconName]> = { account: ["Account", "mail"], folder: ["Folder", "folder"], sender: ["Sender", "mail"], domain: ["Domain", "inbox"] };
 
 export function AiPrivacy() {
   const s = useApp();
   const [adding, setAdding] = useState(false);
-  const [history, setHistory] = useState(false);
   const list = neverSendList(s.settings.ai_never_send);
   const write = (next: NeverSend[]) => void s.setSetting("ai_never_send", JSON.stringify(next));
   const name = (e: NeverSend) => {
@@ -70,22 +67,9 @@ export function AiPrivacy() {
       </Card>
       <div className="flex gap-3">
         <Button size={40} width={200} iconStart="shield-check" onClick={() => void s.aiPreviewSample()}>Preview a request</Button>
-        <Button variant="subtle" size={40} onClick={() => (void s.loadAiHistory(), setHistory(true))}>Request history</Button>
       </div>
       <Text variant="small" tone="secondary">Personal details are masked locally. Excluded mail stays out of AI requests.</Text>
       <NeverSendAdd open={adding} onClose={() => setAdding(false)} onAdd={(e) => write([...list.filter((x) => !(x.kind === e.kind && x.value === e.value)), e])} />
-      <Dialog open={history} onClose={() => setHistory(false)} label="Request history" width={640}>
-        <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto p-6">
-          <Text variant="heading" as="h2">Requests in the last 30 days</Text>
-          {s.aiHistory && <Text tone="secondary">{`${s.aiHistory.sent} sent · ${s.aiHistory.held} held back`}</Text>}
-          {s.aiHistory?.list.map((r) => (
-            <SettingRow key={r.id} title={r.subject || r.kind} description={`${r.kind} · ${new Date(r.at * 1000).toLocaleString()} · ${r.result === "held" ? `held back: ${r.reason}` : `sent to ${r.host}`}`}>
-              {r.result === "sent" && <Button size={32} onClick={() => void s.showSent(r.id)}>See what was sent</Button>}
-            </SettingRow>
-          ))}
-          <div className="flex justify-end"><Button variant="primary" onClick={() => setHistory(false)}>Done</Button></div>
-        </div>
-      </Dialog>
     </>
   );
 }

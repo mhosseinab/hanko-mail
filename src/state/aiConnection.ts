@@ -3,7 +3,7 @@ import { backend, errorText } from "../backend";
 import type { AiRequests, AiStatus } from "../types";
 import type { Slice } from "./types";
 
-type AiTab = "features" | "connection" | "privacy" | "memory";
+type AiTab = "features" | "connection" | "privacy" | "memory" | "history";
 
 export interface AiConnectionSlice {
   aiTab: AiTab;
@@ -43,7 +43,7 @@ export const createAiConnection: Slice<AiConnectionSlice> = (set, get) => {
       get().showToast("Your model is saved.");
     },
     aiHistory: null,
-    loadAiHistory: async () => set({ aiHistory: await backend.aiRequests(50).catch(() => null) }),
+    loadAiHistory: async () => set({ aiHistory: await backend.aiRequests(500).catch(() => null) }),
     aiPreviewSample: async () => {
       const m = get().visibleMessages()[0] ?? get().items[0];
       if (!m) return void get().showToast("There is no message to preview a request with.");

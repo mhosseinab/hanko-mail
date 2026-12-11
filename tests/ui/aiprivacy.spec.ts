@@ -48,6 +48,4 @@ test("ai privacy: Preview a request shows the review and sends nothing", async (
   await review.getByRole("button", { name: "Generate summary" }).click();
   await expect(review).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as Win).runs)).toBe(0);
-  await settings(page).getByRole("button", { name: "Request history" }).click();
-  await expect(page.getByRole("dialog", { name: "Request history" })).toBeVisible();
 });

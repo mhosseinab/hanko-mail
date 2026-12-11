@@ -8,6 +8,7 @@ import { Tabs } from "../../../ui/Tabs";
 import { Text } from "../../../ui/Text";
 import { AiConnection } from "./AiConnection";
 import { AiFeatures } from "./AiFeatures";
+import { AiHistory } from "./AiHistory";
 import { AiPrivacy } from "./AiPrivacy";
 import { AiMemory } from "./AiMemory";
 
@@ -36,14 +37,16 @@ export function AiPage() {
             { value: "features", label: "Model & features" },
             { value: "privacy", label: "What may be sent" },
             { value: "memory", label: "Memory" },
+            { value: "history", label: "History" },
           ]}
         />
-        <Divider />
+        {s.aiTab !== "history" && <Divider />}
       </div>
       {s.aiTab === "features" && <AiFeatures />}
       {s.aiTab === "connection" && <AiConnection />}
       {s.aiTab === "privacy" && <AiPrivacy />}
       {s.aiTab === "memory" && <AiMemory />}
+      {s.aiTab === "history" && <AiHistory />}
       <Dialog open={asking} onClose={() => setAsking(false)} label="Turn on AI" width={520}>
         <div className="flex flex-col gap-4 p-6">
           <Text variant="heading" as="h2">Turn on AI?</Text>
