@@ -408,7 +408,7 @@ scripts/check.sh
 Runs the full front-end gate and halts upon the first failure: type checking,
 unit tests, layout rules (`node scripts/check-ui.mjs`), unused-export detection,
 then UI tests. Those UI tests load each screen inside Chromium and verify
-behaviour, keyboard operation and accessibility (`pnpm test:ui`).
+behaviour and keyboard operation (`pnpm test:ui`).
 
 ```bash
 cargo test --manifest-path src-tauri/Cargo.toml
