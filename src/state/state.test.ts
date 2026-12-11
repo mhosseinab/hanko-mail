@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backend } from "../backend";
 import type { MessageSummary } from "../types";
-import { ALL_INBOXES, createAppStore, PAGE, REFRESH_DELAY_MS, SAVE_DELAY_MS } from "./index";
+import { ALL_INBOXES, createAppStore, MARK_READ_DELAY_MS, PAGE, REFRESH_DELAY_MS, SAVE_DELAY_MS } from "./index";
 
 const row = (id: number): MessageSummary => ({
   id, accountId: 1, folderId: 10, folderName: "Inbox", accountAddress: "a@b", fromName: `Sender ${id}`, fromAddress: `s${id}@x`, to: "me", subject: `Subject ${id}`, preview: "",
@@ -181,5 +181,40 @@ describe("inline pictures", () => {
     const { html, images } = inlinePictures('<p>a<img src="data:image/png;base64,AAA="> b <img alt="x" src="data:image/jpeg;base64,BBB"></p>');
     expect(html).toBe('<p>a<img src="cid:image1.hankomail"> b <img alt="x" src="cid:image2.hankomail"></p>');
     expect(images).toEqual([{ cid: "image1.hankomail", dataUrl: "data:image/png;base64,AAA=" }, { cid: "image2.hankomail", dataUrl: "data:image/jpeg;base64,BBB" }]);
+  });
+});
+
+describe("marking read on open", () => {
+  const open = async (markRead: string | undefined, id: number) => {
+    vi.spyOn(backend, "getMessage").mockResolvedValue({ id, unread: true } as never);
+    vi.spyOn(backend, "threadMessages").mockResolvedValue([]);
+    const store = createAppStore();
+    const setFlags = vi.fn(async () => {});
+    store.setState({ setFlags, settings: markRead ? { mark_read: markRead } : {} });
+    await store.getState().openDetail(id, {} as never, []);
+    return { store, setFlags };
+  };
+
+  it("marks an unread message read when it opens, by default", async () => {
+    const { setFlags } = await open(undefined, 9001);
+    expect(setFlags).toHaveBeenCalledWith(9001, { unread: false });
+  });
+
+  it("leaves it unread when the setting says only when marked", async () => {
+    const { setFlags } = await open("manual", 9002);
+    expect(setFlags).not.toHaveBeenCalled();
+  });
+
+  it("marks it after a few seconds, only if it is still open", async () => {
+    vi.useFakeTimers();
+    const { store, setFlags } = await open("delay", 9003);
+    expect(setFlags).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(MARK_READ_DELAY_MS);
+    expect(setFlags).toHaveBeenCalledWith(9003, { unread: false });
+    setFlags.mockClear();
+    await store.getState().openDetail(9004, {} as never, []);
+    store.setState({ detail: { id: 1 } as never });
+    await vi.advanceTimersByTimeAsync(MARK_READ_DELAY_MS);
+    expect(setFlags).not.toHaveBeenCalled();
   });
 });

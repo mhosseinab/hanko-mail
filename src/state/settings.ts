@@ -5,7 +5,7 @@ import { useTwelveHourClock } from "../lib/dates";
 import type { Rule, SavedSignature, SignatureDefaults } from "../types";
 import type { Slice } from "./types";
 
-const KEYS = ["theme", "density", "body_days", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations"];
+const KEYS = ["theme", "density", "body_days", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations", "mark_read"];
 
 export interface SettingsSlice {
   /** User preferences, as stored (all strings). */

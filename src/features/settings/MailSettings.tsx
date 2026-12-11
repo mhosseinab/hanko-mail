@@ -21,6 +21,11 @@ const list = (json: string | undefined): string[] => {
   }
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const MARK_READ = [
+  { value: "open", label: "When opened" },
+  { value: "delay", label: "After a few seconds" },
+  { value: "manual", label: "Only when I mark it" },
+];
 const UNDO = ["0", "5", "10", "20", "30"].map((v) => ({ value: v, label: v === "0" ? "Off" : `${v} seconds` }));
 
 export function MailSettings() {
@@ -43,6 +48,9 @@ export function MailSettings() {
         </SettingRow>
         <SettingRow title="Show messages as conversations" description="Replies are kept together with the mail they answer.">
           <Switch label="Show messages as conversations" checked={on("conversations", true)} onChange={flip("conversations")} />
+        </SettingRow>
+        <SettingRow title="Mark messages as read" description="When an unread message you open counts as read.">
+          <div className="w-48"><Select label="Mark messages as read" hideLabel value={s.settings.mark_read ?? "open"} options={MARK_READ} onChange={(v) => void s.setSetting("mark_read", v)} /></div>
         </SettingRow>
       </Card>
       <Card caption="Privacy">
