@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Categories sync with Gmail as labels and with Outlook through Microsoft Graph.
+- Accounts are named after the person, and the From row shows the name recipients will see.
+- Opening another message starts the reading pane at its top.
+- The composer's other changes open beside the chevron that opens them.
+- Startup stays quick as the mailbox grows.
+- Menus and pop-ups no longer draw stray scrollbars.
+- Windows builds are packaged for the Microsoft Store; Mac builds are signed and notarized.
+
 ## 0.2.1
 
 - The reading pane has a quieter header, with the sender's details one click away.

@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "hankomail",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "identifier": "org.hankomail.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -71,7 +71,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1QUVGNkM5QzUxNDFDQTQKUldTa0hCVEZ5ZmF1bGQ3QS9EWDdXT3MvbDVUY0VUTTZjbGI2R2d0SjNQOWtDM2RGZDhZK3RtTG8K",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDRENTAzMjQ0MUY2OEQxREYKUldUZjBXZ2ZSREpRVFVxanI4TzNLWXJQZnNRNCtJZWlmRTNpTVRFT3QrRk9Yb04wOGdOaHhNclkK",
       "endpoints": [
         "https://github.com/mhosseinab/hanko-mail/releases/latest/download/latest.json"
       ],

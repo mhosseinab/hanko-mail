@@ -306,6 +306,65 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  # The Microsoft Store build: an unsigned MSIX that the Store signs after certification,
+  # so no code-signing certificate is needed. Runs only once the app is reserved in
+  # Partner Center and its identity is set as the MSIX_* repository variables. The MSIX
+  # is kept as a run artifact to upload to Partner Center; it is not a release asset.
+  package-msix:
+    name: Package the Microsoft Store MSIX
+    needs: build-windows-app
+    if: ${{ vars.MSIX_IDENTITY_NAME != '' }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-windows-app
+          path: bin
+
+      - name: Build the MSIX
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          # MSIX versions are four numbers and the Store needs the last to be 0, so
+          # vMAJOR.MINOR.PATCH[-beta.N] becomes MAJOR.MINOR.(PATCH*100+N|99).0.
+          if ($env:TAG -notmatch '^v(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$') {
+            throw "tag $env:TAG is not vMAJOR.MINOR.PATCH[-beta.N]"
+          }
+          $build = [int]$Matches[3] * 100 + $(if ($Matches[4]) { [int]$Matches[4] } else { 99 })
+          $version = "$($Matches[1]).$($Matches[2]).$build.0"
+
+          $stage = "dist/msix"
+          New-Item -ItemType Directory -Force -Path "$stage/Assets", out | Out-Null
+          Copy-Item src-tauri/icons/icon.png "$stage/Assets/Square150x150Logo.png"
+          Copy-Item src-tauri/icons/128x128.png "$stage/Assets/Square44x44Logo.png"
+          Copy-Item src-tauri/icons/128x128.png "$stage/Assets/StoreLogo.png"
+          Copy-Item bin/hankomail.exe "$stage/hankomail.exe"
+          (Get-Content src-tauri/msix/AppxManifest.xml -Raw).
+            Replace('__IDENTITY_NAME__', $env:MSIX_IDENTITY_NAME).
+            Replace('__PUBLISHER_DISPLAY_NAME__', $env:MSIX_PUBLISHER_DISPLAY_NAME).
+            Replace('__PUBLISHER__', $env:MSIX_PUBLISHER).
+            Replace('__VERSION__', $version) | Set-Content "$stage/AppxManifest.xml" -Encoding utf8
+
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
+            Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw "makeappx.exe not found in the Windows SDK" }
+          & $makeappx.FullName pack /d $stage /p "out/hankomail-$env:TAG-windows-x86_64.msix" /o
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-msix-x86_64
+          path: out/*.msix
+          if-no-files-found: error
+
   # One build for all Macs: Apple silicon and Intel in the same app.
   build-macos:
     name: Build for macOS
@@ -330,6 +389,31 @@ jobs:
           node-version: 26
 
       - run: pnpm install --frozen-lockfile
+
+      # With the Developer ID secrets set, Tauri signs, notarizes and staples the app.
+      # Without them it gets an ad-hoc signature, which Apple silicon needs to open it at
+      # all; Gatekeeper then asks the user to allow it once in Privacy & Security.
+      - name: Choose the macOS signing
+        env:
+          APPLE_API_KEY_P8_BASE64: ${{ secrets.APPLE_API_KEY_P8_BASE64 }}
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          if [ -z "$MACOS_CERT_P12_BASE64" ] || [ -z "$APPLE_API_KEY_P8_BASE64" ]; then
+            echo "::notice::Developer ID secrets not set; shipping an ad-hoc signed app"
+            echo "APPLE_SIGNING_IDENTITY=-" >> "$GITHUB_ENV"
+          else
+            printf '%s' "$APPLE_API_KEY_P8_BASE64" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+            {
+              echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+              echo "APPLE_API_KEY=$APPLE_API_KEY_ID"
+              echo "APPLE_API_ISSUER=$APPLE_API_ISSUER_ID"
+              echo "APPLE_CERTIFICATE=$MACOS_CERT_P12_BASE64"
+              echo "APPLE_CERTIFICATE_PASSWORD=$MACOS_CERT_PASSWORD"
+            } >> "$GITHUB_ENV"
+          fi
 
       - run: pnpm tauri build --target universal-apple-darwin --bundles app,dmg -- --locked
         env:
