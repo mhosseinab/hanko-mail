@@ -41,7 +41,7 @@ Everything else is on the [latest release](https://github.com/mhosseinab/hanko-m
 | Windows 10/11 | `HankoMail_<version>_x64-setup.exe` |
 | macOS 11+ | `HankoMail_<version>_universal.dmg` |
 
-The Windows and macOS builds are unsigned, so the first launch shows a warning. [docs/install.md](docs/install.md) explains how to get past it, and also covers uninstalling.
+The macOS app is signed. The Windows installer is not yet, so SmartScreen shows a warning on first run. [docs/install.md](docs/install.md) explains how to get past it, and also covers uninstalling.
 
 ## AI, if you want it
 

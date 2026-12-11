@@ -39,11 +39,7 @@ Run `HankoMail_<version>_x64-setup.exe` from the [latest release](https://github
 
 macOS 11+, universal binary; tested on Intel with macOS 14.
 
-Open `HankoMail_<version>_universal.dmg` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest) and drag HankoMail to Applications. The app is unsigned, so Gatekeeper blocks the first launch; clear the quarantine flag once and relaunch:
-
-```bash
-xattr -cr /Applications/HankoMail.app
-```
+Open `HankoMail_<version>_universal.dmg` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest) and drag HankoMail to Applications. The app is signed, so it opens without a warning.
 
 Windows and macOS builds update themselves.
 
