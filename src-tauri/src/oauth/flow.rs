@@ -19,7 +19,7 @@ pub fn challenge_for(verifier: &str) -> String {
     url_safe(&Sha256::digest(verifier.as_bytes()))
 }
 
-/// The address to open in the browser.
+/// The address to open in the browser. `address` is a login hint, empty for none.
 pub fn authorize_url(
     config: &Config,
     redirect_uri: &str,
@@ -37,8 +37,11 @@ pub fn authorize_url(
         ("code_challenge_method", "S256"),
         ("state", state),
         ("nonce", nonce),
-        ("login_hint", address),
     ];
+    // A new account has no address yet: the provider's page asks for it.
+    if !address.is_empty() {
+        params.push(("login_hint", address));
+    }
     params.extend_from_slice(config.extra);
     Ok(reqwest::Url::parse_with_params(&config.auth_url, &params)?.to_string())
 }

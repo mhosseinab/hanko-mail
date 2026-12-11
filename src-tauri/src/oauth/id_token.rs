@@ -33,7 +33,22 @@ struct IdentityClaims {
     email_verified: Option<bool>,
     #[serde(default)]
     preferred_username: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
 }
+
+/// Who signed in, as the provider's validated identity says: the mailbox address and the
+/// person's name, if the provider gave one.
+#[derive(Debug, Clone)]
+pub struct Identity {
+    pub address: String,
+    pub name: Option<String>,
+    /// A personal Microsoft account (outlook.com, hotmail.com and the like), not work or school.
+    pub personal: bool,
+}
+
+/// The tenant every personal Microsoft account signs in through.
+const PERSONAL_MICROSOFT_TENANT: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
 
 /// Only for ID tokens received directly by exchange_code from the fixed HTTPS token
 /// endpoint, with TLS certificate validation and redirects disabled. OIDC Core 3.1.3.7
@@ -46,7 +61,7 @@ pub(super) fn validate_direct_id_token(
     token: &str,
     expected_nonce: &str,
     now: u64,
-) -> Result<Option<String>> {
+) -> Result<Option<Identity>> {
     let invalid = || {
         Error(
             "The sign-in provider returned an identity that did not match this request. Try again."
@@ -133,7 +148,25 @@ pub(super) fn validate_direct_id_token(
         .flatten()
         .find_map(mailbox_address),
     };
-    Ok(address)
+    let name = claims.name.as_deref().and_then(display_name);
+    let personal = config.provider == Provider::Microsoft
+        && claims.tid.as_deref() == Some(PERSONAL_MICROSOFT_TENANT);
+    Ok(address.map(|address| Identity {
+        address,
+        name,
+        personal,
+    }))
+}
+
+/// A name as the provider gave it, without control characters; none when nothing is left.
+fn display_name(value: &str) -> Option<String> {
+    let name: String = value
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(200)
+        .collect();
+    let name = name.trim();
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 fn mailbox_address(value: &str) -> Option<String> {

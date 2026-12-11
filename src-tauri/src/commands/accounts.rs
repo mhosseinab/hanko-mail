@@ -12,7 +12,9 @@ use crate::model::*;
 use crate::sessions::{
     forget_password, load_password, oauth_config, return_session, save_password,
 };
-use crate::signin::{open_mailbox, other_mailbox, provider_servers, save_oauth_account};
+use crate::signin::{
+    mailbox_address_known, open_mailbox, provider_servers, save_signed_in, signed_in_mailbox,
+};
 use crate::state::AppState;
 use crate::sync_loop::{retry_now, spawn_account};
 use crate::{db, imap, oauth, smtp};
@@ -266,14 +268,15 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
 
 // ---------- browser sign-in ----------
 
-/// Sign in to Gmail or Outlook in the system browser and add the account.
+/// Sign in to Gmail or Outlook in the system browser and add the account. A new account
+/// gives no address or name: both come from the provider. A reconnect gives its own.
 #[tauri::command]
 pub async fn oauth_sign_in(
     app: AppHandle,
     state: State<'_, AppState>,
     provider: Provider,
-    address: String,
-    display_name: String,
+    address: Option<String>,
+    display_name: Option<String>,
     request_id: String,
 ) -> Result<Account> {
     sign_in_and_save(app, &state, provider, address, display_name, request_id).await
@@ -283,26 +286,22 @@ async fn sign_in_and_save(
     app: AppHandle,
     state: &AppState,
     provider: Provider,
-    address: String,
-    display_name: String,
+    address: Option<String>,
+    display_name: Option<String>,
     request_id: String,
 ) -> Result<Account> {
-    let address = address.trim().to_lowercase();
-    if !address.contains('@') || address.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(Error("Enter your full email address.".into()));
-    }
-    if db::list_accounts(&state.conn())?
-        .iter()
-        .any(|a| a.address == address)
-    {
-        return Err(Error("That account is already added.".into()));
+    let typed = address.map(|a| a.trim().to_lowercase());
+    if let Some(typed) = &typed {
+        if !typed.contains('@') || typed.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err(Error("Enter your full email address.".into()));
+        }
     }
     let config = oauth_config(state, provider)?;
     let mut attempt = state.sign_ins.begin(request_id)?;
-    let sign_in = authorize_in_browser(&app, &config, provider, &address);
+    let sign_in = authorize_in_browser(&app, &config, provider, typed.as_deref());
     // Dropping the losing future closes its listener or in-flight connection. No account
     // or credentials are persisted until cancellation has been checked one final time.
-    let (tokens, refresh, settings, session) = tokio::select! {
+    let (address, tokens, refresh, settings, session) = tokio::select! {
         biased;
         _ = attempt.cancelled() => return Err(Error("Sign-in was cancelled.".into())),
         result = sign_in => result?,
@@ -313,36 +312,36 @@ async fn sign_in_and_save(
         guard = state.credentials.lock() => guard,
     };
     attempt.start_saving()?;
-    let kind = settings.kind();
-    let id = save_oauth_account(state, &address, display_name.trim(), &settings, refresh).await?;
-    state
-        .tokens
-        .lock()
-        .unwrap()
-        .insert(id, (tokens.access_token, crate::now() + tokens.expires_in));
+    let saved = save_signed_in(
+        state,
+        typed.is_some(),
+        address,
+        display_name,
+        tokens,
+        refresh,
+        settings,
+    );
+    let (account, reconnect) = saved.await?;
+    let id = account.id;
     drop(_saving);
     return_session(state, id, session).await;
-    spawn_account(app, id);
-    Ok(Account {
-        id,
-        address,
-        display_name: display_name.trim().to_string(),
-        kind: kind.into(),
-        auth_server: None,
-        oauth: true,
-        imap: settings.imap,
-        smtp: settings.smtp,
-    })
+    // A reconnected account's loop is still waiting out its failure: wake it, do not start another.
+    if reconnect {
+        retry_now(state, id)
+    } else {
+        spawn_account(app, id)
+    }
+    Ok(account)
 }
 
 /// The browser half of a sign-in: open the provider's page, wait for the code, trade it for
-/// tokens and prove the mailbox opens. Nothing is saved here.
+/// tokens and prove the mailbox opens. Nothing is saved here. Returns the account's address.
 async fn authorize_in_browser(
     app: &AppHandle,
     config: &oauth::Config,
     provider: Provider,
-    address: &str,
-) -> Result<(oauth::Tokens, String, AccountSettings, Session)> {
+    typed: Option<&str>,
+) -> Result<(String, oauth::Tokens, String, AccountSettings, Session)> {
     use tauri_plugin_opener::OpenerExt;
     let loopback = oauth::Loopback::bind(config).await?;
     let redirect = loopback.redirect_uri.clone();
@@ -355,7 +354,7 @@ async fn authorize_in_browser(
         &oauth::challenge_for(&verifier),
         &csrf,
         &nonce,
-        address,
+        typed.unwrap_or(""),
     )?;
     app.opener()
         .open_url(url, None::<&str>)
@@ -366,28 +365,20 @@ async fn authorize_in_browser(
         Provider::Google => "Google did not return a refresh token. Remove HankoMail under \"Third-party access\" in your Google account and try again.".into(),
         Provider::Microsoft => "Microsoft did not return a refresh token. Try again.".into(),
     }))?;
-
-    // Microsoft's mail server knows the mailbox by the account's main name, which is not
-    // the typed address when that is an alias (an account made with a Gmail address, say).
-    // The server checks this name against the access token, and the mailbox check below
-    // proves access before anything is saved. Without a validated name, use the typed one.
-    let user = match provider {
-        Provider::Microsoft => tokens.signed_in_as().unwrap_or_else(|| address.to_string()),
-        Provider::Google => address.to_string(),
-    };
-    // Picking another account in the browser would put that account's mail under the typed address.
-    if other_mailbox(address, &user) {
-        return Err(Error(format!("You signed in to Microsoft as {user}, not as {address}. Nothing was added. Add the account again with {user} as its address, or choose {address} in the browser.")));
-    }
+    // The validated identity names the mailbox; the mailbox check below proves access to it
+    // before anything is saved.
+    let (address, user) = signed_in_mailbox(provider, typed, tokens.signed_in_as().as_deref())?;
     let (imap, smtp) = provider_servers(provider, &user);
     let session = open_mailbox(provider, &imap, &tokens.access_token, &user).await?;
+    // Asked only once the mailbox is known to open: a sign-in without one says so instead.
+    mailbox_address_known(provider, typed, tokens.signed_in_personal(), &user)?;
     let settings = AccountSettings {
         imap: Some(imap),
         smtp: Some(smtp),
         oauth: true,
         provider: Some(provider),
     };
-    Ok((tokens, refresh, settings, session))
+    Ok((address, tokens, refresh, settings, session))
 }
 
 /// Cancel only the attempt started by this dialog, never a later sign-in.

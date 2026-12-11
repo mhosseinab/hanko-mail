@@ -108,7 +108,8 @@ export interface AccountApi {
   /** Try one account again now, after a failed sync. */
   retryAccount(id: number): Promise<void>;
   /** Opens the system browser to sign in with Google or Microsoft, then adds the account. */
-  oauthSignIn(provider: Provider, address: string, displayName: string, requestId: string): Promise<Account>;
+  /** A new account passes no address or name: both come from the provider's sign-in. A reconnect passes its own. */
+  oauthSignIn(provider: Provider, address: string | null, displayName: string | null, requestId: string): Promise<Account>;
   /** Cancel this dialog's pending browser sign-in before an account is saved. */
   oauthCancelSignIn(requestId: string): Promise<void>;
   /** The providers whose browser sign-in works now: a client ID is built in or entered in Settings. */

@@ -31,7 +31,7 @@ mod tests {
         serde_json::json!({
             "iss": "https://accounts.google.com", "aud": "client-123", "sub": "subject-123",
             "iat": now, "exp": now + 3600, "nonce": "nonce-123",
-            "email": "Katy@Gmail.com", "email_verified": true
+            "email": "Katy@Gmail.com", "email_verified": true, "name": "Katy\u{7} Kat "
         })
     }
 
@@ -92,16 +92,12 @@ mod tests {
             "code_challenge_method=S256",
             "state=st8",
             "nonce=nonce-123",
-            "scope=https%3A%2F%2Fmail.google.com%2F&",
+            "scope=https%3A%2F%2Fmail.google.com%2F+openid+email+profile&",
             "access_type=offline",
             "login_hint=katy%40gmail.com",
         ] {
             assert!(url.contains(part), "{part} missing in {url}");
         }
-        assert!(
-            !url.contains("openid"),
-            "Gmail needs no identity scopes: {url}"
-        );
     }
 
     #[test]
@@ -160,6 +156,31 @@ mod tests {
             .unwrap()
             .0
             .contains("cancelled"));
+    }
+
+    #[test]
+    fn google_sign_in_asks_who_signed_in_and_needs_no_typed_address() {
+        let url = authorize_url(
+            &config(String::new()),
+            "http://127.0.0.1:4000",
+            "chal",
+            "st8",
+            "nonce-123",
+            "",
+        )
+        .unwrap();
+        assert!(url.contains("openid+email+profile"), "{url}");
+        assert!(!url.contains("login_hint"), "{url}");
+    }
+
+    #[test]
+    fn the_identity_carries_the_name_without_control_characters() {
+        let config = Config::google("client-123".into(), "secret".into());
+        let token = id_token(&identity_claims(100_000));
+        let identity = validate_direct_id_token(&config, &token, "nonce-123", 100_000)
+            .unwrap()
+            .unwrap();
+        assert_eq!(identity.name.as_deref(), Some("Katy Kat"));
     }
 
     #[test]
@@ -439,6 +460,7 @@ mod tests {
         assert_eq!(
             validate_direct_id_token(&config, &token, "nonce-123", 100_000)
                 .unwrap()
+                .map(|identity| identity.address)
                 .as_deref(),
             Some("katy@gmail.com")
         );
@@ -511,6 +533,33 @@ mod tests {
     }
 
     #[test]
+    fn a_microsoft_identity_says_whether_it_is_a_personal_account() {
+        let config = Config::microsoft("app-1".into());
+        for (tid, personal) in [
+            ("9188040d-6c67-4c5b-b112-36a304b66dad", true),
+            ("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", false),
+        ] {
+            let mut claims = identity_claims(100_000);
+            claims["tid"] = tid.into();
+            claims["iss"] = format!("https://login.microsoftonline.com/{tid}/v2.0").into();
+            claims["aud"] = "app-1".into();
+            let identity =
+                validate_direct_id_token(&config, &id_token(&claims), "nonce-123", 100_000)
+                    .unwrap()
+                    .unwrap();
+            assert_eq!(identity.personal, personal, "{tid}");
+        }
+        let google = Config::google("client-123".into(), "secret".into());
+        let token = id_token(&identity_claims(100_000));
+        assert!(
+            !validate_direct_id_token(&google, &token, "nonce-123", 100_000)
+                .unwrap()
+                .unwrap()
+                .personal
+        );
+    }
+
+    #[test]
     fn microsoft_identity_requires_an_exact_tenant_issuer() {
         let config = Config::microsoft("app-1".into());
         for tid in [
@@ -526,6 +575,7 @@ mod tests {
             assert_eq!(
                 validate_direct_id_token(&config, &id_token(&claims), "nonce-123", 100_000)
                     .unwrap()
+                    .map(|identity| identity.address)
                     .as_deref(),
                 Some("katy@outlook.com")
             );

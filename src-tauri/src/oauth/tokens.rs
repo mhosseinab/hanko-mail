@@ -5,7 +5,7 @@ use serde::Deserialize;
 use super::config::{
     Config, GMAIL_SCOPE, GOOGLE_TOKEN_URL, MICROSOFT_TOKEN_URL, OUTLOOK_REFRESH_SCOPE,
 };
-use super::id_token::validate_direct_id_token;
+use super::id_token::{validate_direct_id_token, Identity};
 use crate::error::{Error, Result};
 use crate::model::Provider;
 
@@ -28,7 +28,7 @@ pub struct Tokens {
     #[serde(default)]
     pub(super) id_token: Option<String>,
     #[serde(skip)]
-    signed_in_address: Option<String>,
+    identity: Option<Identity>,
 }
 
 impl Tokens {
@@ -38,7 +38,17 @@ impl Tokens {
     /// This is populated only by exchange_code after validation, never by merely decoding a JWT.
     /// It is a mailbox login hint; the mail server must still authorize access to that mailbox.
     pub fn signed_in_as(&self) -> Option<String> {
-        self.signed_in_address.clone()
+        self.identity.as_ref().map(|i| i.address.clone())
+    }
+
+    /// True when the validated identity is a personal Microsoft account.
+    pub fn signed_in_personal(&self) -> bool {
+        self.identity.as_ref().is_some_and(|i| i.personal)
+    }
+
+    /// The person's name from the same validated identity, if the provider gave one.
+    pub fn signed_in_name(&self) -> Option<String> {
+        self.identity.as_ref().and_then(|i| i.name.clone())
     }
 }
 
@@ -173,7 +183,7 @@ pub async fn exchange_code(
     // The identity is only a login hint: the mail server checks it against the access token,
     // and PKCE already binds the code to this request. An identity that is missing or fails
     // validation (a wrong clock, say) leaves the hint unknown instead of failing sign-in.
-    tokens.signed_in_address = tokens.id_token.take().and_then(|id_token| {
+    tokens.identity = tokens.id_token.take().and_then(|id_token| {
         validate_direct_id_token(config, &id_token, expected_nonce, now)
             .ok()
             .flatten()

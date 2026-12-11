@@ -37,11 +37,11 @@ describe("browser account sign-in", () => {
     const oauth = vi.spyOn(backend, "oauthSignIn").mockReturnValue(signIn.promise);
     const add = vi.spyOn(backend, "addAccount");
     s().setSetupStep("google");
-    fill({ address: "person@gmail.com", name: " Person " });
     void s().connectAccount();
     void s().connectAccount();
     expect(oauth).toHaveBeenCalledTimes(1);
-    expect(oauth).toHaveBeenCalledWith("google", "person@gmail.com", "Person", expect.any(String));
+    // The address and name come from Google's sign-in page, not from a form.
+    expect(oauth).toHaveBeenCalledWith("google", null, null, expect.any(String));
     expect(oauth.mock.calls[0][3]).toMatch(/^[a-f0-9]{48}$/);
     expect(add).not.toHaveBeenCalled();
     expect(s().setupWaiting?.provider).toBe("google");
@@ -54,7 +54,6 @@ describe("browser account sign-in", () => {
     vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
     const oauth = vi.spyOn(backend, "oauthSignIn").mockResolvedValue(account);
     s().setSetupStep("google");
-    fill({ address: "person@gmail.com" });
     await s().connectAccount();
     expect(oauth.mock.calls[0][3]).toMatch(/^[a-f0-9]{48}$/);
     await vi.waitFor(() => expect(s().dialog).toBeNull());
@@ -64,10 +63,25 @@ describe("browser account sign-in", () => {
     const oauth = vi.spyOn(backend, "oauthSignIn").mockResolvedValue({ ...account, address: "person@outlook.com", kind: "outlook" });
     const add = vi.spyOn(backend, "addAccount");
     s().setSetupStep("microsoft");
-    fill({ address: "person@outlook.com" });
     await s().connectAccount();
-    expect(oauth).toHaveBeenCalledWith("microsoft", "person@outlook.com", expect.any(String), expect.any(String));
+    expect(oauth).toHaveBeenCalledWith("microsoft", null, null, expect.any(String));
     expect(add).not.toHaveBeenCalled();
+  });
+
+  it("asks for the Outlook address only when Microsoft signs in under an address from elsewhere", async () => {
+    // The engine's sentence, pinned by a test in src-tauri/src/signin.rs.
+    const needed = "This Microsoft account signs in with an address that is not its Outlook mailbox. Enter its Outlook address and continue.";
+    const oauth = vi.spyOn(backend, "oauthSignIn").mockRejectedValueOnce(needed).mockResolvedValue({ ...account, address: "person@outlook.com", kind: "outlook" });
+    s().setSetupStep("microsoft");
+    expect(s().setupNeedsAddress).toBe(false);
+    await s().connectAccount();
+    expect(s().setupNeedsAddress).toBe(true);
+    expect(s().setupError).toBe(needed);
+    fill({ address: " Person@Outlook.com " });
+    await s().connectAccount();
+    expect(oauth).toHaveBeenLastCalledWith("microsoft", "person@outlook.com", null, expect.any(String));
+    await vi.waitFor(() => expect(s().dialog).toBeNull());
+    expect(s().setupNeedsAddress).toBe(false);
   });
 
   it("does not offer a provider this copy cannot sign in with", async () => {

@@ -34,8 +34,9 @@ Settings.
    a project.
 2. **APIs & Services → Library:** enable the **Gmail API**.
 3. **OAuth consent screen:** set it up as *External* (or *Internal* for a Google
-   Workspace organisation). Add the scope `https://mail.google.com/`, the only
-   scope HankoMail asks for. While the app is in *Testing*, add each Google
+   Workspace organisation). Add the scopes `https://mail.google.com/`, `openid`,
+   `email` and `profile`: the last three give HankoMail the account's address and
+   name, so the user never types them. While the app is in *Testing*, add each Google
    account that will sign in as a test user.
 4. **Credentials → Create credentials → OAuth client ID**, with application
    type **Desktop app**.

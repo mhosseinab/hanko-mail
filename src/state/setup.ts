@@ -16,6 +16,8 @@ export interface SetupSlice {
   /** The engine's words when the last attempt failed. */
   setupError: string | null;
   setupBusy: boolean;
+  /** Microsoft signed in under an address from elsewhere: ask for the Outlook address and sign in again. */
+  setupNeedsAddress: boolean;
   /** The browser sign-in under way, which Cancel abandons. */
   setupWaiting: { provider: Provider; requestId: string; cancelling?: boolean } | null;
   /** The browser sign-ins this copy offers; null while asked. */
@@ -30,6 +32,9 @@ export interface SetupSlice {
   cancelSignIn: () => Promise<void>;
 }
 
+/** Part of the engine's sentence for a Microsoft account signed in under an address from elsewhere (src-tauri/src/signin.rs). */
+const OUTLOOK_ADDRESS_NEEDED = "Enter its Outlook address";
+
 // Older WebKit has getRandomValues but not randomUUID.
 const newRequestId = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -38,6 +43,7 @@ export const createSetup: Slice<SetupSlice> = (set, get) => ({
   setupForm: emptyForm(),
   setupError: null,
   setupBusy: false,
+  setupNeedsAddress: false,
   setupWaiting: null,
   setupProviders: null,
   setupProvidersError: null,
@@ -56,7 +62,7 @@ export const createSetup: Slice<SetupSlice> = (set, get) => ({
     if (step === "google" && offered && !offered.includes("google")) step = "gmail";
     if (step === "microsoft" && !offered?.includes("microsoft")) return;
     if (step === "google" && !offered) return;
-    set({ setupStep: step, setupError: null });
+    set({ setupStep: step, setupError: null, setupNeedsAddress: false });
   },
   setSetupForm: (setupForm) => set({ setupForm }),
   connectAccount: async () => {
@@ -69,17 +75,16 @@ export const createSetup: Slice<SetupSlice> = (set, get) => ({
       if (typeof account === "string") return set({ setupError: account });
       attempt = backend.addAccount(account);
     } else {
-      const address = form.address.trim();
-      if (!address.includes("@")) return set({ setupError: "Enter a full email address." });
       requestId = newRequestId();
       set({ setupWaiting: { provider: step, requestId } });
-      attempt = backend.oauthSignIn(step, address, form.name.trim(), requestId);
+      const typed = step === "microsoft" && get().setupNeedsAddress ? form.address.trim().toLowerCase() : null;
+      attempt = backend.oauthSignIn(step, typed, null, requestId);
     }
     set({ setupBusy: true, setupError: null });
     try {
       const account = await attempt;
       // Cancelled while it finished: the account exists; still show it.
-      set({ setupForm: emptyForm(), setupStep: "choice", setupWaiting: null, setupBusy: false });
+      set({ setupForm: emptyForm(), setupStep: "choice", setupWaiting: null, setupBusy: false, setupNeedsAddress: false });
       await get().refresh();
       get().syncNow();
       // The new account's inbox opens; before its first folders arrive, all inboxes.
@@ -90,7 +95,9 @@ export const createSetup: Slice<SetupSlice> = (set, get) => ({
       // A sign-in abandoned with Cancel fails on its own; that is not an error to show.
       const now = get().setupWaiting;
       const abandoned = requestId !== null && (now?.requestId !== requestId || !!now?.cancelling);
-      set({ setupBusy: false, ...(abandoned ? {} : { setupWaiting: null, setupError: errorText(e) }) });
+      const error = errorText(e);
+      set({ setupBusy: false, ...(abandoned ? {} : { setupWaiting: null, setupError: error }) });
+      if (!abandoned && error.includes(OUTLOOK_ADDRESS_NEEDED)) set({ setupNeedsAddress: true });
       // Cancelled after all: the cancel itself finishes the return to the choice.
     }
   },

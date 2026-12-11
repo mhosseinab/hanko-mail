@@ -7,6 +7,7 @@ import { ChoiceRow } from "../../ui/ChoiceRow";
 import { NoteLine } from "../../ui/NoteLine";
 import { Text } from "../../ui/Text";
 import { AccountFields } from "./AccountFields";
+import { Field } from "../../ui/Field";
 import { Welcome } from "./Welcome";
 
 const PROVIDER_NAME = { google: "Google", microsoft: "Microsoft" } as const;
@@ -59,7 +60,8 @@ function Choice({ nodes }: { nodes?: boolean }) {
   );
 }
 
-/** The sign-in form (D21, 33:3088): all servers for IMAP, the address alone for a browser sign-in. */
+/** The sign-in form (D21, 33:3088): all servers for IMAP; for a browser sign-in no fields, as the
+ * provider's page gives the address and name. */
 function SignIn({ nodes }: { nodes?: boolean }) {
   const s = useApp();
   const n = (id: string) => (nodes ? id : undefined);
@@ -67,7 +69,7 @@ function SignIn({ nodes }: { nodes?: boolean }) {
   const browser = step === "google" || step === "microsoft" ? PROVIDER_NAME[step] : null;
   const gmail = step === "gmail";
   const title = browser ? `Sign in with ${browser}` : gmail ? "Add your Gmail account" : s.accounts.length > 0 ? "Add another email account" : "Add your email account";
-  const text = browser ? `Enter the address, then finish in your browser.` : gmail ? "This copy has no Google sign-in. Create an app password in your Google account and paste it here." : "For any provider that offers IMAP and SMTP.";
+  const text = browser ? `Your browser opens ${browser}'s sign-in page. Your address and name come from there.` : gmail ? "This copy has no Google sign-in. Create an app password in your Google account and paste it here." : "For any provider that offers IMAP and SMTP.";
   const waiting = s.setupWaiting;
   let below: ReactNode = null;
   if (waiting)
@@ -78,7 +80,8 @@ function SignIn({ nodes }: { nodes?: boolean }) {
     <>
       <Heading title={title} text={text} nodes={nodes ? ["33:3089", "33:3090"] : undefined} />
       <form className="flex flex-col gap-6" onSubmit={(e) => (e.preventDefault(), void s.connectAccount())}>
-        <AccountFields servers={!browser && !gmail} password={gmail ? "App password" : browser ? undefined : "Password"} nodes={nodes} />
+        {step === "microsoft" && s.setupNeedsAddress && <Field label="Outlook address" type="email" value={s.setupForm.address} autoFocus onChange={(address) => s.setSetupForm({ ...s.setupForm, address })} />}
+        {!browser && <AccountFields servers={!gmail} password={gmail ? "App password" : "Password"} nodes={nodes} />}
         <div className="flex items-center gap-3">
           <Button type="submit" variant="primary" size={40} disabled={s.setupBusy} node={n("33:3207")}>{browser ? "Continue in browser" : gmail ? "Add account" : "Connect account"}</Button>
           <Button variant="subtle" iconStart="arrow-left" disabled={!!waiting} node={n("33:3113")} onClick={() => s.setSetupStep("choice")}>Back</Button>

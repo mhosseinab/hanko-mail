@@ -39,8 +39,8 @@ impl Config {
             client_secret,
             auth_url: "https://accounts.google.com/o/oauth2/v2/auth".into(),
             token_url: GOOGLE_TOKEN_URL.into(),
-            // Gmail's login name is the typed address, so no identity scopes are asked for.
-            scope: GMAIL_SCOPE.into(),
+            // The identity scopes give the account's address and name, so none is typed.
+            scope: format!("{GMAIL_SCOPE} openid email profile"),
             extra: &[("access_type", "offline"), ("prompt", "consent")],
             redirect_host: "127.0.0.1",
         }
