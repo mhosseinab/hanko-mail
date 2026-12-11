@@ -25,7 +25,8 @@ for (const name of names) {
       await page.goto(`/?screen=${name}&theme=${theme}`);
       await expect(page.locator("html")).toHaveAttribute("data-backend", "sample");
       await expect(page.locator("html")).toHaveAttribute("data-screen", name);
-      await page.evaluate(() => document.fonts.ready);
+      // Ask for the font by name: `fonts.ready` alone can resolve before the first text asks for it.
+      await page.evaluate(() => document.fonts.load('16px "Inter Variable"').then(() => document.fonts.ready));
 
       const pending: Record<string, string> = JSON.parse((await page.locator("html").getAttribute("data-pending")) ?? "{}");
       for (const [id, t] of Object.entries(pending)) test.info().annotations.push({ type: "pending", description: `${id} (${t})` });
@@ -33,9 +34,13 @@ for (const name of names) {
       const removed: Record<string, string> = JSON.parse((await page.locator("html").getAttribute("data-removed")) ?? "{}");
       for (const [id, why] of Object.entries(removed)) test.info().annotations.push({ type: "removed", description: `${id} (${why})` });
       const nodes = ref.nodes.filter((n) => !pending[n.id] && !pixelsOnly[n.id] && !removed[n.id]);
-      const geometry = await checkGeometry(page, nodes);
-      const style = await checkStyle(page, nodes, theme);
-      expect([...geometry, ...style], "geometry and style").toEqual([]);
+      // The font and the mail frame's height arrive after the first paint, later on a busy machine:
+      // measure again until the screen has settled, and fail on what it settles to.
+      await expect(async () => {
+        const geometry = await checkGeometry(page, nodes);
+        const style = await checkStyle(page, nodes, theme);
+        expect([...geometry, ...style], "geometry and style").toEqual([]);
+      }).toPass({ timeout: 10_000 });
 
       const png = theme === "dark" ? `${name}-dark.png` : `${name}.png`;
       if (ref.width && Object.keys(pending).length === 0 && Object.keys(removed).length === 0 && hasPng(png.replace(/\.png$/, ""))) await expect(page).toHaveScreenshot(png, { maxDiffPixelRatio: PIXELS });
