@@ -6,6 +6,8 @@ export type Platform = "macos" | "windows" | "linux";
 
 interface WindowControlsProps {
   platform: Platform;
+  /** In the app on macOS the system draws its own buttons over the dots, which then only hold the place. */
+  native?: boolean;
   onMinimise: () => void;
   onMaximise: () => void;
   onClose: () => void;
@@ -14,10 +16,10 @@ interface WindowControlsProps {
 const Min = () => <span className="block h-px w-2.5 bg-primary" />;
 const Max = () => <span className="block size-[9px] rounded-[1px] border border-primary" />;
 
-export function WindowControls({ platform, onMinimise, onMaximise, onClose }: WindowControlsProps) {
+export function WindowControls({ platform, native, onMinimise, onMaximise, onClose }: WindowControlsProps) {
   if (platform === "macos")
     return (
-      <div className="flex items-center gap-2 pl-5 pr-1" aria-hidden>
+      <div className={`flex items-center gap-2 pl-5 pr-1 ${native ? "invisible" : ""}`} aria-hidden>
         <span className="size-3 rounded-pill bg-danger" />
         <span className="size-3 rounded-pill bg-warning" />
         <span className="size-3 rounded-pill bg-success" />

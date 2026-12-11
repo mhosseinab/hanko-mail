@@ -186,6 +186,11 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
 
 /// What runs when the program is about to exit.
 pub fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
+    // macOS: clicking the Dock icon brings back a window that was closed into the tray.
+    #[cfg(target_os = "macos")]
+    if let tauri::RunEvent::Reopen { has_visible_windows: false, .. } = event {
+        show_window(app);
+    }
     // Attachments opened during this session were written out unencrypted: remove them on the way out.
     if let tauri::RunEvent::Exit = event {
         if let Ok(opened) = opened_attachments_dir(app) {

@@ -7,6 +7,7 @@ import { SearchField } from "../ui/SearchField";
 import { Surface } from "../ui/Surface";
 import { Text } from "../ui/Text";
 import { WindowControls, type Platform } from "../ui/WindowControls";
+import { backend } from "../backend";
 
 // The header, which is also the window's title bar. Its empty parts drag the window; a double-click maximises (Tauri's drag region).
 
@@ -29,7 +30,7 @@ interface AppHeaderProps {
 
 export function AppHeader(p: AppHeaderProps) {
   const controls = p.platform !== "none" && (
-    <WindowControls platform={p.platform} onMinimise={() => p.onWindow("minimise")} onMaximise={() => p.onWindow("maximise")} onClose={() => p.onWindow("close")} />
+    <WindowControls platform={p.platform} native={backend.real} onMinimise={() => p.onWindow("minimise")} onMaximise={() => p.onWindow("maximise")} onClose={() => p.onWindow("close")} />
   );
   const mac = p.platform === "macos";
   const right = p.platform === "windows" || p.platform === "linux" ? "" : "pr-5";
