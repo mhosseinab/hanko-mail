@@ -1,13 +1,14 @@
 // One test per screen of the design and theme: geometry, style, pixels
 // (docs/plans/redesign-plan.md, section 3). Runs on the sample backend only.
 import { test, expect } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { checkGeometry, checkStyle, hasPng, readRef } from "./checks";
+import { checkGeometry, checkStyle, FIGMA, hasPng, readRef } from "./checks";
 
-const tasks = readFileSync(join(process.cwd(), "docs/plans/redesign-tasks.md"), "utf8");
-const table = tasks.slice(tasks.indexOf("**Screen names.**"), tasks.indexOf("## Phase 0"));
-const names = [...new Set([...table.matchAll(/`([a-z][a-z-]*)`/g)].map((m) => m[1]))];
+// Every screen with a Figma reference; variables.json is the colour table and gallery.json a whole page.
+const names = readdirSync(FIGMA)
+  .filter((f) => f.endsWith(".json") && f !== "variables.json" && f !== "gallery.json")
+  .map((f) => f.slice(0, -".json".length));
 const registry = readFileSync(join(process.cwd(), "src/app/screens.ts"), "utf8");
 const taskOf = (name: string) => registry.match(new RegExp(`^\\s*"?${name}"?: todo\\("(R\\d-\\d)"\\)`, "m"))?.[1];
 const registered = (name: string) => new RegExp(`^\\s*"?${name}"?:`, "m").test(registry);

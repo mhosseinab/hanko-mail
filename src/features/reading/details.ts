@@ -2,7 +2,7 @@
 import { authProblem, senderChecks, senderConfirmed } from "../../lib/privacy";
 import type { MessageDetail } from "../../types";
 
-export interface DetailRow {
+interface DetailRow {
   label: string;
   value: string;
 }

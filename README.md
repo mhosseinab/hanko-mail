@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/cover.png" alt="HankoMail: mail that stays yours. A private, open-source email client that writes with you, built with Rust and React.">
+  <img src="design/figma/inbox.png" alt="HankoMail: mail that stays yours. A private, open-source email client that writes with you, built with Rust and React.">
 </p>
 
 # HankoMail
@@ -25,11 +25,11 @@ get found.
 
 | Light                                            | Dark                                                |
 | ------------------------------------------------ | --------------------------------------------------- |
-| ![The inbox with a message open](docs/inbox.png) | ![The inbox in the dark theme](docs/inbox-dark.png) |
+| ![A newsletter open in the reading pane](design/figma/newsletter.png) | ![The same newsletter in the dark theme](design/figma/newsletter-dark.png) |
 
 ## Bring your own AI
 
-<img src="docs/features/ai.jpg" width="720" alt="A reply being written: a suggested shorter rewrite with Use draft, Try again and Discard.">
+<img src="design/figma/rewrite.png" width="720" alt="A reply being written: a suggested shorter rewrite with Use draft, Try again and Discard.">
 
 |               |                                                                                               |
 | ------------- | --------------------------------------------------------------------------------------------- |
@@ -199,7 +199,7 @@ build variables, consent requirements and testing.
 
 <table>
 <tr>
-<td width="46%"><img src="docs/features/ai.jpg" alt="A suggested shorter rewrite of a reply, with Use draft, Try again and Discard."></td>
+<td width="46%"><img src="design/figma/rewrite.png" alt="A suggested shorter rewrite of a reply, with Use draft, Try again and Discard."></td>
 <td>
 
 **Writes with you**
@@ -209,7 +209,7 @@ build variables, consent requirements and testing.
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/accounts.png" alt="The sidebar with All inboxes and three accounts"></td>
+<td width="46%"><img src="design/figma/inbox.png" alt="The sidebar with All inboxes and three accounts"></td>
 <td>
 
 **All your accounts, one inbox**
@@ -219,7 +219,7 @@ Gmail and any IMAP account side by side. "All inboxes" shows every account's mai
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/search.png" alt="A question typed in search: an answer from the mail with its sources, and the matching messages below"></td>
+<td width="46%"><img src="design/figma/search.png" alt="A question typed in search: an answer from the mail with its sources, and the matching messages below"></td>
 <td>
 
 **Search that reaches back years**
@@ -229,7 +229,7 @@ Every message is indexed on your computer, however old. Narrow by account, attac
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/phishing.png" alt="A message with a warning listing three reasons it is suspicious"></td>
+<td width="46%"><img src="design/figma/warnings.png" alt="A message with a warning listing three reasons it is suspicious"></td>
 <td>
 
 **Warns you before you click**
@@ -239,7 +239,7 @@ A message is flagged when your mail server could not confirm the sender, when th
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/trackers.png" alt="A mailing with trackers removed and an Unsubscribe button"></td>
+<td width="46%"><img src="design/figma/newsletter.png" alt="A mailing with trackers removed and an Unsubscribe button"></td>
 <td>
 
 **Removes trackers, offers unsubscribe**
@@ -249,7 +249,7 @@ Hidden images that report when you open a message are removed, and tracking code
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/writing.png" alt="The composer with a message being written"></td>
+<td width="46%"><img src="design/figma/compose.png" alt="The composer with a message being written"></td>
 <td>
 
 **Write with less friction**
@@ -259,7 +259,7 @@ Rich text, signatures (with a picture if you like), attachments, send later, and
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/organise.png" alt="The Move to picker with the folders of two accounts and the labels"></td>
+<td width="46%"><img src="design/figma/move.png" alt="The Move to picker with the folders of two accounts and the labels"></td>
 <td>
 
 **Keep on top of it**
@@ -269,7 +269,7 @@ Archive, delete and snooze are one click. Move by menu or by dragging onto a fol
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/privacy.png" alt="Settings, AI privacy: what is never sent to a model"></td>
+<td width="46%"><img src="design/figma/settings-ai-privacy.png" alt="Settings, AI privacy: what is never sent to a model"></td>
 <td>
 
 **Private, and you can check**
@@ -279,7 +279,7 @@ Mail is stored in an encrypted database; passwords stay in the system keyring. E
 </td>
 </tr>
 <tr>
-<td width="46%"><img src="docs/features/../welcome.png" alt="Adding an email account: Google, Microsoft or any other"></td>
+<td width="46%"><img src="design/figma/setup.png" alt="Adding an email account: Google, Microsoft or any other"></td>
 <td>
 
 **Set up in a minute**
