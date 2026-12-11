@@ -221,14 +221,17 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
     <div>
       <span class="label">Speed</span>
       <h2>Rust core, small install.</h2>
-      <p>Measured with <span class="mono">scripts/bench.sh</span> on an encrypted 200,000-message mailbox (Intel Core Ultra 7 155H, Ubuntu). Folder and message times are database work in the core; rendering comes on top.</p>
+      <p>Measured on an encrypted 200,000-message mailbox (Intel Core Ultra 7 155H, Ubuntu). Medians. Launch, memory and idle CPU from <span class="mono">scripts/bench.sh</span>; folder, message and search times are database work in the core (<span class="mono">cargo bench --bench engine</span>); rendering comes on top.</p>
     </div>
     <table>
-      <tr><td>Launch to inbox</td><td>0.6 s</td></tr>
-      <tr><td>Open a message</td><td>0.05 ms</td></tr>
-      <tr><td>Search, a few hundred hits</td><td>30 ms</td></tr>
-      <tr><td>Idle CPU in tray</td><td>0.2%</td></tr>
-      <tr><td>Installer</td><td>14 MB</td></tr>
+      <tr><td>Launch to inbox</td><td>0.94 s</td></tr>
+      <tr><td>Open a folder (first 100 messages)</td><td>0.12 ms</td></tr>
+      <tr><td>Open a message</td><td>0.06 ms</td></tr>
+      <tr><td>Search, a rare word</td><td>31 ms</td></tr>
+      <tr><td>Search, a common word</td><td>196 ms</td></tr>
+      <tr><td>Memory with inbox open</td><td>228 MB</td></tr>
+      <tr><td>Idle CPU</td><td>0.1%</td></tr>
+      <tr><td>Installer (.deb)</td><td>16 MB</td></tr>
     </table>
   </div>
 </section>
