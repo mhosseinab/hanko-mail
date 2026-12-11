@@ -1,0 +1,186 @@
+import { createElement, Fragment, type ReactNode } from "react";
+import { HeaderScreen } from "./HeaderScreen";
+import { Shell } from "./Shell";
+import { Root } from "./Root";
+import { FolderNav } from "../features/folders/FolderNav";
+import { MessageList } from "../features/mail-list/MessageList";
+import { ReadingPane } from "../features/reading/ReadingPane";
+import { LabelsScreen, MoveScreen, NarrowLabels, NoticesScreen, SnoozeScreen } from "./OverlayScreens";
+import { SourceDialog } from "../features/reading/SourceDialog";
+import { ShortcutList } from "../features/shortcuts/ShortcutList";
+import { KEYMAP } from "./keymap";
+import { Composer } from "../features/compose/Composer";
+import { RequestReview } from "../features/ai/RequestReview";
+import { AskPanel } from "../features/ask/AskPanel";
+import { SettingsNav } from "../features/settings/SettingsNav";
+import { SettingsView } from "../features/settings/SettingsView";
+import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
+import { whatsNewState, settingsState, rewriteAppliedState, rewriteState, aiRequestState, askState, bulkState, composeState, moveState, outboxState, sourceState, inboxState, newsletterState, searchState, warningsState } from "./screenSetups";
+import { StatesBoard } from "../features/states/StatesBoard";
+import { Onboarding } from "../features/onboarding/Onboarding";
+import { setupState } from "./screenSetups";
+import { narrowComposeState, narrowInboxState, narrowReadState } from "./narrowSetups";
+import { askState as narrowAskState, outboxState as narrowOutboxState, newsletterState as narrowNewsletterState, sourceState as narrowSourceState } from "./screenSetups";
+import { SelectionReview } from "../features/mail-list/SelectionReview";
+import { SearchResults } from "../features/search/SearchResults";
+import { SAMPLE_NOW } from "../backend/sample/clock";
+import { backend } from "../backend";
+import { useApp } from "../state";
+
+/**
+ * Fixed screens of the app, for the UI tests. In sample mode only,
+ * `?screen=<name>&theme=light|dark` opens a screen directly with a fixed clock.
+ */
+interface Screen {
+  /** Puts the app into the screen's state and returns what to draw. */
+  render?: () => ReactNode;
+}
+
+
+/** A desktop screen of the mail view: folders, list and reading pane. */
+const mailScreen = () =>
+  createElement(Shell, {
+    platform: "none",
+    panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane) } },
+  });
+
+/** The shortcuts screen leaves out ctrl-a (select all); the app's list shows them all (src/app/shortcuts.test.ts). */
+const DRAWN_KEYS = KEYMAP.filter((b) => b.action !== "selectAll");
+
+/** The composer screens: folders, list, and the composer in the main pane. */
+const composerScreen = () =>
+  createElement(Shell, { platform: "none", panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { composer: createElement(Composer), reading: createElement(ReadingPane), empty: createElement(ReadingPane) } } });
+
+/** A settings screen: the settings navigation and the page. */
+const settingsScreen = () =>
+  createElement(Shell, { platform: "none", panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { composer: createElement(Composer), reading: createElement(ReadingPane), empty: createElement(ReadingPane) }, ask: createElement(AskPanel), settingsNav: createElement(SettingsNav), settings: createElement(SettingsView) } });
+
+/** A narrow screen: the live shell at 390 wide. */
+const narrowScreen = () =>
+  createElement(Shell, { platform: "none", panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane), composer: createElement(Composer), selection: createElement(SelectionReview) }, ask: createElement(AskPanel), search: createElement(SearchResults, { reading: createElement(ReadingPane) }) } });
+
+
+const screens: Record<string, Screen> = {
+  // The live shell, for the behaviour tests.
+  shell: { render: () => createElement(Root) },
+  inbox: {
+    render: () => (inboxState(), createElement(Shell, { platform: "none", panes: { folders: createElement(FolderNav), list: createElement(MessageList, { hoverId: 5 }), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane), composer: createElement(Composer), selection: createElement(SelectionReview) }, ask: createElement(AskPanel), search: createElement(SearchResults, { reading: createElement(ReadingPane) }), settingsNav: createElement(SettingsNav), settings: createElement(SettingsView) } })),
+  },
+  ask: {
+    render: () => (
+      askState(),
+      createElement(Shell, {
+        platform: "none",
+        panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane), composer: createElement(Composer) }, ask: createElement(AskPanel) },
+      })
+    ),
+  },
+  compose: {
+    render: () => (
+      composeState(),
+      createElement(Shell, { platform: "none", panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { composer: createElement(Composer), reading: createElement(ReadingPane), empty: createElement(ReadingPane) } } })
+    ),
+  },
+  rewrite: { render: () => (rewriteState(), composerScreen()) },
+  "rewrite-applied": { render: () => (rewriteAppliedState(), composerScreen()) },
+  search: {
+    render: () => (
+      searchState(),
+      createElement(Shell, {
+        platform: "none",
+        panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane) }, search: createElement(SearchResults, { reading: createElement(ReadingPane) }) },
+      })
+    ),
+  },
+  bulk: {
+    render: () => (
+      bulkState(),
+      createElement(Shell, {
+        platform: "none",
+        panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane), selection: createElement(SelectionReview) } },
+      })
+    ),
+  },
+  "settings-ai": { render: () => (settingsState("ai", "features"), settingsScreen()) },
+  "settings-ai-privacy": { render: () => (settingsState("ai", "privacy"), settingsScreen()) },
+  "settings-ai-memory": { render: () => (settingsState("ai", "memory"), settingsScreen()) },
+  "settings-ai-connection": { render: () => (settingsState("ai", "connection"), settingsScreen()) },
+  "settings-accounts": { render: () => (settingsState("accounts"), settingsScreen()) },
+  "settings-signatures": { render: () => (settingsState("signatures"), settingsScreen()) },
+  "settings-mail": { render: () => (settingsState("mail"), settingsScreen()) },
+  "settings-appearance": { render: () => (settingsState("appearance"), settingsScreen()) },
+  "settings-rules": { render: () => (settingsState("rules"), settingsScreen()) },
+  "settings-notifications": { render: () => (settingsState("notifications"), settingsScreen()) },
+  "settings-storage": { render: () => (settingsState("sync"), settingsScreen()) },
+  "settings-about": { render: () => (settingsState("about"), settingsScreen()) },
+  setup: { render: () => (setupState("choice"), createElement(Shell, { platform: "none", panes: { setup: createElement(Onboarding) } })) },
+  "setup-imap": { render: () => (setupState("imap"), createElement(Shell, { platform: "none", panes: { setup: createElement(Onboarding) } })) },
+  warnings: { render: () => (warningsState(), mailScreen()) },
+  outbox: {
+    render: () => (
+      outboxState(901),
+      createElement(Shell, { platform: "none", panes: { folders: createElement(FolderNav), list: createElement(MessageList), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane), composer: createElement(Composer) } } })
+    ),
+  },
+  newsletter: {
+    render: () => (newsletterState(), mailScreen()),
+  },
+  "ai-request": { render: () => (aiRequestState(), createElement(RequestReview)) },
+  snooze: { render: () => createElement(SnoozeScreen) },
+  move: { render: () => (moveState(), createElement(MoveScreen)) },
+  notices: { render: () => createElement(NoticesScreen) },
+  source: { render: () => (sourceState(), createElement(SourceDialog)) },
+  labels: { render: () => createElement(LabelsScreen) },
+  "whats-new": { render: () => (whatsNewState(), createElement(WhatsNewDialog)) },
+  shortcuts: { render: () => createElement(ShortcutList, { open: true, onClose: () => {}, bindings: DRAWN_KEYS }) },
+  states: { render: () => createElement(StatesBoard) },
+  "header-mac": { render: () => createElement(HeaderScreen, { platform: "macos" }) },
+  "header-windows": { render: () => createElement(HeaderScreen, { platform: "windows" }) },
+  "header-linux": { render: () => createElement(HeaderScreen, { platform: "linux" }) },
+  "narrow-inbox": { render: () => (narrowInboxState(), narrowScreen()) },
+  "narrow-read": { render: () => (narrowReadState(), narrowScreen()) },
+  "narrow-ask": { render: () => (narrowAskState(), narrowScreen()) },
+  "narrow-compose": { render: () => (void narrowComposeState(), narrowScreen()) },
+  "narrow-outbox": { render: () => (narrowOutboxState(null), narrowScreen()) },
+  "narrow-newsletter": { render: () => (narrowNewsletterState(), narrowScreen()) },
+  "narrow-source": { render: () => (narrowSourceState(), narrowScreen()) },
+  "narrow-labels": { render: () => (narrowReadState(), createElement(Fragment, null, narrowScreen(), createElement(NarrowLabels))) },
+  "narrow-whats-new": { render: () => (narrowInboxState(), whatsNewState(), narrowScreen()) },
+};
+
+
+/** Freezes Date at SAMPLE_NOW for the whole page. Screen mode only. */
+function fixClock(): void {
+  const fixed = SAMPLE_NOW.getTime();
+  const Real = Date;
+  class Fixed extends Real {
+    constructor(...args: unknown[]) {
+      if (args.length === 0) super(fixed);
+      else super(...(args as [number]));
+    }
+    static now() {
+      return fixed;
+    }
+  }
+  globalThis.Date = Fixed as DateConstructor;
+}
+
+/**
+ * Reads `?screen=&theme=`. Returns what to draw instead of the app (null for a
+ * screen not built yet), or undefined for the normal app. Only in sample mode: the desktop app never takes a screen.
+ */
+export function screenFromUrl(sample: boolean, search = location.search): ReactNode | undefined {
+  const params = new URLSearchParams(search);
+  const name = params.get("screen");
+  if (!sample || !name) return undefined;
+  const root = document.documentElement;
+  root.dataset.backend = "sample";
+  const theme = params.get("theme");
+  if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
+  fixClock();
+  // The tests reach the store and the sample backend through this handle; screen mode only.
+  Object.assign(window, { hankomail: { store: useApp, backend } });
+  const screen = screens[name];
+  root.dataset.screen = screen?.render ? name : "missing";
+  return screen?.render ? screen.render() : null;
+}

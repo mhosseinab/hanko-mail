@@ -1,0 +1,112 @@
+{
+ "screen": "setup-imap",
+ "frame": "33:3066",
+ "darkFrame": "43:5608",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "33:3113",
+   "name": "Action/Back",
+   "type": "INSTANCE",
+   "x": 913,
+   "y": 474,
+   "width": 85,
+   "height": 36,
+   "component": "Button/Variant=Subtle, State=Default, Size=Small",
+   "fill": null,
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "33:3088",
+   "name": "Connect account",
+   "type": "FRAME",
+   "x": 650,
+   "y": 0,
+   "width": 790,
+   "height": 960,
+   "component": null,
+   "fill": "bg/surface",
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "33:3138",
+   "name": "Account form",
+   "type": "FRAME",
+   "x": 758,
+   "y": 152,
+   "width": 574,
+   "height": 296,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "33:3207",
+   "name": "Action/Connect account",
+   "type": "INSTANCE",
+   "x": 758,
+   "y": 472,
+   "width": 143,
+   "height": 40,
+   "component": "Button/Variant=Primary, State=Default, Size=Small",
+   "fill": "accent/brand",
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "33:3218",
+   "name": "Servers are filled in when we recognise ",
+   "type": "TEXT",
+   "x": 1036,
+   "y": 483,
+   "width": 296,
+   "height": 18,
+   "component": null,
+   "textStyle": "small",
+   "fill": "text/secondary"
+  },
+  {
+   "id": "33:3219",
+   "name": "Banner/Couldn’t sign in",
+   "type": "INSTANCE",
+   "x": 758,
+   "y": 536,
+   "width": 574,
+   "height": 88,
+   "component": "Banner/Tone=Danger",
+   "fill": "status/danger-surface",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "33:3248",
+   "name": "Browser sign-in state",
+   "type": "FRAME",
+   "x": 758,
+   "y": 648,
+   "width": 574,
+   "height": 96,
+   "component": null,
+   "fill": "bg/subtle",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "33:3256",
+   "name": "Action/Cancel",
+   "type": "INSTANCE",
+   "x": 1241,
+   "y": 677,
+   "width": 75,
+   "height": 38,
+   "component": "Button/Variant=Subtle, State=Default, Size=Small",
+   "fill": null,
+   "stroke": null,
+   "radius": 8.0
+  }
+ ]
+}

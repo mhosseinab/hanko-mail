@@ -1,0 +1,72 @@
+// What the reading pane warns about, from the rules in src/lib/privacy.ts, unchanged:
+// a sender that may be forged, remote images, and a mailing list.
+import { useMemo } from "react";
+import { asksForRemoteImages, authProblem, cleanMail, nameProblem, senderConfirmed } from "../../lib/privacy";
+import { useApp } from "../../state";
+import type { MessageDetail } from "../../types";
+
+/** Senders whose pictures are always shown, as kept in the "image_senders" setting. */
+export function imageSenders(setting: string | undefined): string[] {
+  try {
+    const list: unknown = JSON.parse(setting ?? "[]");
+    return Array.isArray(list) ? list.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface Warnings {
+  /** Reasons to distrust the message, most serious first. */
+  reasons: string[];
+  /** The HTML with trackers removed (when that is on), or null for plain mail. */
+  html: string | null;
+  /** The body asks for images from the internet. */
+  remoteImages: boolean;
+  /** The account's server confirmed the sender: only then may "always show images" apply. */
+  confirmed: boolean;
+  /** The sender is on the list of senders whose images always load. */
+  alwaysImages: boolean;
+  /** "Privacy: 2 tracking images removed." */
+  /** Tracking images removed from the body; "Show images" never brings them back. */
+  pixels: number;
+  /** Links whose tracking parameters were removed. */
+  links: number;
+}
+
+export function useWarnings(m: MessageDetail): Warnings {
+  const blockTrackers = useApp((s) => s.settings.block_trackers !== "off");
+  const warn = useApp((s) => s.settings.phishing_warnings !== "off");
+  const authServer = useApp((s) => s.accounts.find((a) => a.id === m.accountId)?.authServer);
+  const stored = useApp((s) => s.settings.image_senders);
+  const cleaned = useMemo(() => (m.html ? cleanMail(m.html, blockTrackers) : null), [m.html, blockTrackers]);
+  const confirmed = senderConfirmed(m.auth, authServer);
+  const reasons = warn
+    ? [
+        authProblem(m.auth, authServer),
+        nameProblem(m.fromName, m.fromAddress),
+        ...(cleaned?.mismatches ?? []).slice(0, 3).map((l) => `A link shows "${l.shown}" but leads to ${l.goes}.`),
+        ...(cleaned?.lookAlikes ?? []).slice(0, 3).map((name) => `A link leads to ${name}, a name that uses look-alike letters from another alphabet.`),
+      ].filter((r): r is string => !!r)
+    : [];
+  const html = cleaned?.html ?? m.html;
+  const pixels = cleaned?.pixels ?? 0;
+  const links = cleaned?.links ?? 0;
+  return {
+    reasons,
+    html,
+    remoteImages: !!html && asksForRemoteImages(html),
+    confirmed,
+    alwaysImages: confirmed && imageSenders(stored).includes(m.fromAddress.trim().toLowerCase()),
+    pixels,
+    links,
+  };
+}
+
+/** "Privacy: 2 tracking images removed." — once the other images are shown, that the trackers stay blocked. */
+export function privacyNote(pixels: number, links: number, imagesShown: boolean): string | null {
+  const one = pixels === 1;
+  const images = pixels > 0 && (imagesShown ? `${pixels} tracking ${one ? "image stays" : "images stay"} blocked` : `${pixels} tracking ${one ? "image" : "images"} removed`);
+  const parts = [images, links > 0 && `tracking removed from ${links} ${links === 1 ? "link" : "links"}`].filter(Boolean);
+  if (!parts.length) return null;
+  return imagesShown ? `Images shown. ${parts.join(", ")}.` : `Privacy: ${parts.join(", ")}.`;
+}

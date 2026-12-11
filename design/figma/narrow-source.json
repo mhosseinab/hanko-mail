@@ -1,0 +1,35 @@
+{
+ "screen": "narrow-source",
+ "frame": "43:4613",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "43:4614",
+   "name": "Source header",
+   "type": "FRAME",
+   "x": 0,
+   "y": 56,
+   "width": 390,
+   "height": 61,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 0.0
+  },
+  {
+   "id": "43:4639",
+   "name": "Source toolbar",
+   "type": "FRAME",
+   "x": 0,
+   "y": 0,
+   "width": 390,
+   "height": 56,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

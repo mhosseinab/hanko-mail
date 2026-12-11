@@ -1,0 +1,48 @@
+{
+ "screen": "rewrite",
+ "frame": "10:884",
+ "darkFrame": null,
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "10:1217",
+   "name": "Original draft",
+   "type": "FRAME",
+   "x": 588,
+   "y": 300,
+   "width": 824,
+   "height": 192,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "10:1220",
+   "name": "Suggested rewrite",
+   "type": "FRAME",
+   "x": 588,
+   "y": 512,
+   "width": 824,
+   "height": 268,
+   "component": null,
+   "fill": "ai/surface",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "10:1255",
+   "name": "AI instruction",
+   "type": "FRAME",
+   "x": 588,
+   "y": 802,
+   "width": 824,
+   "height": 48,
+   "component": null,
+   "fill": "ai/surface",
+   "stroke": null,
+   "radius": 10.0
+  }
+ ]
+}

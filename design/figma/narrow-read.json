@@ -1,0 +1,48 @@
+{
+ "screen": "narrow-read",
+ "frame": "15:1818",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "15:1819",
+   "name": "Thread toolbar",
+   "type": "FRAME",
+   "x": 0,
+   "y": 0,
+   "width": 390,
+   "height": 56,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:1854",
+   "name": "Action/Summarize conversation",
+   "type": "INSTANCE",
+   "x": 16,
+   "y": 150,
+   "width": 358,
+   "height": 44,
+   "component": "Button/Variant=Neutral, State=Default, Size=Small",
+   "fill": "ai/surface",
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "15:1882",
+   "name": "Reply footer",
+   "type": "FRAME",
+   "x": 0,
+   "y": 764,
+   "width": 390,
+   "height": 80,
+   "component": null,
+   "fill": "bg/surface",
+   "stroke": "border/default",
+   "radius": 0.0
+  }
+ ]
+}

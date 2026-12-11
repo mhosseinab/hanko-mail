@@ -1,0 +1,381 @@
+//! Folders and labels: the folder list, favourites, sync bookkeeping and the user's labels.
+
+use rusqlite::{params, Connection, OptionalExtension};
+
+use super::enqueue_op;
+use crate::error::Result;
+use crate::model::*;
+
+pub fn upsert_folder(
+    conn: &Connection,
+    account_id: i64,
+    path: &str,
+    name: &str,
+    role: &str,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO folders (account_id, path, name, role, favorite) VALUES (?1, ?2, ?3, ?4, ?4 = 'inbox')
+         ON CONFLICT (account_id, path) DO UPDATE SET name = excluded.name, role = excluded.role",
+        params![account_id, path, name, role],
+    )?;
+    Ok(conn.query_row(
+        "SELECT id FROM folders WHERE account_id = ?1 AND path = ?2",
+        params![account_id, path],
+        |r| r.get(0),
+    )?)
+}
+
+/// Drop local folders that no longer exist on the server.
+pub fn keep_only_folders(conn: &Connection, account_id: i64, keep: &[i64]) -> Result<()> {
+    let mut stmt = conn.prepare("SELECT id FROM folders WHERE account_id = ?1")?;
+    let local: Vec<i64> = stmt
+        .query_map([account_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in local.into_iter().filter(|id| !keep.contains(id)) {
+        delete_folder_messages(conn, id)?;
+        conn.execute("DELETE FROM folders WHERE id = ?1", [id])?;
+    }
+    Ok(())
+}
+
+pub fn list_folders(conn: &Connection) -> Result<Vec<Folder>> {
+    let mut stmt = conn.prepare(
+        "SELECT f.id, f.account_id, f.name, f.role, f.favorite,
+                (SELECT count(*) FROM messages m WHERE m.unread = 1
+                    AND EXISTS (SELECT 1 FROM message_folders mf WHERE mf.message_id = m.id AND mf.folder_id = f.id))
+           FROM folders f JOIN accounts a ON a.id = f.account_id
+          ORDER BY a.position, a.id,
+                   CASE f.role WHEN 'inbox' THEN 0 WHEN 'drafts' THEN 1 WHEN 'sent' THEN 2 WHEN 'trash' THEN 3
+                               WHEN 'junk' THEN 4 WHEN 'archive' THEN 5 ELSE 6 END,
+                   f.name COLLATE NOCASE",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        Ok(Folder {
+            id: r.get(0)?,
+            account_id: r.get(1)?,
+            name: r.get(2)?,
+            role: r.get(3)?,
+            favorite: r.get(4)?,
+            unread: r.get(5)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Mark every message in a folder (or in all inboxes) as read here, and queue the
+/// same for the server. Returns the accounts to wake.
+pub fn mark_folder_read(conn: &Connection, folder_id: i64) -> Result<Vec<i64>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, account_id, path FROM folders WHERE (?1 < 0 AND role = 'inbox') OR id = ?1",
+    )?;
+    let folders: Vec<(i64, i64, String)> = stmt
+        .query_map([folder_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut accounts = Vec::new();
+    for (id, account_id, path) in folders {
+        let changed = conn.execute("UPDATE messages SET unread = 0 WHERE unread = 1 AND id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1)", [id])?;
+        if changed > 0 {
+            enqueue_op(
+                conn,
+                account_id,
+                "mark-read",
+                &serde_json::json!({ "srcPath": path }),
+                0,
+            )?;
+            accounts.push(account_id);
+        }
+    }
+    Ok(accounts)
+}
+
+pub fn set_favorite(conn: &Connection, folder_id: i64, favorite: bool) -> Result<()> {
+    conn.execute(
+        "UPDATE folders SET favorite = ?2 WHERE id = ?1",
+        params![folder_id, favorite],
+    )?;
+    Ok(())
+}
+
+pub fn folder_uid_validity(conn: &Connection, folder_id: i64) -> Result<Option<u32>> {
+    Ok(conn.query_row(
+        "SELECT uid_validity FROM folders WHERE id = ?1",
+        [folder_id],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn set_folder_uid_validity(
+    conn: &Connection,
+    folder_id: i64,
+    uid_validity: Option<u32>,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE folders SET uid_validity = ?2 WHERE id = ?1",
+        params![folder_id, uid_validity],
+    )?;
+    Ok(())
+}
+
+pub fn delete_folder_messages(conn: &Connection, folder_id: i64) -> Result<()> {
+    conn.execute("DELETE FROM messages WHERE id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1)", [folder_id])?;
+    Ok(())
+}
+
+pub fn folder_by_role(
+    conn: &Connection,
+    account_id: i64,
+    role: &str,
+) -> Result<Option<(i64, String)>> {
+    Ok(conn
+        .query_row(
+            "SELECT id, path FROM folders WHERE account_id = ?1 AND role = ?2 ORDER BY id LIMIT 1",
+            params![account_id, role],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+pub fn folder_by_name(conn: &Connection, account_id: i64, name: &str) -> Result<Option<i64>> {
+    Ok(conn
+        .query_row(
+            "SELECT id FROM folders WHERE account_id = ?1 AND (name = ?2 COLLATE NOCASE OR role = lower(?2)) ORDER BY id LIMIT 1",
+            params![account_id, name],
+            |r| r.get(0),
+        )
+        .optional()?)
+}
+
+pub fn folder_path(conn: &Connection, folder_id: i64) -> Result<(i64, String)> {
+    Ok(conn.query_row(
+        "SELECT account_id, path FROM folders WHERE id = ?1",
+        [folder_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?)
+}
+
+pub fn account_folders(conn: &Connection, account_id: i64) -> Result<Vec<(i64, String)>> {
+    let mut stmt = conn.prepare("SELECT id, path FROM folders WHERE account_id = ?1")?;
+    let rows = stmt.query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The colours a label may have: the interface's tones.
+pub const LABEL_COLOURS: [&str; 6] = ["brand", "success", "warning", "danger", "ai", "muted"];
+
+fn label_name(name: &str) -> Result<String> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+        return Err(crate::error::Error(
+            "A label needs a name of 1 to 60 characters.".into(),
+        ));
+    }
+    Ok(name.to_string())
+}
+
+fn label_colour(colour: &str) -> Result<&str> {
+    LABEL_COLOURS
+        .iter()
+        .copied()
+        .find(|c| *c == colour)
+        .ok_or_else(|| crate::error::Error(format!("\"{colour}\" is not a label colour.")))
+}
+
+/// Every label: those created, then any a message carries that was never created (shown muted).
+pub fn list_labels(conn: &Connection) -> Result<Vec<Label>> {
+    let mut stmt = conn.prepare(
+        "SELECT name, colour, in_nav FROM labels ORDER BY position, name COLLATE NOCASE",
+    )?;
+    let mut labels: Vec<Label> = stmt
+        .query_map([], |r| {
+            Ok(Label {
+                name: r.get(0)?,
+                colour: r.get(1)?,
+                in_nav: r.get(2)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut stmt =
+        conn.prepare("SELECT DISTINCT categories FROM messages WHERE categories <> '[]'")?;
+    let mut carried: Vec<String> = Vec::new();
+    for json in stmt.query_map([], |r| r.get::<_, String>(0))? {
+        for name in serde_json::from_str::<Vec<String>>(&json?).unwrap_or_default() {
+            if !labels.iter().any(|l| l.name.eq_ignore_ascii_case(&name))
+                && !carried.iter().any(|c| c.eq_ignore_ascii_case(&name))
+            {
+                carried.push(name);
+            }
+        }
+    }
+    carried.sort_by_key(|n| n.to_lowercase());
+    labels.extend(carried.into_iter().map(|name| Label {
+        name,
+        colour: "muted".into(),
+        in_nav: false,
+    }));
+    Ok(labels)
+}
+
+/// Create a label; an existing one of the same name (any case) is an error.
+pub fn create_label(conn: &Connection, name: &str, colour: &str) -> Result<Label> {
+    let name = label_name(name)?;
+    let colour = label_colour(colour)?;
+    if list_labels(conn)?
+        .iter()
+        .any(|l| l.name.eq_ignore_ascii_case(&name))
+    {
+        return Err(crate::error::Error(format!(
+            "There is already a label \"{name}\"."
+        )));
+    }
+    conn.execute("INSERT INTO labels (name, colour, position) VALUES (?1, ?2, (SELECT COALESCE(MAX(position), 0) + 1 FROM labels))", params![name, colour])?;
+    Ok(Label {
+        name,
+        colour: colour.into(),
+        in_nav: true,
+    })
+}
+
+/// Rename a label, on every message that carries it too.
+pub fn rename_label(conn: &Connection, from: &str, to: &str) -> Result<()> {
+    let to = label_name(to)?;
+    if !from.eq_ignore_ascii_case(&to)
+        && list_labels(conn)?
+            .iter()
+            .any(|l| l.name.eq_ignore_ascii_case(&to))
+    {
+        return Err(crate::error::Error(format!(
+            "There is already a label \"{to}\"."
+        )));
+    }
+    let tx = conn.unchecked_transaction()?;
+    if tx.execute(
+        "UPDATE labels SET name = ?2 WHERE name = ?1",
+        params![from, to],
+    )? == 0
+    {
+        tx.execute(
+            "INSERT INTO labels (name, colour, position, in_nav) VALUES (?1, 'muted', 0, 0)",
+            params![to],
+        )?;
+    }
+    let rows: Vec<(i64, String)> = {
+        let mut stmt =
+            tx.prepare("SELECT id, categories FROM messages WHERE categories <> '[]'")?;
+        let found = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        found
+    };
+    for (id, json) in rows {
+        let mut names: Vec<String> = serde_json::from_str(&json).unwrap_or_default();
+        if !names.iter().any(|n| n.eq_ignore_ascii_case(from)) {
+            continue;
+        }
+        names.retain(|n| !n.eq_ignore_ascii_case(from) && !n.eq_ignore_ascii_case(&to));
+        names.push(to.clone());
+        tx.execute(
+            "UPDATE messages SET categories = ?2 WHERE id = ?1",
+            params![id, serde_json::to_string(&names)?],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Give a label a colour; a label only carried by messages is created with it.
+pub fn set_label_colour(conn: &Connection, name: &str, colour: &str) -> Result<()> {
+    let colour = label_colour(colour)?;
+    if conn.execute(
+        "UPDATE labels SET colour = ?2 WHERE name = ?1",
+        params![name, colour],
+    )? == 0
+    {
+        let name = label_name(name)?;
+        conn.execute("INSERT INTO labels (name, colour, position, in_nav) VALUES (?1, ?2, (SELECT COALESCE(MAX(position), 0) + 1 FROM labels), 0)", params![name, colour])?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_are_created_renamed_on_their_messages_and_coloured() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'a@b.example', 'imap')",
+            [],
+        )
+        .unwrap();
+        conn.execute("INSERT INTO messages (id, account_id, date, categories) VALUES (7, 1, 0, '[\"Travel\",\"Work\"]')", []).unwrap();
+        // A label only a message carries is listed, muted.
+        assert_eq!(
+            list_labels(&conn).unwrap(),
+            vec![
+                Label {
+                    name: "Travel".into(),
+                    colour: "muted".into(),
+                    in_nav: false
+                },
+                Label {
+                    name: "Work".into(),
+                    colour: "muted".into(),
+                    in_nav: false
+                }
+            ]
+        );
+        create_label(&conn, " Launch ", "brand").unwrap();
+        assert!(
+            create_label(&conn, "launch", "ai").is_err(),
+            "names are unique, any case"
+        );
+        assert!(
+            create_label(&conn, "work", "ai").is_err(),
+            "a carried label counts too"
+        );
+        assert!(create_label(&conn, "", "ai").is_err());
+        assert!(
+            create_label(&conn, "Other", "pink").is_err(),
+            "only the interface's colours"
+        );
+        assert_eq!(
+            list_labels(&conn).unwrap()[0],
+            Label {
+                name: "Launch".into(),
+                colour: "brand".into(),
+                in_nav: true
+            }
+        );
+
+        rename_label(&conn, "Work", "Office").unwrap();
+        let carried: String = conn
+            .query_row("SELECT categories FROM messages WHERE id = 7", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Vec<String>>(&carried).unwrap(),
+            ["Travel", "Office"]
+        );
+        assert!(rename_label(&conn, "Office", "launch").is_err());
+
+        set_label_colour(&conn, "Travel", "danger").unwrap();
+        set_label_colour(&conn, "Launch", "success").unwrap();
+        assert!(set_label_colour(&conn, "Launch", "red").is_err());
+        let names: Vec<(String, String, bool)> = list_labels(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|l| (l.name, l.colour, l.in_nav))
+            .collect();
+        // Only the label made here is listed in the navigation.
+        assert_eq!(
+            names,
+            [
+                ("Office".into(), "muted".into(), false),
+                ("Launch".into(), "success".into(), true),
+                ("Travel".into(), "danger".into(), false)
+            ]
+        );
+    }
+}

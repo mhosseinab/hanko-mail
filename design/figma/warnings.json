@@ -1,0 +1,87 @@
+{
+ "screen": "warnings",
+ "frame": "33:3263",
+ "darkFrame": "43:5659",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "33:3317",
+   "name": "Message list",
+   "type": "FRAME",
+   "x": 220,
+   "y": 64,
+   "width": 340,
+   "height": 896,
+   "component": null,
+   "fill": "bg/surface",
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "33:3385",
+   "name": "Sender details",
+   "type": "FRAME",
+   "x": 592,
+   "y": 293,
+   "width": 816,
+   "height": 44,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "33:3394",
+   "name": "Email body",
+   "type": "FRAME",
+   "x": 592,
+   "y": 641,
+   "width": 816,
+   "height": 180,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "33:3598",
+   "name": "Banner/This message may not be from who it says",
+   "type": "INSTANCE",
+   "x": 592,
+   "y": 357,
+   "width": 816,
+   "height": 88,
+   "component": "Banner/Tone=Danger",
+   "fill": "status/danger-surface",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "33:3615",
+   "name": "Banner/Images from the internet are hidden",
+   "type": "INSTANCE",
+   "x": 592,
+   "y": 465,
+   "width": 816,
+   "height": 68,
+   "component": "Banner/Tone=Warning",
+   "fill": "status/warning-surface",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "33:3643",
+   "name": "Banner/This is a mailing list",
+   "type": "INSTANCE",
+   "x": 592,
+   "y": 553,
+   "width": 816,
+   "height": 68,
+   "component": "Banner/Tone=Info",
+   "fill": "bg/subtle",
+   "stroke": null,
+   "radius": 12.0
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "screen": "narrow-whats-new",
+ "frame": "43:4720",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "43:4747",
+   "name": "Sheet/What’s new",
+   "type": "FRAME",
+   "x": 0,
+   "y": 427,
+   "width": 390,
+   "height": 417,
+   "component": null,
+   "fill": "bg/surface",
+   "stroke": null,
+   "radius": "mixed"
+  }
+ ]
+}

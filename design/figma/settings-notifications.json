@@ -1,0 +1,113 @@
+{
+ "screen": "settings-notifications",
+ "frame": "29:2708",
+ "darkFrame": "43:5316",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "29:2884",
+   "name": "New mail",
+   "type": "FRAME",
+   "x": 268,
+   "y": 200,
+   "width": 1124,
+   "height": 357,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "29:2887",
+   "name": "Tell me about new mail",
+   "type": "INSTANCE",
+   "x": 293,
+   "y": 241,
+   "width": 1074,
+   "height": 76,
+   "component": "Setting row",
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:2894",
+   "name": "Show the sender and subject",
+   "type": "INSTANCE",
+   "x": 293,
+   "y": 318,
+   "width": 1074,
+   "height": 76,
+   "component": "Setting row",
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:2903",
+   "name": "Personal",
+   "type": "FRAME",
+   "x": 293,
+   "y": 395,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:2910",
+   "name": "Work",
+   "type": "FRAME",
+   "x": 293,
+   "y": 472,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:2914",
+   "name": "In the background",
+   "type": "FRAME",
+   "x": 268,
+   "y": 581,
+   "width": 1124,
+   "height": 203,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "29:2917",
+   "name": "Keep running when the window is closed",
+   "type": "INSTANCE",
+   "x": 293,
+   "y": 622,
+   "width": 1074,
+   "height": 76,
+   "component": "Setting row",
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:2924",
+   "name": "Start HankoMail when I sign in",
+   "type": "INSTANCE",
+   "x": 293,
+   "y": 699,
+   "width": 1074,
+   "height": 76,
+   "component": "Setting row",
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

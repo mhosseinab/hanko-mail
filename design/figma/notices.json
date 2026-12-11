@@ -1,0 +1,61 @@
+{
+ "screen": "notices",
+ "frame": "31:3253",
+ "darkFrame": "43:6124",
+ "width": 640,
+ "height": 508,
+ "nodes": [
+  {
+   "id": "31:3258",
+   "name": "Toast/Sending in 10 seconds.",
+   "type": "INSTANCE",
+   "x": 32,
+   "y": 156,
+   "width": 238,
+   "height": 44,
+   "component": "Toast",
+   "fill": "text/primary",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "31:3263",
+   "name": "Toast/4 conversations archived",
+   "type": "INSTANCE",
+   "x": 32,
+   "y": 248,
+   "width": 255,
+   "height": 44,
+   "component": "Toast",
+   "fill": "text/primary",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "31:3268",
+   "name": "Toast/Couldn’t send “Re: Launc",
+   "type": "INSTANCE",
+   "x": 32,
+   "y": 340,
+   "width": 515,
+   "height": 44,
+   "component": "Toast",
+   "fill": "text/primary",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "31:3273",
+   "name": "Toast/HankoMail 0.3.0 is ready.",
+   "type": "INSTANCE",
+   "x": 32,
+   "y": 432,
+   "width": 263,
+   "height": 44,
+   "component": "Toast",
+   "fill": "text/primary",
+   "stroke": null,
+   "radius": 12.0
+  }
+ ]
+}

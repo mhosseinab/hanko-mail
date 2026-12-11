@@ -1,0 +1,114 @@
+[package]
+name = "hankomail"
+version = "0.2.1"
+description = "An open-source desktop mail client"
+license = "GPL-3.0-or-later"
+edition = "2021"
+rust-version = "1.77.2"
+
+[lib]
+name = "hankomail_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = [
+    "bundled-sqlcipher-vendored-openssl",
+] }
+tokio = { version = "1.53.3", features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "time",
+    "sync",
+    "io-util",
+] }
+async-imap = { version = "0.11.3", default-features = false, features = [
+    "runtime-tokio",
+] }
+tokio-rustls = { version = "0.26", default-features = false, features = [
+    "ring",
+    "tls12",
+    "logging",
+] }
+rustls-pki-types = "1.16.0"
+webpki-roots = "1.0.12"
+futures = "0.3.34"
+mail-parser = { version = "0.11.9", features = ["full_encoding"] }
+ammonia = "4.0.3"
+# Passwords live in the system store: the secret service on Linux, the Keychain on macOS,
+# the Credential Manager on Windows.
+keyring = { version = "3.6.3", features = [
+    "async-secret-service",
+    "tokio",
+    "crypto-rust",
+    "apple-native",
+    "windows-native",
+] }
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+tauri-plugin-opener = "2.5.5"
+lettre = { version = "0.11", default-features = false, features = [
+    "builder",
+    "smtp-transport",
+    "tokio1",
+    "tokio1-rustls",
+    "rustls",
+    "ring",
+    "webpki-roots",
+] }
+# File dialogs go through the XDG desktop portal on Linux, so the file picker the
+# user chose for their desktop opens (GNOME, KDE, or any other portal backend).
+# The default "gtk3" feature always draws GTK's own picker inside the app.
+tauri-plugin-dialog = { version = "2.7.3", default-features = false, features = [
+    "xdg-portal",
+] }
+sha2 = "0.10.9"
+base64 = "0.23.1"
+getrandom = "0.3.4"
+reqwest = { version = "0.13.3", default-features = false, features = [
+    "rustls-no-provider",
+    "form",
+    "json",
+] }
+# What is masked before text goes to a model (guard.rs): patterns, a check that a phone
+# number is a real one, and a fast search for the names the mailbox already knows.
+regex = "1.13.1"
+phonenumber = "0.3.10"
+aho-corasick = "1.1.5"
+tauri-plugin-notification = "2.4.0"
+tauri-plugin-single-instance = "2.4.5"
+# Installs signed updates where the system has no package manager for it (AppImage, Windows, macOS).
+tauri-plugin-updater = "2"
+
+# Start at login. Linux writes its own autostart entry (src/autostart.rs).
+# Told about sleep and network changes (network.rs). Already part of the Linux build through GTK.
+# zbus asks the desktop portal whether it offers a file chooser (check_file_dialog in lib.rs).
+# Already part of the Linux build through Tauri's plugins.
+[target.'cfg(target_os = "linux")'.dependencies]
+gio = "0.18"
+zbus = "5"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+tauri-plugin-autostart = "2"
+
+[dev-dependencies]
+# Writes the TypeScript types of the command boundary (src/backend/generated.ts) during `cargo test`.
+ts-rs = "12"
+# Paused clocks for the tests of connection time limits.
+tokio = { version = "1.53.3", features = ["test-util"] }
+# A certificate for the test TLS server.
+rcgen = { version = "0.13", default-features = false, features = [
+    "ring",
+    "pem",
+] }
+# For the test that checks published updates against the update key.
+minisign-verify = "0.2"
+
+[[bench]]
+name = "engine"
+harness = false

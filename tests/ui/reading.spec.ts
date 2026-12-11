@@ -1,0 +1,49 @@
+// R2-4: the reading pane — links leave through openLink, hidden images are not fetched, keys and paging.
+import { test, expect, type Page } from "@playwright/test";
+
+type Win = { hankomail: { store: { getState: () => { selectMessage: (id: number) => Promise<void>; items: { id: number; unread: boolean }[] } } }; opened?: string };
+const pane = (page: Page) => page.getByRole("region", { name: "Reading" });
+
+async function open(page: Page, id: number, watch?: (url: string) => void) {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  if (watch) page.on("request", (r) => watch(r.url()));
+  await page.goto("/?screen=inbox&theme=light");
+  await page.evaluate(() => (window.open = ((u: string) => (((window as unknown as Win).opened = u), null)) as typeof window.open));
+  await page.evaluate((id) => (window as unknown as Win).hankomail.store.getState().selectMessage(id), id);
+}
+
+test("reading: a link in the body opens through openLink and the frame stays on the message", async ({ page }) => {
+  await open(page, 7);
+  const frame = page.frameLocator("iframe[title=Message]");
+  await frame.getByText("Read the full notes").click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).opened)).toBe("https://northstar.example/notes/december-2026");
+  await expect(frame.getByText("A quieter workspace, a clearer inbox")).toBeVisible();
+});
+
+test("reading: with images hidden, no remote image is requested", async ({ page }) => {
+  // Counted where a request would leave the browser: the frame's policy stops them before that
+  // (Chromium still reports them as requests that failed with "csp").
+  const asked: string[] = [];
+  await page.route("https://images.northstar.example/**", (r) => (asked.push(r.request().url()), r.abort()));
+  await open(page, 7);
+  await expect(page.frameLocator("iframe[title=Message]").getByText("Pinned mail stays put")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(asked).toEqual([]);
+});
+
+test("reading: ctrl-u marks the open message unread and its row changes", async ({ page }) => {
+  await open(page, 1);
+  await page.locator("body").click({ position: { x: 1000, y: 700 } });
+  await page.keyboard.press("Control+u");
+  await expect.poll(() => page.evaluate(() => (window as unknown as Win).hankomail.store.getState().items.find((m) => m.id === 1)?.unread)).toBe(true);
+});
+
+test("reading: next and previous follow the list", async ({ page }) => {
+  await open(page, 1);
+  await expect(pane(page).getByText("1 of 24")).toBeVisible();
+  await pane(page).getByRole("button", { name: "Next message" }).click();
+  await expect(pane(page).getByRole("heading", { name: "Design review moved to 14:00" })).toBeVisible();
+  await expect(pane(page).getByText("2 of 24")).toBeVisible();
+  await pane(page).getByRole("button", { name: "Previous message" }).click();
+  await expect(pane(page).getByRole("heading", { name: "Launch checklist — final review" })).toBeVisible();
+});

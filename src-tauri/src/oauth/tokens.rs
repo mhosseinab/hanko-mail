@@ -1,0 +1,236 @@
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::Deserialize;
+
+use super::config::{
+    Config, GMAIL_SCOPE, GOOGLE_TOKEN_URL, MICROSOFT_TOKEN_URL, OUTLOOK_REFRESH_SCOPE,
+};
+use super::id_token::{validate_direct_id_token, Identity};
+use crate::error::{Error, Result};
+use crate::model::Provider;
+
+pub(super) const MAX_TOKEN_RESPONSE_BYTES: usize = 64 * 1024;
+
+#[derive(Deserialize)]
+pub struct Tokens {
+    pub access_token: String,
+    /// Google sends one at sign-in only. Microsoft sends a new one with every refresh.
+    #[serde(default)]
+    pub refresh_token: Option<String>,
+    /// Seconds until the access token expires.
+    #[serde(default)]
+    pub expires_in: i64,
+    #[serde(default)]
+    token_type: String,
+    #[serde(default)]
+    scope: Option<String>,
+    /// Only read inside the direct token-endpoint exchange, after validating its claims.
+    #[serde(default)]
+    pub(super) id_token: Option<String>,
+    #[serde(skip)]
+    identity: Option<Identity>,
+}
+
+impl Tokens {
+    /// The address the user signed in with, which is the name the mail server knows them by.
+    /// It can differ from the address typed in HankoMail: a Microsoft account made with a
+    /// Gmail address signs in to its Outlook mailbox under that Gmail address.
+    /// This is populated only by exchange_code after validation, never by merely decoding a JWT.
+    /// It is a mailbox login hint; the mail server must still authorize access to that mailbox.
+    pub fn signed_in_as(&self) -> Option<String> {
+        self.identity.as_ref().map(|i| i.address.clone())
+    }
+
+    /// True when the validated identity is a personal Microsoft account.
+    pub fn signed_in_personal(&self) -> bool {
+        self.identity.as_ref().is_some_and(|i| i.personal)
+    }
+
+    /// The person's name from the same validated identity, if the provider gave one.
+    pub fn signed_in_name(&self) -> Option<String> {
+        self.identity.as_ref().and_then(|i| i.name.clone())
+    }
+}
+
+fn http() -> Result<reqwest::Client> {
+    // reqwest is built without a bundled crypto provider; use the same one as the mail connections.
+    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    Ok(reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .https_only(!cfg!(test))
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30))
+        .build()?)
+}
+
+/// Fixed provider endpoints are part of the trust boundary for direct TLS validation.
+pub(super) fn check_token_endpoint(config: &Config) -> Result<()> {
+    let expected = match config.provider {
+        Provider::Google => GOOGLE_TOKEN_URL,
+        Provider::Microsoft => MICROSOFT_TOKEN_URL,
+    };
+    if config.token_url == expected {
+        return Ok(());
+    }
+    // Local mock endpoints exist only in the test binary, never in a shipped app.
+    #[cfg(test)]
+    if let Ok(url) = reqwest::Url::parse(&config.token_url) {
+        if url.scheme() == "http"
+            && url.host_str() == Some("127.0.0.1")
+            && url.port().is_some()
+            && url.path() == "/token"
+            && url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+        {
+            return Ok(());
+        }
+    }
+    Err(Error(
+        "The sign-in token endpoint is not a trusted provider endpoint.".into(),
+    ))
+}
+
+async fn token_request(config: &Config, form: &[(&str, &str)]) -> Result<Tokens> {
+    check_token_endpoint(config)?;
+    let mut form = form.to_vec();
+    form.push(("client_id", config.client_id.as_str()));
+    if !config.client_secret.is_empty() {
+        form.push(("client_secret", config.client_secret.as_str()));
+    }
+    let mut response = http()?.post(&config.token_url).form(&form).send().await?;
+    let status = response.status();
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len() + chunk.len() > MAX_TOKEN_RESPONSE_BYTES {
+            return Err(Error(
+                "The sign-in provider returned an oversized response.".into(),
+            ));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    if !status.is_success() {
+        let detail: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+        let name = config.provider.name();
+        // The saved sign-in was cancelled: a changed password, access removed, or months without use.
+        if detail.get("error").and_then(|v| v.as_str()) == Some("invalid_grant")
+            && form.contains(&("grant_type", "refresh_token"))
+        {
+            return Err(Error(format!("{name} no longer accepts the saved sign-in for this account. Remove the account and add it again.")));
+        }
+        // Never expose arbitrary provider response bodies: they can contain credentials or PII.
+        return Err(Error(format!("{name} refused the sign-in ({status}). Check the app's sign-in settings and try again.")));
+    }
+    let mut tokens: Tokens = serde_json::from_slice(&body)
+        .map_err(|_| Error("The sign-in provider returned an invalid token response.".into()))?;
+    if tokens.access_token.is_empty()
+        || tokens.access_token.contains(char::is_control)
+        || !tokens.token_type.eq_ignore_ascii_case("Bearer")
+        || !(1..=31 * 24 * 60 * 60).contains(&tokens.expires_in)
+    {
+        return Err(Error(
+            "The sign-in provider returned an invalid access token or expiry.".into(),
+        ));
+    }
+    // An empty refresh token must never overwrite a working one in the keyring.
+    if tokens.refresh_token.as_deref() == Some("") {
+        tokens.refresh_token = None;
+    }
+    if let Some(scope) = &tokens.scope {
+        let granted: Vec<_> = scope.split_whitespace().collect();
+        let has_mail_access = match config.provider {
+            Provider::Google => granted.contains(&GMAIL_SCOPE),
+            Provider::Microsoft => ["IMAP.AccessAsUser.All", "SMTP.Send"]
+                .iter()
+                .all(|required| {
+                    granted.iter().any(|scope| {
+                        // Both URLs identify Microsoft's Exchange service. Never accept a
+                        // Graph permission (Mail.Read/Mail.Send) as IMAP/SMTP authorization.
+                        let permission = scope
+                            .strip_prefix("https://outlook.office.com/")
+                            .or_else(|| scope.strip_prefix("https://outlook.office365.com/"))
+                            .unwrap_or(scope);
+                        permission == *required
+                    })
+                }),
+        };
+        if !has_mail_access {
+            return Err(Error(
+                "Mail access was not granted. Sign in again and allow reading and sending mail."
+                    .into(),
+            ));
+        }
+    }
+    Ok(tokens)
+}
+
+pub async fn exchange_code(
+    config: &Config,
+    code: &str,
+    verifier: &str,
+    redirect_uri: &str,
+    expected_nonce: &str,
+) -> Result<Tokens> {
+    let form = [
+        ("code", code),
+        ("code_verifier", verifier),
+        ("grant_type", "authorization_code"),
+        ("redirect_uri", redirect_uri),
+    ];
+    let mut tokens = token_request(config, &form).await?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    // The identity is only a login hint: the mail server checks it against the access token,
+    // and PKCE already binds the code to this request. An identity that is missing or fails
+    // validation (a wrong clock, say) leaves the hint unknown instead of failing sign-in.
+    tokens.identity = tokens.id_token.take().and_then(|id_token| {
+        validate_direct_id_token(config, &id_token, expected_nonce, now)
+            .ok()
+            .flatten()
+    });
+    Ok(tokens)
+}
+
+pub async fn refresh(config: &Config, refresh_token: &str) -> Result<Tokens> {
+    // Microsoft's v2.0 endpoint can refuse a renewal without a scope, or answer one for
+    // another resource, so it gets the mail scopes every account has approved. Google
+    // renews the original grant and needs none (RFC 6749 section 6).
+    let mut form = vec![
+        ("refresh_token", refresh_token),
+        ("grant_type", "refresh_token"),
+    ];
+    if config.provider == Provider::Microsoft {
+        form.push(("scope", OUTLOOK_REFRESH_SCOPE));
+    }
+    let mut tokens = token_request(config, &form).await?;
+    // Refresh does not change the stored mailbox identity. Never interpret a refresh
+    // response's ID token without the original nonce/subject binding.
+    tokens.id_token = None;
+    Ok(tokens)
+}
+
+/// Ask the provider to cancel a token, so it stops working for good. Used when an
+/// account is removed: deleting the keyring copy alone leaves the token valid.
+/// Only Google offers this; for Microsoft nothing is sent.
+pub async fn revoke(provider: Provider, token: &str) -> Result<()> {
+    if provider != Provider::Google {
+        return Ok(());
+    }
+    let response = http()?
+        .post("https://oauth2.googleapis.com/revoke")
+        .form(&[("token", token)])
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Err(Error(format!(
+            "Google did not revoke the sign-in ({}).",
+            response.status()
+        )));
+    }
+    Ok(())
+}
+
+/// The SASL XOAUTH2 initial response for IMAP.
+pub fn xoauth2(user: &str, access_token: &str) -> String {
+    format!("user={user}\x01auth=Bearer {access_token}\x01\x01")
+}

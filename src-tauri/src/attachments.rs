@@ -1,0 +1,305 @@
+//! Attachments: reading one from the server, saving it, and the private temporary copies that
+//! are handed to another program. The file dialogs and the opener are Tauri's and live in
+//! `commands/messages.rs`; what is decided here has no window in it.
+
+use std::time::Duration;
+
+use crate::db;
+use crate::error::{Error, Result};
+use crate::imap;
+use crate::now;
+use crate::parse;
+use crate::sessions::{return_session, take_session};
+use crate::state::AppState;
+
+/// The complete original message, fetched from the server.
+pub(crate) async fn fetch_raw(state: &AppState, id: i64) -> Result<Vec<u8>> {
+    let location = db::location(&state.conn(), id)?.ok_or(Error(
+        "This message is still being moved. Try again in a moment.".into(),
+    ))?;
+    let mut session = take_session(state, location.account_id).await?;
+    session.select(&location.folder_path).await?;
+    let fetched = imap::fetch(&mut session, &location.uid.to_string(), "(UID BODY.PEEK[])").await?;
+    let raw = fetched.first().and_then(|f| f.body()).map(<[u8]>::to_vec);
+    return_session(state, location.account_id, session).await;
+    raw.ok_or(Error("This message is no longer on the server.".into()))
+}
+
+/// On Linux the file dialogs go through the XDG desktop portal, with zenity as the dialog
+/// library's fallback. With neither, a dialog would silently not open: say what is missing.
+pub fn check_file_dialog() -> Result<()> {
+    #[cfg(target_os = "linux")]
+    if !portal_file_chooser() && !zenity_installed() {
+        return Err(Error(
+            "No file dialog is available. Install xdg-desktop-portal and a portal for your desktop, such as xdg-desktop-portal-gtk, then try again.".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether the desktop portal offers a file chooser. Asking starts the portal if it is not running.
+#[cfg(target_os = "linux")]
+fn portal_file_chooser() -> bool {
+    let Ok(bus) = zbus::blocking::Connection::session() else {
+        return false;
+    };
+    bus.call_method(
+        Some("org.freedesktop.portal.Desktop"),
+        "/org/freedesktop/portal/desktop",
+        Some("org.freedesktop.DBus.Properties"),
+        "Get",
+        &("org.freedesktop.portal.FileChooser", "version"),
+    )
+    .is_ok()
+}
+
+#[cfg(target_os = "linux")]
+fn zenity_installed() -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join("zenity").is_file()))
+}
+
+/// File types HankoMail hands to another program: documents, pictures, sound, video
+/// and archives. The name and content of an attachment are chosen by the sender, so
+/// everything else (programs, scripts, web pages, installers, files without a type)
+/// can only be saved, never opened from here. Old Office formats (`.doc`, `.xls`, `.ppt`)
+/// can carry macros and `.rtf` is a common carrier of exploits, so they are saved first too.
+const OPENABLE: &[&str] = &[
+    "pdf", "txt", "csv", "tsv", "md", "log", "ics", "vcf", "eml", "epub", "docx", "xlsx", "pptx",
+    "odt", "ods", "odp", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "avif",
+    "mp3", "wav", "ogg", "oga", "flac", "m4a", "opus", "mp4", "m4v", "mkv", "webm", "mov", "avi",
+    "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar",
+];
+
+/// Write `data` to `path` readable by this user only, from the first byte: the folders
+/// are created private and the file is created private, not changed afterwards. The
+/// copy is not encrypted. (On Windows the cache folder is already private to the user.)
+fn write_private(
+    dir: &std::path::Path,
+    path: &std::path::Path,
+    data: &[u8],
+) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut folders = std::fs::DirBuilder::new();
+    folders.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        folders.mode(0o700);
+        folders.create(dir)?;
+        // Folders made earlier, or by an older version, are made private too.
+        for folder in [dir.parent(), Some(dir)].into_iter().flatten() {
+            std::fs::set_permissions(folder, std::fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    #[cfg(not(unix))]
+    folders.create(dir)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    // A file that was already there keeps its old mode when opened: set it before writing.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(data)
+}
+
+/// How long an opened attachment stays in the temporary folder.
+const OPENED_FOR: Duration = Duration::from_secs(30 * 60);
+
+/// Remove opened attachments that have been lying around for a while.
+/// Called often; looks at the folder about once a minute.
+pub fn remove_old_opened(opened: Result<std::path::PathBuf>) {
+    static LAST: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+    if now() - LAST.load(std::sync::atomic::Ordering::Relaxed) < 60 {
+        return;
+    }
+    LAST.store(now(), std::sync::atomic::Ordering::Relaxed);
+    let Ok(entries) = opened.and_then(|dir| Ok(std::fs::read_dir(dir)?)) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > OPENED_FOR);
+        if old {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// One attachment of a message (by its position), fetched from the server.
+pub async fn read_attachment(state: &AppState, id: i64, index: usize) -> Result<Vec<u8>> {
+    let raw = fetch_raw(state, id).await?;
+    parse::attachment_bytes(&raw, index).ok_or(Error("That attachment could not be read.".into()))
+}
+
+/// Write an attachment where the user chose to save it.
+pub async fn write_attachment(
+    state: &AppState,
+    id: i64,
+    index: usize,
+    path: &std::path::Path,
+) -> Result<()> {
+    let data = read_attachment(state, id, index).await?;
+    tokio::fs::write(path, data)
+        .await
+        .map_err(|e| Error(format!("Could not save the file: {e}")))
+}
+
+/// Write the whole message where the user chose to save it.
+pub async fn write_message(state: &AppState, id: i64, path: &std::path::Path) -> Result<()> {
+    let raw = fetch_raw(state, id).await?;
+    tokio::fs::write(path, raw)
+        .await
+        .map_err(|e| Error(format!("Could not save the file: {e}")))
+}
+
+/// Write one attachment to a private temporary folder so another program can open it. Returns
+/// the file's path and the name it was given. `opened` is the folder for all opened attachments.
+pub async fn write_opened(
+    state: &AppState,
+    id: i64,
+    index: usize,
+    name: String,
+    opened: Result<std::path::PathBuf>,
+) -> Result<(std::path::PathBuf, String)> {
+    // Only the file name itself: a name from a message must never choose the folder.
+    let name = std::path::Path::new(&name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("attachment")
+        .to_string();
+    let extension = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if !OPENABLE.contains(&extension.as_str()) {
+        return Err(Error(format!("For your safety HankoMail does not open this kind of file from mail. Save {name} first if you trust the sender.")));
+    }
+    let data = read_attachment(state, id, index).await?;
+    let dir = opened?.join(format!("{id}-{index}"));
+    let path = dir.join(&name);
+    let target = path.clone();
+    tokio::task::spawn_blocking(move || write_private(&dir, &target, &data))
+        .await?
+        .map_err(|e| Error(format!("Could not write the file: {e}")))?;
+    Ok((path, name))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{write_private, OPENABLE};
+
+    /// A folder of its own under the system's temporary one, empty and removed by the caller.
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("hankomail-s1-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn only_documents_and_media_open_from_mail() {
+        for no in [
+            "html",
+            "htm",
+            "svg",
+            "desktop",
+            "sh",
+            "exe",
+            "jar",
+            "js",
+            "flatpakref",
+            "docm",
+            "doc",
+            "xls",
+            "ppt",
+            "rtf",
+            "",
+        ] {
+            assert!(!OPENABLE.contains(&no), "{no}");
+        }
+        assert!(
+            OPENABLE.contains(&"pdf") && OPENABLE.contains(&"docx") && OPENABLE.contains(&"png")
+        );
+    }
+
+    #[test]
+    fn opened_attachments_are_private_from_the_start() {
+        let base = std::env::temp_dir().join(format!("hankomail-test-{}", std::process::id()));
+        let dir = base.join("opened-attachments").join("1-0");
+        let path = dir.join("letter.pdf");
+        super::write_private(&dir, &path, b"secret").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"secret");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode =
+                |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600);
+            assert_eq!(mode(&dir), 0o700);
+            assert_eq!(mode(dir.parent().unwrap()), 0o700);
+        }
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn private_files_replace_older_looser_ones() {
+        let base = scratch("private");
+        let dir = base.join("opened").join("7-1");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.txt");
+        std::fs::write(&path, b"a much longer earlier content").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for p in [&dir, dir.parent().unwrap()] {
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        }
+        write_private(&dir, &path, b"new").unwrap();
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            b"new",
+            "truncated, not overwritten in place"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode =
+                |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&path), 0o600);
+            assert_eq!(mode(&dir), 0o700);
+            assert_eq!(mode(dir.parent().unwrap()), 0o700);
+            // Only the folder and its parent are made private, not the one above.
+            assert_ne!(mode(&base), 0o700);
+        }
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn a_private_file_that_cannot_be_written_is_an_error() {
+        let base = scratch("private-fails");
+        let blocker = base.join("file");
+        std::fs::write(&blocker, b"x").unwrap();
+        // The folder to make is a file.
+        assert!(write_private(&blocker, &blocker.join("a.txt"), b"x").is_err());
+        // The file to make is a folder.
+        let dir = base.join("dir");
+        std::fs::create_dir_all(dir.join("inside")).unwrap();
+        assert!(write_private(&dir, &dir.join("inside"), b"x").is_err());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+}

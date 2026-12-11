@@ -1,0 +1,31 @@
+// The list as drawn: a Pinned group, then a group per day ("Today", "Yesterday", …).
+import { groupLabel, listTime } from "../../lib/dates";
+import type { MessageSummary } from "../../types";
+
+type ListEntry = { kind: "group"; label: string } | { kind: "row"; message: MessageSummary };
+
+export function entries(items: MessageSummary[], pinned: MessageSummary[], now: Date, searching: boolean): ListEntry[] {
+  const out: ListEntry[] = [];
+  if (!searching && pinned.length) {
+    out.push({ kind: "group", label: "Pinned" });
+    for (const m of pinned) out.push({ kind: "row", message: m });
+  }
+  let last = "";
+  for (const m of searching ? items : items.filter((x) => !x.pinned)) {
+    const label = groupLabel(new Date(m.date * 1000), now);
+    if (label !== last) out.push({ kind: "group", label });
+    last = label;
+    out.push({ kind: "row", message: m });
+  }
+  return out;
+}
+
+export const timeOf = (m: MessageSummary, now: Date) => listTime(new Date(m.date * 1000), now);
+export const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase() || "?";

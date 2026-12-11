@@ -1,0 +1,10 @@
+{
+  "productName": "HankoMail",
+  "bundle": {
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

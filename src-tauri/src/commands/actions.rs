@@ -1,0 +1,348 @@
+//! The commands that change mail: flags, moves, deletes, snooze, blocking and labels. Each
+//! writes to the database first, queues what the server must replay, wakes the account's
+//! session, and only then tells the window. The order matters: the window re-reads on the
+//! event, and the wake must already be scheduled.
+
+use std::time::Duration;
+
+use tauri::{AppHandle, State};
+
+use crate::db::{self, Db};
+use crate::error::{Error, Result};
+use crate::events::Events;
+use crate::sessions::{return_session, take_session};
+use crate::state::AppState;
+use crate::sync_loop::wake_later;
+use crate::{actions, blocked, model, now, settings, sync};
+
+/// Block the sender of a message (or everyone at their domain): their inbox mail
+/// moves to Junk now, and new mail from them goes there as it arrives.
+/// Returns ids that `undo_moves` accepts for a few seconds (for the moves, not the block).
+#[tauri::command]
+pub fn block_sender(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    whole_domain: bool,
+) -> Result<Vec<i64>> {
+    let ids = {
+        let conn = state.conn();
+        let address: String = conn.query_row(
+            "SELECT from_address FROM messages WHERE id = ?1",
+            [id],
+            |r| r.get(0),
+        )?;
+        let entry = blocked::entry_for(&address, whole_domain)
+            .ok_or(Error("This message has no sender address to block.".into()))?;
+        let mut entries = blocked::list(&conn)?;
+        if !entries.contains(&entry) {
+            entries.push(entry.clone());
+            blocked::save(&conn, &entries)?;
+        }
+        blocked::inbox_messages(&conn, &entry)?
+    };
+    let accounts = accounts_of(&state.db, &ids);
+    let mut ops = Vec::new();
+    for id in &ids {
+        // An account without a Junk folder keeps the message where it is.
+        ops.extend(
+            actions::move_to_role(&state.db, *id, "junk", now())
+                .ok()
+                .flatten(),
+        );
+    }
+    Events::new(&app).mail_changed(0);
+    wake_later(
+        &app,
+        accounts,
+        Duration::from_secs(actions::UNDO_WINDOW as u64 + 1),
+    );
+    Ok(ops)
+}
+
+/// Change read, flagged or pinned. Applied locally first, then sent to the server.
+#[tauri::command]
+pub async fn set_flags(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    unread: Option<bool>,
+    flagged: Option<bool>,
+    pinned: Option<bool>,
+) -> Result<()> {
+    let location = {
+        let conn = state.conn();
+        db::set_local_flags(&conn, id, unread, flagged, pinned)?;
+        db::location(&conn, id)?
+    };
+    // A message that is still being moved has no server copy to update yet, but lists still need refreshing.
+    let Some(location) = location else {
+        Events::new(&app).mail_changed(0);
+        return Ok(());
+    };
+    Events::new(&app).mail_changed(location.account_id);
+    if unread.is_none() && flagged.is_none() {
+        return Ok(()); // pinning is local only
+    }
+    // Send to the server now; if that is not possible (offline), queue it for the next sync.
+    let mut changes = Vec::new();
+    if let Some(unread) = unread {
+        changes.push(("\\Seen", !unread));
+    }
+    if let Some(flagged) = flagged {
+        changes.push(("\\Flagged", flagged));
+    }
+    let mut session = take_session(&state, location.account_id).await.ok();
+    for (flag, on) in changes {
+        let sent = match session.as_mut() {
+            Some(s) => sync::store_flag(s, &location.folder_path, location.uid, flag, on)
+                .await
+                .is_ok(),
+            None => false,
+        };
+        if !sent {
+            session = None;
+            let payload = serde_json::json!({ "srcPath": location.folder_path, "uid": location.uid, "flag": flag, "on": on });
+            db::enqueue_op(&state.conn(), location.account_id, "flag", &payload, 0)?;
+        }
+    }
+    if let Some(session) = session {
+        return_session(&state, location.account_id, session).await;
+    }
+    Ok(())
+}
+
+/// Change read or flagged on several messages at once (a bulk action), one after another.
+#[tauri::command]
+pub async fn set_flags_many(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+    unread: Option<bool>,
+    flagged: Option<bool>,
+) -> Result<()> {
+    for id in ids {
+        set_flags(app.clone(), state.clone(), id, unread, flagged, None).await?;
+    }
+    Ok(())
+}
+
+// ---------- moving, deleting, conversations ----------
+
+pub fn accounts_of(db: &Db, ids: &[i64]) -> Vec<i64> {
+    let conn = db::lock(db);
+    let mut out: Vec<i64> = ids
+        .iter()
+        .filter_map(|id| db::placement(&conn, *id).ok().flatten().map(|p| p.0))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Move messages to a folder (by id) or to a role such as "archive".
+/// Returns ids that `undo_moves` accepts for a few seconds.
+#[tauri::command]
+pub fn move_messages(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+    folder_id: Option<i64>,
+    role: Option<String>,
+) -> Result<Vec<i64>> {
+    let accounts = accounts_of(&state.db, &ids);
+    let mut ops = Vec::new();
+    for id in &ids {
+        let op = match (folder_id, &role) {
+            (Some(folder), _) => actions::move_to_folder(&state.db, *id, folder, now())?,
+            (None, Some(role)) => actions::move_to_role(&state.db, *id, role, now())?,
+            (None, None) => return Err(Error("No destination folder given.".into())),
+        };
+        ops.extend(op);
+    }
+    for account in &accounts {
+        Events::new(&app).mail_changed(*account);
+    }
+    wake_later(
+        &app,
+        accounts,
+        Duration::from_secs(actions::UNDO_WINDOW as u64 + 1),
+    );
+    Ok(ops)
+}
+
+/// Delete messages: to Deleted items, or permanently when already there.
+#[tauri::command]
+pub fn delete_messages(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+) -> Result<Vec<i64>> {
+    let accounts = accounts_of(&state.db, &ids);
+    let mut ops = Vec::new();
+    for id in &ids {
+        ops.extend(actions::delete(&state.db, *id, now())?);
+    }
+    for account in &accounts {
+        Events::new(&app).mail_changed(*account);
+    }
+    wake_later(
+        &app,
+        accounts,
+        Duration::from_secs(actions::UNDO_WINDOW as u64 + 1),
+    );
+    Ok(ops)
+}
+
+/// Undo moves that have not been sent to the server yet. Returns how many were undone.
+#[tauri::command]
+pub fn undo_moves(app: AppHandle, state: State<'_, AppState>, ops: Vec<i64>) -> Result<u32> {
+    let mut undone = 0;
+    for op in ops {
+        if actions::undo(&state.db, op)? {
+            undone += 1;
+        }
+    }
+    Events::new(&app).mail_changed(0);
+    Ok(undone)
+}
+
+#[tauri::command]
+pub fn set_categories(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    categories: Vec<String>,
+) -> Result<()> {
+    db::set_categories(&state.conn(), id, &categories)?;
+    Events::new(&app).mail_changed(0);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn list_labels(state: State<'_, AppState>) -> Result<Vec<model::Label>> {
+    db::list_labels(&state.conn())
+}
+
+#[tauri::command]
+pub fn create_label(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    colour: String,
+) -> Result<model::Label> {
+    let label = db::create_label(&state.conn(), &name, &colour)?;
+    Events::new(&app).mail_changed(0);
+    Ok(label)
+}
+
+#[tauri::command]
+pub fn rename_label(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    from: String,
+    to: String,
+) -> Result<()> {
+    db::rename_label(&state.conn(), &from, &to)?;
+    Events::new(&app).mail_changed(0);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn set_label_colour(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    colour: String,
+) -> Result<()> {
+    db::set_label_colour(&state.conn(), &name, &colour)?;
+    Events::new(&app).mail_changed(0);
+    Ok(())
+}
+
+/// Hide a message until `until` (Unix seconds); None brings it back now.
+#[tauri::command]
+pub fn snooze(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    until: Option<i64>,
+) -> Result<()> {
+    db::set_snooze(&state.conn(), id, until)?;
+    Events::new(&app).mail_changed(0);
+    Ok(())
+}
+
+/// Delete every message from the same sender in the same folder. Returns undo ids.
+#[tauri::command]
+pub fn sweep(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Vec<i64>> {
+    let ids = db::same_sender_in_folder(&state.conn(), id)?;
+    delete_messages(app, state, ids)
+}
+
+/// Always show this sender in Focused (or Other), now and for future mail.
+#[tauri::command]
+pub fn set_sender_focus(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    focused: bool,
+) -> Result<()> {
+    let conn = state.conn();
+    let address = db::set_sender_focus(&conn, id, focused)?;
+    let mut overrides = settings::focus_overrides(&conn)?;
+    overrides.insert(address.to_lowercase(), focused);
+    settings::set_focus_overrides(&conn, &overrides)?;
+    Events::new(&app).mail_changed(0);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::accounts_of;
+
+    #[test]
+    fn flag_and_move_commands_report_the_message_account_and_a_pending_move_reports_zero() {
+        use crate::db;
+        use crate::model::AccountSettings;
+        use crate::parse::Header;
+        let conn = crate::store::open_in_memory().unwrap();
+        let settings = AccountSettings::default();
+        let first = db::insert_account(&conn, "a@example.test", "A", "imap", &settings).unwrap();
+        let second = db::insert_account(&conn, "b@example.test", "B", "imap", &settings).unwrap();
+        let header = Header::default();
+        let mut add = |account_id: i64, uid: Option<u32>| {
+            let folder = db::upsert_folder(&conn, account_id, "INBOX", "Inbox", "inbox").unwrap();
+            db::insert_message(
+                &conn,
+                &db::NewMessage {
+                    account_id,
+                    folder_id: folder,
+                    uid,
+                    header: &header,
+                    fallback_date: 0,
+                    size: 1,
+                    unread: true,
+                    flagged: false,
+                },
+            )
+            .unwrap()
+        };
+        let on_server = add(second, Some(1));
+        let in_first = add(first, Some(1));
+        let still_moving = add(first, None);
+        // set_flags reports the account of the message's server copy...
+        db::set_local_flags(&conn, on_server, Some(false), None, None).unwrap();
+        let located = db::location(&conn, on_server).unwrap().unwrap();
+        assert_eq!(located.account_id, second);
+        // ...and 0 (every account) while the message is still being moved.
+        db::set_local_flags(&conn, still_moving, Some(false), None, None).unwrap();
+        assert!(db::location(&conn, still_moving).unwrap().is_none());
+        // move_messages and delete_messages report each account once, in order.
+        let shared: db::Db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        assert_eq!(
+            accounts_of(&shared, &[on_server, in_first, on_server]),
+            vec![first, second]
+        );
+    }
+}

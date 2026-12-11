@@ -1,0 +1,122 @@
+//! The outbox worker: sends what is due, retries failures with a growing delay, and does the
+//! once-a-second housekeeping that shares its loop. Its order of events is part of the contract:
+//! "sent copy failed" is separate from "send failed", and "outbox changed" follows either.
+
+use std::time::Duration;
+
+use tauri::{AppHandle, Manager};
+
+use crate::commands::messages::remove_old_opened_attachments;
+use crate::db;
+use crate::error::{Error, Result};
+use crate::events::{Events, SendFailed};
+use crate::sessions::{account_secret, connect_account, return_session};
+use crate::state::AppState;
+use crate::{commands, now, smtp};
+
+/// Put a copy of a sent message into the Sent folder. The connection kept from earlier
+/// may have been closed by the server while idle, so a failure is tried once more on a new one.
+async fn save_sent_copy(state: &AppState, account_id: i64, path: &str, raw: &[u8]) -> Result<()> {
+    let kept = state.interactive.lock().await.remove(&account_id);
+    if let Some(mut session) = kept {
+        if session
+            .append(path, Some("(\\Seen)"), None, raw)
+            .await
+            .is_ok()
+        {
+            return_session(state, account_id, session).await;
+            return Ok(());
+        }
+    }
+    let mut session = connect_account(state, account_id).await?;
+    session.append(path, Some("(\\Seen)"), None, raw).await?;
+    return_session(state, account_id, session).await;
+    Ok(())
+}
+
+/// Sends one queued message. The answer is a problem with the copy in Sent, if there
+/// was one: by then the message itself has gone out.
+async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> {
+    let (_, settings, secret) = account_secret(state, item.account_id).await?;
+    let smtp_settings = settings
+        .smtp
+        .clone()
+        .ok_or(Error("This account has no outgoing (SMTP) server.".into()))?;
+    smtp::send(
+        &smtp_settings,
+        &secret,
+        &item.mail_from,
+        &item.recipients,
+        &item.raw,
+    )
+    .await?;
+
+    // From here on the message is sent; problems below must not cause a second send.
+    {
+        let conn = state.conn();
+        for recipient in &item.recipients {
+            let _ = db::remember_contact(&conn, "", recipient, 5, now());
+        }
+    }
+    let sent = db::folder_by_role(&state.conn(), item.account_id, "sent")?;
+    // Gmail and Outlook file their own copy of sent mail; adding one would duplicate it.
+    if let (Some((_, path)), true) = (sent, settings.imap.is_some() && !settings.files_sent_mail())
+    {
+        if let Err(e) = save_sent_copy(state, item.account_id, &path, &item.raw).await {
+            return Ok(Some(e.0));
+        }
+    }
+    Ok(None)
+}
+
+/// Sends whatever is due in the outbox, retrying failures with a growing delay.
+pub async fn outbox_worker(app: AppHandle) {
+    let state = app.state::<AppState>();
+    loop {
+        tokio::select! { _ = tokio::time::sleep(Duration::from_secs(1)) => {}, _ = state.outbox_wake.notified() => {} }
+        remove_old_opened_attachments(&app);
+        commands::system::look_for_update(&app, false);
+        if let Ok(accounts) = db::wake_snoozed(&state.conn(), now()) {
+            for account in accounts {
+                Events::new(&app).mail_changed(account);
+            }
+        }
+        let due = match db::due_outgoing(&state.conn(), now()) {
+            Ok(due) => due,
+            Err(_) => continue,
+        };
+        for item in due {
+            match deliver(&state, &item).await {
+                Ok(copy_problem) => {
+                    if let Some(error) = copy_problem {
+                        eprintln!("Sent, but no copy was saved in Sent: {error}");
+                        Events::new(&app).sent_copy_failed(SendFailed {
+                            id: item.id,
+                            subject: item.subject.clone(),
+                            error,
+                        });
+                    }
+                    let _ = db::remove_outgoing(&state.conn(), item.id);
+                    Events::new(&app).outbox_changed(item.id);
+                    if let Some(wake) = state.wakers.lock().unwrap().get(&item.account_id) {
+                        wake.notify_one(); // pick up the copy in Sent
+                    }
+                }
+                Err(e) => {
+                    eprintln!(
+                        "Could not send a message (attempt {}): {}",
+                        item.attempts + 1,
+                        e.0
+                    );
+                    let retry_at = now() + 60 * (item.attempts + 1).min(30);
+                    let _ = db::fail_outgoing(&state.conn(), item.id, &e.0, retry_at);
+                    Events::new(&app).send_failed(SendFailed {
+                        id: item.id,
+                        subject: item.subject.clone(),
+                        error: e.0,
+                    });
+                }
+            }
+        }
+    }
+}

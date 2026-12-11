@@ -1,0 +1,22 @@
+{
+ "screen": "narrow-outbox",
+ "frame": "43:4423",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "43:4520",
+   "name": "Failed message actions",
+   "type": "FRAME",
+   "x": 0,
+   "y": 264,
+   "width": 390,
+   "height": 56,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

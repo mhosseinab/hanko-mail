@@ -1,0 +1,187 @@
+//! All SQL lives here. Functions take a plain connection and never block on the network.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use rusqlite::Connection;
+
+mod accounts;
+mod ai;
+mod contacts;
+mod drafts;
+mod folders;
+mod mailbox;
+mod messages;
+mod ops;
+mod outbox;
+mod rows;
+mod search;
+mod settings;
+mod signatures;
+
+pub use accounts::{
+    account_exists, account_identity, account_settings, auth_server, default_account_name,
+    delete_account, delete_account_messages, insert_account, learn_auth_server, list_accounts,
+    rename_account, reorder_accounts, set_sender_name, update_account,
+};
+pub use ai::{
+    ai_request_counts, ai_request_text, ai_requests, ai_summary, contact_notes,
+    contacts_with_notes, known_names, log_ai_request, recent_subjects_from, save_ai_summary,
+    set_contact_notes,
+};
+pub use contacts::{remember_contact, suggest_contacts};
+pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
+pub use folders::{
+    account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
+    folder_path, folder_uid_validity, keep_only_folders, list_folders, list_labels,
+    mark_folder_read, rename_label, set_favorite, set_folder_uid_validity, set_label_colour,
+    upsert_folder,
+};
+pub use mailbox::{
+    adopt_placeholder, body_counts, delete_uids, drop_stale_placeholders, has_body, insert_message,
+    local_uids, location, missing_bodies, save_body, unsubscribe_info, without_body, NewMessage,
+};
+pub use messages::{
+    delete_message, list_filtered, list_ids, list_messages, list_pinned, list_sorted,
+    message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
+    set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, ALL_ARCHIVE,
+    ALL_DRAFTS, ALL_FLAGGED, ALL_INBOXES, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
+};
+pub use ops::{
+    delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
+    save_rule, Op,
+};
+pub use outbox::{
+    due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now,
+    Queued,
+};
+pub use search::{search, search_ranked};
+pub use settings::{
+    announcement, forget_old_picks, get_setting, remember_picked, set_setting, setting_allowed,
+    was_picked,
+};
+pub use signatures::{
+    delete_signature, list_signatures, save_signature, set_signature_defaults, signature_defaults,
+};
+
+/// The one database connection. Lock it briefly; never hold it across an `.await`.
+pub type Db = Arc<Mutex<Connection>>;
+
+pub fn lock(db: &Db) -> MutexGuard<'_, Connection> {
+    db.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::*;
+    use rusqlite::params;
+
+    /// Two accounts with one folder of each role; one message per folder and account,
+    /// dated so that account 2's is the newer. Returns the connection.
+    fn two_accounts() -> Connection {
+        let conn = crate::store::open_in_memory().unwrap();
+        let roles = ["inbox", "sent", "drafts", "archive", "trash", "junk"];
+        for account in [1_i64, 2] {
+            conn.execute("INSERT INTO accounts (id, address, display_name, kind) VALUES (?1, ?2, 'A', 'imap')", params![account, format!("a{account}@example.com")]).unwrap();
+            for (i, role) in roles.iter().enumerate() {
+                let folder = account * 10 + i as i64;
+                conn.execute("INSERT INTO folders (id, account_id, path, name, role) VALUES (?1, ?2, ?3, ?3, ?4)", params![folder, account, role.to_uppercase(), role]).unwrap();
+                let id = folder;
+                let date = 1000 + account * 100 + i as i64;
+                conn.execute("INSERT INTO messages (id, account_id, subject, date, flagged) VALUES (?1, ?2, ?3, ?4, ?5)", params![id, account, format!("{role} {account}"), date, *role == "inbox" || *role == "trash"]).unwrap();
+                conn.execute(
+                    "INSERT INTO message_folders (message_id, folder_id, date) VALUES (?1, ?2, ?3)",
+                    params![id, folder, date],
+                )
+                .unwrap();
+            }
+        }
+        conn
+    }
+
+    fn subjects(list: &[MessageSummary]) -> Vec<String> {
+        list.iter().map(|m| m.subject.clone()).collect()
+    }
+
+    #[test]
+    fn each_unified_view_lists_both_accounts_and_only_its_role() {
+        let conn = two_accounts();
+        for (view, role) in [
+            (ALL_INBOXES, "inbox"),
+            (ALL_SENT, "sent"),
+            (ALL_DRAFTS, "drafts"),
+            (ALL_ARCHIVE, "archive"),
+            (ALL_TRASH, "trash"),
+        ] {
+            let list = list_filtered(&conn, view, None, None, 50, 0, 0).unwrap();
+            assert_eq!(
+                subjects(&list),
+                vec![format!("{role} 2"), format!("{role} 1")],
+                "view {view}"
+            );
+        }
+    }
+
+    #[test]
+    fn flagged_view_lists_flagged_mail_of_both_accounts_but_not_trash() {
+        let conn = two_accounts();
+        // Gmail-style: the flagged inbox message is also in Archive; it is listed once.
+        conn.execute(
+            "INSERT INTO message_folders (message_id, folder_id, date) VALUES (10, 13, 1110)",
+            [],
+        )
+        .unwrap();
+        let list = list_filtered(&conn, ALL_FLAGGED, None, None, 50, 0, 0).unwrap();
+        assert_eq!(subjects(&list), vec!["inbox 2", "inbox 1"]);
+    }
+
+    #[test]
+    fn snoozed_view_lists_what_the_other_views_hide() {
+        let conn = two_accounts();
+        conn.execute(
+            "UPDATE messages SET snoozed_until = 5000 WHERE id IN (13, 23)",
+            [],
+        )
+        .unwrap();
+        let snoozed = list_filtered(&conn, ALL_SNOOZED, None, None, 50, 0, 2000).unwrap();
+        assert_eq!(subjects(&snoozed), vec!["archive 2", "archive 1"]);
+        assert!(list_filtered(&conn, ALL_ARCHIVE, None, None, 50, 0, 2000)
+            .unwrap()
+            .is_empty());
+        assert!(list_filtered(&conn, ALL_SNOOZED, None, None, 50, 0, 6000)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn oldest_first_is_newest_first_reversed() {
+        let conn = two_accounts();
+        for view in [ALL_INBOXES, ALL_SENT, 10] {
+            let newest = list_sorted(&conn, view, None, None, Sort::Newest, 50, 0, 0).unwrap();
+            let mut oldest = list_sorted(&conn, view, None, None, Sort::Oldest, 50, 0, 0).unwrap();
+            oldest.reverse();
+            assert_eq!(subjects(&newest), subjects(&oldest));
+        }
+        let all = list_sorted(&conn, 10, None, None, Sort::Oldest, 50, 0, 0).unwrap();
+        assert_eq!(subjects(&all), vec!["inbox 1"]);
+    }
+
+    #[test]
+    fn every_id_of_a_folder_under_a_filter_beyond_the_page() {
+        let conn = two_accounts();
+        assert_eq!(
+            list_ids(&conn, ALL_INBOXES, None, None, 0).unwrap(),
+            vec![20, 10]
+        );
+        conn.execute("UPDATE messages SET unread = (id = 10)", [])
+            .unwrap();
+        assert_eq!(
+            list_ids(&conn, ALL_INBOXES, None, Some("unread"), 0).unwrap(),
+            vec![10]
+        );
+        assert_eq!(
+            list_ids(&conn, ALL_FLAGGED, None, None, 0).unwrap(),
+            vec![20, 10]
+        );
+    }
+}

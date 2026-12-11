@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# PreToolUse(Bash) guard for the engine refactor loop. Refuses, with exit 2 and a reason on
+# stderr, commands that lose or overwrite shared work: git stash (the stack is shared by every
+# worktree), force pushes, and any push to the redesign's branch or to main.
+input=$(cat)
+refuse() { echo "guard-bash: refused: $1" >&2; exit 2; }
+# Fail closed: without jq, or with input that does not parse, nothing can be checked.
+command -v jq >/dev/null 2>&1 || refuse "jq is missing, so the command cannot be checked"
+command=$(printf '%s' "$input" | jq -er '.tool_input.command // ""' 2>/dev/null) \
+  || refuse "the hook input did not parse, so the command cannot be checked"
+[ -n "$command" ] || exit 0
+if printf '%s' "$command" | grep -Eq '(^|[^[:alnum:]_-])git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+stash([[:space:]]|$)' \
+  && ! printf '%s' "$command" | grep -Eq 'stash[[:space:]]+list([[:space:]]|$)'; then
+  refuse "git stash is shared by every worktree; commit work in progress instead"
+fi
+if printf '%s' "$command" | grep -Eq 'git([[:space:]]+[^;&|]*)?[[:space:]]push([[:space:]]|$)'; then
+  # Quotes are dropped so that "main" or 'ui-refactor' match like main or ui-refactor.
+  push=$(printf '%s' "$command" | grep -Eo 'push[^;&|]*' | tr -d "\"'")
+  if printf '%s' "$push" | grep -Eq '(^|[[:space:]])(-[[:alnum:]]*f[[:alnum:]]*|--force|--force-with-lease[^[:space:]]*|--mirror|--delete|-d)([[:space:]]|$)|[[:space:]]\+[^[:space:]]+'; then
+    refuse "force pushes and remote deletes are not allowed"
+  fi
+  # The owner allowed pushes to ui-refactor on 2026-12-11 (the S22 merge); main stays theirs.
+  if printf '%s' "$push" | grep -Eq '(^|[[:space:]]|:|refs/heads/)(ui-refactor/main|main|master)([[:space:]]|$)'; then
+    refuse "pushing to main is the human's step (S22)"
+  fi
+fi
+exit 0

@@ -1,0 +1,224 @@
+//! The per-account background task: sync, wait for news, retry after failures, wake-ups.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use tauri::{AppHandle, Manager};
+use tokio::sync::Notify;
+
+use crate::error::Result;
+use crate::events::Events;
+use crate::imap::Session;
+use crate::model::*;
+use crate::sessions::connect_account;
+use crate::state::AppState;
+use crate::{db, network, settings, sync};
+
+/// Bodies downloaded between two header syncs, so new mail is never far behind.
+const BODIES_PER_ROUND: u32 = 400;
+/// Waits between attempts after syncs failed in a row; the last is repeated. A wrong password
+/// must not be tried thousands of times a day: mail servers count failed sign-ins. It never
+/// stops trying, so a computer that was offline gets its mail back without being asked.
+pub(crate) const RETRY_DELAYS: [Duration; 4] = [
+    Duration::from_secs(30),
+    Duration::from_secs(2 * 60),
+    Duration::from_secs(10 * 60),
+    Duration::from_secs(60 * 60),
+];
+const IDLE_FOR: Duration = Duration::from_secs(20 * 60);
+const POLL_EVERY: Duration = Duration::from_secs(120);
+/// How long after a network change failing to connect is expected, and not shown.
+const NETWORK_SETTLING: Duration = Duration::from_secs(30);
+
+/// Wait for the server to announce a change in the inbox, a wake-up, or a timeout.
+async fn wait_for_news(mut session: Session, wake: &Notify) -> Result<Session> {
+    if !session.capabilities().await?.has_str("IDLE") {
+        tokio::select! { _ = tokio::time::sleep(POLL_EVERY) => {}, _ = wake.notified() => {} }
+        return Ok(session);
+    }
+    session.select("INBOX").await?;
+    let mut handle = session.idle();
+    handle.init().await?;
+    {
+        let (wait, stop) = handle.wait_with_timeout(IDLE_FOR);
+        // Silence is normal in IDLE; a network change still ends the wait (network.rs).
+        tokio::select! { result = network::idling(wait) => { result?; }, _ = wake.notified() => {} }
+        drop(stop);
+    }
+    Ok(handle.done().await?)
+}
+
+/// One connection's worth of syncing. Returns only on error. A pass that reaches the end
+/// clears the count of failures, so the next one starts the waits again.
+async fn sync_loop(
+    app: &AppHandle,
+    account_id: i64,
+    wake: &Notify,
+    failures: &mut u32,
+) -> Result<()> {
+    let state = app.state::<AppState>();
+    let notifier = Events::new(app);
+    let mut session = connect_account(&state, account_id).await?;
+    loop {
+        sync::run_ops(&state.db, &mut session, account_id).await?;
+        sync::sync_headers(&state.db, &mut session, account_id, &notifier).await?;
+        // Which server's sender checks to believe is learned from the mailbox as a whole.
+        if db::learn_auth_server(&state.conn(), account_id)? {
+            sync::Notifier::changed(&notifier, account_id);
+        }
+        // "Keep message text for": 0 means everything, otherwise a number of days.
+        let days = settings::body_days(&state.conn())?;
+        let not_older_than = if days > 0 {
+            crate::now() - days * 86_400
+        } else {
+            0
+        };
+        let left = sync::sync_bodies(
+            &state.db,
+            &mut session,
+            account_id,
+            BODIES_PER_ROUND,
+            not_older_than,
+            &notifier,
+        )
+        .await?;
+        *failures = 0;
+        if left > 0 {
+            continue;
+        }
+        sync::Notifier::progress(
+            &notifier,
+            Progress {
+                account_id,
+                phase: "idle".into(),
+                done: 0,
+                total: 0,
+                message: String::new(),
+            },
+        );
+        session = wait_for_news(session, wake).await?;
+    }
+}
+
+/// How long to wait after that many failed syncs in a row.
+fn retry_delay(failures: u32) -> Duration {
+    RETRY_DELAYS[(failures.saturating_sub(1) as usize).min(RETRY_DELAYS.len() - 1)]
+}
+
+/// Have an account try again now, even while it waits after a failed sync.
+pub(crate) fn retry_now(state: &AppState, account_id: i64) {
+    // Asked of an account that is working, this is kept and shortens the wait after its
+    // next failure: one early attempt, which does no harm.
+    if let Some(retry) = state.retries.lock().unwrap().get(&account_id) {
+        retry.notify_one();
+    }
+    wake_account(state, account_id);
+}
+
+pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
+    let wake = Arc::new(Notify::new());
+    let retry = Arc::new(Notify::new());
+    app.state::<AppState>()
+        .wakers
+        .lock()
+        .unwrap()
+        .insert(account_id, wake.clone());
+    app.state::<AppState>()
+        .retries
+        .lock()
+        .unwrap()
+        .insert(account_id, retry.clone());
+    tauri::async_runtime::spawn(async move {
+        let mut failures = 0u32;
+        loop {
+            if !db::account_exists(&app.state::<AppState>().conn(), account_id).unwrap_or(false) {
+                return; // the account was removed
+            }
+            let opened = network::generation();
+            if let Err(e) = sync_loop(&app, account_id, &wake, &mut failures).await {
+                // The network changed under this connection: connect again at once.
+                if network::generation() != opened {
+                    failures = 0;
+                    continue;
+                }
+                failures += 1;
+                // Right after a change the network may not be back yet. That is no news to show.
+                if !network::changed_within(NETWORK_SETTLING) {
+                    Events::new(&app).sync_progress(Progress {
+                        account_id,
+                        phase: "error".into(),
+                        done: 0,
+                        total: 0,
+                        message: e.0,
+                    });
+                }
+                // Queued work wakes `wake`, not `retry`, so a saved draft does not shorten the wait.
+                // A network change does: the failures before it say nothing about the new one.
+                tokio::select! {
+                    _ = tokio::time::sleep(retry_delay(failures)) => {}
+                    _ = retry.notified() => failures = 0,
+                    _ = network::next_change() => failures = 0,
+                }
+            }
+        }
+    });
+}
+
+pub(crate) fn wake_account(state: &AppState, account_id: i64) {
+    if let Some(wake) = state.wakers.lock().unwrap().get(&account_id) {
+        wake.notify_one();
+    }
+}
+
+/// Wake an account's background task once the undo window has passed, so queued moves go out.
+pub(crate) fn wake_later(app: &AppHandle, account_ids: Vec<i64>, after: Duration) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(after).await;
+        let state = app.state::<AppState>();
+        for id in account_ids {
+            if let Some(wake) = state.wakers.lock().unwrap().get(&id) {
+                wake.notify_one();
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::retry_delay;
+    use std::time::Duration;
+
+    #[test]
+    fn failed_syncs_wait_longer_each_time() {
+        assert_eq!(retry_delay(1), Duration::from_secs(30));
+        assert_eq!(retry_delay(2), Duration::from_secs(2 * 60));
+        assert_eq!(retry_delay(3), Duration::from_secs(10 * 60));
+        assert_eq!(retry_delay(4), Duration::from_secs(60 * 60));
+        assert_eq!(
+            retry_delay(9),
+            Duration::from_secs(60 * 60),
+            "the longest wait is repeated"
+        );
+    }
+    #[test]
+    fn the_first_failure_waits_the_shortest_time_and_zero_counts_as_the_first() {
+        // Every step, pinned: changing any one value fails here.
+        let expected = [30, 2 * 60, 10 * 60, 60 * 60];
+        assert_eq!(crate::RETRY_DELAYS.len(), expected.len());
+        assert_eq!(retry_delay(0), Duration::from_secs(expected[0]));
+        for (i, secs) in expected.iter().enumerate() {
+            assert_eq!(
+                retry_delay(i as u32 + 1),
+                Duration::from_secs(*secs),
+                "failure {}",
+                i + 1
+            );
+        }
+        assert_eq!(
+            retry_delay(expected.len() as u32 + 1),
+            Duration::from_secs(60 * 60)
+        );
+        assert_eq!(retry_delay(u32::MAX), Duration::from_secs(60 * 60));
+    }
+}

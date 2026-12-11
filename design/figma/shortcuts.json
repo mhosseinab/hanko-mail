@@ -1,0 +1,99 @@
+{
+ "screen": "shortcuts",
+ "frame": "49:4362",
+ "darkFrame": "49:7501",
+ "width": 680,
+ "height": 513,
+ "nodes": [
+  {
+   "id": "49:4363",
+   "name": "Title",
+   "type": "FRAME",
+   "x": 1,
+   "y": 1,
+   "width": 678,
+   "height": 60,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "49:4370",
+   "name": "Group/In the message list",
+   "type": "FRAME",
+   "x": 25,
+   "y": 69,
+   "width": 295,
+   "height": 304,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "49:4372",
+   "name": "Shortcut/Next or previous message",
+   "type": "FRAME",
+   "x": 25,
+   "y": 89,
+   "width": 295,
+   "height": 32,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "49:4420",
+   "name": "Group/Writing",
+   "type": "FRAME",
+   "x": 360,
+   "y": 69,
+   "width": 295,
+   "height": 196,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "49:4459",
+   "name": "Group/Everywhere",
+   "type": "FRAME",
+   "x": 360,
+   "y": 285,
+   "width": 295,
+   "height": 160,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "49:4483",
+   "name": "Note",
+   "type": "FRAME",
+   "x": 1,
+   "y": 469,
+   "width": 678,
+   "height": 43,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 0.0
+  },
+  {
+   "id": "49:4484",
+   "name": "On a Mac, use ⌘ in place of Ctrl.",
+   "type": "TEXT",
+   "x": 25,
+   "y": 482,
+   "width": 630,
+   "height": 18,
+   "component": null,
+   "textStyle": "small",
+   "fill": "text/muted"
+  }
+ ]
+}

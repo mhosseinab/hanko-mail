@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+import { emptyForm, toNewAccount, withAddress, withSecurity } from "./setup";
+
+describe("account set-up form", () => {
+  it("fills the servers from the address until the user types one", () => {
+    let f = withAddress(emptyForm(), "alex@Northstar.example");
+    expect(f.imap.host).toBe("imap.northstar.example");
+    expect(f.smtp.host).toBe("smtp.northstar.example");
+    f = { ...f, imap: { ...f.imap, host: "mail.example", edited: true } };
+    f = withAddress(f, "alex@other.example");
+    expect(f.imap.host).toBe("mail.example");
+    expect(f.smtp.host).toBe("smtp.other.example");
+  });
+  it("moves a usual port with the security, keeps a typed one", () => {
+    const f = emptyForm();
+    expect(withSecurity(f.smtp, "starttls", "smtp").port).toBe("587");
+    expect(withSecurity({ ...f.smtp, port: "2525" }, "starttls", "smtp").port).toBe("2525");
+  });
+  it("checks before adding", () => {
+    expect(toNewAccount(emptyForm())).toBe("Enter a full email address.");
+    const f = { ...withAddress(emptyForm(), "a@b.example"), password: "pw" };
+    expect(toNewAccount({ ...f, imap: { ...f.imap, port: "0" } })).toBe("Enter a port between 1 and 65535.");
+    const ok = toNewAccount(f);
+    expect(typeof ok).toBe("object");
+    expect(ok).toMatchObject({ address: "a@b.example", imap: { host: "imap.b.example", port: 993, username: "a@b.example" } });
+  });
+});
+
+describe("set-up rules carried over from the old dialog", () => {
+  it("sends a Proton address through Proton Mail Bridge on this computer", async () => {
+    const { withAddress, emptyForm, toNewAccount } = await import("./setup");
+    const f = { ...withAddress(emptyForm(), "me@proton.me"), password: "bridge" };
+    expect(f.imap).toMatchObject({ host: "127.0.0.1", port: "1143", security: "none" });
+    expect(toNewAccount(f)).toMatchObject({ imap: { host: "127.0.0.1", port: 1143, security: "none" } });
+  });
+  it("refuses a password for an Outlook address, and no encryption away from this computer", async () => {
+    const { withAddress, emptyForm, toNewAccount } = await import("./setup");
+    expect(toNewAccount({ ...withAddress(emptyForm(), "me@outlook.com"), password: "x" })).toMatch(/Sign in with Microsoft/);
+    const f = { ...withAddress(emptyForm(), "me@example.org"), password: "x" };
+    expect(toNewAccount({ ...f, imap: { ...f.imap, security: "none" } })).toMatch(/only allowed to a server on this computer/);
+  });
+});
+
+describe("guessHost", () => {
+  it("suggests imap.<domain> and smtp.<domain>", async () => {
+    const { guessHost } = await import("./setup");
+    expect(guessHost(" Katy@Work.com ", "imap")).toBe("imap.work.com");
+    expect(guessHost("katy", "imap")).toBe("");
+    expect(guessHost("katy@work.com", "smtp")).toBe("smtp.work.com");
+  });
+});

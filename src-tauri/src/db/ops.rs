@@ -1,0 +1,121 @@
+//! Queued server operations (moves, expunges, draft uploads) and the rules stored beside them.
+
+use std::collections::HashSet;
+
+use rusqlite::{params, Connection, OptionalExtension};
+
+use super::rows::{op_row, OP_COLUMNS};
+use crate::error::Result;
+
+pub struct Op {
+    pub id: i64,
+    pub kind: String,
+    pub payload: serde_json::Value,
+    pub attempts: i64,
+}
+
+pub fn enqueue_op(
+    conn: &Connection,
+    account_id: i64,
+    kind: &str,
+    payload: &serde_json::Value,
+    not_before: i64,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO pending_ops (account_id, kind, payload, not_before) VALUES (?1, ?2, ?3, ?4)",
+        params![account_id, kind, payload.to_string(), not_before],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn due_ops(conn: &Connection, account_id: i64, now: i64) -> Result<Vec<Op>> {
+    let mut stmt = conn.prepare(&format!("SELECT {OP_COLUMNS} FROM pending_ops WHERE account_id = ?1 AND not_before <= ?2 ORDER BY id"))?;
+    let rows = stmt.query_map(params![account_id, now], op_row)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn get_op(conn: &Connection, id: i64) -> Result<Option<Op>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT {OP_COLUMNS} FROM pending_ops WHERE id = ?1"),
+            [id],
+            op_row,
+        )
+        .optional()?)
+}
+
+/// Returns false when the operation was already carried out or removed.
+pub fn remove_op(conn: &Connection, id: i64) -> Result<bool> {
+    Ok(conn.execute("DELETE FROM pending_ops WHERE id = ?1", [id])? > 0)
+}
+
+pub fn fail_op(conn: &Connection, id: i64, error: &str) -> Result<()> {
+    conn.execute(
+        "UPDATE pending_ops SET attempts = attempts + 1, last_error = ?2 WHERE id = ?1",
+        params![id, error],
+    )?;
+    Ok(())
+}
+
+/// UIDs in a folder that are queued to move away. Sync must not re-add them.
+pub fn pending_move_uids(
+    conn: &Connection,
+    account_id: i64,
+    folder_path: &str,
+) -> Result<HashSet<u32>> {
+    let mut stmt = conn.prepare(
+        "SELECT json_extract(payload, '$.uid') FROM pending_ops
+          WHERE account_id = ?1 AND kind IN ('move', 'expunge') AND json_extract(payload, '$.srcPath') = ?2",
+    )?;
+    let rows = stmt.query_map(params![account_id, folder_path], |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn list_rules(conn: &Connection) -> Result<Vec<crate::rules::Rule>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, enabled, conditions, actions FROM rules ORDER BY position, id",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let conditions: serde_json::Value =
+            serde_json::from_str(&r.get::<_, String>(3)?).unwrap_or_default();
+        let actions: serde_json::Value =
+            serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default();
+        let text =
+            |v: &serde_json::Value, key: &str| v[key].as_str().unwrap_or_default().to_string();
+        Ok(crate::rules::Rule {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            enabled: r.get(2)?,
+            from_contains: text(&conditions, "from"),
+            subject_contains: text(&conditions, "subject"),
+            action: text(&actions, "action"),
+            target: text(&actions, "target"),
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub fn save_rule(conn: &Connection, rule: &crate::rules::Rule) -> Result<i64> {
+    let conditions =
+        serde_json::json!({ "from": rule.from_contains, "subject": rule.subject_contains })
+            .to_string();
+    let actions = serde_json::json!({ "action": rule.action, "target": rule.target }).to_string();
+    if rule.id == 0 {
+        conn.execute(
+            "INSERT INTO rules (name, enabled, conditions, actions) VALUES (?1, ?2, ?3, ?4)",
+            params![rule.name, rule.enabled, conditions, actions],
+        )?;
+        Ok(conn.last_insert_rowid())
+    } else {
+        conn.execute(
+            "UPDATE rules SET name = ?2, enabled = ?3, conditions = ?4, actions = ?5 WHERE id = ?1",
+            params![rule.id, rule.name, rule.enabled, conditions, actions],
+        )?;
+        Ok(rule.id)
+    }
+}
+
+pub fn delete_rule(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM rules WHERE id = ?1", [id])?;
+    Ok(())
+}
