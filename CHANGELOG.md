@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- The mail list's header is as in Outlook: Focused and Other tabs, then Jump to, Filter (unread, flagged, to me, has files) and Sort (date, from, subject, size, flag; oldest or newest on top).
+- The … menu above the list tells how many messages are unread and when mail was last checked.
+- A message read under a filter stays in the list until another message is opened, also after the filter is removed.
+- The sidebar has Favorites for the views across all accounts, and each account opens to its own Inbox, Junk, Drafts, Sent, Trash, Archive and folders, with unread counts.
+- A selected message's quick actions take the place of its time instead of covering it.
+
 ## 0.5.0
 
 - The composer's tools are as in Gmail: a formatting bar (font, size, bold, italic, underline, colour, alignment, lists, indent, quote, remove formatting), a link pop-over, an emoji picker with search, photos in the text, a signature menu, and more options with plain text mode, spell check and print.
