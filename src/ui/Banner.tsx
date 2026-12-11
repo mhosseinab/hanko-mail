@@ -40,9 +40,9 @@ export function Banner({ tone, title, text, action, extra, icon: ownIcon, roomy,
       </div>
     );
   return (
-    <div role={tone === "info" ? "status" : "alert"} className={`flex w-full items-center gap-3 rounded-4 px-4 ${roomy ? "py-4" : "py-3"} ${tint}`}>
+    <div role={tone === "info" ? "status" : "alert"} className={`flex w-full flex-wrap items-center gap-3 rounded-4 px-4 ${roomy ? "py-4" : "py-3"} ${tint}`}>
       <Icon name={icon} size={20} tone={iconTone} />
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <div className="flex min-w-56 flex-1 flex-col gap-1">
         <span className={`text-strong ${titleTone}`}>{title}</span>
         <span className="text-ui text-secondary">{text}</span>
       </div>

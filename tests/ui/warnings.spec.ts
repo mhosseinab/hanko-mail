@@ -49,3 +49,15 @@ test("warnings: Show images loads this message's images and no other's", async (
   await page.waitForTimeout(300);
   expect(asked.filter((u) => u.includes("track.example"))).toEqual([]);
 });
+
+test("warnings: in a tight reading pane the images bar keeps room for its text, its buttons go below", async ({ page }) => {
+  for (const width of [1100, 720]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.goto("/?screen=warnings&theme=light");
+    await page.evaluate((id) => (window as unknown as Win).hankomail.store.getState().selectMessage(id), 7);
+    const text = pane(page).getByText(hidden);
+    await expect(text).toBeVisible();
+    const box = (await text.boundingBox())!;
+    expect(box.width, `text width at ${width}px`).toBeGreaterThan(200);
+  }
+});
