@@ -74,7 +74,7 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
     const labels = await backend.listLabels().catch(() => get().labels);
     const current = get().folderId;
     const kept = current !== null && current < 0 ? accounts.length > 0 : folders.some((f) => f.id === current);
-    const folderId = kept ? current : (folders.find((f) => f.role === "inbox")?.id ?? null);
+    const folderId = kept ? current : accounts.length > 0 ? ALL_INBOXES : null;
     const drafts = saved.flatMap((d): StoredDraft[] => {
       try {
         return [{ ...(JSON.parse(d.content) as Draft), id: d.id, accountId: d.accountId, updatedAt: d.updatedAt }];

@@ -27,7 +27,10 @@ export interface Warnings {
   /** The sender is on the list of senders whose images always load. */
   alwaysImages: boolean;
   /** "Privacy: 2 tracking images removed." */
-  note: string | null;
+  /** Tracking images removed from the body; "Show images" never brings them back. */
+  pixels: number;
+  /** Links whose tracking parameters were removed. */
+  links: number;
 }
 
 export function useWarnings(m: MessageDetail): Warnings {
@@ -48,13 +51,22 @@ export function useWarnings(m: MessageDetail): Warnings {
   const html = cleaned?.html ?? m.html;
   const pixels = cleaned?.pixels ?? 0;
   const links = cleaned?.links ?? 0;
-  const parts = [pixels > 0 && `${pixels} tracking ${pixels === 1 ? "image" : "images"} removed`, links > 0 && `tracking removed from ${links} ${links === 1 ? "link" : "links"}`].filter(Boolean);
   return {
     reasons,
     html,
     remoteImages: !!html && asksForRemoteImages(html),
     confirmed,
     alwaysImages: confirmed && imageSenders(stored).includes(m.fromAddress.trim().toLowerCase()),
-    note: parts.length ? `Privacy: ${parts.join(", ")}.` : null,
+    pixels,
+    links,
   };
+}
+
+/** "Privacy: 2 tracking images removed." — once the other images are shown, that the trackers stay blocked. */
+export function privacyNote(pixels: number, links: number, imagesShown: boolean): string | null {
+  const one = pixels === 1;
+  const images = pixels > 0 && (imagesShown ? `${pixels} tracking ${one ? "image stays" : "images stay"} blocked` : `${pixels} tracking ${one ? "image" : "images"} removed`);
+  const parts = [images, links > 0 && `tracking removed from ${links} ${links === 1 ? "link" : "links"}`].filter(Boolean);
+  if (!parts.length) return null;
+  return imagesShown ? `Images shown. ${parts.join(", ")}.` : `Privacy: ${parts.join(", ")}.`;
 }

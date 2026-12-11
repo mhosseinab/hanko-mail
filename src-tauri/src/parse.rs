@@ -354,6 +354,7 @@ pub fn sanitize_html(html: &str) -> String {
             "cellspacing",
         ])
         .rm_tags(["map", "area"])
+        .add_clean_content_tags(["title"])
         .add_url_schemes(["cid"])
         .link_rel(Some("noopener noreferrer"))
         .attribute_filter(move |_, attribute, value| {
@@ -806,5 +807,13 @@ List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nSubject: Deals\r\n\r\nHi";
         assert!(b.html.is_none());
         assert_eq!(b.preview, "Hello there friend");
         assert!(b.attachments.is_empty());
+    }
+
+    #[test]
+    fn the_document_title_does_not_show_in_the_body() {
+        let html = "<html><head><title>Und Ihr Paket kommt.</title></head><body><p>Hello</p></body></html>";
+        let clean = sanitize_html(html);
+        assert!(!clean.contains("Paket"), "{clean}");
+        assert!(clean.contains("Hello"));
     }
 }

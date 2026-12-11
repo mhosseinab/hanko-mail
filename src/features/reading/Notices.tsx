@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useApp } from "../../state";
 import { Banner } from "../../ui/Banner";
 import { InfoLine } from "../../ui/InfoLine";
-import { TextButton } from "../../ui/TextButton";
+import { Button } from "../../ui/Button";
+import { IconButton } from "../../ui/IconButton";
+import { Menu, MenuItem } from "../../ui/Menu";
 import { Text } from "../../ui/Text";
 import type { MessageDetail } from "../../types";
-import { imageSenders, type Warnings } from "./warnings";
+import { imageSenders, privacyNote, type Warnings } from "./warnings";
 
 // The notices between the sender and the body (plan D22), in this order, each only when it applies.
 interface NoticesProps {
@@ -20,6 +22,8 @@ export function Notices({ m, w, imagesShown, onShowImages, nodes = {} }: Notices
   const narrow = useApp((x) => x.narrow);
   const s = useApp();
   const [why, setWhy] = useState(false);
+  const [more, setMore] = useState(false);
+  const moreAnchor = useRef<HTMLSpanElement>(null);
   const address = m.fromAddress.trim().toLowerCase();
   const always = () => {
     const trusted = imageSenders(s.settings.image_senders);
@@ -27,6 +31,7 @@ export function Notices({ m, w, imagesShown, onShowImages, nodes = {} }: Notices
     onShowImages();
   };
   const images = w.remoteImages && !imagesShown && !w.alwaysImages;
+  const note = privacyNote(w.pixels, w.links, w.remoteImages && !images);
   const claimed = m.fromName || m.fromAddress;
   return (
     <>
@@ -54,19 +59,30 @@ export function Notices({ m, w, imagesShown, onShowImages, nodes = {} }: Notices
             <Banner tone="warning" line title="Images from the internet are hidden." text="Loading them can tell the sender that you opened this mail." action={{ label: "Show images", onClick: onShowImages }} node={nodes.images} />
           )}
           {/* A narrow window has Unsubscribe in More (R08 draws no list notice). */}
-          {w.note && <Text variant="small" tone="muted">{w.note}</Text>}
+          {note && <Text variant="small" tone="muted">{note}</Text>}
         </>
       ) : (
-        (w.note || images) && (
-          <InfoLine node={nodes.images}>
-            {w.note && <span>{w.note}</span>}
-            {images && (
-              <>
-                <span>Images from the internet are hidden.</span>
-                <TextButton label="Show images" link onClick={onShowImages} />
-                {w.confirmed && <TextButton label="Always show from this sender" link onClick={always} />}
-              </>
-            )}
+        (note || images) && (
+          <InfoLine
+            node={nodes.images}
+            actions={
+              images && (
+                <>
+                  <Button onClick={onShowImages}>Show images</Button>
+                  {w.confirmed && (
+                    <span ref={moreAnchor} className="-ml-2">
+                      <IconButton icon="chevron-down" label="More image options" onClick={() => setMore(!more)} />
+                    </span>
+                  )}
+                  <Menu anchor={moreAnchor} open={more} onClose={() => setMore(false)} label="Image options">
+                    <MenuItem icon="check" label="Always show images from this sender" onSelect={() => (setMore(false), always())} />
+                  </Menu>
+                </>
+              )
+            }
+          >
+            {note && <span>{note}</span>}
+            {images && <span>Images from the internet are hidden.</span>}
           </InfoLine>
         )
       )}

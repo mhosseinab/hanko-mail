@@ -55,7 +55,10 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
     };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("mousedown", onDown, true);
+    // A click inside the mail's frame never reaches this document; the window losing focus shows it.
+    window.addEventListener("blur", onClose);
     return () => {
+      window.removeEventListener("blur", onClose);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("mousedown", onDown, true);
       // Only once it has really gone (React's development double run also calls this cleanup).
@@ -74,7 +77,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       data-node={node}
       role={role}
       aria-label={label}
-      className={`${inline ? "relative" : "fixed z-50"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}
+      className={`${inline ? "relative" : "fixed z-50 [transform:translateZ(0)]"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}
       style={inline ? { width } : { width, left: 0, top: 0 }}
     >
       {children}

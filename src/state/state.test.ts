@@ -119,6 +119,12 @@ describe("compose slice", () => {
 });
 
 describe("search, ai, settings, ui slices", () => {
+  it("opens on All inboxes, not the first account's inbox", async () => {
+    const store = createAppStore();
+    await store.getState().refresh();
+    expect(store.getState().folderId).toBe(ALL_INBOXES);
+  });
+
   it("search lists results for a query and the folder again when cleared", async () => {
     const store = createAppStore();
     await store.getState().refresh();
