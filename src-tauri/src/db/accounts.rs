@@ -61,14 +61,15 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<Account>> {
             _ => r.get(3)?,
         };
         let address: String = r.get(1)?;
+        let display_name: String = r.get(2)?;
         let name = r
             .get::<_, Option<String>>(6)?
-            .unwrap_or_else(|| default_account_name(&kind, &address));
+            .unwrap_or_else(|| default_account_name(&kind, &address, &display_name));
         Ok(Account {
             id: r.get(0)?,
             address,
             name,
-            display_name: r.get(2)?,
+            display_name,
             kind,
             auth_server: r.get(4)?,
             oauth: settings.provider().is_some(),
@@ -79,11 +80,11 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<Account>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// What an account is called in the app until it is named: its provider, or its address.
-pub fn default_account_name(kind: &str, address: &str) -> String {
-    match kind {
-        "gmail" => "Gmail".into(),
-        "outlook" => "Outlook".into(),
+/// What an account is called in the app until it is named: for a Gmail or Outlook sign-in the
+/// person's name from the provider, otherwise (or with no name) its address.
+pub fn default_account_name(kind: &str, address: &str, display_name: &str) -> String {
+    match (kind, display_name.trim()) {
+        ("gmail" | "outlook", name) if !name.is_empty() => name.into(),
         _ => address.into(),
     }
 }
@@ -108,6 +109,15 @@ pub fn set_sender_name(conn: &Connection, account_id: i64, name: &str) -> Result
         params![account_id, name.trim()],
     )?;
     Ok(())
+}
+
+/// Give an account the provider's name for the person when it has none yet. True when it did.
+pub fn fill_sender_name(conn: &Connection, account_id: i64, name: &str) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE accounts SET display_name = ?2 WHERE id = ?1 AND trim(display_name) = '' AND ?2 <> ''",
+        params![account_id, name.trim()],
+    )?;
+    Ok(changed > 0)
 }
 
 /// Put the accounts in the given order. Accounts that are not named keep their place after them.
@@ -537,9 +547,41 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_account_is_named_after_its_provider() {
-        assert_eq!(default_account_name("gmail", "a@gmail.com"), "Gmail");
-        assert_eq!(default_account_name("outlook", "a@outlook.com"), "Outlook");
-        assert_eq!(default_account_name("imap", "a@b.example"), "a@b.example");
+    fn a_provider_account_is_named_after_the_person_or_else_its_address() {
+        assert_eq!(
+            default_account_name("gmail", "a@gmail.com", "Ann Lee"),
+            "Ann Lee"
+        );
+        assert_eq!(
+            default_account_name("outlook", "a@outlook.com", " "),
+            "a@outlook.com"
+        );
+        assert_eq!(
+            default_account_name("imap", "a@b.example", "Ann"),
+            "a@b.example"
+        );
+    }
+
+    #[test]
+    fn a_reconnect_fills_a_missing_sender_name_and_keeps_a_chosen_one() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let settings = AccountSettings::default();
+        let blank = insert_account(&conn, "a@gmail.com", "", "gmail", &settings).unwrap();
+        let named = insert_account(&conn, "b@gmail.com", "Bee", "gmail", &settings).unwrap();
+        assert!(fill_sender_name(&conn, blank, " Ann Lee ").unwrap());
+        assert!(!fill_sender_name(&conn, named, "Someone Else").unwrap());
+        assert!(!fill_sender_name(&conn, blank, "Later").unwrap());
+        let names: Vec<_> = list_accounts(&conn)
+            .unwrap()
+            .into_iter()
+            .map(|a| (a.display_name, a.name))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                ("Ann Lee".into(), "Ann Lee".into()),
+                ("Bee".into(), "Bee".into())
+            ]
+        );
     }
 }

@@ -213,8 +213,18 @@ pub(crate) async fn save_signed_in(
     let user = settings.imap.as_ref().map_or("", |s| s.username.as_str());
     let target = sign_in_target(&accounts, &address, typed, user)?;
     let (account, reconnect) = match accounts.into_iter().find(|a| Some(a.id) == target) {
-        Some(account) => {
+        Some(mut account) => {
             save_password(account.address.clone(), refresh).await?;
+            // An account added before its sign-in gave a name takes it now.
+            let name = display_name
+                .or_else(|| tokens.signed_in_name())
+                .unwrap_or_default();
+            if db::fill_sender_name(&state.conn(), account.id, &name)? {
+                account = db::list_accounts(&state.conn())?
+                    .into_iter()
+                    .find(|a| a.id == account.id)
+                    .unwrap_or(account);
+            }
             (account, true)
         }
         None => {
@@ -225,7 +235,7 @@ pub(crate) async fn save_signed_in(
             let id = save_oauth_account(state, &address, &name, &settings, refresh).await?;
             let account = Account {
                 id,
-                name: db::default_account_name(settings.kind(), &address),
+                name: db::default_account_name(settings.kind(), &address, &name),
                 address,
                 display_name: name,
                 kind: settings.kind().into(),

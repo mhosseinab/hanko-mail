@@ -89,3 +89,11 @@ test("compose: reply fills the envelope and quotes the original read-only", asyn
   await quote.getByRole("button", { name: "Edit quoted text" }).click();
   await expect(composer(page).getByRole("textbox", { name: "Message text" }).getByText("Could you review the three open items")).toBeVisible();
 });
+
+test("compose: From shows the name recipients will see, not the account's name", async ({ page }) => {
+  await open(page);
+  const from = composer(page).getByText("From", { exact: true }).locator("xpath=../..");
+  await expect(from).toContainText("Alex Morgan");
+  await expect(from).not.toContainText("Personal");
+  await expect(from).not.toContainText("Work");
+});

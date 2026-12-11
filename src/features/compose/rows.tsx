@@ -15,8 +15,8 @@ export function FromRow({ draft, onAccount }: { draft: Draft; onAccount: (id: nu
   return (
     <div className="flex h-11 w-full items-center gap-2">
       <span className="w-12 shrink-0"><Text variant="small" tone="secondary">From</Text></span>
-      {/* The engine sends the account's name as the From name (lib.rs, from_name: display_name). */}
-      <Text variant="label">{a?.name ?? ""}</Text>
+      {/* The name recipients see (the engine sends display_name), not the account's name in the app. */}
+      <Text variant="label">{a?.displayName ?? ""}</Text>
       <Text variant="small" tone="secondary">{a?.address ?? ""}</Text>
       <span ref={anchor} className="flex">
         <IconButton icon="chevron-down" label="Send from another account" onClick={() => setOpen(true)} />

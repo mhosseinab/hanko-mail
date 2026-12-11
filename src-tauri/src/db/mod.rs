@@ -21,8 +21,8 @@ mod signatures;
 
 pub use accounts::{
     account_exists, account_identity, account_settings, auth_server, default_account_name,
-    delete_account, delete_account_messages, insert_account, learn_auth_server, list_accounts,
-    rename_account, reorder_accounts, set_sender_name, update_account,
+    delete_account, delete_account_messages, fill_sender_name, insert_account, learn_auth_server,
+    list_accounts, rename_account, reorder_accounts, set_sender_name, update_account,
 };
 pub use ai::{
     ai_request_counts, ai_request_text, ai_requests, ai_summary, contact_notes,

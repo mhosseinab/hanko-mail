@@ -91,7 +91,7 @@ async fn prove_and_save_account(
     spawn_account(app, id);
     Ok(Account {
         id,
-        name: db::default_account_name(kind, &address),
+        name: db::default_account_name(kind, &address, account.display_name.trim()),
         address,
         display_name: account.display_name.trim().to_string(),
         kind: kind.into(),
