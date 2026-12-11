@@ -50,6 +50,8 @@ jobs:
 
       - run: pnpm tauri build --bundles dmg -- --locked
         env:
+          # Ad-hoc signature: Apple silicon needs one to open the app at all.
+          APPLE_SIGNING_IDENTITY: "-"
           # Only native desktop credentials belong in distributed app builds.
           HANKOMAIL_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           HANKOMAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
