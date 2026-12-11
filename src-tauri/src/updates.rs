@@ -33,7 +33,7 @@ pub struct Available {
     /// "system" (apt installs it), "install" (the app can) or "download" (the releases page).
     #[cfg_attr(test, ts(type = "\"system\" | \"install\" | \"download\""))]
     pub how: &'static str,
-    /// How it was installed: "deb", "rpm", "appimage", "dmg", "exe" or "other".
+    /// How it was installed: "deb", "rpm", "appimage", "dmg", "exe", "store" or "other".
     pub package: String,
 }
 
@@ -91,6 +91,10 @@ fn read(body: &str, current: &str, package: &str) -> Option<Available> {
 
 /// Ask whether a newer version exists. None when this one is current.
 pub async fn check(current: &str) -> Result<Option<Available>> {
+    let package = package_kind();
+    if !checks_for_updates(&package) {
+        return Ok(None);
+    }
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .user_agent("HankoMail")
@@ -108,21 +112,36 @@ pub async fn check(current: &str) -> Result<Option<Available>> {
     if body.len() > 64 * 1024 {
         return Err(Error("The update check returned too much.".into()));
     }
-    Ok(read(&body, current, &package_kind()))
+    Ok(read(&body, current, &package))
 }
 
-/// How this copy was installed: "deb", "rpm", "appimage", "flatpak", "dmg", "exe" or "other".
+/// False for a copy whose store updates it, so the app neither offers nor installs one.
+fn checks_for_updates(package: &str) -> bool {
+    package != "store"
+}
+
+/// A Microsoft Store copy runs from the protected WindowsApps folder.
+fn windows_kind(exe: &str) -> &'static str {
+    if exe.to_lowercase().contains("\\windowsapps\\") {
+        "store"
+    } else {
+        "exe"
+    }
+}
+
+/// How this copy was installed: "deb", "rpm", "appimage", "flatpak", "dmg", "exe", "store"
+/// or "other".
 pub fn package_kind() -> String {
     if cfg!(target_os = "macos") {
         return "dmg".into();
     }
-    if cfg!(target_os = "windows") {
-        return "exe".into();
-    }
-    let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
     let exe = std::env::current_exe()
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default();
+    if cfg!(target_os = "windows") {
+        return windows_kind(&exe).into();
+    }
+    let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
     describe(
         &release,
         &exe,
@@ -213,6 +232,18 @@ mod tests {
         assert_eq!(how("exe"), "install");
         assert_eq!(how("dmg"), "install");
         assert_eq!(how("other"), "download");
+    }
+
+    #[test]
+    fn a_store_copy_is_told_apart_and_never_checks() {
+        let store = r"C:\Program Files\WindowsApps\HosseinA.HankoMail_0.3.99.0_x64__j03f1snbhqfxm\hankomail.exe";
+        assert_eq!(windows_kind(store), "store");
+        assert_eq!(windows_kind(r"C:\Program Files\HankoMail\hankomail.exe"), "exe");
+        assert!(!checks_for_updates("store"), "the Store updates it");
+        assert_eq!(how("store"), "download", "and it never installs one itself");
+        for package in ["exe", "dmg", "deb", "appimage", "other"] {
+            assert!(checks_for_updates(package), "{package}");
+        }
     }
 
     /// Against the real server: `cargo test --lib updates -- --ignored`.

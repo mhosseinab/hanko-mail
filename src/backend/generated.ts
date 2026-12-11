@@ -422,6 +422,6 @@ notes: string,
  */
 how: "system" | "install" | "download", 
 /**
- * How it was installed: "deb", "rpm", "appimage", "dmg", "exe" or "other".
+ * How it was installed: "deb", "rpm", "appimage", "dmg", "exe", "store" or "other".
  */
 package: string, };
