@@ -135,12 +135,6 @@ const checks = {
     const n = lines.length - (lines.at(-1) === "" ? 1 : 0);
     return n > MAX_LINES ? [[n, `${n} lines, over ${MAX_LINES}`]] : [];
   },
-  // Every export of src/ui/ is drawn by the gallery screen (src/features/gallery/).
-  gallery(f, lines) {
-    if (!f.startsWith("src/ui/") && !f.startsWith("src/patterns/")) return [];
-    const gallery = walk(join(SRC, "features/gallery")).map((p) => readFileSync(p, "utf8")).join("\n");
-    return grep(lines, /^export function ([A-Z]\w*)/, (m) => m[1]).filter(([, name]) => !new RegExp(`<${name}[\\s/>]`).test(gallery)).map(([l, name]) => [l, `${name} is not shown in the gallery`]);
-  },
 };
 
 function grep(lines, re, msg, skipComments = false) {
@@ -162,7 +156,6 @@ const SCOPES = {
   "ui-classname": (f) => isCode(f),
   tabler: (f) => isCode(f),
   lines: (f) => isCode(f) || f.endsWith(".css"),
-  gallery: (f) => f.endsWith(".tsx") && !isTest(f),
 };
 
 const files = walk(SRC).map(rel).filter((f) => [".ts", ".tsx", ".css", ".mjs", ".js"].includes(extname(f)));

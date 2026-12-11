@@ -5,7 +5,8 @@ type Win = { hankomail: { store: { getState: () => { selectMessage: (id: number)
 const pane = (page: Page) => page.getByRole("region", { name: "Reading" });
 const forged = "This message may not be from who it says";
 const hidden = "Images from the internet are hidden";
-const list = "This is a mailing list";
+/** A mailing list shows Unsubscribe beside the sender's name. */
+const unsubscribe = (page: Page) => pane(page).getByRole("button", { name: "Unsubscribe" });
 
 async function go(page: Page, screen: string, id?: number) {
   await page.setViewportSize({ width: 1440, height: 960 });
@@ -15,19 +16,21 @@ async function go(page: Page, screen: string, id?: number) {
 
 test("warnings: the forged copy shows all three notices", async ({ page }) => {
   await go(page, "warnings");
-  for (const t of [forged, hidden, list]) await expect(pane(page).getByText(t)).toBeVisible();
+  for (const t of [forged, hidden]) await expect(pane(page).getByText(t)).toBeVisible();
+  await expect(unsubscribe(page)).toBeVisible();
 });
 
 test("warnings: a confirmed plain message shows none", async ({ page }) => {
   await go(page, "inbox", 1);
   await expect(pane(page).getByRole("heading", { name: "Launch checklist — final review" })).toBeVisible();
-  for (const t of [forged, hidden, list]) await expect(pane(page).getByText(t)).toHaveCount(0);
+  for (const t of [forged, hidden]) await expect(pane(page).getByText(t)).toHaveCount(0);
+  await expect(unsubscribe(page)).toHaveCount(0);
 });
 
 test("warnings: a newsletter warns about images and the list, not the sender", async ({ page }) => {
   await go(page, "inbox", 7);
   await expect(pane(page).getByText(hidden)).toBeVisible();
-  await expect(pane(page).getByText(list)).toBeVisible();
+  await expect(unsubscribe(page)).toBeVisible();
   await expect(pane(page).getByText(forged)).toHaveCount(0);
 });
 

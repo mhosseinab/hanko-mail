@@ -38,7 +38,7 @@ export function replyRecipients(m: MessageDetail, everyone: boolean, own: string
   return { to: [sender, notMe(m.toAddresses)].filter(Boolean).join(", "), cc: notMe(m.ccAddresses) };
 }
 
-/** A reply to `m` for the composer (D03): nothing typed yet; the original kept apart as `quote`, read-only until edited. */
+/** A reply to `m` for the composer: nothing typed yet; the original kept apart as `quote`, read-only until edited. */
 export function composerReply(m: MessageDetail, everyone: boolean, own: string): Draft {
   return {
     ...replyDraft(m),

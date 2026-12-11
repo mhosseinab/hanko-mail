@@ -15,14 +15,13 @@ interface SurfaceProps {
   label?: string;
   /** Can take the keyboard (to scroll it with the arrow keys) without showing a ring. */
   focusable?: boolean;
-  node?: string;
   children: ReactNode;
 }
 
-export function Surface({ tone, line = "none", direction = "column", scroll, label, focusable, node, children }: SurfaceProps) {
+export function Surface({ tone, line = "none", direction = "column", scroll, label, focusable, children }: SurfaceProps) {
   const cls = ["flex size-full min-h-0 min-w-0", direction === "row" ? "flex-row" : "flex-col", tones[tone], lines[line], scroll ? "overflow-y-auto" : "overflow-hidden", focusable ? "outline-none" : ""];
   return (
-    <section data-node={node} aria-label={label} tabIndex={focusable ? -1 : undefined} className={cls.join(" ")}>
+    <section aria-label={label} tabIndex={focusable ? -1 : undefined} className={cls.join(" ")}>
       {children}
     </section>
   );

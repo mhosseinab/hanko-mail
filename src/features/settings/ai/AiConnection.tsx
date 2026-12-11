@@ -6,8 +6,8 @@ import { Field } from "../../../ui/Field";
 import { Tag } from "../../../ui/Tag";
 import { Text } from "../../../ui/Text";
 
-// AI connection (plan D20, Figma 31:2857): your own model (server, model, key, Test connection, Save).
-// The design's paid HankoMail AI card (31:3021) was removed; this card takes the whole width.
+// AI connection: your own model (server, model, key, Test connection, Save).
+// The design's paid HankoMail AI card was removed; this card takes the whole width.
 
 export function AiConnection() {
   const s = useApp();

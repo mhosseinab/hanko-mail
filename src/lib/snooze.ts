@@ -1,4 +1,4 @@
-// The snooze menu's choices (plan D23): when each one wakes the message, and how the menu shows it.
+// The snooze menu's choices: when each one wakes the message, and how the menu shows it.
 
 interface SnoozeChoice {
   key: "later" | "tomorrow" | "weekend" | "week";

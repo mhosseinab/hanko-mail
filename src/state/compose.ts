@@ -10,7 +10,7 @@ import { currentFolder } from "./accounts";
 import { composerReply, escapeHtml, forwardedText, prefixed } from "./quote";
 import { nowSeconds, type Slice } from "./types";
 
-/** How long the writer pauses before the draft is saved (redesign plan, D03). */
+/** How long the writer pauses before the draft is saved. */
 export const SAVE_DELAY_MS = 1000;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -98,7 +98,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
     get().compose({ to: mail.to, cc: mail.cc, subject: mail.subject, html, ...(accountId === undefined ? {} : { accountId }) });
   },
 
-  // Reply in the composer (D03), with the original quoted under it, read-only until edited.
+  // Reply in the composer, with the original quoted under it, read-only until edited.
   openReply: (everyone = false) => {
     const m = get().detail;
     if (!m) return;

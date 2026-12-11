@@ -44,13 +44,13 @@ The end-to-end tests talk to a local mail server. Start it with `sh tests/mail-s
 HANKOMAIL_TEST_IMAP=127.0.0.1:3143 HANKOMAIL_TEST_SMTP=127.0.0.1:3025 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
-A change to the engine needs a test. A change to a screen needs a before and after screenshot in the pull request; `node scripts/screenshots.mjs` (with `pnpm dev` running) retakes the README's pictures from the design screens.
+A change to the engine needs a test. A change to a screen needs a before and after screenshot in the pull request.
 
 ## How the code is organised
 
-- `src-tauri/src/`: the engine in Rust. `commands/` holds the thin commands the interface calls (one file per domain, listed in `lib.rs`); `sync.rs`, `imap.rs`, `smtp.rs` talk to mail servers; `db/` is all the SQL, one file per concern; `events.rs`, `settings.rs` and `state.rs` are the only ways to send an event, read a setting and reach the database; `parse.rs` reads and cleans mail. `docs/engine-architecture.md` says where new code goes.
+- `src-tauri/src/`: the engine in Rust. `commands/` holds the thin commands the interface calls (one file per domain, listed in `lib.rs`); `sync.rs`, `imap.rs`, `smtp.rs` talk to mail servers; `db/` is all the SQL, one file per concern; `events.rs`, `settings.rs` and `state.rs` are the only ways to send an event, read a setting and reach the database; `parse.rs` reads and cleans mail. `src-tauri/CLAUDE.md` says where new code goes.
 - `src/`: the interface in React and TypeScript, in layers that import only downwards: `design/` (tokens) ← `ui/` (controls) ← `patterns/` (parts made of controls) ← `features/` (screens) ← `app/` (the window). Features read and change state only through `state/` (one store, one slice per concern), and `state/` is the only user of `backend/`, the one place that calls the engine. `lib/` holds pure helpers and imports nothing of ours. `node scripts/check-ui.mjs` enforces this, and that colours, type and borders live in `ui/` and `patterns/`, drawn from the tokens.
-- Building a screen from the design: find its Figma node in `docs/plans/redesign-plan.md` and use the component named there; a new look belongs in `src/ui/` first, shown in the gallery (`pnpm dev`, then `?screen=gallery`). Register the screen in `src/app/screens.ts` and the visual tests compare it with the frame.
+- A new look belongs in `src/ui/` first. A screen the UI tests open directly is registered in `src/app/screens.ts` (`pnpm dev`, then `?screen=<name>`).
 - The interface never touches the network or the database. It calls engine commands and listens for events.
 
 ## Style

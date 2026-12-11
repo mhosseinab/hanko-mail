@@ -6,7 +6,7 @@ import type { Slice } from "./types";
 
 export interface AiSlice {
   /** The text about to go to a model, shown until the user sends it or cancels. */
-  /** A request waiting for the reader to review it (D11): its text, what it is for and how much mail it holds. */
+  /** A request waiting for the reader to review it: its text, what it is for and how much mail it holds. */
   sendPreview: (AiPreview & { kind: AiRequestInput["kind"]; scope: string; answer: (text: string | null) => void }) | null;
   /** A past request with the text that was sent, while it is being read. */
   sentShown: AiSent | null;
@@ -29,7 +29,7 @@ export const selectAnswer = (s: AiSlice) => s.answer;
 export const selectSendPreview = (s: AiSlice) => s.sendPreview;
 
 export const createAi: Slice<AiSlice> = (set, get) => {
-  /** "3 messages": how much mail a request carries, for the review's first tag (14:1906). */
+  /** "3 messages": how much mail a request carries, for the review's first tag. */
   const scopeOf = (r: AiRequestInput): string => {
     if (r.kind === "summary" || r.kind === "reply") {
       const n = get().detail?.id === r.messageId ? Math.max(1, get().thread.length) : 1;

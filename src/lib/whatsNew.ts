@@ -23,6 +23,9 @@ export function releases(text: string): Release[] {
   return found;
 }
 
+/** The newest version the changelog describes; the preview, which has no version, runs as this one. */
+export const latestVersion: string | null = releases(changelog)[0]?.version ?? null;
+
 /** Compares "1.2.3" versions: negative when `a` is older than `b`. */
 function compare(a: string, b: string): number {
   const x = a.split(".").map(Number);

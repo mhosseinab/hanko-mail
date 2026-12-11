@@ -14,7 +14,7 @@ const timers = new Map<number, ReturnType<typeof setTimeout>>();
 const delivery = new Map<number, () => void>();
 let nextLocal = 100;
 const draft = (to: string, subject: string, html: string) => JSON.stringify({ to, cc: "", bcc: "", subject, html, quote: "", inReplyTo: null, references: null, attachments: [], isReply: false });
-/** The three drafts the navigation counts (7:236 "3"). */
+/** The three drafts the navigation counts. */
 let drafts: LocalDraft[] = [
   { id: 1, accountId: WORK, content: draft("Theo Grant <theo.grant@northstar.example>", "Release timing", "<p>Hi Theo,</p>"), updatedAt: 0 },
   { id: 2, accountId: WORK, content: draft("", "Notes for the design review", "<p>Points to raise:</p>"), updatedAt: 0 },

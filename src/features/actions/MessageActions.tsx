@@ -8,13 +8,11 @@ import { LabelPicker } from "./LabelPicker";
 import { MovePicker } from "./MovePicker";
 import { SnoozeMenu } from "./SnoozeMenu";
 
-// The reading pane's message actions (7:428): archive, delete, snooze, move and more. The pickers
+// The reading pane's message actions: archive, delete, snooze, move and more. The pickers
 // open from these buttons or from a row's context menu (the store's `picker`).
 
-type ActionNodes = Partial<Record<"archive" | "trash" | "clock" | "folder" | "dots", string>>;
-
-/** `narrow`: archive, delete and more at 44 (R02, 15:1819); snooze and move are in More. */
-export function MessageActions({ m, nodes = {}, narrow }: { m: MessageSummary; nodes?: ActionNodes; narrow?: boolean }) {
+/** `narrow`: archive, delete and more at 44; snooze and move are in More. */
+export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: boolean }) {
   const s = useApp();
   const clock = useRef<HTMLSpanElement>(null);
   const folder = useRef<HTMLSpanElement>(null);
@@ -27,20 +25,20 @@ export function MessageActions({ m, nodes = {}, narrow }: { m: MessageSummary; n
   const size = narrow ? 44 : 32;
   return (
     <>
-      <IconButton icon="archive" label="Archive" size={size} onClick={() => void s.moveMessages(ids, { role: "archive" })} node={nodes.archive} />
-      <IconButton icon="trash" label="Delete" size={size} onClick={() => void s.deleteMessages(ids)} node={nodes.trash} />
+      <IconButton icon="archive" label="Archive" size={size} onClick={() => void s.moveMessages(ids, { role: "archive" })} />
+      <IconButton icon="trash" label="Delete" size={size} onClick={() => void s.deleteMessages(ids)} />
       {!narrow && (
         <>
           <span ref={clock} className="flex">
-            <IconButton icon="clock" label="Snooze" onClick={() => s.setPicker("snooze")} node={nodes.clock} />
+            <IconButton icon="clock" label="Snooze" onClick={() => s.setPicker("snooze")} />
           </span>
           <span ref={folder} className="flex">
-            <IconButton icon="folder" label="Move to" onClick={() => s.setPicker("move")} node={nodes.folder} />
+            <IconButton icon="folder" label="Move to" onClick={() => s.setPicker("move")} />
           </span>
         </>
       )}
       <span ref={dots} className="flex">
-        <IconButton icon="dots" label="More" size={size} onClick={() => s.setPicker("more")} node={nodes.dots} />
+        <IconButton icon="dots" label="More" size={size} onClick={() => s.setPicker("more")} />
       </span>
       <SnoozeMenu anchor={narrow ? dots : clock} open={s.picker === "snooze"} onClose={close} onSnooze={(until) => ids.forEach((id) => void s.snooze(id, until))} />
       {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} />}

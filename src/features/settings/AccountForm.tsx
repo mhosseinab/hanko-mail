@@ -8,7 +8,7 @@ import { Select } from "../../ui/Select";
 import { Text } from "../../ui/Text";
 import type { Account, AccountUpdate, Security, ServerSettings } from "../../types";
 
-// Edit an account (26:2173): name, servers, password and signature. Save sends what changed (an
+// Edit an account: name, servers, password and signature. Save sends what changed (an
 // empty password keeps the saved one); the engine proves a changed sign-in before it keeps it.
 // Its refusals show on the field they are about.
 
@@ -32,7 +32,7 @@ function placeOf(text: string): Problem {
   return { field: "form", text };
 }
 
-export function AccountForm({ account: a, nodes }: { account: Account; nodes?: boolean }) {
+export function AccountForm({ account: a }: { account: Account }) {
   const s = useApp();
   const [name, setName] = useState(a.displayName);
   const [imap, setImap] = useState(() => toForm(a.imap, 993));
@@ -78,8 +78,8 @@ export function AccountForm({ account: a, nodes }: { account: Account; nodes?: b
     </div>
   );
   return (
-    <Card form node={nodes ? "26:2173" : undefined}>
-      <FormRow node={nodes ? "26:2174" : undefined}>
+    <Card form>
+      <FormRow>
         <Field label="Name shown to recipients" value={name} onChange={setName} error={err("name")} />
         <Field label="Email address" value={a.address} onChange={() => {}} disabled />
       </FormRow>
@@ -94,7 +94,7 @@ export function AccountForm({ account: a, nodes }: { account: Account; nodes?: b
           onChange={(v) => void s.setSignatureDefaults({ accountId: a.id, newId: v ? Number(v) : null, replyId: defaults?.replyId ?? (v ? Number(v) : null) })}
         />
       </FormRow>
-      <div data-node={nodes ? "26:2250" : undefined} className="flex h-10 items-center gap-3">
+      <div className="flex h-10 items-center gap-3">
         <Button variant="primary" onClick={() => void save()} disabled={busy !== null}>{busy === "save" ? "Saving…" : "Save changes"}</Button>
         <Button onClick={() => (setProblem(null), setBusy("test"), void s.retryAccount(a.id))} disabled={busy !== null}>{busy === "test" ? "Testing…" : "Test connection"}</Button>
         <span className="flex-1" />

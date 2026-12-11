@@ -1,5 +1,5 @@
-// Every keyboard shortcut, by scope (redesign plan 6.3, Figma frame 31 / 49:4362). The only
-// place keys are bound; the shortcut list (R2-9) is generated from this table.
+// Every keyboard shortcut, by scope (frame 31). The only
+// place keys are bound; the shortcut list is generated from this table.
 import { useEffect, useRef } from "react";
 
 type Scope = "list" | "app" | "composer";
@@ -10,10 +10,10 @@ type Action =
 interface Binding {
   action: Action;
   scope: Scope;
-  /** As drawn on Windows and Linux; macOS shows ⌘ for Ctrl (49:4484). */
+  /** As drawn on Windows and Linux; macOS shows ⌘ for Ctrl. */
   keys: string[];
   label: string;
-  /** The heading it is listed under in the shortcut list (49:4370, 49:4420, 49:4459). */
+  /** The heading it is listed under in the shortcut list. */
   group: "list" | "writing" | "everywhere";
   /** Bindings with the same row share one line of the list ("Next or previous message ↑ ↓"). */
   row?: string;

@@ -28,7 +28,7 @@ test("what's new shows once per version, and again from About", async ({ page })
   const dialog = page.getByRole("dialog", { name: "What’s new" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Got it" }).click();
-  await expect.poll(() => setting(page, "seen_version")).toBe("0.2.0");
+  await expect.poll(() => setting(page, "seen_version")).toBe("0.2.1");
   await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().init());
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().whatsNew)).toBeNull();

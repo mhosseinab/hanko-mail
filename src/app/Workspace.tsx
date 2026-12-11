@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Surface } from "../ui/Surface";
 
-// The columns under the header (redesign plan 6, D01, D02): folders 220, list 340 (300 with Ask
+// The columns under the header: folders 220, list 340 (300 with Ask
 // Hanko open), the main pane, and Ask Hanko 340. Three panes from 1100 px, two from 700, one below.
 
 export type MainSlot = "empty" | "reading" | "composer" | "selection";
@@ -32,7 +32,7 @@ interface WorkspaceProps {
   ask?: ReactNode;
   /** Ask Hanko takes the reading pane's place. */
   askWide?: boolean;
-  /** Search results (D05): one view in place of the list and the main pane. */
+  /** Search results: one view in place of the list and the main pane. */
   wide?: ReactNode;
   /** The accessible name of the wide view ("Search", "Settings"). */
   wideLabel?: string;
@@ -41,11 +41,9 @@ interface WorkspaceProps {
   foldersOpen?: boolean;
   /** A click beside the folder overlay closes it. */
   onFoldersClose?: () => void;
-  /** Figma ids of the panes in a design frame. */
-  nodes?: { folders?: string; list?: string; main?: string; ask?: string };
 }
 
-export function Workspace({ header, folders, list, main, slot, ask, askWide, wide, wideLabel = "Search", position = "right", foldersOpen, onFoldersClose, nodes = {} }: WorkspaceProps) {
+export function Workspace({ header, folders, list, main, slot, ask, askWide, wide, wideLabel = "Search", position = "right", foldersOpen, onFoldersClose }: WorkspaceProps) {
   const layout = layoutFor(useWindowWidth());
   const showFolders = layout === "three" || foldersOpen;
   const showAsk = !!ask && layout === "three";
@@ -61,7 +59,7 @@ export function Workspace({ header, folders, list, main, slot, ask, askWide, wid
         {showFolders && layout !== "three" && <div aria-hidden="true" className="absolute inset-0 z-10" onClick={onFoldersClose} />}
         {showFolders && (
           <div className={layout === "three" ? "w-[220px] shrink-0" : "absolute inset-y-0 left-0 z-20 w-[220px]"}>
-            <Surface tone="canvas" label="Folders" node={nodes.folders}>{folders}</Surface>
+            <Surface tone="canvas" label="Folders">{folders}</Surface>
           </div>
         )}
         {wide ? (
@@ -71,21 +69,21 @@ export function Workspace({ header, folders, list, main, slot, ask, askWide, wid
             <div className="h-2/5 min-h-0 shrink-0">
               <Surface tone="surface" line="bottom" label="Messages">{list}</Surface>
             </div>
-            <div className="min-h-0 flex-1"><Surface tone="surface" label="Reading" node={nodes.main}>{main}</Surface></div>
+            <div className="min-h-0 flex-1"><Surface tone="surface" label="Reading">{main}</Surface></div>
           </div>
         ) : (
           <>
             {!mainOnly && (
               <div className={listOnly ? "min-w-0 flex-1" : `${listWidth} shrink-0`}>
-                <Surface tone="surface" label="Messages" node={nodes.list}>{list}</Surface>
+                <Surface tone="surface" label="Messages">{list}</Surface>
               </div>
             )}
-            {!listOnly && !(showAsk && askWide) && <div className="min-w-0 flex-1"><Surface tone="surface" label="Reading" node={nodes.main}>{main}</Surface></div>}
+            {!listOnly && !(showAsk && askWide) && <div className="min-w-0 flex-1"><Surface tone="surface" label="Reading">{main}</Surface></div>}
           </>
         )}
         {showAsk && (
           <div className={askWide ? "min-w-0 flex-1" : "w-[340px] shrink-0"}>
-            <Surface tone="surface" line="left" label="Ask Hanko" node={nodes.ask}>{ask}</Surface>
+            <Surface tone="surface" line="left" label="Ask Hanko">{ask}</Surface>
           </div>
         )}
       </div>

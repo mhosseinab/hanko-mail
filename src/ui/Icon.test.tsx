@@ -1,4 +1,4 @@
-// R1-1 AC2: each of the 33 design icons renders.
+// each of the 33 design icons renders.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Icon, ICON_NAMES } from "./Icon";

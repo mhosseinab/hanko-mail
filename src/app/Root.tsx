@@ -21,7 +21,7 @@ function Guard({ what, reset, children }: { what: string; reset?: "folder" | "me
   return <ErrorBoundary what={what} resetKey={key}>{children}</ErrorBoundary>;
 }
 
-/** The app: the shell with every pane (plan section 6). Also the `shell` screen of the behaviour tests. */
+/** The app: the shell with every pane. Also the `shell` screen of the behaviour tests. */
 export function Root() {
   return (
     <Shell

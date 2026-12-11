@@ -9,13 +9,13 @@ import { TextButton } from "../../ui/TextButton";
 import type { Draft } from "../../types";
 import { LinkDialog } from "./LinkDialog";
 
-// The composer in a narrow window (R04, 15:1962): back, the title and Send on top; Aa, attach,
+// The composer in a narrow window: back, the title and Send on top; Aa, attach,
 // Link and discard at the foot. Send later stays in the wide composer and the outbox.
 
-export function NarrowComposeBar({ title, onBack, node }: { title: string; onBack: () => void; node?: string }) {
+export function NarrowComposeBar({ title, onBack }: { title: string; onBack: () => void }) {
   const send = useApp((s) => s.sendOpen);
   return (
-    <div data-node={node} className="flex h-16 shrink-0 items-center gap-2 px-2 py-2.5">
+    <div className="flex h-16 shrink-0 items-center gap-2 px-2 py-2.5">
       <IconButton icon="arrow-left" size={44} label="Back" onClick={onBack} />
       <h2 className="m-0 flex min-w-0 flex-1"><Text variant="heading" truncate>{title}</Text></h2>
       <span className="flex pr-2">
@@ -33,7 +33,7 @@ const MARKS: [keyof Marks & ("bold" | "italic" | "underline" | "bulletList" | "o
   ["orderedList", "Numbered list"],
 ];
 
-export function NarrowComposeTools({ draft, marks, commands, node }: { draft: Draft; marks: Marks; commands: RefObject<EditorCommands | null>; node?: string }) {
+export function NarrowComposeTools({ draft, marks, commands }: { draft: Draft; marks: Marks; commands: RefObject<EditorCommands | null> }) {
   const s = useApp();
   const [format, setFormat] = useState(false);
   const [link, setLink] = useState(false);
@@ -47,7 +47,7 @@ export function NarrowComposeTools({ draft, marks, commands, node }: { draft: Dr
     }
   };
   return (
-    <div data-node={node} className="flex h-[72px] shrink-0 items-center gap-3 px-4 py-3">
+    <div className="flex h-[72px] shrink-0 items-center gap-3 px-4 py-3">
       <span ref={aa} className="flex">
         <TextButton label="Aa" big title="Formatting" onClick={() => setFormat(true)} />
       </span>

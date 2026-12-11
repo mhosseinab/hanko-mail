@@ -8,7 +8,7 @@ import { SettingRow } from "../../ui/SettingRow";
 import { Switch } from "../../ui/Switch";
 import { ManageList } from "./ManageList";
 
-// Settings · Mail (plan D14, Figma 28:2359): the inbox, what a message may load, sending. Each
+// Settings · Mail: the inbox, what a message may load, sending. Each
 // change is saved and applies at once.
 
 const list = (json: string | undefined): string[] => {
@@ -22,7 +22,7 @@ const list = (json: string | undefined): string[] => {
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const UNDO = ["0", "5", "10", "20", "30"].map((v) => ({ value: v, label: v === "0" ? "Off" : `${v} seconds` }));
 
-export function MailSettings({ nodes = false }: { nodes?: boolean }) {
+export function MailSettings() {
   const s = useApp();
   const [manage, setManage] = useState<"images" | "blocked" | null>(null);
   const on = (key: string, dflt: boolean) => (s.settings[key] ?? (dflt ? "on" : "off")) !== "off";
@@ -31,34 +31,33 @@ export function MailSettings({ nodes = false }: { nodes?: boolean }) {
   const blocked = list(s.settings.blocked_senders);
   const domains = blocked.filter((b) => !b.includes("@") || b.startsWith("@")).length;
   const people = blocked.length - domains;
-  const n = (id: string) => (nodes ? id : undefined);
   return (
     <SettingsPage title="Mail" subtitle="How the inbox is arranged, what a message may load, and how mail is sent.">
-      <Card caption="Inbox" node={n("28:2535")}>
-        <SettingRow title="Split the inbox into Focused and Other" description="Adds Focused and Other to the inbox filters. Mail from people you write to goes to Focused." node={n("28:2538")}>
+      <Card caption="Inbox">
+        <SettingRow title="Split the inbox into Focused and Other" description="Adds Focused and Other to the inbox filters. Mail from people you write to goes to Focused.">
           <Switch label="Split the inbox into Focused and Other" checked={on("focused_inbox", false)} onChange={flip("focused_inbox")} />
         </SettingRow>
-        <SettingRow title="Keep pinned messages at the top" description="Pinned mail stays above the rest of its folder until you unpin it." node={n("28:2547")}>
+        <SettingRow title="Keep pinned messages at the top" description="Pinned mail stays above the rest of its folder until you unpin it.">
           <Switch label="Keep pinned messages at the top" checked={on("pinned_top", true)} onChange={flip("pinned_top")} />
         </SettingRow>
-        <SettingRow title="Show messages as conversations" description="Replies are kept together with the mail they answer." node={n("28:2554")}>
+        <SettingRow title="Show messages as conversations" description="Replies are kept together with the mail they answer.">
           <Switch label="Show messages as conversations" checked={on("conversations", true)} onChange={flip("conversations")} />
         </SettingRow>
       </Card>
-      <Card caption="Privacy" node={n("28:2560")}>
-        <SettingRow title="Hide images from the internet" description="Images load only when you ask, or always for senders you choose." node={n("28:2563")}>
+      <Card caption="Privacy">
+        <SettingRow title="Hide images from the internet" description="Images load only when you ask, or always for senders you choose.">
           {/* Always on: images from the internet never load without being asked for (a security rule of the app). */}
           <Switch label="Hide images from the internet" checked disabled onChange={() => {}} />
         </SettingRow>
-        <SettingRow title="Senders whose images always load" description={images.length ? plural(images.length, "sender") : "None yet"} node={n("28:2576")}>
+        <SettingRow title="Senders whose images always load" description={images.length ? plural(images.length, "sender") : "None yet"}>
           <Button onClick={() => setManage("images")}>Manage</Button>
         </SettingRow>
       </Card>
-      <Card caption="Sending" node={n("28:2580")}>
-        <SettingRow title="Undo send" description="A sent message waits this long before it leaves." node={n("28:2590")}>
+      <Card caption="Sending">
+        <SettingRow title="Undo send" description="A sent message waits this long before it leaves.">
           <div className="w-40"><Select label="Undo send" hideLabel value={s.settings.undo_seconds ?? "10"} options={UNDO} onChange={(v) => void s.setSetting("undo_seconds", v)} /></div>
         </SettingRow>
-        <SettingRow title="Blocked senders" description={blocked.length ? `${[people && plural(people, "sender"), domains && plural(domains, "domain")].filter(Boolean).join(" and ")} go straight to Junk.` : "Nobody is blocked."} node={n("28:2601")}>
+        <SettingRow title="Blocked senders" description={blocked.length ? `${[people && plural(people, "sender"), domains && plural(domains, "domain")].filter(Boolean).join(" and ")} go straight to Junk.` : "Nobody is blocked."}>
           <Button onClick={() => setManage("blocked")}>Manage</Button>
         </SettingRow>
       </Card>

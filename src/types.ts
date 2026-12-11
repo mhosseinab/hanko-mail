@@ -32,11 +32,11 @@ export interface Draft {
   subject: string;
   /** What the user typed, as HTML. */
   html: string;
-  /** Set on the copy kept while the message waits in the outbox: Edit brings it back (D26). */
+  /** Set on the copy kept while the message waits in the outbox: Edit brings it back. */
   outboxId?: number;
   /** The quoted original for replies and forwards, as HTML. */
   quote: string;
-  /** The line over the quote: "On 10 Dec 2026 at 10:24, Lena Meyer wrote:" (49:4336). */
+  /** The line over the quote: "On 10 Dec 2026 at 10:24, Lena Meyer wrote:". */
   quoteFrom?: string;
   inReplyTo: string | null;
   references: string | null;

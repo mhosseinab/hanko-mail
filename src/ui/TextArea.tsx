@@ -1,14 +1,13 @@
 import { useId } from "react";
 
-/** Several lines of plain text in a box (About you, 14:1721), optionally with a label above. */
-export function TextArea({ label, hideLabel, value, onChange, rows = 3, placeholder, node }: { label: string; hideLabel?: boolean; value: string; onChange: (v: string) => void; rows?: number; placeholder?: string; node?: string }) {
+/** Several lines of plain text in a box (About you), optionally with a label above. */
+export function TextArea({ label, hideLabel, value, onChange, rows = 3, placeholder }: { label: string; hideLabel?: boolean; value: string; onChange: (v: string) => void; rows?: number; placeholder?: string }) {
   const id = useId();
   return (
     <div className="flex w-full flex-col gap-1">
       <label htmlFor={id} className={hideLabel ? "sr-only" : "text-small text-secondary"}>{label}</label>
       <textarea
         id={id}
-        data-node={node}
         rows={rows}
         value={value}
         placeholder={placeholder}

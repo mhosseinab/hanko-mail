@@ -11,10 +11,9 @@ import type { Draft } from "../../types";
 import { SnoozeMenu } from "../actions/SnoozeMenu";
 import { LinkDialog } from "./LinkDialog";
 
-// The composer's last row (10:845 … 10:876): Send with "Send later", Aa (formatting), attach,
+// The composer's last row: Send with "Send later", Aa (formatting), attach,
 // Link, schedule, the key hint and discard.
 
-type Nodes = Partial<Record<"send" | "later" | "aa" | "attach" | "link" | "clock" | "hint" | "trash", string>>;
 const MARKS: [keyof Marks & ("bold" | "italic" | "underline" | "bulletList" | "orderedList"), string][] = [
   ["bold", "Bold"],
   ["italic", "Italic"],
@@ -24,7 +23,7 @@ const MARKS: [keyof Marks & ("bold" | "italic" | "underline" | "bulletList" | "o
 ];
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
-export function ComposerActions({ draft, marks, commands, nodes = {}, split }: { draft: Draft; marks: Marks; commands: RefObject<EditorCommands | null>; nodes?: Nodes; split?: string }) {
+export function ComposerActions({ draft, marks, commands }: { draft: Draft; marks: Marks; commands: RefObject<EditorCommands | null> }) {
   const s = useApp();
   const [menu, setMenu] = useState<"later" | "format" | null>(null);
   const [link, setLink] = useState(false);
@@ -41,17 +40,17 @@ export function ComposerActions({ draft, marks, commands, nodes = {}, split }: {
   return (
     <div className="flex h-10 items-center gap-3">
       <span ref={later} className="flex">
-        <SplitButton label="Send" icon="send" onClick={() => void s.sendOpen()} onMenu={() => setMenu("later")} menuLabel="Send later" parts={{ main: nodes.send, menu: nodes.later }} node={split} />
+        <SplitButton label="Send" icon="send" onClick={() => void s.sendOpen()} onMenu={() => setMenu("later")} menuLabel="Send later" />
       </span>
       <span ref={aa} className="flex">
-        <TextButtonAa onClick={() => setMenu("format")} node={nodes.aa} />
+        <TextButtonAa onClick={() => setMenu("format")} />
       </span>
-      <IconButton icon="paperclip" label="Attach files" onClick={() => void attach()} node={nodes.attach} />
-      <Button variant="subtle" size={32} width={56} onClick={() => (marks.link ? commands.current?.unsetLink() : setLink(true))} node={nodes.link}>{marks.link ? "Unlink" : "Link"}</Button>
-      <IconButton icon="clock" label="Send later" onClick={() => setMenu("later")} node={nodes.clock} />
+      <IconButton icon="paperclip" label="Attach files" onClick={() => void attach()} />
+      <Button variant="subtle" size={32} width={56} onClick={() => (marks.link ? commands.current?.unsetLink() : setLink(true))}>{marks.link ? "Unlink" : "Link"}</Button>
+      <IconButton icon="clock" label="Send later" onClick={() => setMenu("later")} />
       <span className="flex-1" />
-      <Text variant="small" tone="muted" node={nodes.hint}>{mac ? "⌘ + Enter to send" : "Ctrl + Enter to send"}</Text>
-      <IconButton icon="trash" label="Discard draft" onClick={() => void s.discardOpen()} node={nodes.trash} />
+      <Text variant="small" tone="muted">{mac ? "⌘ + Enter to send" : "Ctrl + Enter to send"}</Text>
+      <IconButton icon="trash" label="Discard draft" onClick={() => void s.discardOpen()} />
       <SnoozeMenu anchor={later} open={menu === "later"} onClose={() => setMenu(null)} onSnooze={(at) => void s.sendOpen(at)} title="Send later" verb="Schedule" />
       <Menu anchor={aa} open={menu === "format"} onClose={() => setMenu(null)} label="Formatting" width={240}>
         {MARKS.map(([mark, label]) => (
@@ -63,7 +62,7 @@ export function ComposerActions({ draft, marks, commands, nodes = {}, split }: {
   );
 }
 
-/** "Aa": the formatting popover's button (10:858), heading-size letters. */
-function TextButtonAa({ onClick, node }: { onClick: () => void; node?: string }) {
-  return <TextButton label="Aa" big title="Formatting" onClick={onClick} node={node} />;
+/** "Aa": the formatting popover's button, heading-size letters. */
+function TextButtonAa({ onClick }: { onClick: () => void }) {
+  return <TextButton label="Aa" big title="Formatting" onClick={onClick} />;
 }

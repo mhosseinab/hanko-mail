@@ -39,7 +39,6 @@ test("onboarding: a wrong password shows the banner in the engine's words", asyn
 test("onboarding: Cancel returns to the choice", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /Add Google account/ }).click();
-  await page.getByLabel("Email address").fill("alex@gmail.com");
   await page.getByRole("button", { name: "Continue in browser" }).click();
   await expect(page.getByText("Waiting for your browser…")).toBeVisible();
   await page.getByRole("button", { name: "Cancel" }).click();
@@ -70,7 +69,6 @@ test("onboarding: after success the first sync starts and the inbox opens", asyn
 test("onboarding: leaving the set-up cancels its own waiting sign-in", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: /Add Google account/ }).click();
-  await page.getByLabel("Email address").fill("alex@gmail.com");
   await page.getByRole("button", { name: "Continue in browser" }).click();
   await expect(page.getByText("Waiting for your browser…")).toBeVisible();
   await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { setDialog: (d: null) => void } } } }).hankomail.store.getState().setDialog(null));

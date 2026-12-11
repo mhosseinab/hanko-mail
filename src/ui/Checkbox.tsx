@@ -1,12 +1,12 @@
 import { FOCUS } from "./Button";
 import { Icon } from "./Icon";
 
-/** A tick box (Figma 7:342 "Select messages": 18 px, radius 4, bordered). `mixed`: some but not all
- * are ticked (11:1232), drawn as a bar; a click then ticks all. */
-export function Checkbox({ checked, mixed, onChange, label, node }: { checked: boolean; mixed?: boolean; onChange: (checked: boolean) => void; label: string; node?: string }) {
+/** A tick box (18 px, radius 4, bordered). `mixed`: some but not all
+ * are ticked, drawn as a bar; a click then ticks all. */
+export function Checkbox({ checked, mixed, onChange, label }: { checked: boolean; mixed?: boolean; onChange: (checked: boolean) => void; label: string }) {
   const on = checked || mixed;
   return (
-    <label data-node={node} className="relative inline-flex size-[18px] shrink-0 cursor-pointer">
+    <label className="relative inline-flex size-[18px] shrink-0 cursor-pointer">
       <input
         type="checkbox"
         aria-label={label}

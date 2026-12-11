@@ -38,7 +38,7 @@ import { useEffect, useRef, useState } from "react";
 import type { EditorView } from "@tiptap/pm/view";
 import { closeHistory } from "@tiptap/pm/history";
 
-// The composer's text (Figma 10:824, `body` style): Tiptap, kept from the old composer. Its
+// The composer's text (`body` style): Tiptap, kept from the old composer. Its
 // toolbar lives outside (the "Aa" popover and Link); content styles come from the tokens.
 
 export type Marks = { bold: boolean; italic: boolean; underline: boolean; bulletList: boolean; orderedList: boolean; link: boolean };
@@ -64,15 +64,14 @@ interface RichEditorProps {
   onMarks?: (marks: Marks) => void;
   /** Files dropped or pasted that are not pictures: the editor keeps only pictures. */
   onOtherFiles?: (files: File[]) => void;
-  /** The original beside a suggested rewrite (10:1217): the same text, secondary. */
+  /** The original beside a suggested rewrite: the same text, secondary. */
   muted?: boolean;
-  node?: string;
 }
 
 const CONTENT =
   "min-h-full text-body text-primary outline-none [&_p]:m-0 [&_p+p]:mt-6 [&_a]:text-brand-text [&_a]:underline [&_blockquote]:ml-0 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-secondary [&_ul]:pl-6 [&_ol]:pl-6 [&_img]:inline [&_img]:max-w-full";
 
-export function RichEditor({ initial, onChange, label, autoFocus, onEditor, onMarks, onOtherFiles, muted, node }: RichEditorProps) {
+export function RichEditor({ initial, onChange, label, autoFocus, onEditor, onMarks, onOtherFiles, muted }: RichEditorProps) {
   // The editor's options must stay the same object from render to render: Tiptap resets its
   // options when they differ, which lost the undo history. The callbacks are read through refs.
   const latest = useRef({ onChange, onOtherFiles });
@@ -116,5 +115,5 @@ export function RichEditor({ initial, onChange, label, autoFocus, onEditor, onMa
   useEffect(() => {
     if (marks) onMarks?.(marks);
   }, [marks?.bold, marks?.italic, marks?.underline, marks?.bulletList, marks?.orderedList, marks?.link]);
-  return <EditorContent data-node={node} editor={editor} className={`min-h-0 w-full flex-1 text-body ${muted ? "[&_.ProseMirror]:text-secondary text-secondary" : "text-primary"}`} />;
+  return <EditorContent editor={editor} className={`min-h-0 w-full flex-1 text-body ${muted ? "[&_.ProseMirror]:text-secondary text-secondary" : "text-primary"}`} />;
 }

@@ -1,4 +1,4 @@
-// What the reading pane warns about (plan D22), from the rules in src/lib/privacy.ts, unchanged:
+// What the reading pane warns about, from the rules in src/lib/privacy.ts, unchanged:
 // a sender that may be forged, remote images, and a mailing list.
 import { useMemo } from "react";
 import { asksForRemoteImages, authProblem, cleanMail, nameProblem, senderConfirmed } from "../../lib/privacy";

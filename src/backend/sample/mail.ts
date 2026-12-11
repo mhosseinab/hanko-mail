@@ -13,7 +13,7 @@ type MailApi = Pick<
   | "setFlags" | "setFlagsMany" | "listMessageIds" | "moveMessages" | "deleteMessages" | "undoMoves" | "sweep" | "setCategories" | "listLabels" | "createLabel" | "renameLabel" | "setLabelColour" | "snooze" | "blockSender" | "setSenderFocus" | "unsubscribe" | "messageSource"
 >;
 
-/** The labels made so far: the design's five, two of them in the navigation (7:304, 7:313). */
+/** The labels made so far: the design's five, two of them in the navigation. */
 const labels: Label[] = [
   { name: "Work", colour: "brand", inNav: false },
   { name: "Personal", colour: "success", inNav: false },
@@ -143,7 +143,7 @@ export const mail: MailApi = {
     if (m) m.categories = categories;
     changed(0);
   },
-  // The same rules as src-tauri/src/db.rs (labels, E12).
+  // The same rules as src-tauri/src/db.rs (labels).
   listLabels: async () => {
     const carried = [...new Set(messages.flatMap((m) => m.categories))].filter((n) => !labels.some((l) => same(l.name, n)));
     return [...labels.map((l) => ({ ...l })), ...carried.sort().map((name) => ({ name, colour: "muted" as const, inNav: false }))];

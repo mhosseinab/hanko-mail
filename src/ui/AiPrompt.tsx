@@ -3,27 +3,26 @@ import { Button } from "./Button";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 
-/** An instruction for the AI (Figma "AI prompt" 5:186): AI tint, wand, the text, and the action ("Polish"). */
+/** An instruction for the AI ("AI prompt"): AI tint, wand, the text, and the action ("Polish"). */
 interface AiPromptProps {
   placeholder: string;
   /** The action's label, the preset that runs when nothing is typed. */
   preset: string;
-  /** The instruction already given, shown again after it ran (10:1255). */
+  /** The instruction already given, shown again after it ran. */
   value?: string;
   onSubmit: (instruction: string) => void;
   disabled?: boolean;
-  /** 8 as the component (5:186); the composer's instance is 10 (10:826). */
+  /** 8 as the component; the composer's instance is 10. */
   radius?: 8 | 10;
-  /** The chevron after the action: other presets (10:826). */
+  /** The chevron after the action: other presets. */
   onPresets?: () => void;
-  node?: string;
 }
 
-export function AiPrompt({ placeholder, preset, value = "", onSubmit, disabled, radius = 8, onPresets, node }: AiPromptProps) {
+export function AiPrompt({ placeholder, preset, value = "", onSubmit, disabled, radius = 8, onPresets }: AiPromptProps) {
   const [text, setText] = useState(value);
   const submit = () => onSubmit(text.trim() || preset);
   return (
-    <div data-node={node} className={`flex h-12 w-full items-center gap-2.5 ${radius === 10 ? "rounded-[10px]" : "rounded-3"} bg-ai px-3`}>
+    <div className={`flex h-12 w-full items-center gap-2.5 ${radius === 10 ? "rounded-[10px]" : "rounded-3"} bg-ai px-3`}>
       <Icon name="wand" size={20} tone="ai" />
       <input
         aria-label={placeholder}

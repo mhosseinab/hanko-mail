@@ -66,10 +66,10 @@ test("list: ctrl-a selects all, ctrl and shift click mark", async ({ page }) => 
   await page.locator("body").click({ position: { x: 900, y: 500 } });
   await page.keyboard.press("Control+a");
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selected.length)).toBe(24);
-  await row(page, "Design review moved to 14:00").getByRole("button").first().click();
-  await row(page, "Release notes are approved").getByRole("button").first().click({ modifiers: ["Control"] });
+  await row(page, "Design review moved to 14:00").getByRole("button", { name: "Design review moved to 14:00" }).click();
+  await row(page, "Release notes are approved").getByRole("button", { name: "Release notes are approved" }).click({ modifiers: ["Control"] });
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selected)).toEqual([2, 4]);
-  await row(page, "Coffee next week?").getByRole("button").first().click({ modifiers: ["Shift"] });
+  await row(page, "Coffee next week?").getByRole("button", { name: "Coffee next week?" }).click({ modifiers: ["Shift"] });
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selected.length)).toBe(5);
 });
 

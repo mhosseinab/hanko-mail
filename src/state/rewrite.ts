@@ -1,4 +1,4 @@
-// A rewrite of the draft (plan D04, D04b): the instruction runs on the whole draft (E7: the engine's
+// A rewrite of the draft: the instruction runs on the whole draft (the engine's
 // rewrite with the whole mail as its text); the suggestion waits beside the original until applied.
 import { errorText } from "../backend";
 import type { Slice } from "./types";

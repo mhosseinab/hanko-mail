@@ -71,7 +71,7 @@ export interface MailApi {
   /** Deletes all mail from this message's sender in its folder. Returns undo ids. */
   sweep(id: number): Promise<number[]>;
   setCategories(id: number, categories: string[]): Promise<void>;
-  /** Labels (E12): those created, then any a message carries. */
+  /** Labels: those created, then any a message carries. */
   listLabels(): Promise<Label[]>;
   createLabel(name: string, colour: Label["colour"]): Promise<Label>;
   renameLabel(from: string, to: string): Promise<void>;
@@ -129,7 +129,7 @@ export interface ComposeApi {
   cancelSend(id: number): Promise<boolean>;
   /** What waits in the outbox: queued, sending, or failed with the reason. */
   listOutbox(): Promise<OutboxItem[]>;
-  /** Send a queued or failed message now (E9). False when it has already left. */
+  /** Send a queued or failed message now. False when it has already left. */
   sendNow(id: number): Promise<boolean>;
   /** Saves a draft on this computer; `id` is null for a new one. Returns its id. */
   saveDraft(id: number | null, accountId: number, content: string, messageId: string | null): Promise<number>;
@@ -182,7 +182,7 @@ export interface AiApi {
   setContactNotes(address: string, notes: string[]): Promise<void>;
   /** Every address the user wrote notes on. */
   contactsWithNotes(): Promise<ContactNotes[]>;
-  /** E4: notes the model proposed, waiting for Keep or Dismiss; not in any request until kept. */
+  /** notes the model proposed, waiting for Keep or Dismiss; not in any request until kept. */
   aiPendingNotes(): Promise<AiRemembered[]>;
   aiKeepNote(about: string, note: string): Promise<void>;
   aiDismissNote(about: string, note: string): Promise<void>;
@@ -192,7 +192,7 @@ export interface AiApi {
 
 /** The app itself: version, updates, links and engine events. */
 export interface SystemApi {
-  /** The window: the header is its title bar on Windows and Linux (redesign plan 6.1). */
+  /** The window: the header is its title bar on Windows and Linux. */
   windowAction(action: "minimise" | "maximise" | "close"): Promise<void>;
   /** True in the desktop app; false for the sample-mail browser preview. */
   real: boolean;

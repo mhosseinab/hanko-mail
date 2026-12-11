@@ -1,4 +1,4 @@
-// The connection to the user's own model server (plan D07, D20), for the AI settings.
+// The connection to the user's own model server, for the AI settings.
 import { backend, errorText } from "../backend";
 import type { AiRequests, AiStatus } from "../types";
 import type { Slice } from "./types";
@@ -15,7 +15,7 @@ export interface AiConnectionSlice {
   aiSaveOwn: (server: string, model: string, key: string) => Promise<void>;
   /** Saves the form's server, model and key (Test checks what is typed), then asks the model. */
   aiTest: (own: { server: string; model: string; key: string }) => Promise<void>;
-  /** "Preview a request" (D08): the review of a summary of the newest message, sending nothing. */
+  /** "Preview a request": the review of a summary of the newest message, sending nothing. */
   aiPreviewSample: () => Promise<void>;
   /** The requests sent or held back in the last 30 days, newest first. */
   aiHistory: AiRequests | null;

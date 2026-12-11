@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** A labelled box around formatted text, its tools on a line above the text (the signature, 28:2283). */
+/** A labelled box around formatted text, its tools on a line above the text (the signature). */
 export function EditorBox({ label, tools, children }: { label: string; tools: ReactNode; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className="flex w-full flex-col gap-1">

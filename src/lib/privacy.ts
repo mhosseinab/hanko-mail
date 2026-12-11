@@ -36,7 +36,7 @@ function checks(auth: string | null | undefined, server: string | null | undefin
   return result.id === server ? result : null;
 }
 
-/** The receiving server's SPF, DKIM and DMARC results (E10), only when the account's own server
+/** The receiving server's SPF, DKIM and DMARC results, only when the account's own server
  * wrote them; a sender can forge the header, so anything else is not shown as a result. */
 export function senderChecks(auth: string | null | undefined, server: string | null | undefined): { spf?: string; dkim?: string; dmarc?: string } | null {
   const result = checks(auth, server);
@@ -103,7 +103,7 @@ export function readableHost(host: string): string {
 
 /**
  * True for a name that mixes in letters of another alphabet under an ordinary
- * ending such as .com: the classic way to imitate a well-known address.
+ * ending such as.com: the classic way to imitate a well-known address.
  */
 export function lookAlike(host: string): boolean {
   const labels = readableHost(host).split(".");
@@ -232,7 +232,7 @@ function tiny(img: Element): boolean {
  * Remove tracking from mail HTML and find misleading links.
  * `blockTrackers` false leaves the HTML as it is and only inspects the links.
  */
-/** An address on the internet, written in full or without its scheme (//host/...). */
+/** An address on the internet, written in full or without its scheme (/host/...). */
 export const REMOTE = /^\s*(https?:)?\/\//i;
 
 /** Whether the mail asks for any picture from the internet: an image, a background attribute, or a

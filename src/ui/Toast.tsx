@@ -1,17 +1,16 @@
 import type { ReactNode } from "react";
 
-// A short notice at the bottom centre (Figma "Toast" 25:2032, frame 25): the inverse colours,
+// A short notice at the bottom centre ("Toast", frame 25): the inverse colours,
 // radius 12, padding 16/12, gap 16; one optional action. At most three are shown.
-export interface ToastData {
+interface ToastData {
   id: number;
   text: string;
   action?: { label: string; run: () => void };
-  node?: string;
 }
 
-export function Toast({ text, action, onAction, node, children }: { text: string; action?: string; onAction?: () => void; node?: string; children?: ReactNode }) {
+export function Toast({ text, action, onAction, children }: { text: string; action?: string; onAction?: () => void; children?: ReactNode }) {
   return (
-    <div data-node={node} role="status" className="flex w-fit items-center gap-4 rounded-4 bg-primary px-4 py-3">
+    <div role="status" className="flex w-fit items-center gap-4 rounded-4 bg-primary px-4 py-3">
       <span className="text-ui text-surface">{text}</span>
       {children}
       {action && (
@@ -40,7 +39,6 @@ export function ToastLayer({ toasts, onDismiss, onPause, onResume, place }: Toas
         <div key={t.id} className="pointer-events-auto" onMouseEnter={() => onPause(t.id)} onMouseLeave={() => onResume(t.id)}>
           <Toast
             text={t.text}
-            node={t.node}
             action={t.action?.label}
             onAction={() => {
               t.action?.run();

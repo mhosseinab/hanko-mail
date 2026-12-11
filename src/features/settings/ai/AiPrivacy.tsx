@@ -13,15 +13,13 @@ import { Well } from "../../../ui/Well";
 import type { NeverSend } from "../../../types";
 import { NeverSendAdd } from "./NeverSendAdd";
 
-// What may be sent (plan D08, Figma 13:1537): preview before sharing, what is always left out
+// What may be sent: preview before sharing, what is always left out
 // (guard.rs), the never-send list (setting ai_never_send), a sample preview and the history.
 
 const KIND: Record<NeverSend["kind"], [string, IconName]> = { account: ["Account", "mail"], folder: ["Folder", "folder"], sender: ["Sender", "mail"], domain: ["Domain", "inbox"] };
-const ROWS = ["13:1743", "13:1757", "13:1770"];
 
-export function AiPrivacy({ nodes = false }: { nodes?: boolean }) {
+export function AiPrivacy() {
   const s = useApp();
-  const n = (id: string) => (nodes ? id : undefined);
   const [adding, setAdding] = useState(false);
   const [history, setHistory] = useState(false);
   const list = neverSendList(s.settings.ai_never_send);
@@ -36,32 +34,32 @@ export function AiPrivacy({ nodes = false }: { nodes?: boolean }) {
   };
   return (
     <>
-      <Well tone="ai" node={n("13:1709")}>
+      <Well tone="ai">
       <div className="flex h-[104px] items-center gap-4 px-6">
         <Icon name="shield-check" size={20} tone="ai" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <Text variant="strong">Preview before sharing</Text>
           <Text tone="secondary">Review and edit a request before it leaves this device.</Text>
         </span>
-        <Switch label="Preview before sharing" checked={s.settings.ai_preview !== "off"} onChange={(v) => void s.setSetting("ai_preview", v ? "on" : "off")} node={n("13:1717")} />
+        <Switch label="Preview before sharing" checked={s.settings.ai_preview !== "off"} onChange={(v) => void s.setSetting("ai_preview", v ? "on" : "off")} />
         <span className="w-[18px] shrink-0" />
       </div>
       </Well>
-      <div data-node={n("13:1719")} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3">
         <Text variant="heading" as="h2">Excluded by default</Text>
-        <div data-node={n("13:1721")} className="flex h-[30px] items-center gap-2">
+        <div className="flex h-[30px] items-center gap-2">
           {["Attachments", "Sign-in codes", "Encrypted mail", "Warned mail"].map((t) => <Tag key={t}>{t}</Tag>)}
         </div>
       </div>
-      <Card form node={n("13:1730")}>
-        <div data-node={n("13:1731")} className="flex h-10 items-center">
+      <Card form>
+        <div className="flex h-10 items-center">
           <span className="flex-1"><Text variant="heading" as="h3">Never send</Text></span>
           <Button iconStart="plus" onClick={() => setAdding(true)}>Add exclusion</Button>
         </div>
         <div className="-mt-4 flex flex-col">
           {list.length === 0 && <div className="flex h-[60px] items-center"><Text tone="muted">Nothing is excluded yet.</Text></div>}
-          {list.map((e, i) => (
-            <div key={`${e.kind}-${e.value}`} data-node={n(ROWS[i] ?? "")} className="flex h-[60px] items-center gap-3">
+          {list.map((e) => (
+            <div key={`${e.kind}-${e.value}`} className="flex h-[60px] items-center gap-3">
               <Icon name={KIND[e.kind][1]} size={18} />
               <span className="w-[120px] shrink-0"><Text variant="small" tone="secondary">{KIND[e.kind][0]}</Text></span>
               <span className="min-w-0 flex-1"><Text truncate>{name(e)}</Text></span>
@@ -71,8 +69,8 @@ export function AiPrivacy({ nodes = false }: { nodes?: boolean }) {
         </div>
       </Card>
       <div className="flex gap-3">
-        <Button size={40} width={200} iconStart="shield-check" onClick={() => void s.aiPreviewSample()} node={n("13:1785")}>Preview a request</Button>
-        <Button variant="subtle" size={40} onClick={() => (void s.loadAiHistory(), setHistory(true))} node={n("13:1794")}>Request history</Button>
+        <Button size={40} width={200} iconStart="shield-check" onClick={() => void s.aiPreviewSample()}>Preview a request</Button>
+        <Button variant="subtle" size={40} onClick={() => (void s.loadAiHistory(), setHistory(true))}>Request history</Button>
       </div>
       <Text variant="small" tone="secondary">Personal details are masked locally. Excluded mail stays out of AI requests.</Text>
       <NeverSendAdd open={adding} onClose={() => setAdding(false)} onAdd={(e) => write([...list.filter((x) => !(x.kind === e.kind && x.value === e.value)), e])} />

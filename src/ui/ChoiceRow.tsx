@@ -2,11 +2,10 @@ import { Avatar } from "./Avatar";
 import { FOCUS } from "./Button";
 import { Icon } from "./Icon";
 
-/** A bordered row to choose and go on (Figma "Provider", 14:1848): a sign, title, text, chevron. 84 high. */
-export function ChoiceRow({ sign, title, text, onClick, disabled, node }: { sign: string; title: string; text: string; onClick: () => void; disabled?: boolean; node?: string }) {
+/** A bordered row to choose and go on ("Provider"): a sign, title, text, chevron. 84 high. */
+export function ChoiceRow({ sign, title, text, onClick, disabled }: { sign: string; title: string; text: string; onClick: () => void; disabled?: boolean }) {
   return (
     <button
-      data-node={node}
       type="button"
       disabled={disabled}
       onClick={onClick}

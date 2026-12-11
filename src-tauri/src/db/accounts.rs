@@ -106,7 +106,11 @@ const LEARN_SHARE_PERCENT: i64 = 80;
 /// The server that writes the sender checks for providers known to add them, so that
 /// for these accounts nothing is learned from the mailbox at all.
 pub fn known_auth_server(settings: &AccountSettings) -> Option<&'static str> {
-    settings.is_gmail().then_some("mx.google.com")
+    match settings.kind() {
+        "gmail" => Some("mx.google.com"),
+        "outlook" => Some("mx.microsoft.com"),
+        _ => None,
+    }
 }
 
 /// Decide whose sender checks to believe for an account: the provider's known server,
@@ -251,6 +255,24 @@ mod tests {
         assert_eq!(
             auth_server(&conn, account).unwrap().as_deref(),
             Some("mx.google.com")
+        );
+    }
+
+    #[test]
+    fn a_microsoft_account_trusts_microsofts_server_without_learning() {
+        use crate::model::Provider;
+        let conn = crate::store::open_in_memory().unwrap();
+        let settings = AccountSettings {
+            oauth: true,
+            provider: Some(Provider::Microsoft),
+            ..Default::default()
+        };
+        let account = insert_account(&conn, "katy@outlook.com", "Katy", "imap", &settings).unwrap();
+        add_mail_checked_by(&conn, account, "mx.attacker.example", 100);
+        learn_auth_server(&conn, account).unwrap();
+        assert_eq!(
+            auth_server(&conn, account).unwrap().as_deref(),
+            Some("mx.microsoft.com")
         );
     }
 

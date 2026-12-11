@@ -1,6 +1,6 @@
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 
-// A labelled text input (Figma "Field", 35:3489): label small, box 40 high, padding 12/8, radius 8.
+// A labelled text input ("Field"): label small, box 40 high, padding 12/8, radius 8.
 // States: default, focused (2 px brand), error (1.5 px danger and a message), disabled.
 
 /** The box of a field, shared with Select. */
@@ -13,8 +13,6 @@ interface FieldShellProps {
   label: string;
   error?: string;
   disabled?: boolean;
-  node?: string;
-  parts?: { label?: string; box?: string; message?: string };
   /** The label is read by assistive tech but not drawn (the options already say what it is). */
   hideLabel?: boolean;
   /** The control, given the id to label it with. */
@@ -22,15 +20,15 @@ interface FieldShellProps {
 }
 
 /** The label, box and message around a control. Called from a component body (it uses a hook). */
-export function fieldShell({ label, error, disabled = false, node, parts = {}, hideLabel, children }: FieldShellProps) {
+export function fieldShell({ label, error, disabled = false, hideLabel, children }: FieldShellProps) {
   const id = useId();
   return (
-    <div data-node={node} className="flex w-full flex-col gap-1">
-      <label data-node={parts.label} htmlFor={id} className={`w-fit text-small ${hideLabel ? "sr-only" : disabled ? "text-muted" : "text-secondary"}`}>
+    <div className="flex w-full flex-col gap-1">
+      <label htmlFor={id} className={`w-fit text-small ${hideLabel ? "sr-only" : disabled ? "text-muted" : "text-secondary"}`}>
         {label}
       </label>
-      <div data-node={parts.box} className={fieldBox(!!error, disabled)}>{children(id)}</div>
-      {error && <span data-node={parts.message} className="text-small text-danger">{error}</span>}
+      <div className={fieldBox(!!error, disabled)}>{children(id)}</div>
+      {error && <span className="text-small text-danger">{error}</span>}
     </div>
   );
 }
@@ -45,12 +43,11 @@ interface FieldProps {
   placeholder?: string;
   autoFocus?: boolean;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
-  node?: string;
 }
 
-export function Field({ label, value, onChange, error, disabled, type = "text", placeholder, autoFocus, onKeyDown, node }: FieldProps) {
+export function Field({ label, value, onChange, error, disabled, type = "text", placeholder, autoFocus, onKeyDown }: FieldProps) {
   return fieldShell({
-    label, error, disabled, node,
+    label, error, disabled,
     children: (id) => (
         <input
           id={id}

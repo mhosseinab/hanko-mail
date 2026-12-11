@@ -1,5 +1,5 @@
-// The AI's memory (plan D09): notes about the writer and the people they write to, and the notes
-// the model proposed (E4), which wait for Keep. Each change can be undone once.
+// The AI's memory: notes about the writer and the people they write to, and the notes
+// the model proposed, which wait for Keep. Each change can be undone once.
 import { backend, errorText } from "../backend";
 import type { AiRemembered, ContactNotes } from "../types";
 import type { Slice } from "./types";

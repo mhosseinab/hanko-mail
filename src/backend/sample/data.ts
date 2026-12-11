@@ -154,7 +154,7 @@ export const messages: MessageDetail[] = [
   { ...make({ from: "Atlas Travel", address: "trips@atlastravel.example", subject: "Check in for your flight", preview: "Check-in opens 24 hours before departure.", body: ["Check-in opens 24 hours before departure."], date: at(2, 9, 40), account: PERSONAL }), snoozedUntil: at(-1, 8, 0) },
 ];
 
-// "?many=50000" adds that many older messages, for the long-list tests (R2-3).
+// "?many=50000" adds that many older messages, for the long-list tests.
 const many = Number(typeof location === "undefined" ? 0 : (new URLSearchParams(location.search).get("many") ?? 0));
 for (let i = 0; i < many; i++) {
   messages.push(make({ from: `Sender ${i}`, address: `sender${i}@example.com`, subject: `Older message ${i}`, preview: "An older message.", body: ["An older message."], date: at(3, 9, 0) - i * 60, account: PERSONAL, unread: i % 3 === 0 }));

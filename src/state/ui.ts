@@ -1,12 +1,12 @@
 // What is on screen around the mail: dialogs, settings page, toasts, welcome, What's new; and start-up.
 import type { AppInfo } from "../backend/api";
 import { backend, errorText } from "../backend";
-import { whatsNew, type WhatsNew } from "../lib/whatsNew";
+import { latestVersion, whatsNew, type WhatsNew } from "../lib/whatsNew";
 import type { Account } from "../types";
 import type { SettingsPage, Slice, Toast } from "./types";
 
 const TOAST_MS = 7000;
-/** The notices of the redesign (D25): six seconds each, at most three, paused while pointed at. */
+/** The notices of the redesign: six seconds each, at most three, paused while pointed at. */
 const NOTICE_MS = 6000;
 const MAX_NOTICES = 3;
 const noticeTimers = new Map<number, { timer?: ReturnType<typeof setTimeout>; left: number; since: number }>();
@@ -22,7 +22,7 @@ export interface UiSlice {
   ready: boolean;
   /** The computer says it has a network (the Offline state). */
   online: boolean;
-  /** The window shows one pane at a time (below 700 wide; R01 to R11). Set by the shell. */
+  /** The window shows one pane at a time (below 700 wide). Set by the shell. */
   narrow: boolean;
   dialog: "add-account" | "settings" | null;
   /** The account being changed in the edit form, shown over Settings. */
@@ -39,9 +39,9 @@ export interface UiSlice {
   toasts: Toast[];
   /** What changed, shown once after HankoMail was updated, until it is closed. */
   whatsNew: WhatsNew | null;
-  /** The Ask Hanko column is open (D02). */
+  /** The Ask Hanko column is open. */
   askOpen: boolean;
-  /** The message picker that is open over the reading pane's toolbar (D23, D24, D29). */
+  /** The message picker that is open over the reading pane's toolbar. */
   /** The composer fills the window beside the folders (its maximise button). */
   composeMax: boolean;
   /** Ask Hanko takes the place of the reading pane (its maximise button). */
@@ -60,7 +60,7 @@ export interface UiSlice {
   editAccount: (account: Account | null) => void;
   showSource: (id: number | null) => void;
   setWelcome: (on: boolean, at?: "ai") => void;
-  showToast: (text: string, action?: Toast["action"], sendsAt?: number, node?: string) => void;
+  showToast: (text: string, action?: Toast["action"], sendsAt?: number) => void;
   /** Without an id, the single old-style toast; with one, that notice. */
   dismissToast: (id?: number) => void;
   pauseToast: (id: number) => void;
@@ -134,7 +134,7 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     // An installation with accounts never sees the welcome screen. Record it as done: the usage count waits for that.
     if (!firstStart && get().settings.onboarded !== "yes") void get().setSetting("onboarded", "yes");
     // After an update, say what is new. The preview has no version: add ?whatsnew to see it.
-    const version = (await info)?.version ?? (!backend.real && location.search.includes("whatsnew") ? "0.2.0" : null);
+    const version = (await info)?.version ?? (!backend.real && location.search.includes("whatsnew") ? latestVersion : null);
     if (version) {
       // The preview starts as if updated from 0.1.3, then remembers what it showed, as the app does.
       const seen = get().settings.seen_version ?? (backend.real ? null : "0.1.3");
@@ -151,10 +151,10 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
   showSource: (sourceOf) => set({ sourceOf }),
   setWelcome: (welcome, at) => set({ welcome, welcomeAt: at ?? null, dialog: null }),
 
-  showToast: (text, action, sendsAt, node) => {
+  showToast: (text, action, sendsAt) => {
     clearTimeout(toastTimer);
     toastId += 1;
-    const toast = { id: toastId, text, action, sendsAt, node };
+    const toast = { id: toastId, text, action, sendsAt };
     const kept = get().toasts.slice(-(MAX_NOTICES - 1));
     for (const gone of get().toasts.filter((t) => !kept.includes(t))) clearTimeout(noticeTimers.get(gone.id)?.timer), noticeTimers.delete(gone.id);
     set({ toast, toasts: [...kept, toast] });
@@ -196,7 +196,7 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
   },
 
   showWhatsNew: async () => {
-    const version = (await get().appInfo())?.version ?? (backend.real ? null : "0.2.0");
+    const version = (await get().appInfo())?.version ?? (backend.real ? null : latestVersion);
     const news = version ? whatsNew(version, null, false) : null;
     if (news) set({ whatsNew: news });
     else get().showToast("No notes for this version.");

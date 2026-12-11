@@ -3,7 +3,7 @@ import { useApp } from "../../state";
 import { Select } from "../../ui/Select";
 import { Text } from "../../ui/Text";
 
-// "Use by default" (28:2283): per account, the signature for new mail and for replies.
+// "Use by default": per account, the signature for new mail and for replies.
 export function SignatureDefaults() {
   const s = useApp();
   const options = (prefix: string) => [{ value: "", label: `${prefix}: None` }, ...s.signatures.map((x) => ({ value: String(x.id), label: `${prefix}: ${x.name}` }))];

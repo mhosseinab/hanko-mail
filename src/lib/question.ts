@@ -1,4 +1,4 @@
-// Is the search text a question for Ask Hanko (D05), or words to look for?
+// Is the search text a question for Ask Hanko, or words to look for?
 
 const ASKING = /^(who|whom|whose|what|when|where|why|how|which|do|does|did|is|are|was|were|can|could|should|will|would|has|have|had)\b/i;
 

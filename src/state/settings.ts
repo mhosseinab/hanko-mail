@@ -16,12 +16,12 @@ export interface SettingsSlice {
   update: UpdateAvailable | null;
   loadPreferences: () => Promise<void>;
   setSetting: (key: string, value: string) => Promise<void>;
-  /** Which signature an account uses for new mail and for replies (D12, D13). */
+  /** Which signature an account uses for new mail and for replies. */
   setSignatureDefaults: (d: SignatureDefaults) => Promise<void>;
   /** Save a signature (id 0 makes a new one). Resolves with its id, or null when the engine refused. */
   saveSignature: (s: SavedSignature) => Promise<number | null>;
   deleteSignature: (id: number) => Promise<void>;
-  /** The rules that file mail as it arrives (D16), in order. */
+  /** The rules that file mail as it arrives, in order. */
   rules: Rule[];
   loadRules: () => Promise<void>;
   /** Save a rule (id 0 makes a new one). Resolves with its id, or null when the engine refused. */
