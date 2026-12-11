@@ -7,8 +7,8 @@ import { Icon, type IconName } from "./Icon";
 // the title in the tone's colour (info: primary), the text secondary, one neutral action.
 type BannerTone = "warning" | "danger" | "info";
 const tones: Record<BannerTone, [string, string, IconName, "warning" | "danger" | "secondary"]> = {
-  warning: ["bg-warning-bg", "text-warning", "info-circle", "warning"],
-  danger: ["bg-danger-bg", "text-danger", "shield-check", "danger"],
+  warning: ["bg-warning-bg", "text-warning", "alert-triangle", "warning"],
+  danger: ["bg-danger-bg", "text-danger", "alert-circle", "danger"],
   info: ["bg-subtle", "text-primary", "info-circle", "secondary"],
 };
 

@@ -28,8 +28,8 @@ test("onboarding: a wrong password shows the banner in the engine's words", asyn
   await open(page);
   await page.getByRole("button", { name: /Other email account/ }).click();
   await page.getByLabel("Email address").fill("alex@northstar.example");
-  await expect(page.getByLabel("Incoming server (IMAP)")).toHaveValue("imap.northstar.example");
-  await expect(page.getByLabel("Outgoing server (SMTP)")).toHaveValue("smtp.northstar.example");
+  await expect(page.getByLabel("Incoming server")).toHaveValue("imap.northstar.example");
+  await expect(page.getByLabel("Outgoing server")).toHaveValue("smtp.northstar.example");
   await page.getByLabel("Password").fill("wrong");
   await page.getByRole("button", { name: "Connect account" }).click();
   const banner = page.getByRole("alert").filter({ hasText: "Couldn’t sign in" });
@@ -81,7 +81,7 @@ test("onboarding: Gmail with an app password is offered beside Google sign-in", 
   await page.getByRole("button", { name: "Use a Gmail app password" }).click();
   await expect(page.getByRole("heading", { name: "Add your Gmail account" })).toBeVisible();
   await expect(page.getByLabel("App password")).toBeVisible();
-  await expect(page.getByLabel("Incoming server (IMAP)")).toHaveCount(0);
+  await expect(page.getByLabel("Incoming server")).toHaveCount(0);
 });
 
 test("onboarding: a POP3 account is set up over TLS on port 995", async ({ page }) => {
@@ -93,10 +93,35 @@ test("onboarding: a POP3 account is set up over TLS on port 995", async ({ page 
   });
   await page.getByRole("button", { name: /Other email account/ }).click();
   await page.getByLabel("Email address").fill("alex@northstar.example");
-  await page.getByLabel("Incoming mail").selectOption("pop3");
-  await expect(page.getByLabel("Incoming server (POP3)")).toHaveValue("pop.northstar.example");
+  await page.getByRole("radio", { name: /POP3/ }).click();
+  await expect(page.getByLabel("Incoming server")).toHaveValue("pop.northstar.example");
   await expect(page.getByLabel("Port").first()).toHaveValue("995");
   await page.getByLabel("Password").fill("right");
   await page.getByRole("button", { name: "Connect account" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { added: unknown[] }).added)).toEqual([expect.objectContaining({ imap: null, pop3: expect.objectContaining({ host: "pop.northstar.example", port: 995, security: "tls" }) })]);
+});
+
+test("onboarding: the window can be moved and closed while adding an account", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { actions: unknown[] };
+    w.actions = [];
+    w.hankomail.backend.windowAction = async (a: unknown) => void w.actions.push(a);
+  });
+  await expect(page.locator("[data-tauri-drag-region]").first()).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { actions: unknown[] }).actions)).toEqual(["close"]);
+});
+
+test("onboarding: incoming mail is a two-way choice and the server inputs line up", async ({ page }) => {
+  await open(page);
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await expect(page.getByRole("radio", { name: /IMAP/ })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Incoming mail" })).toHaveCount(0);
+  for (const host of ["Incoming server", "Outgoing server"]) {
+    const row = page.getByLabel(host).locator("xpath=ancestor::div[contains(@class,'flex w-full gap-4')][1]");
+    const tops = await row.locator("input, select").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(new Set(tops).size).toBe(1);
+  }
 });

@@ -12,7 +12,8 @@ import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
 import { ListKeys } from "./ListKeys";
 import { detectPlatform } from "./platform";
-import type { Platform } from "../ui/WindowControls";
+import { WindowControls, type Platform } from "../ui/WindowControls";
+import { backend } from "../backend";
 import { ToastLayer } from "../ui/Toast";
 
 import { layoutFor, useWindowWidth, Workspace, type MainSlot } from "./Workspace";
@@ -101,7 +102,15 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={KEYMAP} mac={isMac()} />
     <ToastLayer toasts={toasts} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} place={toastPlace} />
     {setupOpen && panes.setup ? (
-      <div className="flex h-screen w-full">{panes.setup}</div>
+      <div className="relative flex h-screen w-full">
+        {panes.setup}
+        {/* No header here: a strip along the top still moves the window and holds its buttons. */}
+        <div data-tauri-drag-region className="absolute inset-x-0 top-0 flex h-10 items-center justify-end">
+          {(platform ?? detectPlatform()) !== "macos" && platform !== "none" && (
+            <WindowControls platform={platform ?? detectPlatform()} native={backend.real} onMinimise={() => windowAction("minimise")} onMaximise={() => windowAction("maximise")} onClose={() => windowAction("close")} />
+          )}
+        </div>
+      </div>
     ) : (
     <Workspace
       header={

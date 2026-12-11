@@ -1,17 +1,17 @@
 import {
-  IconArchive, IconArrowLeft, IconArrowsMaximize, IconBell, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconCopy,
+  IconAlertCircle, IconAlertTriangle, IconArchive, IconArrowLeft, IconArrowsMaximize, IconBell, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconCopy,
   IconDatabase, IconDots, IconFilter, IconFlag, IconFolder, IconInbox, IconInfoCircle, IconMail, IconMenu2, IconPalette, IconPaperclip, IconPencil,
   IconPlus, IconSearch, IconSend, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconTrash, IconWand, IconWifiOff, IconX,
 } from "@tabler/icons-react";
 
-// The 33 icons of the design ("Icon/<name>"). The only importer of Tabler.
+// The 35 icons of the design ("Icon/<name>"). The only importer of Tabler.
 const icons = {
   inbox: IconInbox, search: IconSearch, archive: IconArchive, trash: IconTrash, pencil: IconPencil, "chevron-down": IconChevronDown,
   "chevron-left": IconChevronLeft, "chevron-right": IconChevronRight, star: IconStar, clock: IconClock, send: IconSend, folder: IconFolder,
   dots: IconDots, paperclip: IconPaperclip, settings: IconSettings, x: IconX, plus: IconPlus, check: IconCheck, wand: IconWand,
   sparkles: IconSparkles, "shield-check": IconShieldCheck, "arrows-maximize": IconArrowsMaximize, "arrow-left": IconArrowLeft, copy: IconCopy,
   mail: IconMail, bell: IconBell, palette: IconPalette, filter: IconFilter, database: IconDatabase, "info-circle": IconInfoCircle,
-  "wifi-off": IconWifiOff, menu: IconMenu2, flag: IconFlag,
+  "wifi-off": IconWifiOff, menu: IconMenu2, flag: IconFlag, "alert-circle": IconAlertCircle, "alert-triangle": IconAlertTriangle,
 } as const;
 
 export type IconName = keyof typeof icons;

@@ -206,9 +206,8 @@ mod tests {
     }
 
     #[test]
-    fn server_copies_go_for_messages_in_trash_or_deleted_here() {
+    fn with_the_option_on_server_copies_go_for_messages_in_trash_or_deleted_here() {
         let mut conn = setup();
-        // Since the review fix: deleting here sends the server copy only with the option on.
         conn.execute("UPDATE accounts SET settings = '{\"deleteFromServer\":true}'", []).unwrap();
         let kept = store_pop3_download(&mut conn, 1, 1, "kept", RAW, &parse_header(RAW), 5).unwrap();
         let trashed = store_pop3_download(&mut conn, 1, 1, "trashed", RAW, &parse_header(RAW), 5).unwrap();

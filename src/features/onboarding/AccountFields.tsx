@@ -4,6 +4,7 @@ import { withAddress, withIncoming, withSecurity, type ServerForm } from "../../
 import { isOnThisComputer } from "../../lib/servers";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
+import { FOCUS } from "../../ui/Button";
 import type { Security } from "../../types";
 
 /** Only for a server on this computer (Proton Mail Bridge); the engine refuses it anywhere else. */
@@ -13,10 +14,28 @@ const SECURITY: { value: Security; label: string }[] = [
   { value: "starttls", label: "STARTTLS" },
 ];
 const TLS_ONLY = SECURITY.slice(0, 1);
-const INCOMING: { value: "imap" | "pop3"; label: string }[] = [
-  { value: "imap", label: "IMAP (mail stays on the server)" },
-  { value: "pop3", label: "POP3 (mail is downloaded)" },
+const INCOMING: { value: "imap" | "pop3"; label: string; hint: string }[] = [
+  { value: "imap", label: "IMAP", hint: "Mail stays on the server." },
+  { value: "pop3", label: "POP3", hint: "Mail is downloaded to this computer." },
 ];
+
+/** Only two ways to get mail, so both show at once: a pair of buttons, not a menu. */
+function IncomingChoice({ value, onChange }: { value: "imap" | "pop3"; onChange: (v: "imap" | "pop3") => void }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span id="incoming-mail" className="text-small text-secondary">Incoming mail</span>
+      <div role="radiogroup" aria-labelledby="incoming-mail" className="flex w-fit max-w-full rounded-3 border border-border p-[3px]">
+        {INCOMING.map((o) => (
+          <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+            className={`flex h-8 cursor-pointer items-center rounded-2 px-4 ${o.value === value ? "bg-soft text-brand-text" : "text-primary hover:bg-subtle"} ${FOCUS}`}>
+            <span className="text-label">{o.label}</span>
+          </button>
+        ))}
+      </div>
+      <span className="text-small text-secondary">{INCOMING.find((o) => o.value === value)?.hint}</span>
+    </div>
+  );
+}
 
 /** The form's fields: name and address; for IMAP also the password and both servers. */
 /** `password`: the password field's label, if one is asked for (the Gmail app password has no servers). */
@@ -28,7 +47,7 @@ export function AccountFields({ servers, password }: { servers: boolean; passwor
     const pop3 = p === "imap" && form.incoming === "pop3";
     const put = (next: ServerForm) => set({ ...form, [p]: next });
     return (
-      <FormRow widths={[undefined, 96, 120]}>
+      <FormRow widths={[undefined, 80, 112]}>
         <Field label={label} value={s.host} onChange={(host) => put({ ...s, host, edited: true })} />
         <Field label="Port" value={s.port} onChange={(port) => put({ ...s, port })} />
         <Select label="Security" value={s.security} options={pop3 ? TLS_ONLY : isOnThisComputer(s.host) || s.security === "none" ? [...SECURITY, LOCAL] : SECURITY} onChange={(v) => put(withSecurity(s, v, p))} />
@@ -48,11 +67,9 @@ export function AccountFields({ servers, password }: { servers: boolean; passwor
       )}
       {servers && (
         <>
-          <FormRow>
-            <Select label="Incoming mail" value={form.incoming} options={INCOMING} onChange={(v) => set(withIncoming(form, v))} />
-          </FormRow>
-          {server("imap", form.incoming === "pop3" ? "Incoming server (POP3)" : "Incoming server (IMAP)")}
-          {server("smtp", "Outgoing server (SMTP)")}
+          <IncomingChoice value={form.incoming} onChange={(v) => set(withIncoming(form, v))} />
+          {server("imap", "Incoming server")}
+          {server("smtp", "Outgoing server")}
         </>
       )}
     </div>
