@@ -314,7 +314,7 @@ Select Google or Microsoft and complete login through a browser, or go with anot
 
 ## Speed
 
-Figures below stem from the repository's own benchmark suite, executed against
+Figures below stem from the repository's own benchmark suite (`scripts/bench.sh`), executed against
 an encrypted mailbox holding 200,000 messages (laptop: Intel Core Ultra 7 155H,
 Ubuntu 26.04).
 
@@ -333,8 +333,6 @@ Ubuntu 26.04).
 Folder and message timings reflect database effort within the Rust core;
 rendering adds extra. Launch time, RAM and idle load were taken using a
 50,000-message mailbox.
-
-Methodology, complete figures and reproduction steps: [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Data handling
 
@@ -393,7 +391,7 @@ src/                 UI (React, TypeScript); layers import strictly downward
   state/             store, a slice per concern; sole consumer of backend/
   backend/           sole caller of the core; sample mail for `pnpm dev`
   lib/               pure helpers, importable anywhere, importing nothing
-src-tauri/src/       core (Rust); docs/engine-architecture.md explains code placement
+src-tauri/src/       core (Rust)
   commands/          commands invoked by the UI, a file per domain
   sync.rs imap.rs    aligning local storage with the server
   db/                every SQL statement, a file per concern
