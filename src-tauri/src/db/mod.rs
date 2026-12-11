@@ -47,9 +47,9 @@ pub use mailbox::{
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, without_body, NewMessage,
 };
 pub use messages::{
-    delete_message, list_filtered, list_ids, list_messages, list_pinned, list_sorted,
+    delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
     message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
-    set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, ALL_ARCHIVE,
+    set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
     ALL_DRAFTS, ALL_FLAGGED, ALL_INBOXES, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
 pub use ops::{
@@ -174,6 +174,38 @@ mod tests {
         }
         let all = list_sorted(&conn, 10, None, None, Sort::Oldest, 50, 0, 0).unwrap();
         assert_eq!(subjects(&all), vec!["inbox 1"]);
+    }
+
+    #[test]
+    fn has_files_and_to_me_narrow_a_list_and_its_ids() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET has_attachment = (id = 10)", []).unwrap();
+        // "to me" is the account's own address, not one that merely ends with it.
+        conn.execute("UPDATE messages SET to_addresses = 'B <ba1@example.com>, x@y.example' WHERE id = 10", []).unwrap();
+        conn.execute("UPDATE messages SET to_addresses = 'x@y.example, A <A2@example.com>' WHERE id = 20", []).unwrap();
+        let files = list_filtered(&conn, ALL_INBOXES, None, Some("files"), 50, 0, 0).unwrap();
+        assert_eq!(subjects(&files), vec!["inbox 1"]);
+        let to_me = list_filtered(&conn, ALL_INBOXES, None, Some("to_me"), 50, 0, 0).unwrap();
+        assert_eq!(subjects(&to_me), vec!["inbox 2"]);
+        assert_eq!(list_ids(&conn, ALL_INBOXES, None, Some("files"), 0).unwrap(), vec![10]);
+        assert_eq!(list_ids(&conn, ALL_INBOXES, None, Some("to_me"), 0).unwrap(), vec![20]);
+    }
+
+    #[test]
+    fn a_list_sorts_by_from_subject_size_or_flag_then_newest() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET subject = 'beta', from_name = 'Carol', size = 300 WHERE id = 10", []).unwrap();
+        conn.execute("UPDATE messages SET subject = 'Alpha', from_name = 'bob', size = 100, flagged = 0 WHERE id = 20", []).unwrap();
+        conn.execute("INSERT INTO messages (id, account_id, subject, from_address, size, date) VALUES (99, 1, 'gamma', 'al@x.example', 200, 900)", []).unwrap();
+        conn.execute("INSERT INTO message_folders (message_id, folder_id, date) VALUES (99, 10, 900)", []).unwrap();
+        let by = |view, sort, by, limit, offset| subjects(&list_ordered(&conn, view, None, None, sort, by, limit, offset, 0).unwrap());
+        assert_eq!(by(ALL_INBOXES, Sort::Oldest, SortBy::Subject, 50, 0), vec!["Alpha", "beta", "gamma"]);
+        assert_eq!(by(ALL_INBOXES, Sort::Oldest, SortBy::From, 50, 0), vec!["gamma", "Alpha", "beta"]);
+        assert_eq!(by(ALL_INBOXES, Sort::Newest, SortBy::Size, 50, 0), vec!["beta", "gamma", "Alpha"]);
+        assert_eq!(by(ALL_INBOXES, Sort::Newest, SortBy::Flag, 50, 0), vec!["beta", "Alpha", "gamma"]);
+        assert_eq!(by(ALL_INBOXES, Sort::Newest, SortBy::Date, 50, 0), vec!["Alpha", "beta", "gamma"]);
+        assert_eq!(by(ALL_INBOXES, Sort::Oldest, SortBy::Subject, 1, 1), vec!["beta"]);
+        assert_eq!(by(10, Sort::Newest, SortBy::Subject, 50, 0), vec!["gamma", "beta"]);
     }
 
     #[test]

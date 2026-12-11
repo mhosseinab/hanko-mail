@@ -1,4 +1,4 @@
-import { useRef, useState, type MouseEvent } from "react";
+import { useState, type MouseEvent } from "react";
 import { EmptyState } from "../../patterns/EmptyState";
 import { GroupLabel } from "../../patterns/GroupLabel";
 import { card, STATES } from "../states/states";
@@ -6,7 +6,7 @@ import { ListHeader } from "../../patterns/ListHeader";
 import { currentFolder, OUTBOX, useApp } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
-import { Menu, MenuItem } from "../../ui/Menu";
+import { HeaderTools } from "./HeaderTools";
 import { entries, initialsOf, timeOf } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
@@ -14,7 +14,6 @@ import type { MessageSummary } from "../../types";
 
 // The message list.
 
-type Filter = "all" | "unread" | "flagged" | "focused" | "other";
 export function MessageList({ hoverId }: { hoverId?: number }) {
   const outbox = useApp((x) => x.folderId === OUTBOX);
   return outbox ? <OutboxList /> : <Mail hoverId={hoverId} />;
@@ -22,8 +21,6 @@ export function MessageList({ hoverId }: { hoverId?: number }) {
 
 function Mail({ hoverId }: { hoverId?: number }) {
   const s = useApp();
-  const menuAnchor = useRef<HTMLDivElement>(null);
-  const [menu, setMenu] = useState(false);
   const [rowMenu, setRowMenu] = useState<{ m: MessageSummary; x: number; y: number } | null>(null);
   const folder = currentFolder(s);
   const density = (s.settings.list_density as Density | undefined) ?? "cozy";
@@ -33,11 +30,10 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const list = entries(s.items, s.pinned, now, searching || s.settings.pinned_top === "off");
   const visible = s.visibleMessages();
   const bulk = s.checking || s.selected.length > 1;
-  const focused = s.settings.focused_inbox === "on" && folder?.role === "inbox";
-  // With Focused and Other on, the filters are All, Focused, Other, Unread.
-  const filters: { value: Filter; label: string }[] = focused
-    ? [{ value: "all", label: "All" }, { value: "focused", label: "Focused" }, { value: "other", label: "Other" }, { value: "unread", label: "Unread" }]
-    : [{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, { value: "flagged", label: "Flagged" }];
+  const split = s.settings.focused_inbox === "on" && folder?.role === "inbox";
+  const tabs = split ? [{ value: "focused" as const, label: "Focused" }, { value: "other" as const, label: "Other" }] : [];
+  // The narrow window keeps its All / Unread row.
+  const narrowFilters = [{ value: "all" as const, label: "All" }, { value: "unread" as const, label: "Unread" }];
 
   const open = (id: number, e: MouseEvent) => void s.selectMessage(id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single");
   // The narrow list draws no day groups.
@@ -78,23 +74,21 @@ function Mail({ hoverId }: { hoverId?: number }) {
 
   return (
     <div className="flex size-full flex-col">
-      <div ref={menuAnchor}>
-      <ListHeader
-        title={searching ? "Search results" : (folder?.name ?? "")}
-        count={searching ? undefined : folder?.unread}
-        onMenu={() => setMenu(true)}
-        filters={s.narrow ? filters.filter((f) => f.value === "all" || f.value === "unread") : filters}
-        narrow={s.narrow ? { note: `${(folder?.unread ?? 0).toLocaleString()} unread` } : undefined}
-        filter={s.only}
-        onFilter={(f) => s.setOnly(f)}
-        sort={{ label: s.sort === "newest" ? "Newest" : "Oldest", onClick: () => s.setSort(s.sort === "newest" ? "oldest" : "newest") }}
-        selectAll={{ checked: bulk && s.selected.length >= visible.length && visible.every((m) => s.selected.includes(m.id)), mixed: bulk, onChange: (all) => useApp.setState({ selected: all ? visible.map((m) => m.id) : [] }) }}
-      />
-      </div>
-      <Menu anchor={menuAnchor} open={menu} onClose={() => setMenu(false)} label={`${folder?.name ?? "Folder"} actions`}>
-        <MenuItem icon="check" label="Mark all as read" onSelect={() => (setMenu(false), folder && void s.markFolderRead(folder))} />
-        <MenuItem icon="mail" label="Check for new mail" hint="F5" onSelect={() => (setMenu(false), s.syncNow())} />
-      </Menu>
+      {s.narrow ? (
+        <ListHeader title={folder?.name ?? ""} filters={narrowFilters} filter={s.only === "unread" ? "unread" : "all"} onFilter={(f) => s.setOnly(f)} narrow={{ note: `${(folder?.unread ?? 0).toLocaleString()} unread` }} />
+      ) : (
+        <ListHeader
+          title={searching ? "Search results" : (folder?.name ?? "")}
+          count={searching ? undefined : folder?.unread}
+          look="underline"
+          filters={tabs}
+          filter={s.tab}
+          onFilter={(t) => s.setTab(t)}
+          selectAll={{ checked: bulk && s.selected.length >= visible.length && visible.every((m) => s.selected.includes(m.id)), mixed: bulk, onChange: (all) => useApp.setState({ selected: all ? visible.map((m) => m.id) : [] }) }}
+        >
+          <HeaderTools />
+        </ListHeader>
+      )}
       {rowMenu && <RowMenu m={rowMenu.m} at={rowMenu} onClose={() => setRowMenu(null)} />}
       {s.ready && list.length === 0 && !searching ? (
         <div className="flex p-4">
@@ -103,7 +97,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
           </div>
         </div>
       ) : (
-        <VirtualRows items={items} label="Message list" onNearEnd={() => void s.loadMore()} />
+        <VirtualRows items={items} label="Message list" onNearEnd={() => void s.loadMore()} scrollTo={s.jump && { key: s.jump.id, n: s.jump.n }} />
       )}
     </div>
   );

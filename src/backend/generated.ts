@@ -224,6 +224,11 @@ inNav: boolean, };
 export type ListSort = "newest" | "oldest";
 
 /**
+ * What a list is sorted by; ties fall back to the newest first.
+ */
+export type ListSortBy = "date" | "from" | "subject" | "size" | "flag";
+
+/**
  * A message being written, kept on this computer until it is sent or discarded.
  */
 export type LocalDraft = { id: number, accountId: number, 

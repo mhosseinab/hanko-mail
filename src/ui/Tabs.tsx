@@ -16,6 +16,8 @@ const looks = {
   tall: { base: "h-9 rounded-pill px-4", on: "bg-soft text-brand-text", off: "border border-border text-secondary hover:bg-subtle" },
   button: { base: "h-9.5 rounded-3 px-3.5", on: "bg-ai text-ai-ink", off: "text-secondary hover:bg-subtle" },
   /** The list filters: small text, the current one on the selected tint. */
+  /** Focused | Other: the current one underlined in the brand colour. */
+  underline: { base: "h-12 border-b-2 px-1", on: "border-brand text-label text-primary", off: "border-transparent text-secondary hover:text-primary" },
   filter: { base: "rounded-2", on: "h-[26px] bg-selected px-2 text-brand-text", off: "h-[18px] text-secondary hover:text-primary" },
 };
 

@@ -164,13 +164,15 @@ pub fn list_messages(
     offset: u32,
     only: Option<String>,
     sort: Option<db::Sort>,
+    by: Option<db::SortBy>,
 ) -> Result<Vec<MessageSummary>> {
-    db::list_sorted(
+    db::list_ordered(
         &state.conn(),
         folder_id,
         focused,
         only.as_deref(),
         sort.unwrap_or_default(),
+        by.unwrap_or_default(),
         limit.min(500),
         offset,
         now(),

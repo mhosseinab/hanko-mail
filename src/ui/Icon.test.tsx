@@ -1,10 +1,10 @@
-// each of the 54 design icons renders.
+// each of the 57 design icons renders.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Icon, ICON_NAMES } from "./Icon";
 
 describe("Icon", () => {
-  it("knows the 54 names of the design", () => expect(ICON_NAMES).toHaveLength(54));
+  it("knows the 57 names of the design", () => expect(ICON_NAMES).toHaveLength(57));
   it.each(ICON_NAMES)("renders %s as an svg", (name) => {
     const html = renderToStaticMarkup(<Icon name={name} size={20} />);
     expect(html).toContain(`data-icon="${name}"`);

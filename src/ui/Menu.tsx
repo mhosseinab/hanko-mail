@@ -6,7 +6,7 @@ import { Popover } from "./Popover";
 // A list of choices in a popover ("Menu item", the snooze menu): arrows move,
 // enter chooses, escape closes. Items are 40 high, padding 12/8, gap 12, 18 px icons.
 
-const ITEMS = '[role="menuitem"],[role="menuitemcheckbox"]';
+const ITEMS = '[role="menuitem"],[role="menuitemcheckbox"],[role="menuitemradio"]';
 
 interface MenuProps {
   anchor: RefObject<HTMLElement | null>;
@@ -55,20 +55,43 @@ interface MenuItemProps {
   icon?: IconName;
   hint?: string;
   selected?: boolean;
+  /** A second, grey line ("12 unread in All inboxes"); the row grows to fit. */
+  detail?: string;
   onSelect: () => void;
 }
 
 /** Rows are 40 high, 44 inside a narrow sheet (`TallRows`). */
 const ITEM = "flex h-10 group-data-[tall=true]/rows:h-11 w-full cursor-pointer items-center gap-3 rounded-3 px-3 text-left outline-none hover:bg-subtle focus-visible:bg-subtle";
 
-export function MenuItem({ label, icon, hint, selected, onSelect }: MenuItemProps) {
+export function MenuItem({ label, icon, hint, selected, detail, onSelect }: MenuItemProps) {
   return (
-    <button type="button" role="menuitem" aria-current={selected || undefined} onClick={onSelect} className={`${ITEM} ${selected ? "bg-selected" : ""}`}>
+    <button type="button" role="menuitem" aria-current={selected || undefined} onClick={onSelect} className={`${ITEM} ${selected ? "bg-selected" : ""} ${detail ? "h-auto! py-2" : ""}`}>
       {icon && <Icon name={icon} size={18} tone={selected ? "brand" : "secondary"} />}
-      <span className={`min-w-0 flex-1 truncate text-primary ${selected ? "text-label" : "text-ui"}`}>{label}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className={`truncate text-primary ${selected ? "text-label" : "text-ui"}`}>{label}</span>
+        {detail && <span className="truncate text-small text-secondary">{detail}</span>}
+      </span>
       {hint && <span className="text-small text-muted">{hint}</span>}
     </button>
   );
+}
+
+/** One choice of several (Filter: Unread), ticked when it is the current one. */
+export function ChoiceItem({ label, checked, onSelect }: { label: string; checked: boolean; onSelect: () => void }) {
+  return (
+    <button type="button" role="menuitemradio" aria-checked={checked} onClick={onSelect} className={ITEM}>
+      <span className={`min-w-0 flex-1 truncate text-primary ${checked ? "text-label" : "text-ui"}`}>{label}</span>
+      {checked && <Icon name="check" size={16} tone="brand" />}
+    </button>
+  );
+}
+
+/** A caption over a few choices ("Sort by"), and a line between groups. */
+export function MenuCaption({ text }: { text: string }) {
+  return <span className="px-3 pt-1 text-small text-secondary">{text}</span>;
+}
+export function MenuDivider() {
+  return <div role="separator" className="my-1 h-px bg-border" />;
 }
 
 /** Items under a caption ("PERSONAL · GMAIL"). */

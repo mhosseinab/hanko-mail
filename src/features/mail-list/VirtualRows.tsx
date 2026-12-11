@@ -10,7 +10,8 @@ export interface VirtualItem {
 
 const OVERSCAN = 600;
 
-export function VirtualRows({ items, onNearEnd, label }: { items: VirtualItem[]; onNearEnd?: () => void; label: string }) {
+/** `scrollTo` brings a row to the top; a new `n` scrolls again to the same row. */
+export function VirtualRows({ items, onNearEnd, label, scrollTo }: { items: VirtualItem[]; onNearEnd?: () => void; label: string; scrollTo?: { key: string | number; n: number } | null }) {
   const box = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ top: 0, height: 1000 });
   useLayoutEffect(() => {
@@ -28,6 +29,12 @@ export function VirtualRows({ items, onNearEnd, label }: { items: VirtualItem[];
     offsets.push(total);
     total += it.height;
   }
+  const target = scrollTo ? items.findIndex((it) => it.key === scrollTo.key) : -1;
+  const targetTop = target >= 0 ? offsets[target] : null;
+  useLayoutEffect(() => {
+    if (box.current && targetTop !== null) box.current.scrollTop = targetTop;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- scroll once per jump, not on every layout
+  }, [scrollTo?.n]);
   const from = view.top - OVERSCAN;
   const to = view.top + view.height + OVERSCAN;
   let first = 0;

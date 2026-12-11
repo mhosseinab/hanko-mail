@@ -56,6 +56,8 @@ export interface AccountsSlice {
   toggleFavorite: (folder: Folder) => Promise<void>;
   markFolderRead: (folder: Folder) => Promise<void>;
   syncNow: () => void;
+  /** When "Check for new mail" last ran (ms), for the "…" menu. */
+  checkedAt: number | null;
   /** Ask one account to try again now, after a failed sync. */
   retryAccount: (id: number) => Promise<void>;
   /** A POP3 account's incoming server and delete-on-server choice; null for other accounts. */
@@ -74,6 +76,7 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
   labels: [],
   progress: {},
   snoozedCount: 0,
+  checkedAt: null,
 
   refresh: async () => {
     const [accounts, folders, saved, snoozed] = await Promise.all([backend.listAccounts(), backend.listFolders(), backend.listDrafts(), backend.listMessageIds(-3, null, null).catch(() => [])]);
@@ -174,6 +177,7 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
   },
 
   syncNow: () => {
+    set({ checkedAt: Date.now() });
     void backend.syncNow().catch((e) => get().showToast(errorText(e)));
   },
 

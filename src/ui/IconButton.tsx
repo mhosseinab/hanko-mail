@@ -12,17 +12,22 @@ interface IconButtonProps {
   size?: keyof typeof sizes;
   /** A toggle that is on (aria-pressed). */
   pressed?: boolean;
+  /** A menu it opens is open: the grey of a pressed key, no colour. */
+  open?: boolean;
+  /** Marks a setting that is not the default (Filter on Unread): blue, with a dot. */
+  marked?: boolean;
   disabled?: boolean;
   onClick?: () => void;
 }
 
-export function IconButton({ icon, label, size = 32, pressed, disabled, onClick }: IconButtonProps) {
+export function IconButton({ icon, label, size = 32, pressed, open, marked, disabled, onClick }: IconButtonProps) {
   const [box, iconSize] = sizes[size];
-  const cls = ["inline-flex shrink-0 items-center justify-center rounded-3", box, FOCUS, pressed ? "bg-selected" : "hover:bg-subtle active:bg-selected", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"];
+  const cls = ["relative inline-flex shrink-0 items-center justify-center rounded-3", box, FOCUS, pressed ? "bg-selected" : open ? "bg-subtle" : "hover:bg-subtle active:bg-selected", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"];
   return (
     <Tooltip text={label}>
-    <button type="button" aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={disabled ? undefined : onClick} className={cls.join(" ")}>
-      <Icon name={icon} size={iconSize} tone={pressed ? "brand" : "secondary"} />
+    <button type="button" aria-label={label} aria-pressed={pressed} aria-expanded={open} disabled={disabled} onClick={disabled ? undefined : onClick} className={cls.join(" ")}>
+      <Icon name={icon} size={iconSize} tone={pressed || marked ? "brand" : "secondary"} />
+      {marked && <span className="absolute right-1 top-1 size-1.5 rounded-pill bg-brand" />}
     </button>
     </Tooltip>
   );

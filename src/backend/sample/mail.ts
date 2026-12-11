@@ -2,7 +2,7 @@
 import { searchMessages } from "../../lib/search";
 import type { Backend } from "../index";
 import type { FolderRole, Label, MessageDetail } from "../../types";
-import { UNIFIED, type ListSort } from "../api";
+import { UNIFIED, type ListOnly, type ListSort, type ListSortBy } from "../api";
 import { folderId, folders, messages } from "./data";
 import { sampleSeconds, SAMPLE_NOW } from "./clock";
 import { changed, find, named, settings } from "./state";
@@ -39,13 +39,30 @@ function inView(id: number, m: MessageDetail): boolean {
   if (id === UNIFIED.snoozed) return snoozed(m);
   return id < 0 ? roleOf(m) === UNIFIED_ROLES[id] : m.folderId === id;
 }
-const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest") =>
+const size = (m: MessageDetail) => m.plain.length + m.attachments.reduce((n, a) => n + a.size, 0);
+/** What a list is sorted by, as the engine: text from A, size and flags largest first. */
+const keys: Record<Exclude<ListSortBy, "date">, (m: MessageDetail) => string | number> = {
+  from: (m) => (m.fromName || m.fromAddress).toLowerCase(),
+  subject: (m) => m.subject.toLowerCase(),
+  size: (m) => -size(m),
+  flag: (m) => (m.flagged ? 0 : 1),
+};
+function order(sort: ListSort, by: ListSortBy) {
+  return (a: MessageDetail, b: MessageDetail) => {
+    if (by === "date") return sort === "oldest" ? -newestFirst(a, b) : newestFirst(a, b);
+    const [x, y] = [keys[by](a), keys[by](b)];
+    const c = x < y ? -1 : x > y ? 1 : 0;
+    return (sort === "oldest" ? -c : c) || newestFirst(a, b);
+  };
+}
+const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest", by: ListSortBy = "date") =>
   messages
     .filter((m) => inView(id, m))
     .filter((m) => (focused === null || m.focused === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
-    .sort((a, b) => (sort === "oldest" ? -newestFirst(a, b) : newestFirst(a, b)))
+    .sort(order(sort, by))
     .map(named);
-const narrowed = (list: MessageDetail[], only: "unread" | "flagged" | null) => list.filter((m) => only === null || (only === "unread" ? m.unread : m.flagged));
+const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me" };
+const narrowed = (list: MessageDetail[], only: ListOnly | null) => list.filter((m) => only === null || narrows[only](m));
 
 // Moves that can still be undone: operation id -> where the message was.
 const undoable = new Map<number, { id: number; folderId: number }>();
@@ -71,7 +88,7 @@ export const mail: MailApi = {
     for (const m of messages) if (id === -1 ? isInbox(m) : m.folderId === id) m.unread = false;
     changed(0);
   },
-  listMessages: async (id, focused, limit, offset, only, sort) => narrowed(inFolder(id, focused, sort), only).slice(offset, offset + limit),
+  listMessages: async (id, focused, limit, offset, only, sort, by) => narrowed(inFolder(id, focused, sort, by), only).slice(offset, offset + limit),
   listMessageIds: async (id, focused, only) => narrowed(inFolder(id, focused), only).map((m) => m.id),
   listPinned: async (id, focused) => (id < UNIFIED.inbox ? [] : inFolder(id, focused).filter((m) => m.pinned)),
   search: async (query, filters) => searchMessages(messages, query, filters, SAMPLE_NOW).map(named),

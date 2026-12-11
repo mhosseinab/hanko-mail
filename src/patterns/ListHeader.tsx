@@ -9,20 +9,23 @@ interface ListHeaderProps<F extends string> {
   title: string;
   count?: number;
   onMenu?: () => void;
+  /** Views of the list as tabs (Outbox: All, Not sent; an inbox: Focused, Other). None hides the tabs. */
   filters: { value: F; label: string }[];
   filter: F;
   onFilter: (f: F) => void;
+  /** "underline" for Focused | Other. */
+  look?: "filter" | "underline";
   /** "Newest" */
   sort?: { label: string; onClick: () => void };
   /** Select every message of the list. */
   selectAll?: { checked: boolean; mixed?: boolean; onChange: (all: boolean) => void };
-  /** Extra controls after the title (rarely). */
+  /** Controls before the menu (the mail list's Jump to, Filter and Sort). */
   children?: ReactNode;
   /** The narrow window's row: the filters and a note such as "12 unread", no title. */
   narrow?: { note: string };
 }
 
-export function ListHeader<F extends string>({ title, count, onMenu, filters, filter, onFilter, sort, selectAll, narrow }: ListHeaderProps<F>) {
+export function ListHeader<F extends string>({ title, count, onMenu, filters, filter, onFilter, look = "filter", sort, selectAll, children, narrow }: ListHeaderProps<F>) {
   if (narrow)
     return (
       <div className="flex h-11 w-full shrink-0 items-center gap-2 px-4 py-1">
@@ -37,9 +40,10 @@ export function ListHeader<F extends string>({ title, count, onMenu, filters, fi
       <h2 className="sr-only">{count ? `${title}, ${count} unread` : title}</h2>
       {selectAll && <Checkbox label="Select all" checked={selectAll.checked} mixed={selectAll.mixed} onChange={selectAll.onChange} />}
       <div className="flex min-w-0 items-center">
-        <Tabs look="filter" label="Show" tabs={filters} value={filter} onChange={onFilter} />
+        {filters.length > 0 && <Tabs look={look} label="Show" tabs={filters} value={filter} onChange={onFilter} />}
       </div>
       <span className="flex-1" />
+      {children}
       {sort && <TextButton label={sort.label} iconEnd="chevron-down" onClick={sort.onClick} />}
       {onMenu && <IconButton icon="dots" label={`${title} actions`} onClick={onMenu} />}
     </div>

@@ -1,6 +1,6 @@
 // Types that cross the command boundary are generated from the engine (src/backend/generated.ts,
 // written by `pnpm gen:types`). They are re-exported here, with the few shapes of the interface's own.
-export type { AppInfo } from "./backend/api";
+export type { AppInfo, ListSort, ListSortBy } from "./backend/api";
 export type { Account, AccountUpdate, AiRemembered, AiAnswer, AiPreview, AiRequest, AiRequests, AiSent, AiStatus, Attachment, Contact, ContactNotes, Folder, Label, LocalDraft, MessageDetail, MessageSummary, NeverSend, NewAccount, OutboxItem, Outgoing, Pop3Settings, Progress, Provider, Rule, SavedSignature, SearchFilters, SearchPlan, Security, SendFailed, ServerCertificate, ServerSettings, SignatureDefaults } from "./backend/generated";
 import type { SearchPlan } from "./backend/generated";
 

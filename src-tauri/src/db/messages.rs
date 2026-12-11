@@ -89,6 +89,36 @@ pub enum Sort {
     Oldest,
 }
 
+/// What a list is sorted by; ties fall back to the newest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "generated.ts", rename = "ListSortBy")
+)]
+#[serde(rename_all = "lowercase")]
+pub enum SortBy {
+    #[default]
+    Date,
+    From,
+    Subject,
+    Size,
+    Flag,
+}
+
+impl SortBy {
+    /// The SQL value sorted on; `None` for the date, which has its own index.
+    fn key(self) -> Option<&'static str> {
+        match self {
+            SortBy::Date => None,
+            SortBy::From => Some("lower(coalesce(nullif(m.from_name, ''), m.from_address, ''))"),
+            SortBy::Subject => Some("lower(coalesce(m.subject, ''))"),
+            SortBy::Size => Some("m.size"),
+            SortBy::Flag => Some("m.flagged"),
+        }
+    }
+}
+
 /// One page of a folder, newest first. `focused` filters the Focused / Other tabs.
 /// Snoozed messages stay hidden until `now` passes their time.
 pub fn list_messages(
@@ -135,7 +165,11 @@ fn listing_where(folder_id: i64) -> String {
     format!(
         "WHERE {} AND (?2 IS NULL OR m.focused = ?2) AND {snoozed}
             AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)
-            AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1))",
+            AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
+                 OR (?6 = 'files' AND m.has_attachment = 1)
+                 OR (?6 = 'to_me' AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id
+                      AND (instr(lower(', ' || m.to_addresses || ','), ' ' || lower(a.address) || ',') > 0
+                        OR instr(lower(m.to_addresses), '<' || lower(a.address) || '>') > 0))))",
         in_folder(folder_id)
     )
 }
@@ -152,7 +186,23 @@ pub fn list_sorted(
     offset: u32,
     now: i64,
 ) -> Result<Vec<MessageSummary>> {
-    let mut stmt = conn.prepare(&page_sql(conn, folder_id, sort)?)?;
+    list_ordered(conn, folder_id, focused, only, sort, SortBy::Date, limit, offset, now)
+}
+
+/// `list_sorted` by sender, subject, size or flag as well as by date.
+#[allow(clippy::too_many_arguments)]
+pub fn list_ordered(
+    conn: &Connection,
+    folder_id: i64,
+    focused: Option<bool>,
+    only: Option<&str>,
+    sort: Sort,
+    by: SortBy,
+    limit: u32,
+    offset: u32,
+    now: i64,
+) -> Result<Vec<MessageSummary>> {
+    let mut stmt = conn.prepare(&ordered_sql(conn, folder_id, sort, by)?)?;
     let rows = stmt.query_map(
         params![folder_id, focused, limit, offset, now, only],
         summary,
@@ -161,14 +211,25 @@ pub fn list_sorted(
 }
 
 /// The query for one page of a folder: `?3` rows from `?4` on.
+#[cfg(test)]
 pub(super) fn page_sql(conn: &Connection, folder_id: i64, sort: Sort) -> Result<String> {
+    ordered_sql(conn, folder_id, sort, SortBy::Date)
+}
+
+/// `page_sql` sorted by `by`.
+fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Result<String> {
     let order = match sort {
         Sort::Newest => "DESC",
         Sort::Oldest => "ASC",
     };
+    // Sorted by something else than the date, ties are newest first.
+    let (key, by_date, then) = match by.key() {
+        None => ("mf.date".to_string(), format!("mf.date {order}, mf.message_id {order}"), format!("sort_date {order}, sort_id {order}")),
+        Some(key) => (key.to_string(), format!("{key} {order}, mf.date DESC, mf.message_id DESC"), format!("sort_key {order}, sort_date DESC, sort_id DESC")),
+    };
     let Some(role) = unified_role(folder_id) else {
         return Ok(format!(
-            "{SUMMARY} {} ORDER BY mf.date {order}, mf.message_id {order} LIMIT ?3 OFFSET ?4",
+            "{SUMMARY} {} ORDER BY {by_date} LIMIT ?3 OFFSET ?4",
             listing_where(folder_id)
         ));
     };
@@ -180,7 +241,7 @@ pub(super) fn page_sql(conn: &Connection, folder_id: i64, sort: Sort) -> Result<
         .collect::<rusqlite::Result<_>>()?;
     let columns = SUMMARY.replacen(
         " FROM messages m",
-        ", mf.date AS sort_date, mf.message_id AS sort_id FROM messages m",
+        &format!(", {key} AS sort_key, mf.date AS sort_date, mf.message_id AS sort_id FROM messages m"),
         1,
     );
     let rest = listing_where(folder_id).replacen(in_folder(folder_id), "?1 < 0", 1);
@@ -189,7 +250,7 @@ pub(super) fn page_sql(conn: &Connection, folder_id: i64, sort: Sort) -> Result<
         .map(|id| {
             format!(
                 "SELECT * FROM ({columns} {rest} AND mf.folder_id = {id}
-                   ORDER BY mf.date {order}, mf.message_id {order} LIMIT ?3 + ?4)"
+                   ORDER BY {by_date} LIMIT ?3 + ?4)"
             )
         })
         .collect();
@@ -199,7 +260,7 @@ pub(super) fn page_sql(conn: &Connection, folder_id: i64, sort: Sort) -> Result<
         ));
     }
     Ok(format!(
-        "{} ORDER BY sort_date {order}, sort_id {order} LIMIT ?3 OFFSET ?4",
+        "{} ORDER BY {then} LIMIT ?3 OFFSET ?4",
         pages.join(" UNION ALL ")
     ))
 }

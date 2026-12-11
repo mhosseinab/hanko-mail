@@ -31,9 +31,11 @@ import type {
   SignatureDefaults,
   Provider,
 } from "../types";
-import type { AppInfo, ListSort, Pop3Settings, ServerCertificate, ServerSettings, UpdateAvailable } from "./generated";
+import type { AppInfo, ListSort, ListSortBy, Pop3Settings, ServerCertificate, ServerSettings, UpdateAvailable } from "./generated";
 
-export type { AppInfo, ListSort, UpdateAvailable };
+export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
+/** Narrows a list: unread, flagged, sent to me, or with files. */
+export type ListOnly = "unread" | "flagged" | "to_me" | "files";
 
 /** Folder ids of the unified views across accounts (engine: db.rs). */
 export const UNIFIED = { inbox: -1, flagged: -2, snoozed: -3, sent: -4, drafts: -5, archive: -6, trash: -7 } as const;
@@ -48,9 +50,9 @@ export interface MailApi {
   /** Marks every message of a folder as read; -1 means the inboxes of all accounts. */
   markFolderRead(folderId: number): Promise<void>;
   /** One page of a folder, newest first. `focused` is null outside the inbox. */
-  listMessages(folderId: number, focused: boolean | null, limit: number, offset: number, only: "unread" | "flagged" | null, sort?: ListSort): Promise<MessageSummary[]>;
+  listMessages(folderId: number, focused: boolean | null, limit: number, offset: number, only: ListOnly | null, sort?: ListSort, by?: ListSortBy): Promise<MessageSummary[]>;
   /** Every message id of a folder under a filter, beyond the loaded page ("Select all"). */
-  listMessageIds(folderId: number, focused: boolean | null, only: "unread" | "flagged" | null): Promise<number[]>;
+  listMessageIds(folderId: number, focused: boolean | null, only: ListOnly | null): Promise<number[]>;
   listPinned(folderId: number, focused: boolean | null): Promise<MessageSummary[]>;
   search(query: string, filters: SearchFilters): Promise<MessageSummary[]>;
   /** Searches message text on the mail servers and downloads matches. Returns how many were fetched. */

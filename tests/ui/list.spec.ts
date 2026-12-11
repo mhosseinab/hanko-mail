@@ -75,7 +75,8 @@ test("list: ctrl-a selects all, ctrl and shift click mark", async ({ page }) => 
 
 test("list: Unread shows only unread mail", async ({ page }) => {
   await openInbox(page);
-  await page.getByRole("tab", { name: "Unread" }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Unread" }).click();
   await expect(list(page).getByRole("listitem").filter({ has: page.locator("button") })).toHaveCount(12);
   await expect(row(page, "Release notes are approved")).toHaveCount(0);
 });

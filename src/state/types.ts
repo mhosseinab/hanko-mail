@@ -22,8 +22,8 @@ export type AppState = AccountsSlice & MailSlice & MailActions & SelectionSlice 
 export type Slice<T> = StateCreator<AppState, [], [], T>;
 
 export type Tab = "focused" | "other";
-/** Narrows a folder's list to unread or flagged mail. */
-export type Only = "all" | "unread" | "flagged" | "focused" | "other";
+/** Narrows a folder's list: unread, flagged, sent to me, or with files. */
+export type Only = "all" | "unread" | "flagged" | "to_me" | "files";
 export type SettingsPage = "accounts" | "signatures" | "mail" | "sync" | "appearance" | "privacy" | "ai" | "rules" | "notifications" | "startup" | "about" | "sponsor";
 
 export interface Toast {

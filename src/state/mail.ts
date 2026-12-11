@@ -1,7 +1,7 @@
 // The open folder, its filter and pages of messages, and the open message with its conversation.
 import { backend, errorText } from "../backend";
 import type { MessageDetail, MessageSummary } from "../types";
-import type { ListSort } from "../backend";
+import type { ListOnly, ListSort, ListSortBy } from "../backend";
 import { currentFolder } from "./accounts";
 import { load, opened, prefetch } from "./cache";
 import { noFilters } from "./search";
@@ -15,6 +15,8 @@ const PREFETCH_TOP = 12;
 // Only the latest request of each kind may write its result.
 let listRequest = 0;
 let detailRequest = 0;
+/** The open message, kept in a filtered list it no longer matches (read under Unread) until another opens. */
+let kept: number | null = null;
 /** With "After a few seconds", how long a message stays open before it counts as read. */
 export const MARK_READ_DELAY_MS = 3000;
 
@@ -28,6 +30,13 @@ export interface MailSlice {
   /** The order of the list. */
   sort: ListSort;
   setSort: (sort: ListSort) => void;
+  /** What the list is sorted by. */
+  sortBy: ListSortBy;
+  setSortBy: (by: ListSortBy) => void;
+  /** The message "Jump to" found; `n` changes on every jump so the list scrolls again. */
+  jump: { id: number; n: number } | null;
+  /** Load pages until a message matching `pick` is loaded, then scroll to it. False when none. */
+  jumpTo: (pick: (items: MessageSummary[]) => number | null) => Promise<boolean>;
   /** The current list: a folder page or search results. */
   items: MessageSummary[];
   pinned: MessageSummary[];
@@ -63,11 +72,24 @@ export const selectPinned = (s: MailSlice) => s.pinned;
 export const selectDetail = (s: MailSlice) => s.detail;
 export const selectThread = (s: MailSlice) => s.thread;
 
+/** A reload that no longer has the open message keeps its row where it was. */
+function keepOpen(before: MessageSummary[], loaded: MessageSummary[], open: number | null): MessageSummary[] {
+  const at = before.findIndex((m) => m.id === open);
+  if (at < 0 || loaded.some((m) => m.id === open)) return loaded;
+  kept = open;
+  return [...loaded.slice(0, at), before[at], ...loaded.slice(at)];
+}
+
 export const createMail: Slice<MailSlice> = (set, get) => {
-  /** What the filter asks for: Focused / Other split, unread or flagged only. "Other" is the mailings of an inbox. */
-  const narrowed = (): [boolean | null, "unread" | "flagged" | null] => {
-    const { only } = get();
-    return [only === "other" ? false : only === "focused" ? true : null, only === "unread" || only === "flagged" ? only : null];
+  /** What the list asks for: the Focused / Other tab of an inbox (when that is on), and the filter. */
+  const narrowed = (): [boolean | null, ListOnly | null] => {
+    const s = get();
+    const split = s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox";
+    return [split ? s.tab === "focused" : null, s.only === "all" ? null : s.only];
+  };
+  const page = (folderId: number, limit: number, offset: number) => {
+    const [focused, only] = narrowed();
+    return backend.listMessages(folderId, focused, limit, offset, only, get().sort, get().sortBy);
   };
 
   return {
@@ -76,6 +98,8 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     tab: "focused",
     only: "all",
     sort: "newest",
+    sortBy: "date",
+    jump: null,
     items: [],
     pinned: [],
     hasMore: false,
@@ -102,13 +126,14 @@ export const createMail: Slice<MailSlice> = (set, get) => {
         set({ items: [], pinned: [], hasMore: false });
         return;
       }
-      const [focused, only] = narrowed();
+      const [focused] = narrowed();
       const limit = keepLength ? Math.max(PAGE, get().items.length) : PAGE;
-      const [loaded, pinned] = await Promise.all([backend.listMessages(folder.id, focused, limit, 0, only, get().sort), backend.listPinned(folder.id, focused)]);
+      const [loaded, pinned] = await Promise.all([page(folder.id, limit, 0), backend.listPinned(folder.id, focused)]);
       if (request !== listRequest) return;
       // A label narrows the loaded page; the engine has no label query yet [Inferred: enough for the design's labels].
       const { label } = get();
-      const items = label ? loaded.filter((m) => m.categories.includes(label)) : loaded;
+      const fresh = label ? loaded.filter((m) => m.categories.includes(label)) : loaded;
+      const items = keepOpen(get().items, fresh, get().messageId);
       set({ items, pinned: label ? pinned.filter((m) => m.categories.includes(label)) : pinned, hasMore: loaded.length === limit });
       prefetch([...pinned, ...items].slice(0, PREFETCH_TOP).map((m) => m.id));
     },
@@ -135,6 +160,22 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       void get().reloadList(false);
     },
 
+    setSortBy: (sortBy) => {
+      set({ sortBy, items: [], selected: [] });
+      void get().reloadList(false);
+    },
+
+    jumpTo: async (pick) => {
+      for (;;) {
+        const id = pick(get().items);
+        if (id !== null) return (set({ jump: { id, n: (get().jump?.n ?? 0) + 1 } }), true);
+        if (!get().hasMore) return false;
+        const before = get().items.length;
+        await get().loadMore();
+        if (get().items.length === before) return false;
+      }
+    },
+
     setTab: (tab) => {
       set({ tab, items: [], pinned: [], selected: [] });
       void get().reloadList(false);
@@ -145,8 +186,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       const folder = currentFolder(get());
       if (!folder || !hasMore || query.trim()) return;
       const request = ++listRequest;
-      const [focused, only] = narrowed();
-      const more = await backend.listMessages(folder.id, focused, PAGE, items.length, only, get().sort);
+      const more = await page(folder.id, PAGE, items.length);
       if (request === listRequest) set({ items: [...items, ...more], hasMore: more.length === PAGE });
     },
 
@@ -154,6 +194,11 @@ export const createMail: Slice<MailSlice> = (set, get) => {
 
     openDetail: async (id, row, order) => {
       const request = ++detailRequest;
+      if (kept !== null && kept !== id) {
+        const gone = kept;
+        kept = null;
+        set((s) => ({ items: s.items.filter((m) => m.id !== gone) }));
+      }
       // A message read before (or made ready in advance) shows at once, with the flags the list has now.
       const ready = opened.get(id);
       // Moving within a conversation keeps its list on screen while the next message loads.
