@@ -65,20 +65,11 @@ async fn prove_and_save_account(
         return Err(Error("That account is already added.".into()));
     }
     // Prove the sign-in works before saving anything.
-    let imap = account
-        .imap
-        .clone()
-        .ok_or(Error("Enter the incoming mail server.".into()))?;
-    let session = imap::connect(&imap, &account.password).await?;
+    let (settings, session) = prove_incoming(&account).await?;
     if let Some(smtp) = &account.smtp {
         smtp::check(smtp, &smtp::Secret::Password(account.password.clone())).await?;
     }
     save_password(address.clone(), account.password.clone()).await?;
-    let settings = AccountSettings {
-        imap: Some(imap),
-        smtp: account.smtp.clone(),
-        ..Default::default()
-    };
     let kind = settings.stored_kind();
     let id = db::insert_account(
         &state.conn(),
@@ -87,7 +78,10 @@ async fn prove_and_save_account(
         kind,
         &settings,
     )?;
-    return_session(state, id, session).await;
+    match session {
+        Some(session) => return_session(state, id, session).await,
+        None => db::add_pop3_folders(&state.conn(), id)?,
+    }
     spawn_account(app, id);
     Ok(Account {
         id,
@@ -100,6 +94,31 @@ async fn prove_and_save_account(
         imap: settings.imap,
         smtp: settings.smtp,
     })
+}
+
+/// Sign in to the incoming server: the settings it gives the account, and for IMAP the
+/// connection, kept for the first sync.
+async fn prove_incoming(account: &NewAccount) -> Result<(AccountSettings, Option<Session>)> {
+    if let Some(pop3) = &account.pop3 {
+        crate::pop3_sync::connect(pop3, &account.password).await?.quit().await?;
+        let settings = AccountSettings {
+            pop3: Some(pop3.clone()),
+            smtp: account.smtp.clone(),
+            ..Default::default()
+        };
+        return Ok((settings, None));
+    }
+    let imap = account
+        .imap
+        .clone()
+        .ok_or(Error("Enter the incoming mail server.".into()))?;
+    let session = imap::connect(&imap, &account.password).await?;
+    let settings = AccountSettings {
+        imap: Some(imap),
+        smtp: account.smtp.clone(),
+        ..Default::default()
+    };
+    Ok((settings, Some(session)))
 }
 
 /// What an edit changes, worked out before anything is saved or asked of a server.
@@ -121,6 +140,19 @@ fn plan_account_change(saved: &AccountSettings, update: &AccountUpdate) -> Resul
             settings: saved.clone(),
             password: None,
             verify: false,
+        });
+    }
+    // A POP3 account's incoming server is the mailbox; only the outgoing one is edited.
+    if saved.pop3.is_some() {
+        let settings = AccountSettings {
+            smtp: update.smtp.clone(),
+            ..saved.clone()
+        };
+        let password = (!update.password.is_empty()).then(|| update.password.clone());
+        return Ok(AccountChange {
+            verify: password.is_some() || settings != *saved,
+            settings,
+            password,
         });
     }
     let imap = update
@@ -176,12 +208,16 @@ async fn prove_and_save_update(
             Some(typed) => typed.clone(),
             None => load_password(address.clone()).await?,
         };
-        let imap = change
-            .settings
-            .imap
-            .as_ref()
-            .ok_or(Error("This account has no IMAP server.".into()))?;
-        session = Some(imap::connect(imap, &password).await?);
+        if let Some(pop3) = &change.settings.pop3 {
+            crate::pop3_sync::connect(pop3, &password).await?.quit().await?;
+        } else {
+            let imap = change
+                .settings
+                .imap
+                .as_ref()
+                .ok_or(Error("This account has no IMAP server.".into()))?;
+            session = Some(imap::connect(imap, &password).await?);
+        }
         if let Some(smtp) = &change.settings.smtp {
             smtp::check(smtp, &smtp::Secret::Password(password)).await?;
         }
@@ -214,6 +250,26 @@ async fn prove_and_save_update(
         .into_iter()
         .find(|a| a.id == id)
         .ok_or(Error("This account was removed.".into()))
+}
+
+/// A POP3 account's incoming server and whether deleting here deletes on the server.
+/// None for other accounts.
+#[tauri::command]
+pub fn pop3_settings(state: State<'_, AppState>, id: i64) -> Result<Option<Pop3Settings>> {
+    let (_, settings) = db::account_settings(&state.conn(), id)?;
+    Ok(settings.pop3.map(|server| Pop3Settings {
+        server,
+        delete_from_server: settings.delete_from_server,
+    }))
+}
+
+/// Choose whether a POP3 message put in Trash here is also deleted on the server.
+/// Turned on, it applies to what is in Trash already, at the next check for mail.
+#[tauri::command]
+pub fn set_delete_from_server(state: State<'_, AppState>, id: i64, on: bool) -> Result<()> {
+    db::set_delete_from_server(&state.conn(), id, on)?;
+    crate::sync_loop::wake_account(&state, id);
+    Ok(())
 }
 
 /// Try one account again now, after a failed sync.
@@ -379,6 +435,7 @@ async fn authorize_in_browser(
         smtp: Some(smtp),
         oauth: true,
         provider: Some(provider),
+        ..Default::default()
     };
     Ok((address, tokens, refresh, settings, session))
 }
@@ -610,5 +667,39 @@ mod tests {
         .unwrap();
         assert_eq!(change.settings.imap, Some(respelt));
         assert!(change.verify, "the settings differ, so they are tried");
+    }
+
+    #[test]
+    fn a_pop3_account_keeps_its_incoming_server_and_takes_a_new_outgoing_one() {
+        let pop3 = ServerSettings {
+            host: "pop.example.test".into(),
+            port: 995,
+            security: Security::Tls,
+            username: "ann".into(),
+        };
+        let saved = AccountSettings {
+            pop3: Some(pop3.clone()),
+            smtp: saved_account().smtp,
+            delete_from_server: true,
+            ..Default::default()
+        };
+        let mut smtp = saved.smtp.clone().unwrap();
+        smtp.port = 587;
+        // The edit form has no IMAP server for it to send.
+        let change = plan_account_change(
+            &saved,
+            &AccountUpdate {
+                display_name: "Ann".into(),
+                password: String::new(),
+                imap: None,
+                smtp: Some(smtp.clone()),
+            },
+        )
+        .unwrap();
+        assert!(change.verify);
+        assert_eq!(change.settings.pop3, Some(pop3));
+        assert_eq!(change.settings.smtp, Some(smtp));
+        assert!(change.settings.delete_from_server);
+        assert!(change.settings.imap.is_none());
     }
 }

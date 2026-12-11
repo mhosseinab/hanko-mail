@@ -12,7 +12,7 @@ export function EmptyReading() {
   const props = !s.online
     ? card(STATES.offline(), () => s.syncNow())
     : account
-      ? card(STATES.attention(account.name), () => (account.kind === "imap" ? s.setDialog("settings", "accounts") : void s.reconnectAccount(account.id)))
+      ? card(STATES.attention(account.name), () => (account.kind === "imap" || account.kind === "pop3" ? s.setDialog("settings", "accounts") : void s.reconnectAccount(account.id)))
       : card(STATES.nothingSelected(), newest ? () => void s.selectMessage(newest.id) : undefined);
   return (
     <div className="flex size-full items-center justify-center p-8">

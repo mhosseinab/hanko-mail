@@ -31,7 +31,7 @@ import type {
   SignatureDefaults,
   Provider,
 } from "../types";
-import type { AppInfo, ListSort, UpdateAvailable } from "./generated";
+import type { AppInfo, ListSort, Pop3Settings, UpdateAvailable } from "./generated";
 
 export type { AppInfo, ListSort, UpdateAvailable };
 
@@ -107,6 +107,10 @@ export interface AccountApi {
   updateAccount(id: number, account: AccountUpdate): Promise<Account>;
   /** Try one account again now, after a failed sync. */
   retryAccount(id: number): Promise<void>;
+  /** A POP3 account's incoming server and its delete-on-server choice; null for other accounts. */
+  pop3Settings(id: number): Promise<Pop3Settings | null>;
+  /** Whether a POP3 message put in Trash here is also deleted on the server. */
+  setDeleteFromServer(id: number, on: boolean): Promise<void>;
   /** Opens the system browser to sign in with Google or Microsoft, then adds the account. */
   /** A new account passes no address or name: both come from the provider's sign-in. A reconnect passes its own. */
   oauthSignIn(provider: Provider, address: string | null, displayName: string | null, requestId: string): Promise<Account>;

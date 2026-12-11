@@ -1,0 +1,259 @@
+//! Keeping the local database in step with a POP3 account: one round downloads what is new
+//! into the Inbox and, when the user chose so, deletes server copies of mail put in Trash.
+//! POP3 has no folders and no flags; everything else about a message lives only here.
+
+use std::collections::HashMap;
+
+use tokio::io::{AsyncRead, AsyncWrite};
+
+use crate::arrivals::{finish_new_headers, inbox_filters, NewHeaders};
+use crate::db::{self, Db};
+use crate::error::{Error, Result};
+use crate::imap::IoStream;
+use crate::model::{Security, ServerSettings};
+use crate::pop3::Pop3;
+use crate::sync::Notifier;
+
+const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Connect over TLS and sign in. POP3 is offered over TLS only (usually port 995):
+/// STARTTLS can be stripped by anyone on the way, and a plain connection would send
+/// the password in the clear.
+pub async fn connect(
+    settings: &ServerSettings,
+    password: &str,
+) -> Result<Pop3<Box<dyn IoStream>>> {
+    if settings.security != Security::Tls {
+        return Err(Error("HankoMail connects to POP3 servers only with TLS (usually port 995).".into()));
+    }
+    let open = async {
+        // Fails instead of hanging when the connection dies quietly (see network.rs).
+        let tcp = crate::network::Watched::new(
+            tokio::net::TcpStream::connect((settings.host.as_str(), settings.port)).await?,
+        );
+        let tls = crate::imap::tls(&settings.host, tcp)
+            .await
+            .map_err(|e| settings.explain_certificate_error(e.0))?;
+        let mut pop = Pop3::greeted(tls).await?;
+        pop.sign_in(&settings.username, password).await?;
+        Ok(pop)
+    };
+    match tokio::time::timeout(CONNECT_TIMEOUT, open).await {
+        Ok(result) => result,
+        Err(_) => Err(Error(format!("Connecting to {} timed out.", settings.host))),
+    }
+}
+
+/// One round on a signed-in session. Deletions take effect only when the server
+/// confirms the end of the session; only then are they recorded here.
+pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
+    db: &Db,
+    mut pop: Pop3<S>,
+    account_id: i64,
+    delete_from_server: bool,
+    notifier: &dyn Notifier,
+) -> Result<()> {
+    let listed = pop.list().await?;
+    let on_server: HashMap<&str, u32> = listed.iter().map(|l| (l.uid.as_str(), l.number)).collect();
+    let (inbox, known) = {
+        let conn = db::lock(db);
+        let inbox = db::folder_by_role(&conn, account_id, "inbox")?
+            .ok_or("This account has no Inbox.")?
+            .0;
+        (inbox, db::known_pop3_uids(&conn, account_id)?)
+    };
+    // Mail removed from the server some other way: never asked about again.
+    let gone: Vec<String> = known.iter().filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
+    db::mark_off_server(&db::lock(db), account_id, &gone)?;
+
+    let filters = inbox_filters(db, true)?;
+    let mut run = NewHeaders {
+        account_id,
+        folder_id: inbox,
+        is_inbox: true,
+        // The first round brings in the mailbox as it is: nothing announced or filtered.
+        had_mail: !known.is_empty(),
+        blocked: filters.blocked,
+        overrides: filters.overrides,
+        focused_inbox: filters.focused_inbox,
+        to_junk: Vec::new(),
+        arrived: Vec::new(),
+        to_rule: Vec::new(),
+    };
+    for l in listed.iter().filter(|l| !known.contains(&l.uid)) {
+        // An error drops the connection without QUIT, so the server deletes nothing.
+        let raw = pop.download(l.number).await?;
+        let header = run.with_focus_override(crate::parse::parse_header(&raw));
+        let received = chrono::Utc::now().timestamp();
+        let id = db::store_pop3_download(&mut db::lock(db), account_id, inbox, &l.uid, &raw, &header, received)?;
+        run.note(id, header, true);
+        notifier.changed(account_id);
+    }
+
+    let mut deleted = Vec::new();
+    if delete_from_server {
+        // Read first: the database is never held across a wait on the network.
+        let wanted = db::server_deletions(&db::lock(db), account_id)?;
+        for uid in wanted {
+            if let Some(&number) = on_server.get(uid.as_str()) {
+                pop.delete(number).await?;
+                deleted.push(uid);
+            }
+        }
+    }
+    pop.quit().await?;
+    db::mark_off_server(&db::lock(db), account_id, &deleted)?;
+    finish_new_headers(db, &filters.rules, &run, notifier)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pop3::fake::server;
+    use crate::sync::Silent;
+    use std::sync::{Arc, Mutex};
+
+    const MAIL_A: &str = "+OK\r\nFrom: Ann <ann@example.com>\r\nSubject: A\r\n\r\nfirst\r\n.\r\n";
+    const MAIL_B: &str = "+OK\r\nFrom: Bob <bob@example.com>\r\nSubject: B\r\n\r\nsecond\r\n.\r\n";
+
+    fn account() -> Db {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, display_name, kind) VALUES (1, 'me@example.com', 'Me', 'pop3');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES
+               (1, 1, 'INBOX', 'Inbox', 'inbox'), (2, 1, 'Trash', 'Trash', 'trash'), (3, 1, 'Junk', 'Junk', 'junk');",
+        )
+        .unwrap();
+        Arc::new(Mutex::new(conn))
+    }
+
+    async fn signed_in(script: Vec<(&'static str, &'static str)>) -> Pop3<tokio::io::DuplexStream> {
+        let mut steps = vec![("", "+OK hi\r\n")];
+        steps.extend(script);
+        Pop3::greeted(server(steps)).await.unwrap()
+    }
+
+    fn subjects(db: &Db) -> Vec<String> {
+        let conn = db::lock(db);
+        let mut stmt = conn.prepare("SELECT m.subject FROM messages m JOIN message_folders mf ON mf.message_id = m.id WHERE mf.folder_id = 1 ORDER BY m.subject").unwrap();
+        stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+    }
+
+    #[tokio::test]
+    async fn only_tls_is_accepted() {
+        for security in [Security::Starttls, Security::None] {
+            let settings = ServerSettings {
+                host: "127.0.0.1".into(),
+                port: 1,
+                security,
+                username: "ann".into(),
+            };
+            let e = connect(&settings, "pw").await.err().unwrap();
+            assert!(e.0.contains("TLS"), "{}", e.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn new_mail_is_downloaded_into_the_inbox_once() {
+        let db = account();
+        let pop = signed_in(vec![
+            ("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"),
+            ("RETR 1", MAIL_A),
+            ("RETR 2", MAIL_B),
+            ("QUIT", "+OK\r\n"),
+        ])
+        .await;
+        sync_round(&db, pop, 1, false, &Silent).await.unwrap();
+        assert_eq!(subjects(&db), vec!["A", "B"]);
+        // The next round downloads nothing it already has.
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &Silent).await.unwrap();
+        assert_eq!(subjects(&db), vec!["A", "B"]);
+    }
+
+    #[tokio::test]
+    async fn a_failed_download_keeps_what_came_before_and_reports_the_error() {
+        let db = account();
+        let pop = signed_in(vec![
+            ("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"),
+            ("RETR 1", MAIL_A),
+            ("RETR 2", "-ERR busy\r\n"),
+        ])
+        .await;
+        assert!(sync_round(&db, pop, 1, false, &Silent).await.is_err());
+        assert_eq!(subjects(&db), vec!["A"]);
+    }
+
+    fn trash(db: &Db, subject: &str) {
+        db::lock(db)
+            .execute("UPDATE message_folders SET folder_id = 2 WHERE message_id = (SELECT id FROM messages WHERE subject = ?1)", [subject])
+            .unwrap();
+    }
+
+    async fn two_downloaded() -> Db {
+        let db = account();
+        let pop = signed_in(vec![
+            ("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"),
+            ("RETR 1", MAIL_A),
+            ("RETR 2", MAIL_B),
+            ("QUIT", "+OK\r\n"),
+        ])
+        .await;
+        sync_round(&db, pop, 1, false, &Silent).await.unwrap();
+        db
+    }
+
+    #[tokio::test]
+    async fn with_the_option_on_mail_in_trash_is_deleted_on_the_server_once() {
+        let db = two_downloaded().await;
+        trash(&db, "B");
+        // Numbers are per session: "b" is now number 1.
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 b\r\n2 a\r\n.\r\n"), ("DELE 1", "+OK\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, true, &Silent).await.unwrap();
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n.\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, true, &Silent).await.unwrap();
+        // The message stays in Trash here, with its original.
+        let id: i64 = db::lock(&db).query_row("SELECT id FROM messages WHERE subject = 'B'", [], |r| r.get(0)).unwrap();
+        assert!(db::pop3_original(&db::lock(&db), id).unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn with_the_option_off_the_server_keeps_everything() {
+        let db = two_downloaded().await;
+        trash(&db, "B");
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &Silent).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn deletions_count_only_once_the_server_ends_the_session() {
+        let db = two_downloaded().await;
+        trash(&db, "B");
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("DELE 2", "+OK\r\n"), ("QUIT", "-ERR could not update\r\n")]).await;
+        assert!(sync_round(&db, pop, 1, true, &Silent).await.is_err());
+        // Asked again next time.
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("DELE 2", "+OK\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, true, &Silent).await.unwrap();
+    }
+
+    struct Heard(Mutex<Vec<(String, String)>>);
+    impl Notifier for Heard {
+        fn progress(&self, _: crate::model::Progress) {}
+        fn changed(&self, _: i64) {}
+        fn new_mail(&self, _: i64, mail: &[(String, String)]) {
+            self.0.lock().unwrap().extend_from_slice(mail);
+        }
+    }
+
+    #[tokio::test]
+    async fn only_mail_after_the_first_round_is_announced() {
+        let db = account();
+        let heard = Heard(Mutex::new(Vec::new()));
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n.\r\n"), ("RETR 1", MAIL_A), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &heard).await.unwrap();
+        assert!(heard.0.lock().unwrap().is_empty());
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("RETR 2", MAIL_B), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &heard).await.unwrap();
+        assert_eq!(*heard.0.lock().unwrap(), vec![("Bob".to_string(), "B".to_string())]);
+    }
+}

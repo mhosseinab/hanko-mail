@@ -49,3 +49,22 @@ describe("guessHost", () => {
     expect(guessHost("katy@work.com", "smtp")).toBe("smtp.work.com");
   });
 });
+
+describe("POP3 set-up", () => {
+  it("guesses pop.<domain> on port 995 over TLS and sends it as the incoming server", async () => {
+    const { withAddress, withIncoming, emptyForm, toNewAccount } = await import("./setup");
+    const f = { ...withIncoming(withAddress(emptyForm(), "a@b.example"), "pop3"), password: "pw" };
+    expect(f.imap).toMatchObject({ host: "pop.b.example", port: "995", security: "tls" });
+    expect(toNewAccount(f)).toMatchObject({ imap: null, pop3: { host: "pop.b.example", port: 995, security: "tls" } });
+    expect(withIncoming(f, "imap").imap).toMatchObject({ host: "imap.b.example", port: "993" });
+  });
+  it("refuses POP3 without TLS", async () => {
+    const { withAddress, withIncoming, emptyForm, toNewAccount } = await import("./setup");
+    const f = { ...withIncoming(withAddress(emptyForm(), "a@b.example"), "pop3"), password: "pw" };
+    expect(toNewAccount({ ...f, imap: { ...f.imap, security: "starttls" } })).toMatch(/only with TLS/);
+  });
+  it("an IMAP account sends no POP3 server", async () => {
+    const { withAddress, emptyForm, toNewAccount } = await import("./setup");
+    expect(toNewAccount({ ...withAddress(emptyForm(), "a@b.example"), password: "pw" })).toMatchObject({ pop3: null });
+  });
+});

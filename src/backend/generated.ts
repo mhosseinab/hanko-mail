@@ -4,7 +4,7 @@ export type Account = { id: number, address: string,
 /**
  * What the app calls the account; recipients see `display_name` instead.
  */
-name: string, displayName: string, kind: "gmail" | "outlook" | "imap", 
+name: string, displayName: string, kind: "gmail" | "outlook" | "imap" | "pop3", 
 /**
  * The mail server whose sender checks this account trusts; None until enough mail has been seen.
  */
@@ -30,7 +30,15 @@ oauth: boolean,
  * Who the browser sign-in is with. Accounts saved before Microsoft sign-in existed
  * have none and are Google's.
  */
-provider?: Provider | null, };
+provider?: Provider | null, 
+/**
+ * Incoming mail over POP3 (TLS only) instead of IMAP.
+ */
+pop3?: ServerSettings | null, 
+/**
+ * POP3: delete the server copy of a message moved to Trash here.
+ */
+deleteFromServer: boolean, };
 
 /**
  * What the edit form sends back. The address and the incoming server's name and login are
@@ -285,7 +293,11 @@ auth: string | null, };
  */
 export type NeverSend = { "kind": "sender", "value": string } | { "kind": "domain", "value": string } | { "kind": "folder", "value": number } | { "kind": "account", "value": number };
 
-export type NewAccount = { address: string, displayName: string, password: string, imap: ServerSettings | null, smtp: ServerSettings | null, };
+export type NewAccount = { address: string, displayName: string, password: string, imap: ServerSettings | null, smtp: ServerSettings | null, 
+/**
+ * Incoming mail over POP3 instead of IMAP.
+ */
+pop3: ServerSettings | null, };
 
 export type OutboxItem = { id: number, accountId: number, to: string, subject: string, sendAt: number, attempts: number, lastError: string | null, };
 
@@ -309,6 +321,11 @@ inlineImages: Array<InlineImage>,
  * Unix seconds; the message leaves the outbox at or after this time.
  */
 sendAt: number, };
+
+/**
+ * A POP3 account's own settings, which the IMAP-shaped account form does not carry.
+ */
+export type Pop3Settings = { server: ServerSettings, deleteFromServer: boolean, };
 
 export type Progress = { accountId: number, 
 /**

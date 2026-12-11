@@ -1,0 +1,115 @@
+//! What newly arrived mail goes through, for IMAP and POP3 alike: blocked senders to Junk,
+//! Focused choices, rules and the new-mail notice.
+
+use std::collections::HashMap;
+
+use crate::db::{self, Db};
+use crate::error::Result;
+use crate::parse::Header;
+use crate::sync::Notifier;
+
+/// What one folder's new headers need to know and collect: who is blocked, which senders
+/// the user pinned to Focused or Other, and the mail that arrived while syncing.
+pub(crate) struct NewHeaders {
+    pub(crate) account_id: i64,
+    pub(crate) folder_id: i64,
+    pub(crate) is_inbox: bool,
+    /// Whether the folder already had mail: the first sync announces and filters nothing.
+    pub(crate) had_mail: bool,
+    pub(crate) blocked: Vec<String>,
+    pub(crate) overrides: HashMap<String, bool>,
+    pub(crate) focused_inbox: bool,
+    pub(crate) to_junk: Vec<i64>,
+    pub(crate) arrived: Vec<(String, String)>,
+    pub(crate) to_rule: Vec<(i64, Header)>,
+}
+
+
+impl NewHeaders {
+    /// The sender's "always move to Focused / Other" choice, if the user made one.
+    pub(crate) fn with_focus_override(&self, mut header: Header) -> Header {
+        if let Some(focused) = self.overrides.get(&header.from_address.to_lowercase()) {
+            header.focused = *focused;
+        }
+        header
+    }
+
+    /// Note a stored message: Junk for a blocked sender, otherwise rules and the notice.
+    pub(crate) fn note(&mut self, id: i64, header: Header, unread: bool) {
+        // Mail from a blocked sender goes to Junk: no notification, no rules.
+        if self.is_inbox && self.had_mail && crate::blocked::is_blocked(&self.blocked, &header.from_address) {
+            self.to_junk.push(id);
+        } else if self.is_inbox && unread && self.had_mail {
+            // With the Focused inbox off, every new message is announced.
+            if header.focused || !self.focused_inbox {
+                self.arrived.push((header.from_name.clone(), header.subject.clone()));
+            }
+            self.to_rule.push((id, header));
+        }
+    }
+}
+
+/// Junk moves, rules and the new-mail notice for what the headers brought in.
+pub(crate) fn finish_new_headers(
+    db: &Db,
+    rules: &[crate::rules::Rule],
+    run: &NewHeaders,
+    notifier: &dyn Notifier,
+) -> Result<()> {
+    let account_id = run.account_id;
+    for id in &run.to_junk {
+        // No undo window: nobody is watching. An account without a Junk folder keeps the message.
+        let _ = crate::actions::move_to_role(
+            db,
+            *id,
+            "junk",
+            chrono::Utc::now().timestamp() - crate::actions::UNDO_WINDOW,
+        );
+    }
+    for (id, header) in &run.to_rule {
+        crate::rules::apply(
+            db,
+            rules,
+            account_id,
+            *id,
+            header,
+            chrono::Utc::now().timestamp(),
+        )?;
+    }
+    if !run.arrived.is_empty() {
+        notifier.new_mail(account_id, &run.arrived);
+    }
+    Ok(())
+}
+
+pub(crate) struct InboxFilters {
+    pub(crate) blocked: Vec<String>,
+    pub(crate) rules: Vec<crate::rules::Rule>,
+    pub(crate) overrides: HashMap<String, bool>,
+    pub(crate) focused_inbox: bool,
+}
+
+/// Blocked senders and rules (inbox only), and the Focused settings, read once per folder.
+pub(crate) fn inbox_filters(db: &Db, is_inbox: bool) -> Result<InboxFilters> {
+    let blocked = if is_inbox {
+        crate::blocked::list(&db::lock(db))?
+    } else {
+        Vec::new()
+    };
+    let conn = db::lock(db);
+    let focused_inbox = db::get_setting(&conn, "focused_inbox")?.as_deref() != Some("off");
+    let overrides: HashMap<String, bool> = db::get_setting(&conn, "focus_overrides")?
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    let rules = if is_inbox {
+        db::list_rules(&conn)?
+    } else {
+        Vec::new()
+    };
+    Ok(InboxFilters {
+        blocked,
+        rules,
+        overrides,
+        focused_inbox,
+    })
+}

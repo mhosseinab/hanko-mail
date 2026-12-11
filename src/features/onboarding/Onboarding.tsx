@@ -34,7 +34,7 @@ function Choice() {
   const rows: [string, string, string, "google" | "microsoft" | "imap"][] = [
     ["G", "Add Google account", "Gmail or Google Workspace", "google"],
     ["M", "Sign in with Microsoft", "Outlook or Microsoft 365", "microsoft"],
-    ["@", "Other email account", "IMAP and SMTP", "imap"],
+    ["@", "Other email account", "IMAP or POP3, and SMTP", "imap"],
   ];
   return (
     <>

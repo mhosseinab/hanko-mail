@@ -10,7 +10,7 @@ use crate::error::Result;
 use crate::events::Events;
 use crate::imap::Session;
 use crate::model::*;
-use crate::sessions::connect_account;
+use crate::sessions::{account_secret, connect_account};
 use crate::state::AppState;
 use crate::{db, network, settings, sync};
 
@@ -88,18 +88,47 @@ async fn sync_loop(
         }
         // Once per pass that reaches the end, not on every round of message text.
         sync_categories(&state, account_id, &notifier).await;
-        sync::Notifier::progress(
-            &notifier,
-            Progress {
-                account_id,
-                phase: "idle".into(),
-                done: 0,
-                total: 0,
-                message: String::new(),
-            },
-        );
+        idle(&notifier, account_id);
         session = wait_for_news(session, wake).await?;
     }
+}
+
+/// A POP3 account: a round now, then one every few minutes or when woken. Returns only on error.
+async fn pop3_loop(
+    app: &AppHandle,
+    account_id: i64,
+    wake: &Notify,
+    failures: &mut u32,
+) -> Result<()> {
+    let state = app.state::<AppState>();
+    let notifier = Events::new(app);
+    loop {
+        let (_, settings, secret) = account_secret(&state, account_id).await?;
+        let (Some(server), Secret::Password(password)) = (&settings.pop3, &secret) else {
+            return Err("This account has no POP3 server.".into());
+        };
+        let pop = crate::pop3_sync::connect(server, password).await?;
+        crate::pop3_sync::sync_round(&state.db, pop, account_id, settings.delete_from_server, &notifier).await?;
+        if db::learn_auth_server(&state.conn(), account_id)? {
+            sync::Notifier::changed(&notifier, account_id);
+        }
+        *failures = 0;
+        idle(&notifier, account_id);
+        tokio::select! { _ = tokio::time::sleep(POLL_EVERY) => {}, _ = wake.notified() => {} }
+    }
+}
+
+fn idle(notifier: &Events, account_id: i64) {
+    sync::Notifier::progress(
+        notifier,
+        Progress {
+            account_id,
+            phase: "idle".into(),
+            done: 0,
+            total: 0,
+            message: String::new(),
+        },
+    );
 }
 
 /// Outlook keeps categories where IMAP cannot see them: exchange them over Graph. Mail goes
@@ -153,7 +182,14 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
                 return; // the account was removed
             }
             let opened = network::generation();
-            if let Err(e) = sync_loop(&app, account_id, &wake, &mut failures).await {
+            let pop3 = db::account_settings(&app.state::<AppState>().conn(), account_id)
+                .is_ok_and(|(_, s)| s.pop3.is_some());
+            let ended = if pop3 {
+                pop3_loop(&app, account_id, &wake, &mut failures).await
+            } else {
+                sync_loop(&app, account_id, &wake, &mut failures).await
+            };
+            if let Err(e) = ended {
                 // The network changed under this connection: connect again at once.
                 if network::generation() != opened {
                     failures = 0;

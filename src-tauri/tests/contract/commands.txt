@@ -45,6 +45,7 @@ open_attachment
 open_link
 open_picked_file
 pick_attachments
+pop3_settings
 remove_account
 rename_account
 rename_label
@@ -61,6 +62,7 @@ send_message
 send_now
 set_categories
 set_contact_notes
+set_delete_from_server
 set_favorite
 set_flags
 set_flags_many

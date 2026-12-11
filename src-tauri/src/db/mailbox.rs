@@ -87,6 +87,13 @@ pub fn has_body(conn: &Connection, id: i64) -> Result<bool> {
 /// Store a downloaded body, its attachments and its search text.
 pub fn save_body(conn: &mut Connection, id: i64, body: &Body) -> Result<()> {
     let tx = conn.transaction()?;
+    write_body(&tx, id, body)?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// Store a message's text and attachment list. Call inside a transaction.
+pub fn write_body(tx: &Connection, id: i64, body: &Body) -> Result<()> {
     tx.execute(
         "INSERT OR REPLACE INTO bodies (message_id, html, plain) VALUES (?1, ?2, ?3)",
         params![id, body.html, body.plain],
@@ -106,7 +113,6 @@ pub fn save_body(conn: &mut Connection, id: i64, body: &Body) -> Result<()> {
         "UPDATE search_index SET body = ?2 WHERE rowid = ?1",
         params![id, body.plain],
     )?;
-    tx.commit()?;
     Ok(())
 }
 

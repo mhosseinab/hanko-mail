@@ -12,8 +12,12 @@ use crate::parse;
 use crate::sessions::{return_session, take_session};
 use crate::state::AppState;
 
-/// The complete original message, fetched from the server.
+/// The complete original message, kept here for POP3, otherwise fetched from the server.
 pub(crate) async fn fetch_raw(state: &AppState, id: i64) -> Result<Vec<u8>> {
+    // A POP3 message's original is kept here: the server may no longer have it.
+    if let Some(raw) = db::pop3_original(&state.conn(), id)? {
+        return Ok(raw);
+    }
     let location = db::location(&state.conn(), id)?.ok_or(Error(
         "This message is still being moved. Try again in a moment.".into(),
     ))?;

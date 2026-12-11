@@ -14,6 +14,8 @@ export interface SetupForm {
   name: string;
   address: string;
   password: string;
+  /** How mail comes in; `imap` holds the incoming server either way. */
+  incoming: "imap" | "pop3";
   imap: ServerForm;
   smtp: ServerForm;
 }
@@ -24,7 +26,7 @@ export const PORTS: Record<"imap" | "smtp", Record<Security, number>> = {
 };
 
 /** The usual server for an address, such as imap.<domain>. */
-export function guessHost(address: string, prefix: "imap" | "smtp"): string {
+export function guessHost(address: string, prefix: "imap" | "pop" | "smtp"): string {
   const domain = address.trim().split("@")[1] ?? "";
   return domain ? `${prefix}.${domain.toLowerCase()}` : "";
 }
@@ -33,6 +35,7 @@ export const emptyForm = (): SetupForm => ({
   name: "",
   address: "",
   password: "",
+  incoming: "imap",
   imap: { host: "", port: String(PORTS.imap.tls), security: "tls", edited: false },
   smtp: { host: "", port: String(PORTS.smtp.tls), security: "tls", edited: false },
 });
@@ -42,7 +45,17 @@ export const emptyForm = (): SetupForm => ({
 export function withAddress(form: SetupForm, address: string): SetupForm {
   const bridge = (p: "imap" | "smtp"): ServerForm => ({ ...protonBridge[p], port: String(protonBridge[p].port), edited: false });
   const follow = (s: ServerForm, p: "imap" | "smtp") => (s.edited ? s : isProtonAddress(address) ? bridge(p) : { host: guessHost(address, p), port: String(PORTS[p].tls), security: "tls" as Security, edited: false });
+  if (form.incoming === "pop3") return { ...form, address, imap: form.imap.edited ? form.imap : popServer(address), smtp: follow(form.smtp, "smtp") };
   return { ...form, address, imap: follow(form.imap, "imap"), smtp: follow(form.smtp, "smtp") };
+}
+
+/** POP3 is spoken only over TLS, on its usual port. */
+const popServer = (address: string): ServerForm => ({ host: guessHost(address, "pop"), port: "995", security: "tls", edited: false });
+
+/** A switch between IMAP and POP3: the incoming server follows it until the user typed one. */
+export function withIncoming(form: SetupForm, incoming: "imap" | "pop3"): SetupForm {
+  const imap = { ...form.imap, edited: false };
+  return withAddress({ ...form, incoming, imap }, form.address);
 }
 
 /** A new security choice: the port follows it while it is still one of the usual ones. */
@@ -61,10 +74,11 @@ export function toNewAccount(form: SetupForm): NewAccount | string {
   if (!form.password) return "Enter the password for this account.";
   if (!form.imap.host.trim()) return "Enter the incoming mail server.";
   if (!validPort(form.imap.port) || (form.smtp.host.trim() && !validPort(form.smtp.port))) return "Enter a port between 1 and 65535.";
+  if (form.incoming === "pop3" && form.imap.security !== "tls") return "HankoMail connects to POP3 servers only with TLS (usually port 995).";
   // The engine refuses an unencrypted connection anywhere but this computer; say so first.
   if ([form.imap, form.smtp].some((s) => s.host.trim() && s.security === "none" && !isOnThisComputer(s.host))) return "An unencrypted connection is only allowed to a server on this computer.";
   const server = (s: ServerForm): ServerSettings => ({ host: s.host.trim(), port: +s.port, security: s.security, username: address });
-  return { address, displayName: form.name.trim(), password: form.password, imap: server(form.imap), smtp: form.smtp.host.trim() ? server(form.smtp) : null };
+  return { address, displayName: form.name.trim(), password: form.password, imap: form.incoming === "imap" ? server(form.imap) : null, pop3: form.incoming === "pop3" ? server(form.imap) : null, smtp: form.smtp.host.trim() ? server(form.smtp) : null };
 }
 
 /** A Gmail account with an app password (a copy without Google sign-in). Google shows app
@@ -75,5 +89,5 @@ export function gmailAccount(form: SetupForm): NewAccount | string {
   const password = form.password.replace(/\s+/g, "");
   if (!password) return "Paste the app password you created in your Google account.";
   const gmail = (host: string, port: number): ServerSettings => ({ host, port, security: "tls", username: address });
-  return { address, displayName: form.name.trim(), password, imap: gmail("imap.gmail.com", 993), smtp: gmail("smtp.gmail.com", 465) };
+  return { address, displayName: form.name.trim(), password, imap: gmail("imap.gmail.com", 993), pop3: null, smtp: gmail("smtp.gmail.com", 465) };
 }

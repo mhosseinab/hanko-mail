@@ -59,6 +59,11 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
         }
     }
     let sent = db::folder_by_role(&state.conn(), item.account_id, "sent")?;
+    // POP3 has no server folders: the copy is kept here.
+    if let (Some((folder, _)), true) = (&sent, settings.pop3.is_some()) {
+        let kept = db::store_sent_copy(&mut state.conn(), item.account_id, *folder, &item.raw, now());
+        return Ok(kept.err().map(|e| e.0));
+    }
     // Gmail and Outlook file their own copy of sent mail; adding one would duplicate it.
     if let (Some((_, path)), true) = (sent, settings.imap.is_some() && !settings.files_sent_mail())
     {

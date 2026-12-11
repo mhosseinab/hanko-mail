@@ -24,6 +24,11 @@ pub fn move_to_folder(db: &Db, id: i64, target_folder_id: i64, now: i64) -> Resu
             "Messages can only be moved within their own account.".into(),
         ));
     }
+    // POP3 has no folders on the server: the move is all there is.
+    if db::account_settings(&conn, account_id)?.1.pop3.is_some() {
+        db::move_local(&conn, id, target_folder_id, None)?;
+        return Ok(None);
+    }
     let Some(uid) = uid else {
         return Err(Error(
             "This message is still being moved. Try again in a moment.".into(),
@@ -210,5 +215,40 @@ mod tests {
         assert_eq!(set_categories(&db, id, &["Work".into()]).unwrap(), None);
         assert!(queued(&db).is_empty());
         assert_eq!(db::categories_of(&db::lock(&db), id).unwrap(), ["Work"]);
+    }
+
+    /// A POP3 account with Inbox and Trash, and one downloaded message in the Inbox.
+    fn pop3_message() -> (Db, i64, i64) {
+        let db: Db = Arc::new(Mutex::new(crate::store::open_in_memory().unwrap()));
+        let mut conn = db::lock(&db);
+        let settings = AccountSettings {
+            pop3: Some(ImapSettings {
+                host: "pop.x.test".into(),
+                port: 995,
+                security: Security::Tls,
+                username: "k".into(),
+            }),
+            ..Default::default()
+        };
+        let account = db::insert_account(&conn, "k@x.test", "K", "pop3", &settings).unwrap();
+        let inbox = db::upsert_folder(&conn, account, "INBOX", "Inbox", "inbox").unwrap();
+        let trash = db::upsert_folder(&conn, account, "Trash", "Trash", "trash").unwrap();
+        let raw = b"Subject: hi\r\n\r\nbody\r\n";
+        let header = crate::parse::parse_header(raw);
+        let id = db::store_pop3_download(&mut conn, account, inbox, "u1", raw, &header, 0).unwrap();
+        drop(conn);
+        (db, id, trash)
+    }
+
+    #[test]
+    fn a_pop3_message_moves_and_is_deleted_here_only() {
+        let (db, id, trash) = pop3_message();
+        assert_eq!(delete(&db, id, 0).unwrap(), None);
+        assert_eq!(db::placement(&db::lock(&db), id).unwrap().unwrap().1, trash);
+        assert!(queued(&db).is_empty());
+        // Deleted for good from Trash: the server copy is left to the account's option.
+        assert_eq!(delete(&db, id, 0).unwrap(), None);
+        assert!(db::placement(&db::lock(&db), id).unwrap().is_none());
+        assert!(queued(&db).is_empty());
     }
 }

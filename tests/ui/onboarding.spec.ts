@@ -83,3 +83,20 @@ test("onboarding: Gmail with an app password is offered beside Google sign-in", 
   await expect(page.getByLabel("App password")).toBeVisible();
   await expect(page.getByLabel("Incoming server (IMAP)")).toHaveCount(0);
 });
+
+test("onboarding: a POP3 account is set up over TLS on port 995", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { added: unknown[] };
+    w.added = [];
+    w.hankomail.backend.addAccount = async (a: unknown) => (w.added.push(a), { id: 1 });
+  });
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await page.getByLabel("Email address").fill("alex@northstar.example");
+  await page.getByLabel("Incoming mail").selectOption("pop3");
+  await expect(page.getByLabel("Incoming server (POP3)")).toHaveValue("pop.northstar.example");
+  await expect(page.getByLabel("Port").first()).toHaveValue("995");
+  await page.getByLabel("Password").fill("right");
+  await page.getByRole("button", { name: "Connect account" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { added: unknown[] }).added)).toEqual([expect.objectContaining({ imap: null, pop3: expect.objectContaining({ host: "pop.northstar.example", port: 995, security: "tls" }) })]);
+});

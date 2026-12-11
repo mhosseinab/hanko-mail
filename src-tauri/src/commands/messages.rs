@@ -257,6 +257,8 @@ pub async fn search_server(
     let accounts: Vec<i64> = db::list_accounts(&state.conn())?
         .into_iter()
         .filter(|a| account_id.is_none_or(|id| id == a.id))
+        // A POP3 server cannot search; all of its mail is downloaded already.
+        .filter(|a| a.kind != "pop3")
         .map(|a| a.id)
         .collect();
     let mut fetched = 0;

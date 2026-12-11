@@ -14,13 +14,14 @@ mod mailbox;
 mod messages;
 mod ops;
 mod outbox;
+mod pop3;
 mod rows;
 mod search;
 mod settings;
 mod signatures;
 
 pub use accounts::{
-    account_exists, account_identity, account_settings, auth_server, default_account_name,
+    account_exists, account_identity, account_settings, set_delete_from_server, auth_server, default_account_name,
     delete_account, delete_account_messages, fill_sender_name, insert_account, learn_auth_server,
     list_accounts, rename_account, reorder_accounts, set_sender_name, update_account,
 };
@@ -43,7 +44,7 @@ pub use folders::{
 };
 pub use mailbox::{
     adopt_placeholder, body_counts, delete_uids, drop_stale_placeholders, has_body, insert_message,
-    local_uids, location, missing_bodies, save_body, unsubscribe_info, without_body, NewMessage,
+    local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, without_body, NewMessage,
 };
 pub use messages::{
     delete_message, list_filtered, list_ids, list_messages, list_pinned, list_sorted,
@@ -58,6 +59,10 @@ pub use ops::{
 pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now,
     Queued,
+};
+pub use pop3::{
+    add_pop3_folders,    known_pop3_uids, mark_off_server, pop3_original, server_deletions, store_pop3_download,
+    store_sent_copy,
 };
 pub use search::{search, search_ranked};
 pub use settings::{

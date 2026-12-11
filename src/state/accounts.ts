@@ -1,6 +1,6 @@
 // Accounts, their folders and sync progress.
 import { backend, errorText } from "../backend";
-import type { Account, AccountUpdate, Draft, Folder, Label, Progress, StoredDraft } from "../types";
+import type { Account, AccountUpdate, Draft, Folder, Label, Pop3Settings, Progress, StoredDraft } from "../types";
 import type { Slice } from "./types";
 
 /** Folder id that stands for the inboxes of every account together. */
@@ -58,6 +58,10 @@ export interface AccountsSlice {
   syncNow: () => void;
   /** Ask one account to try again now, after a failed sync. */
   retryAccount: (id: number) => Promise<void>;
+  /** A POP3 account's incoming server and delete-on-server choice; null for other accounts. */
+  pop3Settings: (id: number) => Promise<Pop3Settings | null>;
+  /** Choose whether deleting a POP3 message here also deletes it on the server. */
+  setDeleteFromServer: (id: number, on: boolean) => Promise<boolean>;
 }
 
 export const selectAccounts = (s: AccountsSlice) => s.accounts;
@@ -180,6 +184,18 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
       await backend.retryAccount(id);
     } catch (e) {
       get().showToast(errorText(e));
+    }
+  },
+
+  pop3Settings: (id) => backend.pop3Settings(id).catch(() => null),
+
+  setDeleteFromServer: async (id, on) => {
+    try {
+      await backend.setDeleteFromServer(id, on);
+      return true;
+    } catch (e) {
+      get().showToast(errorText(e));
+      return false;
     }
   },
 });

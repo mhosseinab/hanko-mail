@@ -1,4 +1,5 @@
 pub mod actions;
+mod arrivals;
 pub mod ai;
 pub mod app;
 pub mod attachments;
@@ -18,6 +19,8 @@ pub mod network;
 pub mod oauth;
 pub mod outbox;
 pub mod parse;
+pub mod pop3;
+mod pop3_sync;
 pub mod rules;
 pub mod sample_data;
 pub mod search;
@@ -250,6 +253,8 @@ pub fn run() {
             commands::accounts::add_account,
             commands::accounts::update_account,
             commands::accounts::retry_account,
+            commands::accounts::pop3_settings,
+            commands::accounts::set_delete_from_server,
             commands::accounts::remove_account,
             commands::accounts::reorder_accounts,
             commands::account_names::rename_account,

@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 
+use crate::arrivals::{finish_new_headers, inbox_filters, NewHeaders};
 use crate::db::{self, Db, NewMessage};
 use crate::error::{Error, Result};
 use crate::imap::{self, Session};
@@ -102,22 +103,6 @@ pub async fn sync_headers(
     Ok(())
 }
 
-/// What one folder's new headers need to know and collect: who is blocked, which senders
-/// the user pinned to Focused or Other, and the mail that arrived while syncing.
-struct NewHeaders {
-    account_id: i64,
-    folder_id: i64,
-    is_inbox: bool,
-    /// Whether the folder already had mail: the first sync announces and filters nothing.
-    had_mail: bool,
-    blocked: Vec<String>,
-    overrides: HashMap<String, bool>,
-    focused_inbox: bool,
-    to_junk: Vec<i64>,
-    arrived: Vec<(String, String)>,
-    to_rule: Vec<(i64, parse::Header)>,
-}
-
 /// A changed UIDVALIDITY means the server renumbered everything: start over.
 fn check_uid_validity(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Result<()> {
     let conn = db::lock(db);
@@ -184,10 +169,7 @@ fn store_header_chunk(
             }
         }
         let (unread, flagged) = imap::flags_of(f);
-        let mut header = header;
-        if let Some(focused) = run.overrides.get(&header.from_address.to_lowercase()) {
-            header.focused = *focused; // "always move to Focused / Other" for this sender
-        }
+        let header = run.with_focus_override(header);
         let id = db::insert_message(
             &tx,
             &NewMessage {
@@ -201,88 +183,10 @@ fn store_header_chunk(
                 flagged,
             },
         )?;
-        // Mail from a blocked sender goes to Junk: no notification, no rules.
-        if run.is_inbox
-            && run.had_mail
-            && crate::blocked::is_blocked(&run.blocked, &header.from_address)
-        {
-            run.to_junk.push(id);
-        } else if run.is_inbox && unread && run.had_mail {
-            // With the Focused inbox off, every new message is announced.
-            if header.focused || !run.focused_inbox {
-                run.arrived
-                    .push((header.from_name.clone(), header.subject.clone()));
-            }
-            run.to_rule.push((id, header));
-        }
+        run.note(id, header, unread);
     }
     tx.commit()?;
     Ok(())
-}
-
-/// Junk moves, rules and the new-mail notice for what the headers brought in.
-fn finish_new_headers(
-    db: &Db,
-    rules: &[crate::rules::Rule],
-    run: &NewHeaders,
-    notifier: &dyn Notifier,
-) -> Result<()> {
-    let account_id = run.account_id;
-    for id in &run.to_junk {
-        // No undo window: nobody is watching. An account without a Junk folder keeps the message.
-        let _ = crate::actions::move_to_role(
-            db,
-            *id,
-            "junk",
-            chrono::Utc::now().timestamp() - crate::actions::UNDO_WINDOW,
-        );
-    }
-    for (id, header) in &run.to_rule {
-        crate::rules::apply(
-            db,
-            rules,
-            account_id,
-            *id,
-            header,
-            chrono::Utc::now().timestamp(),
-        )?;
-    }
-    if !run.arrived.is_empty() {
-        notifier.new_mail(account_id, &run.arrived);
-    }
-    Ok(())
-}
-
-struct InboxFilters {
-    blocked: Vec<String>,
-    rules: Vec<crate::rules::Rule>,
-    overrides: HashMap<String, bool>,
-    focused_inbox: bool,
-}
-
-/// Blocked senders and rules (inbox only), and the Focused settings, read once per folder.
-fn inbox_filters(db: &Db, is_inbox: bool) -> Result<InboxFilters> {
-    let blocked = if is_inbox {
-        crate::blocked::list(&db::lock(db))?
-    } else {
-        Vec::new()
-    };
-    let conn = db::lock(db);
-    let focused_inbox = db::get_setting(&conn, "focused_inbox")?.as_deref() != Some("off");
-    let overrides: HashMap<String, bool> = db::get_setting(&conn, "focus_overrides")?
-        .and_then(|json| serde_json::from_str(&json).ok())
-        .unwrap_or_default();
-    let rules = if is_inbox {
-        db::list_rules(&conn)?
-    } else {
-        Vec::new()
-    };
-    Ok(InboxFilters {
-        blocked,
-        rules,
-        overrides,
-        focused_inbox,
-    })
 }
 
 fn new_uids_newest_first(

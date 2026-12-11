@@ -65,3 +65,21 @@ test("settings: the name recipients see is set in Mail", async ({ page }) => {
   await field.blur();
   await expect.poll(() => calls(page, "setSenderName")).toEqual([[2, "Alex M."]]);
 });
+
+test("settings: a POP3 account shows its server and chooses whether deleting here deletes on the server", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { hankomail: { store: { setState: (s: object) => void } } };
+    const pop = { host: "pop.northstar.example", port: 995, security: "tls", username: "alex" };
+    w.hankomail.backend.pop3Settings = async () => ({ server: pop, deleteFromServer: false });
+    w.hankomail.backend.setDeleteFromServer = async (id: unknown, on: unknown) => void (w.calls.setDeleteFromServer ??= []).push([id, on]);
+    const accounts = w.hankomail.store.getState().accounts.map((a) => (a.id === 2 ? { ...a, kind: "pop3", oauth: false, imap: null } : a));
+    w.hankomail.store.setState({ accounts });
+  });
+  await expect(settings(page).getByLabel("Incoming server (POP3)")).toHaveValue("pop.northstar.example");
+  await expect(settings(page).getByLabel("Incoming server (POP3)")).toBeDisabled();
+  const option = settings(page).getByLabel("When I delete a message here, also delete it from the server");
+  await expect(option).not.toBeChecked();
+  await option.check();
+  expect(await calls(page, "setDeleteFromServer")).toEqual([[2, true]]);
+});

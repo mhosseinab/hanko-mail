@@ -3,10 +3,11 @@ import { Card } from "../../patterns/Card";
 import { FormRow } from "../../patterns/FormRow";
 import { useApp } from "../../state";
 import { Button } from "../../ui/Button";
+import { Checkbox } from "../../ui/Checkbox";
 import { Field } from "../../ui/Field";
 import { Select } from "../../ui/Select";
 import { Text } from "../../ui/Text";
-import type { Account, AccountUpdate, Security, ServerSettings } from "../../types";
+import type { Account, AccountUpdate, Pop3Settings, Security, ServerSettings } from "../../types";
 
 // Edit an account: name, servers, password and signature. Save sends what changed (an
 // empty password keeps the saved one); the engine proves a changed sign-in before it keeps it.
@@ -40,6 +41,22 @@ export function AccountForm({ account: a }: { account: Account }) {
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<Problem | null>(null);
   const [busy, setBusy] = useState<"save" | "test" | null>(null);
+  const [pop3, setPop3] = useState<Pop3Settings | null>(null);
+  const isPop3 = a.kind === "pop3";
+  // The POP3 server and its choice are not on Account: the form asks for them.
+  useEffect(() => {
+    if (!isPop3) return;
+    let live = true;
+    void s.pop3Settings(a.id).then((p) => {
+      if (!live || !p) return;
+      setPop3(p);
+      setImap(toForm(p.server, 995));
+    });
+    return () => void (live = false);
+  }, [a.id, isPop3, s.pop3Settings]);
+  const deleteFromServer = async (on: boolean) => {
+    if (pop3 && (await s.setDeleteFromServer(a.id, on))) setPop3({ ...pop3, deleteFromServer: on });
+  };
   const progress = s.progress[a.id];
   // A test is answered by the account's next sync report.
   useEffect(() => {
@@ -54,7 +71,7 @@ export function AccountForm({ account: a }: { account: Account }) {
   const save = async () => {
     setBusy("save");
     setProblem(null);
-    const update: AccountUpdate = { displayName: a.displayName, password, imap: toServer(imap, a.imap), smtp: toServer(smtp, a.smtp) };
+    const update: AccountUpdate = { displayName: a.displayName, password, imap: isPop3 ? null : toServer(imap, a.imap), smtp: toServer(smtp, a.smtp) };
     const refused = await s.saveAccount(a.id, update);
     if (!refused && name.trim() !== a.name) await s.saveAccountName(a.id, "name", name);
     setBusy(null);
@@ -71,10 +88,10 @@ export function AccountForm({ account: a }: { account: Account }) {
         <Field label={label} value={v.host} onChange={(host) => set({ ...v, host })} disabled={fixed || which === "imap"} placeholder={fixed ? `Chosen by ${a.kind === "gmail" ? "Google" : "Microsoft"}` : undefined} error={err(which)} />
       </div>
       <div className="min-w-0 flex-1">
-        <Field label="Port" type="number" value={v.port} onChange={(port) => set({ ...v, port })} disabled={fixed} />
+        <Field label="Port" type="number" value={v.port} onChange={(port) => set({ ...v, port })} disabled={fixed || (isPop3 && which === "imap")} />
       </div>
       <div className="min-w-0 flex-1">
-        <Select label="Security" value={v.security} options={SECURITY} onChange={(security) => set({ ...v, security })} disabled={fixed} />
+        <Select label="Security" value={v.security} options={SECURITY} onChange={(security) => set({ ...v, security })} disabled={fixed || (isPop3 && which === "imap")} />
       </div>
     </div>
   );
@@ -84,8 +101,17 @@ export function AccountForm({ account: a }: { account: Account }) {
         <Field label="Account name" value={name} onChange={setName} error={err("name")} />
         <Field label="Email address" value={a.address} onChange={() => {}} disabled />
       </FormRow>
-      {server("Incoming server (IMAP)", imap, setImap, "imap")}
+      {server(isPop3 ? "Incoming server (POP3)" : "Incoming server (IMAP)", imap, setImap, "imap")}
       {server("Outgoing server (SMTP)", smtp, setSmtp, "smtp")}
+      {isPop3 && (
+        <div className="flex items-start gap-3">
+          <Checkbox label="When I delete a message here, also delete it from the server" checked={pop3?.deleteFromServer ?? false} onChange={(on) => void deleteFromServer(on)} />
+          <div className="flex flex-col gap-1">
+            <Text variant="small">When I delete a message here, also delete it from the server</Text>
+            <Text variant="small" tone="secondary">Mail you move to Trash is removed from the server at the next check, including what is in Trash already when you turn this on.</Text>
+          </div>
+        </div>
+      )}
       <FormRow>
         <Field label="Password" type="password" value={password} onChange={setPassword} placeholder={fixed ? "Signed in with the browser" : "Saved · type to change"} disabled={fixed} error={err("password")} />
         <Select

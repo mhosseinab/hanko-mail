@@ -67,6 +67,8 @@ lettre = { version = "0.11", default-features = false, features = [
 tauri-plugin-dialog = { version = "2.7.3", default-features = false, features = [
     "xdg-portal",
 ] }
+# POP3 originals are kept compressed in the database (db/pop3.rs).
+flate2 = "1.1.11"
 sha2 = "0.10.9"
 base64 = "0.23.1"
 getrandom = "0.3.4"

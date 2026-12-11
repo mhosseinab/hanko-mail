@@ -58,6 +58,7 @@ pub fn list_accounts(conn: &Connection) -> Result<Vec<Account>> {
         // The table stores an Outlook account as "imap"; its settings say it is Outlook.
         let kind = match settings.kind() {
             "outlook" => "outlook".to_string(),
+            "pop3" => "pop3".to_string(),
             _ => r.get(3)?,
         };
         let address: String = r.get(1)?;
@@ -206,6 +207,17 @@ pub fn account_settings(conn: &Connection, account_id: i64) -> Result<(String, A
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     Ok((address, serde_json::from_str(&json)?))
+}
+
+/// Whether a message deleted here is also deleted on the (POP3) server.
+pub fn set_delete_from_server(conn: &Connection, account_id: i64, on: bool) -> Result<()> {
+    let (_, mut settings) = account_settings(conn, account_id)?;
+    settings.delete_from_server = on;
+    conn.execute(
+        "UPDATE accounts SET settings = ?2 WHERE id = ?1",
+        params![account_id, serde_json::to_string(&settings)?],
+    )?;
+    Ok(())
 }
 
 /// Delete up to `limit` of an account's messages; returns how many went. A large mailbox is
@@ -583,5 +595,34 @@ mod tests {
                 ("Bee".into(), "Bee".into())
             ]
         );
+    }
+
+    #[test]
+    fn a_pop3_account_is_stored_and_listed_as_pop3() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let settings = AccountSettings {
+            pop3: Some(ServerSettings {
+                host: "pop.example.test".into(),
+                port: 995,
+                security: Security::Tls,
+                username: "ann".into(),
+            }),
+            ..Default::default()
+        };
+        insert_account(&conn, "ann@example.test", "Ann", settings.stored_kind(), &settings).unwrap();
+        let listed = list_accounts(&conn).unwrap();
+        assert_eq!(listed[0].kind, "pop3");
+        assert!(!settings.delete_from_server, "server copies are kept unless asked");
+    }
+
+    #[test]
+    fn deleting_from_the_server_is_turned_on_and_off_and_kept() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let settings = AccountSettings::default();
+        let id = insert_account(&conn, "ann@example.test", "Ann", "imap", &settings).unwrap();
+        set_delete_from_server(&conn, id, true).unwrap();
+        assert!(account_settings(&conn, id).unwrap().1.delete_from_server);
+        set_delete_from_server(&conn, id, false).unwrap();
+        assert!(!account_settings(&conn, id).unwrap().1.delete_from_server);
     }
 }

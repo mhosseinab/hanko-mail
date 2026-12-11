@@ -14,6 +14,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_initial.sql"),
     include_str!("../migrations/0002_send_local_categories.sql"),
     include_str!("../migrations/0003_index_labelled_messages.sql"),
+    include_str!("../migrations/0004_pop3.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";

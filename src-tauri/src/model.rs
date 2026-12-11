@@ -82,6 +82,12 @@ pub struct AccountSettings {
     /// have none and are Google's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<Provider>,
+    /// Incoming mail over POP3 (TLS only) instead of IMAP.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pop3: Option<ServerSettings>,
+    /// POP3: delete the server copy of a message moved to Trash here.
+    #[serde(default)]
+    pub delete_from_server: bool,
 }
 
 /// A mail provider with its own browser sign-in.
@@ -113,6 +119,18 @@ pub struct NewAccount {
     pub imap: Option<ServerSettings>,
     #[serde(default)]
     pub smtp: Option<ServerSettings>,
+    /// Incoming mail over POP3 instead of IMAP.
+    #[serde(default)]
+    pub pop3: Option<ServerSettings>,
+}
+
+/// A POP3 account's own settings, which the IMAP-shaped account form does not carry.
+#[derive(Debug, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Pop3Settings {
+    pub server: ServerSettings,
+    pub delete_from_server: bool,
 }
 
 /// What the edit form sends back. The address and the incoming server's name and login are
@@ -248,7 +266,7 @@ pub struct Account {
     /// What the app calls the account; recipients see `display_name` instead.
     pub name: String,
     pub display_name: String,
-    #[cfg_attr(test, ts(type = "\"gmail\" | \"outlook\" | \"imap\""))]
+    #[cfg_attr(test, ts(type = "\"gmail\" | \"outlook\" | \"imap\" | \"pop3\""))]
     pub kind: String,
     /// The mail server whose sender checks this account trusts; None until enough mail has been seen.
     pub auth_server: Option<String>,
@@ -486,9 +504,10 @@ impl AccountSettings {
             .then(|| self.provider.unwrap_or(Provider::Google))
     }
 
-    /// The account kind the interface shows: "gmail", "outlook" or "imap".
+    /// The account kind the interface shows: "gmail", "outlook", "pop3" or "imap".
     pub fn kind(&self) -> &'static str {
         match self.provider() {
+            _ if self.pop3.is_some() => "pop3",
             Some(Provider::Microsoft) => "outlook",
             _ if self.is_gmail() => "gmail",
             _ => "imap",
@@ -498,7 +517,9 @@ impl AccountSettings {
     /// The kind as the accounts table accepts it. The table knows no "outlook";
     /// an Outlook account is an IMAP account there and is told apart by its settings.
     pub fn stored_kind(&self) -> &'static str {
-        if self.is_gmail() {
+        if self.pop3.is_some() {
+            "pop3"
+        } else if self.is_gmail() {
             "gmail"
         } else {
             "imap"

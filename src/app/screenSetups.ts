@@ -235,6 +235,7 @@ export function setupState(step: "choice" | "imap") {
         name: "Alex Morgan",
         address: "alex@northstar.example",
         password: "correct-horse",
+        incoming: "imap",
         imap: { host: "imap.northstar.example", port: "993", security: "tls", edited: false },
         smtp: { host: "smtp.northstar.example", port: "465", security: "tls", edited: false },
       },

@@ -6,7 +6,7 @@ import { desktopOnly, onChanged, outboxListeners, sendFailedListeners, settings 
 
 type SystemApi = Pick<
   Backend,
-  | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "updateAccount" | "retryAccount" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
+  | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "updateAccount" | "retryAccount" | "pop3Settings" | "setDeleteFromServer" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
   | "reorderAccounts" | "renameAccount" | "setSenderName" | "syncNow" | "listRules" | "saveRule" | "deleteRule" | "updateStatus" | "checkUpdate" | "installUpdate" | "onUpdate" | "markReady"
   | "getSetting" | "setSetting" | "openLink" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed"
 >;
@@ -33,6 +33,11 @@ export const system: SystemApi = {
   },
   // The preview has no sync, so there is nothing to retry.
   retryAccount: async () => {},
+  // The sample accounts sign in with the browser; none uses POP3.
+  pop3Settings: async () => null,
+  setDeleteFromServer: async () => {
+    throw desktopOnly("Editing accounts");
+  },
   oauthSignIn: async () => {
     throw desktopOnly("Browser sign-in");
   },
