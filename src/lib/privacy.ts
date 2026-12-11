@@ -258,7 +258,12 @@ export function cleanMail(html: string, blockTrackers = true): Cleaned {
     for (const img of Array.from(doc.querySelectorAll("img"))) {
       const src = img.getAttribute("src") ?? "";
       if (/^https?:/i.test(src) && (tiny(img) || TRACKER_ADDRESS.test(src))) {
-        img.remove();
+        // An empty box of the same size, so spacer images keep the layout's gaps without being fetched.
+        const box = doc.createElement("span");
+        const w = img.getAttribute("width");
+        const h = img.getAttribute("height");
+        box.setAttribute("style", `display:inline-block;${img.getAttribute("style") ?? ""};${w ? `width:${parseInt(w, 10)}px;` : ""}${h ? `height:${parseInt(h, 10)}px;` : ""}`);
+        img.replaceWith(box);
         pixels += 1;
       }
     }

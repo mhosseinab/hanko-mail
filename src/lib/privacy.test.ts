@@ -190,3 +190,13 @@ describe("asksForRemoteImages", () => {
     expect(asksForRemoteImages('<a href="https://x.test">https://x.test/a.png</a>')).toBe(false);
   });
 });
+
+describe("cleanMail spacers", () => {
+  it("keeps the space a removed spacer image took, without loading it", () => {
+    const { html, pixels } = cleanMail('<td><img src="https://x.example/spacer_20x1.gif" width="20" height="1" style="display:block;"></td>');
+    expect(pixels).toBe(1);
+    expect(html).not.toContain("<img");
+    expect(html).toContain("width:20px");
+    expect(html).toContain("height:1px");
+  });
+});
