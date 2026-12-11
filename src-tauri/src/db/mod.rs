@@ -61,7 +61,7 @@ pub use outbox::{
     Queued,
 };
 pub use pop3::{
-    add_pop3_folders,    known_pop3_uids, mark_off_server, pop3_original, server_deletions, store_pop3_download,
+    add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,
 };
 pub use search::{search, search_ranked};

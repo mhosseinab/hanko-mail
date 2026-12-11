@@ -83,3 +83,16 @@ test("settings: a POP3 account shows its server and chooses whether deleting her
   await option.check();
   expect(await calls(page, "setDeleteFromServer")).toEqual([[2, true]]);
 });
+
+test("settings: removing a POP3 account warns that mail kept only here is lost", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { hankomail: { store: { setState: (s: object) => void } } };
+    const accounts = w.hankomail.store.getState().accounts.map((a) => (a.id === 1 ? { ...a, kind: "pop3", oauth: false, imap: null } : a));
+    w.hankomail.store.setState({ accounts });
+  });
+  await settings(page).getByRole("button", { name: "Remove" }).first().click();
+  const ask = page.getByRole("dialog", { name: "Remove account" });
+  await expect(ask.getByText(/mail that is no longer on the server is lost for good/)).toBeVisible();
+  await expect(ask.getByText(/Nothing changes on the server/)).toHaveCount(0);
+});

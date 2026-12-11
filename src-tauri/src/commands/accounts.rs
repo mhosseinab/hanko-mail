@@ -244,6 +244,9 @@ async fn prove_and_save_update(
         // failing tries again now, with what was just proved.
         return_session(state, id, session).await;
         retry_now(state, id);
+    } else if change.verify && change.settings.pop3.is_some() {
+        // A POP3 account that was failing tries again now, with what was just proved.
+        retry_now(state, id);
     }
     Events::new(app).mail_changed(id);
     db::list_accounts(&state.conn())?
@@ -298,6 +301,9 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
     }
     // A large mailbox takes a while to delete. It goes in steps on a thread of its own, so the
     // rest of the app keeps answering meanwhile.
+    // Deleting the messages must not read, to a POP3 round still running, as the user
+    // deleting them: with the option off, their server copies stay.
+    db::set_delete_from_server(&state.conn(), id, false)?;
     let db = state.db.clone();
     let messages = db.clone();
     tokio::task::spawn_blocking(move || -> Result<()> {

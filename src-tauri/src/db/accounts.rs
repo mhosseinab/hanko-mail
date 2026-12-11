@@ -35,7 +35,11 @@ pub fn update_account(
     settings: &AccountSettings,
 ) -> Result<()> {
     conn.execute(
-        "UPDATE accounts SET display_name = ?2, kind = ?3, settings = ?4 WHERE id = ?1",
+        // The delete-from-server choice has its own switch; an edit started before it was
+        // flipped must not undo it.
+        "UPDATE accounts SET display_name = ?2, kind = ?3, settings = json_set(?4, '$.deleteFromServer',
+           CASE WHEN json_extract(settings, '$.deleteFromServer') THEN json('true') ELSE json('false') END)
+         WHERE id = ?1",
         params![
             account_id,
             display_name,
@@ -624,5 +628,16 @@ mod tests {
         assert!(account_settings(&conn, id).unwrap().1.delete_from_server);
         set_delete_from_server(&conn, id, false).unwrap();
         assert!(!account_settings(&conn, id).unwrap().1.delete_from_server);
+    }
+
+    #[test]
+    fn an_account_edit_keeps_the_delete_from_server_choice_made_meanwhile() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let settings = AccountSettings::default();
+        let id = insert_account(&conn, "ann@example.test", "Ann", "imap", &settings).unwrap();
+        // The edit was planned from settings read before the choice changed.
+        set_delete_from_server(&conn, id, true).unwrap();
+        update_account(&conn, id, "Ann", "imap", &settings).unwrap();
+        assert!(account_settings(&conn, id).unwrap().1.delete_from_server);
     }
 }

@@ -11,7 +11,7 @@ use crate::db::{self, Db};
 use crate::error::{Error, Result};
 use crate::imap::IoStream;
 use crate::model::{Security, ServerSettings};
-use crate::pop3::Pop3;
+use crate::pop3::{Fetched, Pop3};
 use crate::sync::Notifier;
 
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
@@ -45,34 +45,29 @@ pub async fn connect(
 }
 
 /// One round on a signed-in session. Deletions take effect only when the server
-/// confirms the end of the session; only then are they recorded here.
+/// confirms the end of the session; only then are they recorded here. Mail stored before
+/// a failure is still filtered and announced.
 pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
     db: &Db,
-    mut pop: Pop3<S>,
+    pop: Pop3<S>,
     account_id: i64,
     delete_from_server: bool,
     notifier: &dyn Notifier,
 ) -> Result<()> {
-    let listed = pop.list().await?;
-    let on_server: HashMap<&str, u32> = listed.iter().map(|l| (l.uid.as_str(), l.number)).collect();
-    let (inbox, known) = {
+    let (inbox, known, first_done) = {
         let conn = db::lock(db);
         let inbox = db::folder_by_role(&conn, account_id, "inbox")?
             .ok_or("This account has no Inbox.")?
             .0;
-        (inbox, db::known_pop3_uids(&conn, account_id)?)
+        (inbox, db::known_pop3_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?)
     };
-    // Mail removed from the server some other way: never asked about again.
-    let gone: Vec<String> = known.iter().filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
-    db::mark_off_server(&db::lock(db), account_id, &gone)?;
-
     let filters = inbox_filters(db, true)?;
     let mut run = NewHeaders {
         account_id,
         folder_id: inbox,
         is_inbox: true,
-        // The first round brings in the mailbox as it is: nothing announced or filtered.
-        had_mail: !known.is_empty(),
+        // Until one round brings in the whole mailbox, nothing is announced or filtered.
+        had_mail: first_done,
         blocked: filters.blocked,
         overrides: filters.overrides,
         focused_inbox: filters.focused_inbox,
@@ -80,14 +75,52 @@ pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
         arrived: Vec::new(),
         to_rule: Vec::new(),
     };
+    let exchanged = exchange(db, pop, &known, &mut run, delete_from_server, notifier).await;
+    finish_new_headers(db, &filters.rules, &run, notifier)?;
+    exchanged
+}
+
+/// Downloads what is new, asks the server to delete what was deleted here, and ends the session.
+async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
+    db: &Db,
+    mut pop: Pop3<S>,
+    known: &std::collections::HashSet<String>,
+    run: &mut NewHeaders,
+    delete_from_server: bool,
+    notifier: &dyn Notifier,
+) -> Result<()> {
+    let (account_id, inbox) = (run.account_id, run.folder_id);
+    let listed = pop.list().await?;
+    let on_server: HashMap<&str, u32> = listed.iter().map(|l| (l.uid.as_str(), l.number)).collect();
+    // Mail removed from the server some other way: never asked about again.
+    let gone: Vec<String> = known.iter().filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
+    db::mark_off_server(&db::lock(db), account_id, &gone)?;
+
+    let (mut problems, mut refused) = (Vec::new(), false);
     for l in listed.iter().filter(|l| !known.contains(&l.uid)) {
-        // An error drops the connection without QUIT, so the server deletes nothing.
-        let raw = pop.download(l.number).await?;
+        // A dropped connection ends the round without QUIT, so the server deletes nothing.
+        let raw = match pop.fetch(l.number).await? {
+            Fetched::Mail(raw) => raw,
+            // Asked for again next round.
+            Fetched::Refused(why) => {
+                refused = true;
+                problems.push(format!("The mail server would not give a message: {why}"));
+                continue;
+            }
+            Fetched::TooLarge => {
+                db::leave_on_server(&db::lock(db), account_id, &l.uid)?;
+                problems.push("A message is too large to download; it stays on the server.".into());
+                continue;
+            }
+        };
         let header = run.with_focus_override(crate::parse::parse_header(&raw));
         let received = chrono::Utc::now().timestamp();
         let id = db::store_pop3_download(&mut db::lock(db), account_id, inbox, &l.uid, &raw, &header, received)?;
         run.note(id, header, true);
         notifier.changed(account_id);
+    }
+    if !refused {
+        db::mark_first_round_done(&db::lock(db), account_id)?;
     }
 
     let mut deleted = Vec::new();
@@ -96,14 +129,19 @@ pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
         let wanted = db::server_deletions(&db::lock(db), account_id)?;
         for uid in wanted {
             if let Some(&number) = on_server.get(uid.as_str()) {
-                pop.delete(number).await?;
-                deleted.push(uid);
+                // A refusal is asked again next round.
+                if pop.try_delete(number).await? {
+                    deleted.push(uid);
+                }
             }
         }
     }
     pop.quit().await?;
     db::mark_off_server(&db::lock(db), account_id, &deleted)?;
-    finish_new_headers(db, &filters.rules, &run, notifier)
+    match problems.is_empty() {
+        true => Ok(()),
+        false => Err(Error(problems.join(" "))),
+    }
 }
 
 #[cfg(test)]
@@ -255,5 +293,84 @@ mod tests {
         let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("RETR 2", MAIL_B), ("QUIT", "+OK\r\n")]).await;
         sync_round(&db, pop, 1, false, &heard).await.unwrap();
         assert_eq!(*heard.0.lock().unwrap(), vec![("Bob".to_string(), "B".to_string())]);
+    }
+
+    const MAIL_C: &str = "+OK\r\nFrom: Cy <cy@example.com>\r\nSubject: C\r\n\r\nthird\r\n.\r\n";
+
+    #[tokio::test]
+    async fn a_refused_message_does_not_hold_back_the_rest() {
+        let db = account();
+        let pop = signed_in(vec![
+            ("UIDL", "+OK\r\n1 a\r\n2 b\r\n3 c\r\n.\r\n"),
+            ("RETR 1", MAIL_A),
+            ("RETR 2", "-ERR locked\r\n"),
+            ("RETR 3", MAIL_C),
+            ("QUIT", "+OK\r\n"),
+        ])
+        .await;
+        let e = sync_round(&db, pop, 1, false, &Silent).await.unwrap_err();
+        assert!(e.0.contains("locked"), "{}", e.0);
+        assert_eq!(subjects(&db), vec!["A", "C"]);
+        // Asked for again next time.
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n3 c\r\n.\r\n"), ("RETR 2", MAIL_B), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &Silent).await.unwrap();
+        assert_eq!(subjects(&db), vec!["A", "B", "C"]);
+    }
+
+    #[tokio::test]
+    async fn a_message_too_large_is_left_on_the_server_and_said_once() {
+        let db = account();
+        let big = Box::leak(format!("+OK\r\n{}\r\n.\r\n", "x".repeat(200)).into_boxed_str());
+        let mut pop = signed_in(vec![("UIDL", "+OK\r\n1 big\r\n2 a\r\n.\r\n"), ("RETR 1", big), ("RETR 2", MAIL_A), ("QUIT", "+OK\r\n")]).await;
+        pop.largest = 150;
+        let e = sync_round(&db, pop, 1, true, &Silent).await.unwrap_err();
+        assert!(e.0.contains("too large"), "{}", e.0);
+        assert_eq!(subjects(&db), vec!["A"]);
+        // Neither downloaded again nor deleted there.
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 big\r\n2 a\r\n.\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, true, &Silent).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn mail_stored_before_a_dropped_connection_is_still_announced() {
+        let db = account();
+        let heard = Heard(Mutex::new(Vec::new()));
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n.\r\n"), ("RETR 1", MAIL_A), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &heard).await.unwrap();
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n3 c\r\n.\r\n"), ("RETR 2", MAIL_B)]).await;
+        assert!(sync_round(&db, pop, 1, false, &heard).await.is_err());
+        assert_eq!(*heard.0.lock().unwrap(), vec![("Bob".to_string(), "B".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn the_first_mail_into_an_empty_mailbox_is_announced() {
+        let db = account();
+        let heard = Heard(Mutex::new(Vec::new()));
+        let pop = signed_in(vec![("UIDL", "+OK\r\n.\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &heard).await.unwrap();
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n.\r\n"), ("RETR 1", MAIL_A), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &heard).await.unwrap();
+        assert_eq!(*heard.0.lock().unwrap(), vec![("Ann".to_string(), "A".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn a_first_round_cut_short_does_not_announce_the_old_mail_after_it() {
+        let db = account();
+        let heard = Heard(Mutex::new(Vec::new()));
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("RETR 1", MAIL_A)]).await;
+        assert!(sync_round(&db, pop, 1, false, &heard).await.is_err());
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("RETR 2", MAIL_B), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, false, &heard).await.unwrap();
+        assert!(heard.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refused_deletion_is_asked_again_without_failing_the_round() {
+        let db = two_downloaded().await;
+        trash(&db, "B");
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("DELE 2", "-ERR in use\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, true, &Silent).await.unwrap();
+        let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("DELE 2", "+OK\r\n"), ("QUIT", "+OK\r\n")]).await;
+        sync_round(&db, pop, 1, true, &Silent).await.unwrap();
     }
 }

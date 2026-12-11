@@ -1,6 +1,8 @@
 //! Talking to a POP3 server (RFC 1939): signing in, listing messages by their lasting ids,
 //! downloading and deleting them. The connection (TLS, timeouts) is made by the caller.
 
+use std::collections::HashSet;
+
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
 use crate::error::{Error, Result};
@@ -19,6 +21,19 @@ pub struct Listed {
 
 pub struct Pop3<S> {
     io: BufReader<S>,
+    /// A message larger than this is read past and not kept.
+    pub(crate) largest: usize,
+}
+
+/// What asking for one message brought.
+#[derive(Debug)]
+pub enum Fetched {
+    /// The whole message, as the server stored it (lines end in CRLF).
+    Mail(Vec<u8>),
+    /// The server would not give it now (its own explanation); the session goes on.
+    Refused(String),
+    /// Larger than this client keeps; it was read past, so the session goes on.
+    TooLarge,
 }
 
 impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
@@ -26,6 +41,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
     pub async fn greeted(stream: S) -> Result<Self> {
         let mut pop = Pop3 {
             io: BufReader::new(stream),
+            largest: MAX_MESSAGE,
         };
         pop.status().await?;
         Ok(pop)
@@ -42,6 +58,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
             Error(format!("The server cannot give its messages lasting ids, so new mail cannot be told apart from mail already downloaded ({}).", e.0))
         })?;
         let mut listed: Vec<Listed> = Vec::new();
+        let (mut numbers, mut uids) = (HashSet::new(), HashSet::new());
         for line in self.lines(MAX_LINE).await? {
             let line = String::from_utf8_lossy(&line);
             let mut parts = line.split_whitespace();
@@ -52,7 +69,9 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
                     "The server listed a message in a form it should not: {line}"
                 )));
             };
-            if !listed.iter().any(|l| l.number == number || l.uid == uid) {
+            if !numbers.contains(&number) && !uids.contains(uid) {
+                numbers.insert(number);
+                uids.insert(uid.to_string());
                 listed.push(Listed {
                     number,
                     uid: uid.to_string(),
@@ -62,20 +81,52 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
         Ok(listed)
     }
 
-    /// The whole message, as the server stored it (lines end in CRLF).
-    pub async fn download(&mut self, number: u32) -> Result<Vec<u8>> {
-        self.command(&format!("RETR {number}")).await?;
-        let mut mail = Vec::new();
-        for line in self.lines(MAX_MESSAGE).await? {
+    /// One message; a refusal or a message too large leaves the session usable.
+    pub async fn fetch(&mut self, number: u32) -> Result<Fetched> {
+        self.send(&format!("RETR {number}")).await?;
+        if let Some(why) = self.answer().await? {
+            return Ok(Fetched::Refused(why));
+        }
+        let (mut mail, mut too_large) = (Vec::new(), false);
+        loop {
+            let line = self.line(MAX_MESSAGE).await?;
+            if line == b"." {
+                break;
+            }
+            if too_large {
+                continue;
+            }
+            let line = line.strip_prefix(b".").map(<[u8]>::to_vec).unwrap_or(line);
+            if mail.len() + line.len() + 2 > self.largest {
+                (mail, too_large) = (Vec::new(), true);
+                continue;
+            }
             mail.extend_from_slice(&line);
             mail.extend_from_slice(b"\r\n");
         }
-        Ok(mail)
+        Ok(if too_large { Fetched::TooLarge } else { Fetched::Mail(mail) })
+    }
+
+    /// The whole message, or an error for a refusal or a message too large.
+    #[cfg(test)]
+    pub async fn download(&mut self, number: u32) -> Result<Vec<u8>> {
+        match self.fetch(number).await? {
+            Fetched::Mail(mail) => Ok(mail),
+            Fetched::Refused(why) => Err(Error(format!("The mail server said: {why}"))),
+            Fetched::TooLarge => Err(Error("The message is too large to download.".into())),
+        }
     }
 
     /// Marks a message for deletion; the server deletes it when the session ends with `quit`.
+    #[cfg(test)]
     pub async fn delete(&mut self, number: u32) -> Result<()> {
         self.command(&format!("DELE {number}")).await
+    }
+
+    /// The same, where a refusal is a plain no and the session goes on.
+    pub async fn try_delete(&mut self, number: u32) -> Result<bool> {
+        self.send(&format!("DELE {number}")).await?;
+        Ok(self.answer().await?.is_none())
     }
 
     /// Ends the session; deletions take effect only now.
@@ -85,6 +136,11 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
 
     /// Sends one command and reads its status line.
     async fn command(&mut self, line: &str) -> Result<()> {
+        self.send(line).await?;
+        self.status().await
+    }
+
+    async fn send(&mut self, line: &str) -> Result<()> {
         // A name or password with a line break would let the server read a second command.
         if line.contains(['\r', '\n']) {
             return Err(Error(
@@ -94,17 +150,25 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
         let stream = self.io.get_mut();
         stream.write_all(format!("{line}\r\n").as_bytes()).await?;
         stream.flush().await?;
-        self.status().await
+        Ok(())
     }
 
     /// "+OK …" is success; "-ERR …" is the server's own explanation.
     async fn status(&mut self) -> Result<()> {
+        match self.answer().await? {
+            None => Ok(()),
+            Some(why) => Err(Error(format!("The mail server said: {why}"))),
+        }
+    }
+
+    /// None for "+OK", the explanation for "-ERR"; anything else is an error.
+    async fn answer(&mut self) -> Result<Option<String>> {
         let line = self.line(MAX_LINE).await?;
         let text = String::from_utf8_lossy(&line);
         if text.starts_with("+OK") {
-            Ok(())
+            Ok(None)
         } else if let Some(why) = text.strip_prefix("-ERR") {
-            Err(Error(format!("The mail server said: {}", why.trim())))
+            Ok(Some(why.trim().to_string()))
         } else {
             Err(Error(format!(
                 "The mail server answered in a way POP3 does not allow: {}",
@@ -344,5 +408,23 @@ mod tests {
         let io = server(vec![HELLO]);
         let mut pop = Pop3::greeted(io).await.unwrap();
         assert!(pop.sign_in("ann\r\nDELE 1", "x").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_refused_message_leaves_the_session_usable() {
+        let io = server(vec![HELLO, ("RETR 1", "-ERR locked\r\n"), ("QUIT", "+OK\r\n")]);
+        let mut pop = Pop3::greeted(io).await.unwrap();
+        assert!(matches!(pop.fetch(1).await.unwrap(), Fetched::Refused(why) if why.contains("locked")));
+        pop.quit().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_message_too_large_is_read_past_not_kept() {
+        let io = server(vec![HELLO, ("RETR 1", "+OK\r\n0123456789\r\n0123456789\r\n.\r\n"), ("RETR 2", "+OK\r\nsmall\r\n.\r\n"), ("QUIT", "+OK\r\n")]);
+        let mut pop = Pop3::greeted(io).await.unwrap();
+        pop.largest = 16;
+        assert!(matches!(pop.fetch(1).await.unwrap(), Fetched::TooLarge));
+        assert!(matches!(pop.fetch(2).await.unwrap(), Fetched::Mail(m) if m == b"small\r\n"));
+        pop.quit().await.unwrap();
     }
 }

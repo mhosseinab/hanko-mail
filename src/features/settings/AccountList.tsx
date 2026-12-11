@@ -65,7 +65,11 @@ export function AccountList({ editing, onEdit }: { editing: number | null; onEdi
         {removing && (
           <div className="flex flex-col gap-4 p-6">
             <Text variant="heading" as="h2">{`Remove ${removing.name}?`}</Text>
-            <Text tone="secondary">{`Its mail, folders and saved password are removed from this computer. Nothing changes on the server: ${removing.address} keeps all its mail.`}</Text>
+            <Text tone="secondary">
+              {removing.kind === "pop3"
+                ? `Its mail, folders and saved password are removed from this computer. POP3 mail is kept here, not on the server: mail that is no longer on the server is lost for good.`
+                : `Its mail, folders and saved password are removed from this computer. Nothing changes on the server: ${removing.address} keeps all its mail.`}
+            </Text>
             <div className="flex justify-end gap-2">
               <Button onClick={() => setRemoving(null)}>Keep it</Button>
               <Button variant="primary" onClick={() => (void s.removeAccount(removing.id), setRemoving(null))}>Remove account</Button>
