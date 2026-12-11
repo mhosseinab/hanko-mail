@@ -1,0 +1,35 @@
+{
+ "screen": "settings-ai-connection",
+ "frame": "31:2857",
+ "darkFrame": "43:5524",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "31:3021",
+   "name": "HankoMail AI",
+   "type": "FRAME",
+   "x": 268,
+   "y": 301,
+   "width": 554,
+   "height": 497,
+   "component": null,
+   "fill": "ai/surface",
+   "stroke": "accent/brand",
+   "radius": 12.0
+  },
+  {
+   "id": "31:3077",
+   "name": "Your own model",
+   "type": "FRAME",
+   "x": 838,
+   "y": 301,
+   "width": 554,
+   "height": 436,
+   "component": null,
+   "fill": "bg/surface",
+   "stroke": "border/default",
+   "radius": 12.0
+  }
+ ]
+}

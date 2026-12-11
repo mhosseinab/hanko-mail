@@ -1,0 +1,14 @@
+HankoMail
+Copyright 2026 The HankoMail authors
+
+This product is licensed under the GNU General Public License, version 3 or
+(at your option) any later version (see LICENSE), except the service/ folder
+(the HankoMail AI service), which is licensed under the GNU Affero General
+Public License, version 3 (see service/LICENSE).
+
+It bundles third-party software, fonts and icons under their own licences;
+see THIRD-PARTY-NOTICES.md. Company logos shown for well-known senders come
+from the Simple Icons set (CC0 1.0) and are trademarks of their owners.
+
+"HankoMail" and the HankoMail logo are not covered by the GPL; see
+TRADEMARKS.md.

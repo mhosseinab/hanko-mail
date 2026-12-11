@@ -1,0 +1,263 @@
+---
+import Base from '../layouts/Base.astro';
+import Command from '../components/Command.astro';
+import OsIcon from '../components/OsIcon.astro';
+import { REPO_URL, RELEASE, SOFTWARE_LD } from '../site';
+
+const updates = RELEASE.selfUpdating
+  ? 'HankoMail tells you when a new version is out and installs it for you.'
+  : 'To update, download the new version and install it over the old one.';
+---
+
+<Base fullTitle="Download HankoMail: free email client for Windows, Mac and Linux" description="Download HankoMail, a free, open-source email client, for Windows 10 and 11, macOS 11 or later, and Linux (apt, dnf, AppImage)." jsonLd={SOFTWARE_LD}>
+  <section class="hero-center">
+    <h1>Download HankoMail</h1>
+    <p class="lead">Free and open source, for Windows, macOS and Linux. Version <strong>{RELEASE.version}</strong>, 14 MB.</p>
+  <div class="os-switch" role="tablist" aria-label="Your system">
+    <button type="button" role="tab" data-os="windows" aria-selected="false"><OsIcon os="windows" /> Windows</button>
+    <button type="button" role="tab" data-os="macos" aria-selected="false"><OsIcon os="macos" /> macOS</button>
+    <button type="button" role="tab" data-os="linux" aria-selected="true"><OsIcon os="linux" /> Linux</button>
+  </div>
+  </section>
+
+  <section class="os-panel" data-os="linux" id="linux" role="tabpanel" aria-label="Linux">
+    <div class="grid-3 installs">
+      <div class="card">
+        <span class="pill">Updates with your system</span>
+        <h3 id="apt">Debian, Ubuntu and derivatives (apt)</h3>
+    <p>1. Add the signing key.</p>
+    <Command code="curl -fsSL https://packages.hankomail.app/key.gpg | sudo tee /usr/share/keyrings/hankomail.gpg > /dev/null" />
+    <p>2. Add the repository.</p>
+    <Command
+      code={'echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://packages.hankomail.app/apt stable main" | sudo tee /etc/apt/sources.list.d/hankomail.list'}
+    />
+    <p>3. Install.</p>
+    <Command code="sudo apt update && sudo apt install hankomail" />
+      </div>
+      <div class="card">
+        <span class="pill">Updates with your system</span>
+        <h3 id="dnf">Fedora (dnf)</h3>
+    <p>1. Add the repository.</p>
+    <Command code="sudo dnf config-manager addrepo --from-repofile=https://packages.hankomail.app/rpm/hankomail.repo" />
+    <p>2. Install.</p>
+    <Command code="sudo dnf install hankomail" />
+      </div>
+      <div class="card">
+        <h3 id="appimage">AppImage</h3>
+    <p>
+      For any other distribution, download the
+      <a href={RELEASE.appImage}>AppImage</a>, make the file executable and run it.
+    </p>
+      </div>
+    </div>
+
+    <details class="fold" id="uninstall">
+      <summary><span>Uninstall<small>What to remove, including stored mail and passwords.</small></span></summary>
+    <p>Remove the package with your package manager:</p>
+    <Command code="sudo apt remove hankomail" />
+    <Command code="sudo dnf remove hankomail" />
+    <p>
+      Like other Linux apps, this leaves your own data in place, so that a reinstall finds your accounts and mail again.
+      To remove everything, quit HankoMail first (tray icon, then Quit) and run these three commands.
+    </p>
+    <p>1. The downloaded mail, search index, drafts and settings (the encrypted database).</p>
+    <Command code="rm -rf ~/.local/share/org.hankomail.app" />
+    <p>2. The start-at-login entry.</p>
+    <Command code="rm -f ~/.config/autostart/hankomail.desktop" />
+    <p>3. The account passwords and the database key in the system keyring.</p>
+    <Command code="secret-tool clear service HankoMail" />
+    <p>
+      <code>secret-tool</code> is in the package <code>libsecret-tools</code> (Debian, Ubuntu) or
+      <code>libsecret</code> (Fedora). Without it, open "Passwords and Keys", search for "HankoMail" and delete the
+      entries. Your mail stays on your mail servers; only the copy on this computer is deleted.
+    </p>
+    </details>
+    <details class="fold" id="key">
+      <summary><span>Signing key<small>The fingerprint, to check the packages.</small></span></summary>
+    <p>
+      The apt and dnf repositories are signed with the HankoMail GPG key. Before you trust the key, compare its
+      fingerprint with the one below.
+    </p>
+    <Command code="8991 7136 148C 9676 F3A5  1B21 4B8A FB6E 4238 18E0" />
+    <p>To show the fingerprint of the key you downloaded:</p>
+    <Command code="gpg --show-keys --with-fingerprint /usr/share/keyrings/hankomail.gpg" />
+    <p>More about signing is on the <a href="/security/">security page</a>.</p>
+    </details>
+  </section>
+
+  <section class="os-panel" data-os="macos" id="macos" role="tabpanel" aria-label="macOS">
+    <p class="note">
+      <strong>Tested on macOS 14</strong> with an Intel processor; not yet tried on Apple silicon. The app is not
+      signed with an Apple certificate, so macOS blocks the first start until you do the extra step below.
+    </p>
+    <p>
+      <a class="button" href={RELEASE.mac}><OsIcon os="macos" /> Download {RELEASE.version} for macOS</a>
+    </p>
+    <p class="muted">{RELEASE.macNote}</p>
+
+    <h3>Install</h3>
+    <ol>
+      <li>Open the downloaded file and drag HankoMail into Applications.</li>
+      <li>
+        Open HankoMail. macOS refuses the first time, with "cannot be opened because Apple cannot check it for malicious
+        software" (or "is damaged"). Click OK.
+      </li>
+      <li>Open Terminal, run this once, and open HankoMail again:</li>
+    </ol>
+    <Command code="xattr -cr /Applications/HankoMail.app" />
+    <p>{updates}</p>
+
+    <details class="fold">
+      <summary><span>Uninstall<small>What to remove, including stored mail and passwords.</small></span></summary>
+    <p>Quit HankoMail and drag it from Applications to the Trash. To remove your data as well:</p>
+    <p>1. The downloaded mail, search index, drafts and settings (the encrypted database).</p>
+    <Command code={'rm -rf ~/Library/Application\\ Support/org.hankomail.app'} />
+    <p>
+      2. The account passwords and the database key: open Keychain Access, search for "HankoMail" and delete the
+      entries.
+    </p>
+    <p>3. Start at login: System Settings, General, Login Items; remove HankoMail.</p>
+    </details>
+  </section>
+
+  <section class="os-panel" data-os="windows" id="windows" role="tabpanel" aria-label="Windows">
+    <p class="note">
+      <strong>Tested on Windows 11.</strong> The installer is not signed with a certificate yet, so Windows may show a
+      warning the first time.
+    </p>
+    <p>
+      <a class="button" href={RELEASE.windows}><OsIcon os="windows" /> Download {RELEASE.version} for Windows</a>
+    </p>
+    <p class="muted">For 64-bit Windows 10 and 11.</p>
+
+    <h3>Install</h3>
+    <ol>
+      <li>Run the downloaded file.</li>
+      <li>If Windows shows "Windows protected your PC", choose More info, then Run anyway.</li>
+      <li>Follow the installer. It installs for your user only and needs no administrator rights.</li>
+    </ol>
+    <p>{updates}</p>
+
+    <details class="fold">
+      <summary><span>Uninstall<small>What to remove, including stored mail and passwords.</small></span></summary>
+    <p>Quit HankoMail, then remove it in Settings, Apps, Installed apps. To remove your data as well:</p>
+    <p>1. The downloaded mail, search index, drafts and settings (the encrypted database). In PowerShell:</p>
+    <Command code={'Remove-Item -Recurse -Force "$env:APPDATA\\org.hankomail.app"'} />
+    <p>
+      2. The account passwords and the database key: open Credential Manager, Windows Credentials, and remove the
+      entries that start with "HankoMail".
+    </p>
+    </details>
+  </section>
+
+  <p class="muted checks">
+    Checksums of the AppImage and the macOS and Windows files: <a href={RELEASE.checksums}>SHA256SUMS</a>.
+  </p>
+
+  <section class="band center">
+    <h2>Then, three steps</h2>
+    <ol class="steps across">
+      <li><strong>Add your mail</strong><span>Gmail, Outlook or any IMAP account.</span></li>
+      <li><strong>Pick your look</strong><span>Theme, text size and time format.</span></li>
+      <li><strong>Add AI, if you like</strong><span>In Settings, with your own model and key. <a href="/ai/">How it works</a></span></li>
+    </ol>
+  </section>
+
+  <details class="fold source" id="source">
+    <summary><span>Build from source<small>Node.js with pnpm, Rust, and on Linux Tauri's system libraries.</small></span></summary>
+    <p>The source code and build instructions are in the <a href={REPO_URL}>repository</a>.</p>
+  </details>
+  <p class="muted">Coming from another mail program? See <a href="/compare/">how HankoMail compares</a>.</p>
+</Base>
+
+<script>
+  // Show one system's instructions at a time: the one in the address (#macos), else the visitor's own.
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.os-switch button')];
+  const panels = [...document.querySelectorAll<HTMLElement>('.os-panel')];
+  const names = tabs.map((tab) => tab.dataset.os);
+  function show(os: string, remember = false) {
+    for (const tab of tabs) tab.setAttribute('aria-selected', String(tab.dataset.os === os));
+    for (const panel of panels) panel.hidden = panel.dataset.os !== os;
+    if (remember) history.replaceState(null, '', `#${os}`);
+  }
+  function fromAddress(): string | null {
+    const target = location.hash.slice(1);
+    if (names.includes(target)) return target;
+    // A link to a section inside a panel, such as #apt, opens that panel.
+    const section = target ? document.getElementById(target) : null;
+    // A folded section that is linked to opens.
+    if (section instanceof HTMLDetailsElement) section.open = true;
+    const inside = section?.closest<HTMLElement>('.os-panel') ?? null;
+    return inside?.dataset.os ?? null;
+  }
+  const agent = navigator.userAgent;
+  const own = /Mac|iPhone|iPad/.test(agent) ? 'macos' : /Windows/.test(agent) ? 'windows' : 'linux';
+  show(fromAddress() ?? own);
+  for (const tab of tabs) tab.addEventListener('click', () => show(tab.dataset.os!, true));
+  addEventListener('hashchange', () => {
+    const os = fromAddress();
+    if (os) show(os);
+  });
+</script>
+
+<style>
+  .installs {
+    align-items: start;
+    margin-bottom: 32px;
+  }
+  .installs .card h3 {
+    margin-top: 0;
+  }
+  .installs .card p {
+    color: var(--text);
+  }
+  .steps.across {
+    text-align: left;
+  }
+  .source {
+    margin-top: 48px;
+  }
+  .os-panel {
+    margin-top: 32px;
+  }
+  .os-switch {
+    display: inline-flex;
+    gap: 4px;
+    padding: 4px;
+    margin: 0.5rem 0 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--code-bg);
+  }
+  .os-switch button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 18px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .os-switch button:hover {
+    color: var(--text);
+  }
+  .os-switch button[aria-selected='true'] {
+    background: var(--accent);
+    color: #fff;
+  }
+  .os-panel h3 {
+    margin-top: 1.75rem;
+    font-size: 1.15rem;
+  }
+  .os-panel ol {
+    padding-left: 1.25rem;
+  }
+  .checks {
+    margin-top: 2rem;
+    font-size: 0.9rem;
+  }
+</style>

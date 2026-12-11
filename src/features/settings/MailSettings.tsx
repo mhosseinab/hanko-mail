@@ -1,0 +1,69 @@
+import { useState } from "react";
+import { Card } from "../../patterns/Card";
+import { SettingsPage } from "../../patterns/SettingsPage";
+import { useApp } from "../../state";
+import { Button } from "../../ui/Button";
+import { Select } from "../../ui/Select";
+import { SettingRow } from "../../ui/SettingRow";
+import { Switch } from "../../ui/Switch";
+import { ManageList } from "./ManageList";
+
+// Settings · Mail (plan D14, Figma 28:2359): the inbox, what a message may load, sending. Each
+// change is saved and applies at once.
+
+const list = (json: string | undefined): string[] => {
+  try {
+    const v: unknown = JSON.parse(json ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const UNDO = ["0", "5", "10", "20", "30"].map((v) => ({ value: v, label: v === "0" ? "Off" : `${v} seconds` }));
+
+export function MailSettings({ nodes = false }: { nodes?: boolean }) {
+  const s = useApp();
+  const [manage, setManage] = useState<"images" | "blocked" | null>(null);
+  const on = (key: string, dflt: boolean) => (s.settings[key] ?? (dflt ? "on" : "off")) !== "off";
+  const flip = (key: string) => (v: boolean) => void s.setSetting(key, v ? "on" : "off");
+  const images = list(s.settings.image_senders);
+  const blocked = list(s.settings.blocked_senders);
+  const domains = blocked.filter((b) => !b.includes("@") || b.startsWith("@")).length;
+  const people = blocked.length - domains;
+  const n = (id: string) => (nodes ? id : undefined);
+  return (
+    <SettingsPage title="Mail" subtitle="How the inbox is arranged, what a message may load, and how mail is sent.">
+      <Card caption="Inbox" node={n("28:2535")}>
+        <SettingRow title="Split the inbox into Focused and Other" description="Adds Focused and Other to the inbox filters. Mail from people you write to goes to Focused." node={n("28:2538")}>
+          <Switch label="Split the inbox into Focused and Other" checked={on("focused_inbox", false)} onChange={flip("focused_inbox")} />
+        </SettingRow>
+        <SettingRow title="Keep pinned messages at the top" description="Pinned mail stays above the rest of its folder until you unpin it." node={n("28:2547")}>
+          <Switch label="Keep pinned messages at the top" checked={on("pinned_top", true)} onChange={flip("pinned_top")} />
+        </SettingRow>
+        <SettingRow title="Show messages as conversations" description="Replies are kept together with the mail they answer." node={n("28:2554")}>
+          <Switch label="Show messages as conversations" checked={on("conversations", true)} onChange={flip("conversations")} />
+        </SettingRow>
+      </Card>
+      <Card caption="Privacy" node={n("28:2560")}>
+        <SettingRow title="Hide images from the internet" description="Images load only when you ask, or always for senders you choose." node={n("28:2563")}>
+          {/* Always on: images from the internet never load without being asked for (a security rule of the app). */}
+          <Switch label="Hide images from the internet" checked disabled onChange={() => {}} />
+        </SettingRow>
+        <SettingRow title="Senders whose images always load" description={images.length ? plural(images.length, "sender") : "None yet"} node={n("28:2576")}>
+          <Button onClick={() => setManage("images")}>Manage</Button>
+        </SettingRow>
+      </Card>
+      <Card caption="Sending" node={n("28:2580")}>
+        <SettingRow title="Undo send" description="A sent message waits this long before it leaves." node={n("28:2590")}>
+          <div className="w-40"><Select label="Undo send" hideLabel value={s.settings.undo_seconds ?? "10"} options={UNDO} onChange={(v) => void s.setSetting("undo_seconds", v)} /></div>
+        </SettingRow>
+        <SettingRow title="Blocked senders" description={blocked.length ? `${[people && plural(people, "sender"), domains && plural(domains, "domain")].filter(Boolean).join(" and ")} go straight to Junk.` : "Nobody is blocked."} node={n("28:2601")}>
+          <Button onClick={() => setManage("blocked")}>Manage</Button>
+        </SettingRow>
+      </Card>
+      <ManageList open={manage === "images"} onClose={() => setManage(null)} title="Senders whose images always load" text="Their messages show pictures from the internet without asking. Only senders your server confirmed can be added from a message." entries={images} onChange={(e) => void s.setSetting("image_senders", JSON.stringify(e))} adding="Add a sender" />
+      <ManageList open={manage === "blocked"} onClose={() => setManage(null)} title="Blocked senders" text="Mail from these addresses and domains goes to Junk as it arrives." entries={blocked} onChange={(e) => void s.setSetting("blocked_senders", JSON.stringify(e))} adding="Block an address or domain" />
+    </SettingsPage>
+  );
+}

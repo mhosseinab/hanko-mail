@@ -1,0 +1,5 @@
+# Everything on this site is public: search engines, archives and AI crawlers are welcome.
+User-agent: *
+Allow: /
+
+Sitemap: https://hankomail.app/sitemap-index.xml

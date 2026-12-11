@@ -1,0 +1,6 @@
+mail-changed
+outbox-changed
+send-failed
+sent-copy-failed
+sync-progress
+update-available

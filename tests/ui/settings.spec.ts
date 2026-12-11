@@ -1,0 +1,55 @@
+// R5-1: Settings · Accounts — Save sends what changed, Remove asks first, a failed test shows on the form.
+import { test, expect, type Page } from "@playwright/test";
+
+type Win = { hankomail: { backend: Record<string, (...a: unknown[]) => Promise<unknown>>; store: { getState: () => { accounts: { id: number; displayName: string; imap: unknown; smtp: unknown }[]; setProgress: (p: object) => void } } }; calls: Record<string, unknown[][]> };
+const settings = (page: Page) => page.getByRole("region", { name: "Settings" });
+const calls = (page: Page, name: string) => page.evaluate((n) => (window as unknown as Win).calls[n] ?? [], name);
+
+async function open(page: Page) {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=settings-accounts&theme=light");
+  await expect(settings(page).getByRole("heading", { name: "Edit account · Work" })).toBeVisible();
+  await page.evaluate(() => {
+    const w = window as unknown as Win;
+    w.calls = {};
+    const b = w.hankomail.backend;
+    b.updateAccount = async (id: unknown, update: unknown) => ((w.calls.updateAccount ??= []).push([id, update]), { ...w.hankomail.store.getState().accounts.find((a) => a.id === id), displayName: (update as { displayName: string }).displayName });
+    b.removeAccount = async (id: unknown) => void (w.calls.removeAccount ??= []).push([id]);
+    b.retryAccount = async (id: unknown) => void (w.calls.retryAccount ??= []).push([id]);
+  });
+}
+
+test("settings: Save sends only what changed", async ({ page }) => {
+  await open(page);
+  const before = await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().accounts.find((a) => a.id === 2)!);
+  await settings(page).getByRole("textbox", { name: "Name shown to recipients" }).fill("Alex Morgan");
+  await settings(page).getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => calls(page, "updateAccount").then((c) => c.length)).toBe(1);
+  const [[id, update]] = (await calls(page, "updateAccount")) as [number, { displayName: string; password: string; imap: unknown; smtp: unknown }][];
+  expect(id).toBe(2);
+  expect(update.displayName).toBe("Alex Morgan");
+  expect(update.password).toBe(""); // untouched: the saved one stays
+  expect(update.imap).toEqual(before.imap);
+  expect(update.smtp).toEqual(before.smtp);
+});
+
+test("settings: Remove asks first", async ({ page }) => {
+  await open(page);
+  await settings(page).getByRole("button", { name: "Remove" }).first().click();
+  const ask = page.getByRole("dialog", { name: "Remove account" });
+  await expect(ask.getByText("Remove Personal?")).toBeVisible();
+  await ask.getByRole("button", { name: "Keep it" }).click();
+  expect(await calls(page, "removeAccount")).toEqual([]);
+  await settings(page).getByRole("button", { name: "Remove" }).first().click();
+  await page.getByRole("dialog", { name: "Remove account" }).getByRole("button", { name: "Remove account" }).click();
+  await expect.poll(() => calls(page, "removeAccount")).toEqual([[1]]);
+});
+
+test("settings: a failed test shows its message on the form", async ({ page }) => {
+  await open(page);
+  await settings(page).getByRole("button", { name: "Test connection" }).click();
+  await expect.poll(() => calls(page, "retryAccount")).toEqual([[2]]);
+  await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().setProgress({ accountId: 2, phase: "error", done: 0, total: 0, message: "The server refused the password. Sign in again." }));
+  await expect(settings(page).getByText("The server refused the password. Sign in again.")).toBeVisible();
+  await expect(settings(page).getByRole("textbox", { name: "Password" })).toHaveAttribute("aria-invalid", "true");
+});

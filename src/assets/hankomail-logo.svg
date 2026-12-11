@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="HankoMail">
+  <rect width="512" height="512" rx="116" fill="#256EF3"/>
+  <rect x="92" y="138" width="288" height="212" rx="30" fill="#fff"/>
+  <path d="M120 170L236 256L352 170" fill="none" stroke="#256EF3" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="356" cy="342" r="104" fill="#256EF3"/>
+  <circle cx="356" cy="342" r="84" fill="#fff"/>
+  <circle cx="356" cy="342" r="62" fill="none" stroke="#256EF3" stroke-width="10"/>
+  <path d="M332 310V374M380 310V374M332 342H380" fill="none" stroke="#256EF3" stroke-width="16" stroke-linecap="round"/>
+</svg>

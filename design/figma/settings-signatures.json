@@ -1,0 +1,35 @@
+{
+ "screen": "settings-signatures",
+ "frame": "28:2088",
+ "darkFrame": "43:5020",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "28:2265",
+   "name": "Signature list",
+   "type": "FRAME",
+   "x": 268,
+   "y": 200,
+   "width": 320,
+   "height": 218,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "28:2283",
+   "name": "Edit signature",
+   "type": "FRAME",
+   "x": 612,
+   "y": 200,
+   "width": 780,
+   "height": 526,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

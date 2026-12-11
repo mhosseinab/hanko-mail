@@ -1,0 +1,84 @@
+import { autoUpdate, computePosition, flip, offset, shift, type Placement } from "@floating-ui/dom";
+import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { createPortal } from "react-dom";
+
+// A surface that floats beside the control that opened it: bordered, radius 12, padding 8,
+// the overlay shadow (Figma 31:3122). Closed by escape or a click outside; focus goes back.
+interface PopoverProps {
+  /** The element it is placed against. */
+  anchor: RefObject<HTMLElement | null>;
+  open: boolean;
+  onClose: () => void;
+  placement?: Placement;
+  /** Width in px; the design's popovers are 342 to 400 wide inside their padding. */
+  width?: number;
+  label: string;
+  role?: "dialog" | "menu" | "listbox";
+  node?: string;
+  /** Drawn where it stands instead of floating (the design's frames of a popover on its own). */
+  inline?: boolean;
+  children: ReactNode;
+}
+
+export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", node, inline, children }: PopoverProps) {
+  const panel = useRef<HTMLDivElement>(null);
+  // Who had the focus before it opened, read while rendering: a field inside that takes the focus
+  // on mount (autoFocus) does so before any effect runs.
+  const opener = useRef<HTMLElement | null>(null);
+  const wasOpen = useRef(false);
+  if (open && !wasOpen.current && typeof document !== "undefined") opener.current = document.activeElement as HTMLElement | null;
+  wasOpen.current = open;
+
+  useLayoutEffect(() => {
+    const a = anchor.current;
+    const p = panel.current;
+    if (!open || inline || !a || !p) return;
+    return autoUpdate(a, p, () =>
+      void computePosition(a, p, { placement, strategy: "fixed", middleware: [offset(4), flip(), shift({ padding: 8 })] }).then(({ x, y }) => {
+        Object.assign(p.style, { left: `${x}px`, top: `${y}px` });
+      }),
+    );
+  }, [open, anchor, placement, inline]);
+
+  useEffect(() => {
+    if (!open) return;
+    const back = opener.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose();
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("mousedown", onDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("mousedown", onDown, true);
+      // Only once it has really gone (React's development double run also calls this cleanup).
+      requestAnimationFrame(() => {
+        // …and only when the focus went with it: another popover opened from this one keeps it.
+        const lost = !document.activeElement || document.activeElement === document.body;
+        if (!panel.current?.isConnected && lost && back?.isConnected) back.focus();
+      });
+    };
+  }, [open, onClose, anchor]);
+
+  if (!open) return null;
+  const box = (
+    <div
+      ref={panel}
+      data-node={node}
+      role={role}
+      aria-label={label}
+      className={`${inline ? "relative" : "fixed z-50"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}
+      style={inline ? { width } : { width, left: 0, top: 0 }}
+    >
+      {children}
+    </div>
+  );
+  return inline ? box : createPortal(box, document.body);
+}

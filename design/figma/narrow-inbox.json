@@ -1,0 +1,74 @@
+{
+ "screen": "narrow-inbox",
+ "frame": "15:1720",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "15:1721",
+   "name": "Mobile header",
+   "type": "FRAME",
+   "x": 0,
+   "y": 0,
+   "width": 390,
+   "height": 64,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:1730",
+   "name": "Search",
+   "type": "FRAME",
+   "x": 0,
+   "y": 64,
+   "width": 390,
+   "height": 64,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:1737",
+   "name": "Inbox filters",
+   "type": "FRAME",
+   "x": 0,
+   "y": 128,
+   "width": 390,
+   "height": 44,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:1743",
+   "name": "Mail list",
+   "type": "FRAME",
+   "x": 0,
+   "y": 172,
+   "width": 390,
+   "height": 672,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:1807",
+   "name": "Action/New message",
+   "type": "INSTANCE",
+   "x": 206,
+   "y": 780,
+   "width": 168,
+   "height": 48,
+   "component": "Button/Variant=Primary, State=Default, Size=Small",
+   "fill": "accent/brand",
+   "stroke": null,
+   "radius": 8.0
+  }
+ ]
+}

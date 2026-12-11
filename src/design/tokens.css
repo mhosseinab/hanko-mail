@@ -1,0 +1,148 @@
+/* HankoMail design tokens: the Figma variables, by their Figma names.
+   The only file that holds raw colour values (docs/plans/redesign-plan.md, section 4).
+   Generated from design/figma/variables.json; src/design/tokens.test.ts keeps them equal. */
+
+@theme {
+  /* Colours, light mode. Dark below. */
+  --color-canvas: #f6f6f3;
+  --color-surface: #ffffff;
+  --color-subtle: #f1f2f4;
+  --color-selected: #e9f0fe;
+  --color-brand: #256ef3;
+  --color-brand-text: #1b59cf;
+  --color-soft: #e4edfe;
+  --color-primary: #1f1f1e;
+  --color-secondary: #5e5d59;
+  --color-muted: #666a65;
+  --color-on-accent: #ffffff;
+  --color-border: #e8e6e1;
+  --color-ai: #f0f3ff;
+  --color-ai-ink: #4155a6;
+  --color-success: #20735a;
+  --color-success-bg: #ecf7f1;
+  --color-warning: #875414;
+  --color-warning-bg: #fff5e4;
+  --color-danger: #b64040;
+  --color-danger-bg: #fff0ef;
+  --color-avatar: #e0e9fa;
+
+  /* Not in Figma: the search highlight and the focus ring. Raised with the designer. */
+  --color-highlight: #ffe9a8;
+  --color-focus: #256ef3;
+  /* Formatted mail is a white sheet in both themes (plan 10): its ground, text, links and quote line. */
+  --color-sheet: #ffffff;
+  --color-sheet-ink: #1f1f1e;
+  --color-sheet-link: #1b59cf;
+  --color-sheet-line: #e8e6e1;
+  --color-sheet-ground: #f1f2f4;
+  --color-sheet-secondary: #5e5d59;
+  --color-sheet-muted: #666a65;
+  /* The narrow layout's scrim (43:4682) is black at 40 % in Figma, not a variable. */
+  --color-scrim: rgb(0 0 0 / 0.4);
+  /* The same scrim as a layer: black, drawn at 40 % opacity (the sheets' scrim element). */
+  --color-shade: #000000;
+
+  /* Radius 4, 6, 8, 12, 16, 24 as rounded-1 … rounded-6; 999 is rounded-pill. */
+  --radius-1: 4px;
+  --radius-2: 6px;
+  --radius-3: 8px;
+  --radius-4: 12px;
+  --radius-5: 16px;
+  --radius-6: 24px;
+  --radius-pill: 999px;
+
+  /* The ten text styles, in rem so the text-size setting scales them with the root. */
+  --text-title: 1.5rem;
+  --text-title--line-height: 2rem;
+  --text-title--font-weight: 600;
+  --text-subject: 1.25rem;
+  --text-subject--line-height: 1.75rem;
+  --text-subject--font-weight: 600;
+  --text-heading: 1rem;
+  --text-heading--line-height: 1.5rem;
+  --text-heading--font-weight: 600;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.5rem;
+  --text-body--font-weight: 400;
+  --text-ui: 0.875rem;
+  --text-ui--line-height: 1.25rem;
+  --text-ui--font-weight: 400;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--font-weight: 500;
+  --text-strong: 0.875rem;
+  --text-strong--line-height: 1.25rem;
+  --text-strong--font-weight: 600;
+  --text-small: 0.75rem;
+  --text-small--line-height: 1.125rem;
+  --text-small--font-weight: 400;
+  --text-caption: 0.6875rem;
+  --text-caption--line-height: 1rem;
+  --text-caption--font-weight: 500;
+  --text-code: 0.75rem;
+  --text-code--line-height: 1.25rem;
+  --text-code--font-weight: 400;
+
+  /* Shadow of menus, popovers and dialogs (Figma: drop shadow 0 8 24, black at 14 %). */
+  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.14);
+
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  /* Figma's code style is JetBrains Mono, which is not shipped: the system monospace stands in. */
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@layer base {
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+    --color-canvas: #111318;
+    --color-surface: #1b1e24;
+    --color-subtle: #232730;
+    --color-selected: #1b2c52;
+    --color-brand: #7da7ff;
+    --color-brand-text: #7da7ff;
+    --color-soft: #1c3160;
+    --color-primary: #eceef1;
+    --color-secondary: #b2b7c0;
+    --color-muted: #a0a7b1;
+    --color-on-accent: #111318;
+    --color-border: #343a44;
+    --color-ai: #242d49;
+    --color-ai-ink: #aebeff;
+    --color-success: #81d7ba;
+    --color-success-bg: #1a3830;
+    --color-warning: #f0c27f;
+    --color-warning-bg: #3d3020;
+    --color-danger: #f1a2a2;
+    --color-danger-bg: #3d262a;
+    --color-avatar: #253856;
+      --color-highlight: #5c4a00;
+      --color-focus: #7da7ff;
+    }
+  }
+
+  :root[data-theme="dark"] {
+  --color-canvas: #111318;
+  --color-surface: #1b1e24;
+  --color-subtle: #232730;
+  --color-selected: #1b2c52;
+  --color-brand: #7da7ff;
+  --color-brand-text: #7da7ff;
+  --color-soft: #1c3160;
+  --color-primary: #eceef1;
+  --color-secondary: #b2b7c0;
+  --color-muted: #a0a7b1;
+  --color-on-accent: #111318;
+  --color-border: #343a44;
+  --color-ai: #242d49;
+  --color-ai-ink: #aebeff;
+  --color-success: #81d7ba;
+  --color-success-bg: #1a3830;
+  --color-warning: #f0c27f;
+  --color-warning-bg: #3d3020;
+  --color-danger: #f1a2a2;
+  --color-danger-bg: #3d262a;
+  --color-avatar: #253856;
+    --color-highlight: #5c4a00;
+    --color-focus: #7da7ff;
+  }
+}

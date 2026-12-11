@@ -1,0 +1,48 @@
+{
+ "screen": "rewrite-applied",
+ "frame": "18:2161",
+ "darkFrame": null,
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "36:3621",
+   "name": "Toast/Rewrite applied",
+   "type": "INSTANCE",
+   "x": 836,
+   "y": 742,
+   "width": 329,
+   "height": 44,
+   "component": "Toast",
+   "fill": "text/primary",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "49:4336",
+   "name": "Quoted original",
+   "type": "FRAME",
+   "x": 588,
+   "y": 464,
+   "width": 824,
+   "height": 136,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "49:4349",
+   "name": "Send split button",
+   "type": "FRAME",
+   "x": 588,
+   "y": 892,
+   "width": 133,
+   "height": 40,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

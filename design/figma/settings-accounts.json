@@ -1,0 +1,113 @@
+{
+ "screen": "settings-accounts",
+ "frame": "26:1937",
+ "darkFrame": "43:4937",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "26:2113",
+   "name": "Action/Add account",
+   "type": "INSTANCE",
+   "x": 1278,
+   "y": 200,
+   "width": 114,
+   "height": 40,
+   "component": "Button/Variant=Primary, State=Default, Size=Small",
+   "fill": "accent/brand",
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "26:2121",
+   "name": "Your accounts",
+   "type": "FRAME",
+   "x": 268,
+   "y": 200,
+   "width": 1124,
+   "height": 40,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "26:2124",
+   "name": "Account list",
+   "type": "FRAME",
+   "x": 268,
+   "y": 264,
+   "width": 1124,
+   "height": 171,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "26:2125",
+   "name": "Account/Personal",
+   "type": "FRAME",
+   "x": 293,
+   "y": 273,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "26:2150",
+   "name": "Account/Work",
+   "type": "FRAME",
+   "x": 293,
+   "y": 350,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "26:2173",
+   "name": "Edit account form",
+   "type": "FRAME",
+   "x": 268,
+   "y": 507,
+   "width": 1124,
+   "height": 402,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "26:2174",
+   "name": "Form row",
+   "type": "FRAME",
+   "x": 293,
+   "y": 532,
+   "width": 1074,
+   "height": 62,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "26:2250",
+   "name": "Form actions",
+   "type": "FRAME",
+   "x": 293,
+   "y": 844,
+   "width": 1074,
+   "height": 40,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

@@ -1,0 +1,87 @@
+{
+ "screen": "snooze",
+ "frame": "31:3122",
+ "darkFrame": "43:6085",
+ "width": 360,
+ "height": 279,
+ "nodes": [
+  {
+   "id": "31:3123",
+   "name": "Menu title",
+   "type": "FRAME",
+   "x": 9,
+   "y": 9,
+   "width": 342,
+   "height": 36,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "31:3125",
+   "name": "Menu/Later today",
+   "type": "INSTANCE",
+   "x": 9,
+   "y": 49,
+   "width": 342,
+   "height": 40,
+   "component": "Menu item/State=Default",
+   "fill": null,
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "31:3136",
+   "name": "Menu/Tomorrow",
+   "type": "INSTANCE",
+   "x": 9,
+   "y": 93,
+   "width": 342,
+   "height": 40,
+   "component": "Menu item/State=Default",
+   "fill": null,
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "31:3145",
+   "name": "Menu/This weekend",
+   "type": "INSTANCE",
+   "x": 9,
+   "y": 137,
+   "width": 342,
+   "height": 40,
+   "component": "Menu item/State=Default",
+   "fill": null,
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "31:3154",
+   "name": "Menu/Next week",
+   "type": "INSTANCE",
+   "x": 9,
+   "y": 181,
+   "width": 342,
+   "height": 40,
+   "component": "Menu item/State=Default",
+   "fill": null,
+   "stroke": null,
+   "radius": 8.0
+  },
+  {
+   "id": "31:3164",
+   "name": "Menu/Pick a date and time…",
+   "type": "INSTANCE",
+   "x": 9,
+   "y": 230,
+   "width": 342,
+   "height": 40,
+   "component": "Menu item/State=Default",
+   "fill": null,
+   "stroke": null,
+   "radius": 8.0
+  }
+ ]
+}

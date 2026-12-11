@@ -1,0 +1,74 @@
+{
+ "screen": "narrow-compose",
+ "frame": "15:1962",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "15:1963",
+   "name": "Compose toolbar",
+   "type": "FRAME",
+   "x": 0,
+   "y": 0,
+   "width": 390,
+   "height": 64,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:1981",
+   "name": "Envelope",
+   "type": "FRAME",
+   "x": 0,
+   "y": 64,
+   "width": 390,
+   "height": 159,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:2007",
+   "name": "AI writing bar",
+   "type": "FRAME",
+   "x": 16,
+   "y": 623,
+   "width": 358,
+   "height": 48,
+   "component": null,
+   "fill": "ai/surface",
+   "stroke": null,
+   "radius": 10.0
+  },
+  {
+   "id": "15:2019",
+   "name": "Formatting tools",
+   "type": "FRAME",
+   "x": 0,
+   "y": 671,
+   "width": 390,
+   "height": 72,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "18:2143",
+   "name": "Writing assistant inset",
+   "type": "FRAME",
+   "x": 0,
+   "y": 623,
+   "width": 390,
+   "height": 48,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

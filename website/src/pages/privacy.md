@@ -1,0 +1,203 @@
+---
+layout: ../layouts/Base.astro
+title: Privacy
+wide: true
+description: Every network request the HankoMail email client makes, what the daily usage request contains, and what is never collected.
+---
+
+# Privacy
+
+<p class="lead">HankoMail has no server that sees your mail. This page lists every network request the app makes, and to whom.</p>
+
+<div class="grid-4">
+  <div class="card"><h3>Your mail stays with you</h3><p>Encrypted on your computer. The app talks to your mail servers.</p></div>
+  <div class="card"><h3>Two requests of its own</h3><p>A version check and an anonymous count. Each has a switch.</p></div>
+  <div class="card"><h3>AI is off by default</h3><p>When on, it sends only what you ask about, with details masked.</p></div>
+  <div class="card"><h3>Never collected</h3><p>No name, no address, no mail, no identifier.</p></div>
+</div>
+
+## Every network request
+
+| Request | When | Goes to | Control |
+|---|---|---|---|
+| Mail sync and sending (IMAP and SMTP) | Whenever the app syncs or you send mail | Your mail servers | Always |
+| Google sign-in | Only if you choose to sign in with Google, and once more when you remove that account, to cancel its access | Google | Your choice |
+| Microsoft sign-in | Only if you add an Outlook account, and about once an hour while it is in use, to renew its access | Microsoft | Your choice |
+| Remote images | Only when you click "Show images" on a message | The servers the message points to | You ask |
+| Unsubscribe | Only when you confirm that you want to unsubscribe from a mailing | The mailing's sender | You ask |
+| Anonymous usage request | Once a day, only if you chose to be counted | `stats.hankomail.app` | Only if you said yes |
+| Looking for a new version | A few times a day, unless you switch it off | `packages.hankomail.app` | Can be switched off |
+| Installing an update | Only when you click "Install and restart" (AppImage, Windows, macOS) | `packages.hankomail.app` | You ask |
+| A summary, a draft, a rewrite or an answer from a model | Only if you entered a model server in Settings, AI, and only when you ask for one | The model server you entered | Off until you switch it on |
+
+There are no others. Sender logos for well-known companies are bundled with the app and are not fetched online.
+
+## The details
+
+The full text, section by section. Nothing is left out; it is only folded.
+
+<details class="fold" id="google-user-data" open>
+<summary><span>Google user data<small>What is accessed, how it is used, stored, shared and deleted. Limited Use.</small></span></summary>
+
+This section describes how the HankoMail app accesses, uses, stores and shares Google user data when you add a Gmail account with "Sign in with Google". HankoMail is a mail program that runs on your own computer. It is an open-source project, and its source code is public at [github.com/mhosseinab/hankomail](https://github.com/mhosseinab/hankomail).
+
+### What Google user data HankoMail accesses
+
+With your permission, HankoMail asks Google for the Gmail scope `https://mail.google.com/`. Through it the app accesses:
+
+- your Gmail messages: senders, recipients, subjects, dates, text and attachments
+- your Gmail folders and labels, and whether a message is read, starred, a draft or deleted
+- your Gmail address, which you type in yourself
+
+It accesses nothing else in your Google account: not your contacts, calendar, files, photos or profile.
+
+### How HankoMail uses Google user data
+
+HankoMail uses this data only to work as your mail program:
+
+- to download your mail to your computer and show it to you
+- to search your mail, on your computer
+- to send the messages you write, and to save your drafts
+- to apply the changes you make: mark as read, star, move, archive, delete
+- to protect you while you read: removing tracking pixels, warning about suspected phishing, and showing whether a sender was confirmed
+
+All of this happens on your computer, with one exception that is off unless you switch it on: the AI features described under "The optional AI features" below. HankoMail does not use Google user data for advertising, for profiling, for market research or for any purpose other than these features.
+
+### How Google user data is shared, transferred or disclosed
+
+HankoMail does not share, transfer, sell or disclose Google user data to anyone, with one exception that you set up and start yourself: when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned is sent to the model server you entered.
+
+- Your mail travels directly between Google's servers and your computer. There is no HankoMail server in between, and the developer of HankoMail has no access to your mail, your address or your sign-in.
+- No Google user data is included in the anonymous usage request or in the check for a new version, both described below.
+- Data leaves your computer only when you ask for it yourself: when you send a message, it goes to Google's mail server for delivery; when you click "Show images", your computer loads the pictures from the servers the message names; when you confirm "Unsubscribe", a request goes to the mailing's sender; when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned goes to the model server you entered, with names, email addresses, phone numbers, bank and card numbers replaced by placeholders.
+- No person other than you reads your mail.
+
+### How Google user data is stored and protected
+
+- Your mail is stored only on your computer, in a database encrypted with SQLCipher (AES-256). The key of that database is kept in your system's password store (the Secret Service keyring on Linux, the Keychain on macOS, the Credential Manager on Windows).
+- The sign-in token that Google gives HankoMail is kept in the same system password store, never in HankoMail's own files.
+- Connections to Google use TLS encryption. HankoMail never sees your Google password: you enter it in your browser, on Google's own page.
+- Attachments you open are written to a temporary folder readable by you only, which is emptied after 30 minutes and when HankoMail quits.
+
+### How long Google user data is kept, and how to delete it
+
+- Your mail stays in the database on your computer for as long as the account is added to HankoMail, so that you can read and search it without a connection.
+- To delete it, remove the account in Settings → Accounts. This deletes the local copy of the account's mail and its sign-in token from your computer, and asks Google to cancel the token so that it stops working.
+- You can also withdraw HankoMail's access at any time in your Google account, under [Third-party apps and services](https://myaccount.google.com/connections).
+- Before you uninstall HankoMail, remove your accounts in Settings → Accounts, so that their sign-in tokens are deleted and cancelled as described above.
+- Uninstalling HankoMail and deleting its data folder removes the mail it stored. On Linux the folder is `~/.local/share/org.hankomail.app/`. The sign-in tokens of accounts you did not remove, and the key of the database, are not in that folder: they stay in your system's password store under the name "HankoMail". Delete those entries there (Passwords and Keys on Linux, Keychain Access on macOS, Credential Manager on Windows), or withdraw HankoMail's access in your Google account as described above.
+- Because the developer never receives your data, there is nothing held elsewhere to delete. For questions about your data, open an issue at [github.com/mhosseinab/hankomail/issues](https://github.com/mhosseinab/hankomail/issues).
+
+### Limited Use
+
+HankoMail's use and transfer of information received from Google APIs to any other app adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
+
+HankoMail does not use Google user data, or data obtained through Google Workspace APIs, to develop, improve or train artificial intelligence or machine learning models, and does not transfer it to anyone for that purpose. The optional AI features send text to the model server you chose only to produce the result you asked for. What that server keeps, and whether its provider uses it for training, is governed by your own agreement with that provider; HankoMail has no part in it.
+
+### Changes
+
+If the way HankoMail uses Google user data changes, this page is updated first, and the app asks for your consent again before using the data in a new way. The AI features are such a change: they stay off until you read what they send and switch them on, in Settings, AI. Last updated: 8 December 2026.
+
+</details>
+
+<details class="fold" id="the-optional-ai-features">
+<summary><span>The optional AI features<small>What is sent, what is masked, what the service keeps.</small></span></summary>
+
+HankoMail can summarise a conversation, draft a reply or a new mail from a short note, rewrite text you select, and answer a question from your mail. These features are off. They work only after you switch them on in Settings, AI, and enter a model server that speaks the OpenAI API, with your own key. HankoMail offers no model and no AI service of its own.
+
+- **Nothing is sent on its own.** A request goes out only when you click "Summarise", press "Write" or "Change", or press Enter on a question. Before it goes, the app shows you the exact text, unless you switched that off.
+- **To whom.** Only the server you entered. The key is kept in your system's password store. Plain `http://` is accepted only for a server on your own computer.
+- **What is held back, always.** Mail from senders, domains, folders or accounts on your never-send list; mail with a sign-in code or a password reset; encrypted mail; mail that carries a warning; attached files.
+- **What is cut or masked, always.** Quoted earlier messages and signatures are cut, and so is the part of every link after its question mark, where mailings put the codes that say who clicked. Names, email addresses, phone numbers, bank account and card numbers are replaced by placeholders such as `[NAME_1]` and put back into the answer on your computer. This is done on your computer without a model: addresses and numbers are found by their shape, and names are those of the people you have exchanged mail with. A name nobody wrote to you under is not found, and nothing hides what a message is about.
+- **What is sent.** For a summary or a reply: the last messages of that conversation. For a new mail: your note and the recipients' names. For a rewrite: the selected text. For a question: first the question alone, so the model can say what to search for; then at most six messages that the search on your computer found. What the memory holds about a person goes along when that person is in the conversation, and what it holds about you goes along with every reply and new mail written for you. The memory is a list of short notes kept encrypted on your computer and nowhere else. A note is added when the model, in the same answer as a draft, names something lasting that your instruction revealed, such as "signs off with first name"; in the same way it can drop a note your instruction shows to be no longer true. You see each change, can undo it, and can switch this off under Settings, AI, Memory.
+- **What you can check.** Settings, AI, "What may be sent" lists every request of the last 30 days with the exact text that was sent. The list stays on your computer.
+
+</details>
+
+<details class="fold" id="microsoft-account-data">
+<summary><span>Microsoft account data<small>For Outlook accounts.</small></span></summary>
+
+When you add an Outlook account, you sign in with Microsoft in your browser and HankoMail receives access to your Outlook mail over IMAP and SMTP. It is handled in the same way as described above for Google: the mail goes directly between Microsoft's servers and your computer, it is stored only in the encrypted database on your computer, the sign-in token is kept in your system's password store, and nothing is shared with anyone or used for advertising or for training AI models. Removing the account in HankoMail deletes its mail and token from your computer. You can withdraw access in your Microsoft account, under apps and services with access.
+
+</details>
+
+<details class="fold" id="looking-for-a-new-version">
+<summary><span>Looking for a new version<small>The one small file the app downloads.</small></span></summary>
+
+A few times a day the app checks whether a newer version exists. It is on by default. The check downloads one small public file that names the newest version; the request carries nothing about you or your computer, not even the version you have. You can switch it off in Settings, under Privacy. An update the app installs itself must be signed with the HankoMail update key, or it is refused.
+
+</details>
+
+<details class="fold" id="the-anonymous-usage-request">
+<summary><span>The anonymous usage request<small>Exactly what it carries, and what the server keeps.</small></span></summary>
+
+Once a day the app sends one small request so the project can count how many people use it; knowing that people rely on it is what motivates the maintainer to keep the code maintained in the long term. It is sent only if you choose to: it is off until you switch on "Count this installation" in Settings → Storage & sync. Until then, nothing is sent. An installation set up before version 0.1.12 keeps the setting it had then: on, unless it was switched off. To change your answer later, use the same switch.
+
+The request carries:
+
+- the app version
+- the package type (for example `deb`)
+- the distribution and its major version
+- the processor type
+- whether this is the first request today, this week, this month, and ever
+- the month the app was installed
+
+It carries no identifier of any kind, and the IP address is not stored. The facts are kept coarse so that many installations share them; on an uncommon system the combination may be shared by only a few, and then requests on different days could be told to come from one of those few. The server adds one to its counters. The totals are public on the [stats page](/stats/).
+
+This is the whole request body:
+
+```json
+{ "v": "0.1.0", "pkg": "deb", "os": "ubuntu-24", "arch": "x86_64", "d": true, "w": true, "m": false, "first": false, "iw": "2026-11" }
+```
+
+| Field | Meaning |
+|---|---|
+| `v` | App version |
+| `pkg` | Package type |
+| `os` | Distribution and major version |
+| `arch` | Processor type |
+| `d`, `w`, `m` | First request today, this week, this month |
+| `first` | First request ever from this installation |
+| `iw` | Month of installation |
+
+</details>
+
+<details class="fold" id="never-collected">
+<summary><span>Never collected<small>What HankoMail has no way of knowing.</small></span></summary>
+
+HankoMail never collects:
+
+- mail addresses
+- names
+- subjects
+- mail text
+- contacts
+- folder names or server names
+
+</details>
+
+<details class="fold" id="on-your-computer">
+<summary><span>On your computer<small>The encrypted database, the keyring, the list of AI requests.</small></span></summary>
+
+- The mail database is encrypted with SQLCipher. Its key is kept in the system keyring.
+- Passwords and sign-in tokens are kept in the system keyring.
+- Tracking pixels and tracking codes in links are removed from mail before it is shown.
+
+</details>
+
+<details class="fold" id="this-website">
+<summary><span>This website<small>What hankomail.app itself records.</small></span></summary>
+
+This site sets no cookies and uses no analytics, no third-party scripts and no third-party fonts. The stats page fetches public totals from `stats.hankomail.app`.
+
+</details>
+
+<script>
+  // A link to one section opens it.
+  const show = () => {
+    const section = document.getElementById(location.hash.slice(1));
+    if (section instanceof HTMLDetailsElement) section.open = true;
+  };
+  show();
+  addEventListener('hashchange', show);
+</script>

@@ -1,0 +1,22 @@
+{
+ "screen": "narrow-newsletter",
+ "frame": "43:4537",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "43:4587",
+   "name": "Notice/Images hidden",
+   "type": "FRAME",
+   "x": 16,
+   "y": 258,
+   "width": 358,
+   "height": 44,
+   "component": null,
+   "fill": "status/warning-surface",
+   "stroke": null,
+   "radius": 8.0
+  }
+ ]
+}

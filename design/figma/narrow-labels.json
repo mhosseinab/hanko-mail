@@ -1,0 +1,35 @@
+{
+ "screen": "narrow-labels",
+ "frame": "43:4643",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "43:4682",
+   "name": "Scrim",
+   "type": "RECTANGLE",
+   "x": 0,
+   "y": 0,
+   "width": 390,
+   "height": 844,
+   "component": null,
+   "fill": "#000000",
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "43:4683",
+   "name": "Sheet/Label picker",
+   "type": "FRAME",
+   "x": 0,
+   "y": 367,
+   "width": 390,
+   "height": 477,
+   "component": null,
+   "fill": "bg/surface",
+   "stroke": null,
+   "radius": "mixed"
+  }
+ ]
+}

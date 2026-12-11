@@ -1,0 +1,28 @@
+node_modules
+dist
+src-tauri/target
+src-tauri/gen
+website/dist
+website/.astro
+stats/.wrangler
+*.log
+.DS_Store
+.claude/*
+!.claude/settings.json
+
+# Never commit secrets: environment files, keys, Cloudflare state.
+.env*
+.dev.vars
+*.asc
+*.key
+*.pem
+.wrangler/
+test-results
+playwright-report
+
+# Worktrees of agent sessions.
+.claude/worktrees/
+!.claude/agents/
+!.claude/hooks/
+# ts-rs output of a cargo test run from outside src-tauri (src-tauri/.cargo/config.toml not read).
+src-tauri/bindings/

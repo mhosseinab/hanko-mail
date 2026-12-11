@@ -1,0 +1,79 @@
+import type { MouseEvent } from "react";
+import { Avatar } from "./Avatar";
+import { FOCUS } from "./Button";
+import { Icon, type IconName } from "./Icon";
+import { IconButton } from "./IconButton";
+
+// A message in a list (Figma "Mail row" 5:171: Read, Unread, Selected with a 3 px brand edge,
+// Hover with quick actions). One component at 340, 300, 390 and 1148 wide.
+export type Density = "roomy" | "cozy" | "compact";
+const pad: Record<Density, string> = { roomy: "py-5", cozy: "py-[15px]", compact: "py-2" };
+/** Row heights by density: the list lays rows out by these. */
+export const ROW_HEIGHT: Record<Density, number> = { roomy: 102, cozy: 92, compact: 58 };
+
+export interface MailRowProps {
+  sender: string;
+  initials: string;
+  /** A sender's logo, when known. */
+  brand?: string;
+  time: string;
+  subject: string;
+  snippet: string;
+  threadCount?: number;
+  attachment?: boolean;
+  flagged?: boolean;
+  state: "read" | "unread";
+  selected?: boolean;
+  /** Ticked for a bulk action: the avatar becomes a check (11:1232). */
+  checked?: boolean;
+  /** Draw the hover state without the pointer (the gallery). */
+  hover?: boolean;
+  density?: Density;
+  onClick: (e: MouseEvent) => void;
+  /** Archive, Delete, Snooze, Flag on hover (45:4096); left out where the list has no such actions. */
+  quick?: { archive: () => void; remove: () => void; snooze: () => void; flag: () => void };
+  node?: string;
+}
+
+export function MailRow(p: MailRowProps) {
+  const strong = p.state === "unread" || p.selected;
+  const text = strong ? "text-strong" : "text-ui";
+  const back = p.selected ? "bg-selected border-l-[3px] border-brand pl-[13px]" : p.checked ? "bg-selected pl-4" : p.selected ? "bg-selected border-l-[3px] border-brand pl-[13px]" : p.hover ? "bg-subtle pl-4" : "bg-surface hover:bg-subtle pl-4";
+  const indicators: IconName[] = [...(p.attachment ? ["paperclip" as const] : []), ...(p.flagged ? ["flag" as const] : [])];
+  return (
+    <div data-node={p.node} className={`group relative flex w-full items-center gap-3 pr-4 ${pad[p.density ?? "cozy"]} ${back}`}>
+      {p.checked ? (
+        <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-pill bg-brand" aria-label="Selected">
+          <Icon name="check" size={16} tone="on-accent" />
+        </span>
+      ) : (
+        <Avatar initials={p.initials} brand={p.brand} />
+      )}
+      <button type="button" onClick={p.onClick} aria-current={p.selected || undefined} className={`flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left after:absolute after:inset-0 ${FOCUS}`}>
+        <span className="flex h-5 w-full items-center gap-2">
+          <span className={`min-w-0 flex-1 truncate text-primary ${text}`}>{p.sender}</span>
+          {(p.threadCount ?? 0) > 1 || indicators.length ? (
+            <span className="flex items-center gap-1.5">
+              {(p.threadCount ?? 0) > 1 && <span className="text-small text-secondary">{p.threadCount}</span>}
+              {indicators.map((i) => (
+                <Icon key={i} name={i} size={14} />
+              ))}
+            </span>
+          ) : null}
+          <span className={`w-[58px] shrink-0 text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden") : ""}`}>{p.time}</span>
+          {p.quick && <span className={`w-[102px] shrink-0 ${p.hover ? "block" : "hidden group-hover:block"}`} aria-hidden />}
+        </span>
+        <span className={`truncate text-primary ${text}`}>{p.subject}</span>
+        {p.density !== "compact" && <span className="truncate text-small text-secondary">{p.snippet}</span>}
+      </button>
+      {p.quick && (
+        <span className={`absolute right-4 top-3 z-10 gap-0.5 ${p.hover ? "flex" : "hidden group-hover:flex group-focus-within:flex"}`}>
+          <IconButton icon="archive" label="Archive" size={24} onClick={p.quick.archive} />
+          <IconButton icon="trash" label="Delete" size={24} onClick={p.quick.remove} />
+          <IconButton icon="clock" label="Snooze" size={24} onClick={p.quick.snooze} />
+          <IconButton icon="flag" label={p.flagged ? "Unflag" : "Flag"} size={24} pressed={p.flagged} onClick={p.quick.flag} />
+        </span>
+      )}
+    </div>
+  );
+}

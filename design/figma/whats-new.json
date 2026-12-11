@@ -1,0 +1,61 @@
+{
+ "screen": "whats-new",
+ "frame": "41:4201",
+ "darkFrame": "43:6193",
+ "width": 520,
+ "height": 363,
+ "nodes": [
+  {
+   "id": "41:4202",
+   "name": "Title",
+   "type": "FRAME",
+   "x": 1,
+   "y": 1,
+   "width": 518,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "41:4205",
+   "name": "Changes",
+   "type": "FRAME",
+   "x": 1,
+   "y": 77,
+   "width": 518,
+   "height": 220,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "41:4230",
+   "name": "Actions",
+   "type": "FRAME",
+   "x": 1,
+   "y": 297,
+   "width": 518,
+   "height": 65,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 0.0
+  },
+  {
+   "id": "41:4233",
+   "name": "Action/Got it",
+   "type": "INSTANCE",
+   "x": 430,
+   "y": 310,
+   "width": 65,
+   "height": 40,
+   "component": "Button/Variant=Primary, State=Default, Size=Small",
+   "fill": "accent/brand",
+   "stroke": null,
+   "radius": 8.0
+  }
+ ]
+}

@@ -1,0 +1,148 @@
+// Adding an account: the rules carried over from the old dialog's tests (src/features/AddAccount.test.ts,
+// removed with it in R6-5), now on the store's set-up slice. No browser or provider is contacted.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { backend } from "../backend";
+import type { Account, Provider } from "../types";
+import { createAppStore } from "./index";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => ((resolve = yes), (reject = no)));
+  return { promise, resolve, reject };
+}
+const account = { id: 1, address: "person@gmail.com", displayName: "Person", kind: "gmail" } as Account;
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+let store: ReturnType<typeof createAppStore>;
+let providers: ReturnType<typeof vi.spyOn>;
+beforeEach(async () => {
+  providers = vi.spyOn(backend, "signInProviders").mockResolvedValue(["google", "microsoft"]);
+  vi.spyOn(backend, "oauthCancelSignIn").mockResolvedValue(undefined);
+  vi.spyOn(backend, "syncNow").mockResolvedValue(undefined);
+  store = createAppStore();
+  store.setState({ dialog: "add-account" });
+  await store.getState().loadSetupProviders();
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+const s = () => store.getState();
+const fill = (patch: Partial<ReturnType<typeof s>["setupForm"]>) => s().setSetupForm({ ...s().setupForm, ...patch });
+
+describe("browser account sign-in", () => {
+  it("starts Google sign-in in the browser, once, with a 48-character request id", async () => {
+    const signIn = deferred<Account>();
+    const oauth = vi.spyOn(backend, "oauthSignIn").mockReturnValue(signIn.promise);
+    const add = vi.spyOn(backend, "addAccount");
+    s().setSetupStep("google");
+    fill({ address: "person@gmail.com", name: " Person " });
+    void s().connectAccount();
+    void s().connectAccount();
+    expect(oauth).toHaveBeenCalledTimes(1);
+    expect(oauth).toHaveBeenCalledWith("google", "person@gmail.com", "Person", expect.any(String));
+    expect(oauth.mock.calls[0][3]).toMatch(/^[a-f0-9]{48}$/);
+    expect(add).not.toHaveBeenCalled();
+    expect(s().setupWaiting?.provider).toBe("google");
+    signIn.resolve(account);
+    await vi.waitFor(() => expect(s().dialog).toBeNull());
+    expect(backend.syncNow).toHaveBeenCalled();
+  });
+
+  it("works on WebKit versions without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const oauth = vi.spyOn(backend, "oauthSignIn").mockResolvedValue(account);
+    s().setSetupStep("google");
+    fill({ address: "person@gmail.com" });
+    await s().connectAccount();
+    expect(oauth.mock.calls[0][3]).toMatch(/^[a-f0-9]{48}$/);
+    await vi.waitFor(() => expect(s().dialog).toBeNull());
+  });
+
+  it("uses Microsoft's sign-in for Outlook, with no password", async () => {
+    const oauth = vi.spyOn(backend, "oauthSignIn").mockResolvedValue({ ...account, address: "person@outlook.com", kind: "outlook" });
+    const add = vi.spyOn(backend, "addAccount");
+    s().setSetupStep("microsoft");
+    fill({ address: "person@outlook.com" });
+    await s().connectAccount();
+    expect(oauth).toHaveBeenCalledWith("microsoft", "person@outlook.com", expect.any(String), expect.any(String));
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it("does not offer a provider this copy cannot sign in with", async () => {
+    providers.mockResolvedValue([]);
+    await s().loadSetupProviders();
+    s().setSetupStep("microsoft");
+    expect(s().setupStep).toBe("choice");
+  });
+
+  it("falls back to a Gmail app password when this copy has no Google sign-in", async () => {
+    providers.mockResolvedValue([]);
+    await s().loadSetupProviders();
+    const oauth = vi.spyOn(backend, "oauthSignIn");
+    const add = vi.spyOn(backend, "addAccount").mockResolvedValue(account);
+    s().setSetupStep("google");
+    expect(s().setupStep).toBe("gmail");
+    fill({ address: "person@gmail.com", password: "abcd efgh ijkl mnop" });
+    await s().connectAccount();
+    expect(oauth).not.toHaveBeenCalled();
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ address: "person@gmail.com", password: "abcdefghijklmnop", imap: { host: "imap.gmail.com", port: 993, security: "tls", username: "person@gmail.com" } }));
+  });
+
+  it("waits for the provider list before a browser sign-in can start", async () => {
+    const list = deferred<Provider[]>();
+    providers.mockReturnValue(list.promise);
+    const loading = s().loadSetupProviders();
+    s().setSetupStep("google");
+    expect(s().setupStep).toBe("choice");
+    list.resolve(["microsoft"]);
+    await loading;
+    s().setSetupStep("microsoft");
+    expect(s().setupStep).toBe("microsoft");
+  });
+
+  it("says when the sign-in options cannot be checked, and tries again", async () => {
+    providers.mockRejectedValueOnce(new Error("Settings unavailable"));
+    await s().loadSetupProviders();
+    expect(s().setupProvidersError).toBe("Could not check sign-in options: Settings unavailable");
+    await s().loadSetupProviders();
+    expect(providers).toHaveBeenCalledTimes(3);
+    expect(s().setupProviders).toEqual(["google", "microsoft"]);
+  });
+
+  it("cancels the exact pending request and ignores its late failure", async () => {
+    const signIn = deferred<Account>();
+    const cancel = deferred<void>();
+    vi.spyOn(backend, "oauthSignIn").mockReturnValue(signIn.promise);
+    const stop = vi.spyOn(backend, "oauthCancelSignIn").mockReturnValue(cancel.promise);
+    s().setSetupStep("google");
+    fill({ address: "person@gmail.com" });
+    void s().connectAccount();
+    const requestId = s().setupWaiting!.requestId;
+    void s().cancelSignIn();
+    expect(stop).toHaveBeenCalledWith(requestId);
+    expect(s().setupWaiting?.cancelling).toBe(true);
+    cancel.resolve();
+    await settle();
+    expect(s().setupStep).toBe("choice");
+    signIn.reject(new Error("Sign-in cancelled."));
+    await settle();
+    expect(s().setupError).toBeNull();
+    expect(s().dialog).toBe("add-account");
+  });
+
+  it("keeps waiting when the sign-in is already being saved and cannot be cancelled", async () => {
+    const signIn = deferred<Account>();
+    vi.spyOn(backend, "oauthSignIn").mockReturnValue(signIn.promise);
+    vi.spyOn(backend, "oauthCancelSignIn").mockRejectedValue(new Error("Sign-in is finishing. Please wait."));
+    s().setSetupStep("google");
+    fill({ address: "person@gmail.com" });
+    void s().connectAccount();
+    await s().cancelSignIn();
+    expect(s().setupError).toBe("Sign-in is finishing. Please wait.");
+    expect(s().setupWaiting).not.toBeNull();
+    signIn.resolve(account);
+    await vi.waitFor(() => expect(s().dialog).toBeNull());
+  });
+});

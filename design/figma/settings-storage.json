@@ -1,0 +1,113 @@
+{
+ "screen": "settings-storage",
+ "frame": "29:2930",
+ "darkFrame": "43:5376",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "29:3107",
+   "name": "On this computer",
+   "type": "FRAME",
+   "x": 268,
+   "y": 200,
+   "width": 1124,
+   "height": 203,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "29:3116",
+   "name": "Mail database",
+   "type": "FRAME",
+   "x": 293,
+   "y": 241,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:3127",
+   "name": "Opened attachments",
+   "type": "FRAME",
+   "x": 293,
+   "y": 318,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:3131",
+   "name": "Sync",
+   "type": "FRAME",
+   "x": 268,
+   "y": 427,
+   "width": 1124,
+   "height": 203,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "29:3142",
+   "name": "Personal",
+   "type": "FRAME",
+   "x": 293,
+   "y": 468,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:3155",
+   "name": "Work",
+   "type": "FRAME",
+   "x": 293,
+   "y": 545,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:3159",
+   "name": "Usage count",
+   "type": "FRAME",
+   "x": 268,
+   "y": 654,
+   "width": 1124,
+   "height": 126,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "29:3162",
+   "name": "Count this installation",
+   "type": "INSTANCE",
+   "x": 293,
+   "y": 695,
+   "width": 1074,
+   "height": 76,
+   "component": "Setting row",
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

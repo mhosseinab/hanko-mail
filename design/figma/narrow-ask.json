@@ -1,0 +1,35 @@
+{
+ "screen": "narrow-ask",
+ "frame": "15:1899",
+ "darkFrame": null,
+ "width": 390,
+ "height": 844,
+ "nodes": [
+  {
+   "id": "15:1900",
+   "name": "Assistant toolbar",
+   "type": "FRAME",
+   "x": 0,
+   "y": 0,
+   "width": 390,
+   "height": 56,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "15:1946",
+   "name": "Follow-up prompt",
+   "type": "FRAME",
+   "x": 0,
+   "y": 688,
+   "width": 390,
+   "height": 156,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  }
+ ]
+}

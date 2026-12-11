@@ -1,0 +1,87 @@
+{
+ "screen": "settings-about",
+ "frame": "29:3168",
+ "darkFrame": "43:5448",
+ "width": 1440,
+ "height": 960,
+ "nodes": [
+  {
+   "id": "29:3344",
+   "name": "Banner/HankoMail 0.3.0 is available",
+   "type": "INSTANCE",
+   "x": 268,
+   "y": 200,
+   "width": 1124,
+   "height": 68,
+   "component": "Banner/Tone=Info",
+   "fill": "bg/subtle",
+   "stroke": null,
+   "radius": 12.0
+  },
+  {
+   "id": "29:3372",
+   "name": "This copy",
+   "type": "FRAME",
+   "x": 268,
+   "y": 292,
+   "width": 1124,
+   "height": 280,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  },
+  {
+   "id": "29:3381",
+   "name": "Version",
+   "type": "FRAME",
+   "x": 293,
+   "y": 333,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:3386",
+   "name": "Database",
+   "type": "FRAME",
+   "x": 293,
+   "y": 410,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:3397",
+   "name": "What’s new",
+   "type": "FRAME",
+   "x": 293,
+   "y": 487,
+   "width": 1074,
+   "height": 76,
+   "component": null,
+   "fill": null,
+   "stroke": null,
+   "radius": 0.0
+  },
+  {
+   "id": "29:3401",
+   "name": "The project",
+   "type": "FRAME",
+   "x": 268,
+   "y": 596,
+   "width": 1124,
+   "height": 280,
+   "component": null,
+   "fill": null,
+   "stroke": "border/default",
+   "radius": 12.0
+  }
+ ]
+}

@@ -1,0 +1,233 @@
+{
+ "source": "Figma file bsfg3qgFBQND8NlUaHwe8k, collections 'HankoMail \u00b7 Color' (Light, Dark) resolved through 'HankoMail \u00b7 Primitives', 'HankoMail \u00b7 Layout', local text styles; read 2026-12-10",
+ "colors": [
+  {
+   "figma": "color/bg/canvas",
+   "css": "--color-canvas",
+   "light": "#f6f6f3",
+   "dark": "#111318"
+  },
+  {
+   "figma": "color/bg/surface",
+   "css": "--color-surface",
+   "light": "#ffffff",
+   "dark": "#1b1e24"
+  },
+  {
+   "figma": "color/bg/subtle",
+   "css": "--color-subtle",
+   "light": "#f1f2f4",
+   "dark": "#232730"
+  },
+  {
+   "figma": "color/bg/selected",
+   "css": "--color-selected",
+   "light": "#e9f0fe",
+   "dark": "#1b2c52"
+  },
+  {
+   "figma": "color/accent/brand",
+   "css": "--color-brand",
+   "light": "#256ef3",
+   "dark": "#7da7ff"
+  },
+  {
+   "figma": "color/accent/text",
+   "css": "--color-brand-text",
+   "light": "#1b59cf",
+   "dark": "#7da7ff"
+  },
+  {
+   "figma": "color/accent/soft",
+   "css": "--color-soft",
+   "light": "#e4edfe",
+   "dark": "#1c3160"
+  },
+  {
+   "figma": "color/text/primary",
+   "css": "--color-primary",
+   "light": "#1f1f1e",
+   "dark": "#eceef1"
+  },
+  {
+   "figma": "color/text/secondary",
+   "css": "--color-secondary",
+   "light": "#5e5d59",
+   "dark": "#b2b7c0"
+  },
+  {
+   "figma": "color/text/muted",
+   "css": "--color-muted",
+   "light": "#666a65",
+   "dark": "#a0a7b1"
+  },
+  {
+   "figma": "color/text/on-accent",
+   "css": "--color-on-accent",
+   "light": "#ffffff",
+   "dark": "#111318"
+  },
+  {
+   "figma": "color/border/default",
+   "css": "--color-border",
+   "light": "#e8e6e1",
+   "dark": "#343a44"
+  },
+  {
+   "figma": "color/ai/surface",
+   "css": "--color-ai",
+   "light": "#f0f3ff",
+   "dark": "#242d49"
+  },
+  {
+   "figma": "color/ai/foreground",
+   "css": "--color-ai-ink",
+   "light": "#4155a6",
+   "dark": "#aebeff"
+  },
+  {
+   "figma": "color/status/success",
+   "css": "--color-success",
+   "light": "#20735a",
+   "dark": "#81d7ba"
+  },
+  {
+   "figma": "color/status/success-surface",
+   "css": "--color-success-bg",
+   "light": "#ecf7f1",
+   "dark": "#1a3830"
+  },
+  {
+   "figma": "color/status/warning",
+   "css": "--color-warning",
+   "light": "#875414",
+   "dark": "#f0c27f"
+  },
+  {
+   "figma": "color/status/warning-surface",
+   "css": "--color-warning-bg",
+   "light": "#fff5e4",
+   "dark": "#3d3020"
+  },
+  {
+   "figma": "color/status/danger",
+   "css": "--color-danger",
+   "light": "#b64040",
+   "dark": "#f1a2a2"
+  },
+  {
+   "figma": "color/status/danger-surface",
+   "css": "--color-danger-bg",
+   "light": "#fff0ef",
+   "dark": "#3d262a"
+  },
+  {
+   "figma": "color/avatar/background",
+   "css": "--color-avatar",
+   "light": "#e0e9fa",
+   "dark": "#253856"
+  }
+ ],
+ "space": [
+  4,
+  8,
+  12,
+  16,
+  20,
+  24,
+  32,
+  40,
+  48
+ ],
+ "radius": [
+  4,
+  6,
+  8,
+  12,
+  16,
+  24,
+  999
+ ],
+ "text": [
+  {
+   "figma": "HankoMail/title",
+   "name": "title",
+   "family": "Inter",
+   "size": 24,
+   "lineHeight": 32,
+   "weight": 600
+  },
+  {
+   "figma": "HankoMail/subject",
+   "name": "subject",
+   "family": "Inter",
+   "size": 20,
+   "lineHeight": 28,
+   "weight": 600
+  },
+  {
+   "figma": "HankoMail/heading",
+   "name": "heading",
+   "family": "Inter",
+   "size": 16,
+   "lineHeight": 24,
+   "weight": 600
+  },
+  {
+   "figma": "HankoMail/body",
+   "name": "body",
+   "family": "Inter",
+   "size": 15,
+   "lineHeight": 24,
+   "weight": 400
+  },
+  {
+   "figma": "HankoMail/ui",
+   "name": "ui",
+   "family": "Inter",
+   "size": 14,
+   "lineHeight": 20,
+   "weight": 400
+  },
+  {
+   "figma": "HankoMail/label",
+   "name": "label",
+   "family": "Inter",
+   "size": 14,
+   "lineHeight": 20,
+   "weight": 500
+  },
+  {
+   "figma": "HankoMail/strong",
+   "name": "strong",
+   "family": "Inter",
+   "size": 14,
+   "lineHeight": 20,
+   "weight": 600
+  },
+  {
+   "figma": "HankoMail/small",
+   "name": "small",
+   "family": "Inter",
+   "size": 12,
+   "lineHeight": 18,
+   "weight": 400
+  },
+  {
+   "figma": "HankoMail/caption",
+   "name": "caption",
+   "family": "Inter",
+   "size": 11,
+   "lineHeight": 16,
+   "weight": 500
+  },
+  {
+   "figma": "HankoMail/code",
+   "name": "code",
+   "family": "JetBrains Mono",
+   "size": 12,
+   "lineHeight": 20,
+   "weight": 400
+  }
+ ]
+}

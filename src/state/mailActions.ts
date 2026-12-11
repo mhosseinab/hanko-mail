@@ -1,0 +1,178 @@
+// Acting on mail: flags, moves with undo, labels, snooze, senders. Optimistic: the list
+// changes at once, and a refresh puts it back when the engine refuses.
+import { backend, errorText } from "../backend";
+import type { Flags, MessageSummary, MoveTarget } from "../types";
+import { plural, type Slice } from "./types";
+
+export interface MailActions {
+  setFlags: (id: number, flags: Flags) => Promise<void>;
+  moveMessages: (ids: number[], target: MoveTarget) => Promise<void>;
+  deleteMessages: (ids: number[]) => Promise<void>;
+  /** Mark many messages unread (or read) in one call, with Undo. */
+  markMany: (ids: number[], unread: boolean) => Promise<void>;
+  sweep: (id: number) => Promise<void>;
+  /** The message as it arrived, from the server. */
+  messageSource: (id: number) => Promise<string>;
+  setCategories: (id: number, categories: string[]) => Promise<void>;
+  /** Add a label to messages (rows dropped on it), with Undo. */
+  addLabel: (ids: number[], label: string) => Promise<void>;
+  snooze: (id: number, until: number | null) => Promise<void>;
+  setSenderFocus: (id: number, focused: boolean) => Promise<void>;
+  /** Send this sender's mail (or their whole domain's) to Junk from now on. */
+  blockSender: (id: number, wholeDomain: boolean) => Promise<void>;
+  /** Ask the sender of the open mailing to stop writing. */
+  unsubscribe: () => Promise<void>;
+  /** Take messages out of the list on screen, opening the one that followed them. */
+  leaveMessages: (ids: number[]) => void;
+}
+
+export const createMailActions: Slice<MailActions> = (set, get) => {
+  /** Run a move-like action, then offer Undo. */
+  async function moved(ids: number[], what: string, run: () => Promise<number[]>) {
+    if (ids.length === 0) return;
+    get().leaveMessages(ids);
+    try {
+      const ops = await run();
+      const undo = ops.length
+        ? {
+            label: "Undo",
+            run: () =>
+              void backend.undoMoves(ops).then((n) => {
+                get().showToast(n === ops.length ? "Undone" : "Too late to undo: the change has already reached the mail server.");
+                void get().refresh();
+              }),
+          }
+        : undefined;
+      get().showToast(`${plural(ids.length, "message")} ${what}`, undo);
+    } catch (e) {
+      get().showToast(errorText(e));
+      await get().refresh();
+    }
+  }
+
+  return {
+    leaveMessages: (ids) => {
+      const { messageId } = get();
+      const order = get().visibleMessages();
+      set((s) => ({ selected: s.selected.filter((id) => !ids.includes(id)), items: s.items.filter((m) => !ids.includes(m.id)), pinned: s.pinned.filter((m) => !ids.includes(m.id)) }));
+      if (messageId === null || !ids.includes(messageId)) return;
+      const from = order.findIndex((m) => m.id === messageId);
+      const next = order.slice(from + 1).find((m) => !ids.includes(m.id)) ?? order.slice(0, from).reverse().find((m) => !ids.includes(m.id));
+      if (next) void get().selectMessage(next.id);
+      else {
+        set({ messageId: null });
+        get().clearDetail();
+      }
+    },
+
+    setFlags: async (id, flags) => {
+      get().patchMessage(id, flags); // show the change at once; the engine confirms with a refresh
+      try {
+        await backend.setFlags(id, flags);
+      } catch (e) {
+        console.error("set_flags failed", e);
+        await get().refresh();
+      }
+    },
+
+    moveMessages: (ids, target) => moved(ids, "role" in target && target.role === "archive" ? "archived" : "moved", () => backend.moveMessages(ids, target)),
+    deleteMessages: (ids) => moved(ids, "deleted", () => backend.deleteMessages(ids)),
+    markMany: async (ids, unread) => {
+      if (ids.length === 0) return;
+      const shown = [...get().items, ...get().pinned];
+      const before = ids.map((id) => [id, shown.find((m) => m.id === id)?.unread ?? !unread] as const);
+      for (const id of ids) get().patchMessage(id, { unread });
+      try {
+        await backend.setFlagsMany(ids, { unread });
+        const restore = async () => {
+          for (const value of [true, false]) {
+            const back = before.filter(([, u]) => u === value).map(([id]) => id);
+            if (back.length) await backend.setFlagsMany(back, { unread: value });
+          }
+          for (const [id, u] of before) get().patchMessage(id, { unread: u });
+          get().showToast("Undone");
+        };
+        get().showToast(`${plural(ids.length, "message")} marked as ${unread ? "unread" : "read"}`, { label: "Undo", run: () => void restore() });
+      } catch (e) {
+        get().showToast(errorText(e));
+        await get().refresh();
+      }
+    },
+
+    messageSource: (id) => backend.messageSource(id),
+
+    sweep: async (id) => {
+      const sender = get().items.find((m) => m.id === id)?.fromAddress ?? get().detail?.fromAddress;
+      const ids = get().visibleMessages().filter((m) => m.fromAddress === sender).map((m) => m.id);
+      await moved(ids.length ? ids : [id], "deleted", () => backend.sweep(id));
+    },
+
+    addLabel: async (ids, label) => {
+      const shown = [...get().items, ...get().pinned];
+      const before = ids.map((id) => [id, shown.find((m) => m.id === id)?.categories ?? (get().detail?.id === id ? get().detail!.categories : [])] as const);
+      for (const [id, cats] of before) if (!cats.includes(label)) await get().setCategories(id, [...cats, label]);
+      get().showToast(`Labelled ${plural(ids.length, "message")} ${label}`, {
+        label: "Undo",
+        run: () => void Promise.all(before.map(([id, cats]) => get().setCategories(id, [...cats]))),
+      });
+    },
+    setCategories: async (id, categories) => {
+      get().patchMessage(id, { categories });
+      await backend.setCategories(id, categories);
+    },
+
+    snooze: async (id, until) => {
+      await backend.snooze(id, until);
+      if (until !== null) {
+        get().leaveMessages([id]);
+        get().showToast("Snoozed. It returns to the top of the folder, unread.", { label: "Undo", run: () => void backend.snooze(id, null).then(() => get().refresh()) });
+      }
+    },
+
+    blockSender: async (id, wholeDomain) => {
+      const m = get().items.find((x) => x.id === id) ?? get().detail;
+      if (!m) return;
+      const domain = m.fromAddress.split("@").pop() ?? "";
+      const who = wholeDomain ? `everyone at ${domain}` : m.fromAddress;
+      // Their mail in the list on screen leaves at once; the engine moves the rest.
+      const hostOf = (x: MessageSummary) => (x.fromAddress.split("@").pop() ?? "").toLowerCase();
+      const covered = (x: MessageSummary) =>
+        wholeDomain ? hostOf(x) === domain.toLowerCase() || hostOf(x).endsWith(`.${domain.toLowerCase()}`) : x.fromAddress.toLowerCase() === m.fromAddress.toLowerCase();
+      const inInbox = get().folders.find((f) => f.id === m.folderId)?.role === "inbox";
+      if (inInbox) get().leaveMessages(get().visibleMessages().filter(covered).map((x) => x.id));
+      try {
+        const ops = await backend.blockSender(id, wholeDomain);
+        await get().loadPreferences();
+        await get().refresh();
+        const undo = ops.length ? { label: "Undo move", run: () => void backend.undoMoves(ops).then(() => get().refresh()) } : undefined;
+        get().showToast(`Blocked ${who}. Their mail now goes to Junk. Unblock in Settings, Privacy.`, undo);
+      } catch (e) {
+        get().showToast(errorText(e));
+        await get().refresh();
+      }
+    },
+
+    setSenderFocus: async (id, focused) => {
+      await backend.setSenderFocus(id, focused);
+      get().showToast(`Mail from this sender now goes to ${focused ? "Focused" : "Other"}.`);
+      await get().refresh();
+    },
+
+    unsubscribe: async () => {
+      const m = get().detail;
+      if (!m) return;
+      try {
+        const done = await backend.unsubscribe(m.id);
+        get().showToast(
+          done === "posted"
+            ? `Unsubscribe request sent to ${m.fromName}.`
+            : done === "mailed"
+              ? `An unsubscribe message is on its way to ${m.fromName}.`
+              : "The sender's unsubscribe page is open in your browser.",
+        );
+      } catch (e) {
+        get().showToast(errorText(e));
+      }
+    },
+  };
+};

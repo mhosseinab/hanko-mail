@@ -1,0 +1,164 @@
+//! The outbox: mail queued to send, and when it is due.
+
+use rusqlite::{params, Connection};
+
+use crate::error::Result;
+use crate::model::*;
+
+pub struct Queued {
+    pub id: i64,
+    pub account_id: i64,
+    pub raw: Vec<u8>,
+    pub mail_from: String,
+    pub recipients: Vec<String>,
+    pub to_list: String,
+    pub subject: String,
+    pub attempts: i64,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn queue_outgoing(
+    conn: &Connection,
+    account_id: i64,
+    raw: &[u8],
+    mail_from: &str,
+    recipients: &[String],
+    to_list: &str,
+    subject: &str,
+    send_at: i64,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO outbox (account_id, raw, send_after, mail_from, recipients, to_list, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![account_id, raw, send_at, mail_from, serde_json::to_string(recipients)?, to_list, subject],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub fn due_outgoing(conn: &Connection, now: i64) -> Result<Vec<Queued>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, account_id, raw, mail_from, recipients, to_list, subject, attempts FROM outbox WHERE send_after <= ?1 ORDER BY send_after, id",
+    )?;
+    let rows = stmt.query_map([now], |r| {
+        let recipients: String = r.get(4)?;
+        Ok(Queued {
+            id: r.get(0)?,
+            account_id: r.get(1)?,
+            raw: r.get(2)?,
+            mail_from: r.get(3)?,
+            recipients: serde_json::from_str(&recipients).unwrap_or_default(),
+            to_list: r.get(5)?,
+            subject: r.get(6)?,
+            attempts: r.get(7)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Remove a queued message. Returns false when it was already sent or removed.
+pub fn remove_outgoing(conn: &Connection, id: i64) -> Result<bool> {
+    Ok(conn.execute("DELETE FROM outbox WHERE id = ?1", [id])? > 0)
+}
+
+/// Make a queued or failed message due now (E9): the worker sends it on its next turn.
+/// False when it is no longer in the outbox (already sent or taken back).
+pub fn send_outgoing_now(conn: &Connection, id: i64, now: i64) -> Result<bool> {
+    Ok(conn.execute(
+        "UPDATE outbox SET send_after = MIN(send_after, ?2) WHERE id = ?1",
+        params![id, now],
+    )? > 0)
+}
+
+pub fn fail_outgoing(conn: &Connection, id: i64, error: &str, retry_at: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE outbox SET attempts = attempts + 1, last_error = ?2, send_after = ?3 WHERE id = ?1",
+        params![id, error, retry_at],
+    )?;
+    Ok(())
+}
+
+pub fn list_outbox(conn: &Connection) -> Result<Vec<OutboxItem>> {
+    let mut stmt = conn.prepare("SELECT id, account_id, to_list, subject, send_after, attempts, last_error FROM outbox ORDER BY send_after, id")?;
+    let rows = stmt.query_map([], |r| {
+        Ok(OutboxItem {
+            id: r.get(0)?,
+            account_id: r.get(1)?,
+            to: r.get(2)?,
+            subject: r.get(3)?,
+            send_at: r.get(4)?,
+            attempts: r.get(5)?,
+            last_error: r.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_queued_or_failed_message_can_be_sent_now() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'a@b.example', 'imap')",
+            [],
+        )
+        .unwrap();
+        let later = queue_outgoing(
+            &conn,
+            1,
+            b"raw",
+            "a@b.example",
+            &["c@d.example".into()],
+            "c@d.example",
+            "Later",
+            1_000,
+        )
+        .unwrap();
+        let failed = queue_outgoing(
+            &conn,
+            1,
+            b"raw",
+            "a@b.example",
+            &["c@d.example".into()],
+            "c@d.example",
+            "Failed",
+            100,
+        )
+        .unwrap();
+        fail_outgoing(&conn, failed, "Sign in again.", 900).unwrap();
+        assert!(due_outgoing(&conn, 200).unwrap().is_empty());
+        assert!(send_outgoing_now(&conn, later, 200).unwrap());
+        assert!(send_outgoing_now(&conn, failed, 200).unwrap());
+        let due: Vec<String> = due_outgoing(&conn, 200)
+            .unwrap()
+            .into_iter()
+            .map(|q| q.subject)
+            .collect();
+        assert_eq!(due, ["Later", "Failed"]);
+        // The failure is kept until it is sent: the worker counts attempts from it.
+        assert_eq!(
+            list_outbox(&conn)
+                .unwrap()
+                .iter()
+                .find(|o| o.id == failed)
+                .unwrap()
+                .last_error
+                .as_deref(),
+            Some("Sign in again.")
+        );
+        // Never later than it already was, and nothing for a message that has gone.
+        assert!(send_outgoing_now(&conn, later, 500).unwrap());
+        assert_eq!(
+            list_outbox(&conn)
+                .unwrap()
+                .iter()
+                .find(|o| o.id == later)
+                .unwrap()
+                .send_at,
+            200
+        );
+        remove_outgoing(&conn, later).unwrap();
+        assert!(!send_outgoing_now(&conn, later, 200).unwrap());
+    }
+}

@@ -1,0 +1,175 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import OsIcon from '../components/OsIcon.astro';
+---
+
+<Base
+  fullTitle="Bring your own AI · HankoMail"
+  description="Plug any model into your mail: a local one, or a hosted service with your own API key. HankoMail writes replies, rewrites text and sums up conversations, with no middleman, no markup and no subscription."
+>
+  <section class="hero-split">
+    <div>
+      <p class="eyebrow">Bring your own AI</p>
+      <h1>Any model. Your key. No middleman.</h1>
+      <p class="lead">Connect HankoMail to the model you trust: one running on your computer, or any hosted service with your own API key. It writes, rewrites and sums up your mail, and you pay nobody but the provider you picked.</p>
+      <div class="actions"><a class="button" href="/download/">Download free</a><a class="button secondary" href="/docs/#ai-features">How to connect it</a></div>
+      <p class="muted small">No HankoMail account, no AI subscription, no server of ours in between.</p>
+    </div>
+    <figure class="frame">
+      <img src="/screens/inbox.jpg" width="2880" height="1920" alt="HankoMail's inbox: folders, a list of messages and an open conversation" />
+    </figure>
+  </section>
+
+  <section class="byok">
+    <div class="byok-words">
+      <p class="eyebrow">Set up in a minute</p>
+      <h2>Three fields, then it works.</h2>
+      <ol class="byok-points">
+        <li><strong>Server address.</strong> <code>http://localhost:11434/v1</code> for Ollama, or your provider&rsquo;s API address.</li>
+        <li><strong>Model.</strong> Any name that server knows: a small local model or the newest hosted one.</li>
+        <li><strong>API key.</strong> Only if the server asks for one. It is kept in your system keychain, never in a file.</li>
+      </ol>
+      <p class="lead">Press Test connection, and Write, Rewrite and Summarise switch on.</p>
+      <div class="providers" aria-label="Works with">
+        <span>Ollama</span><span>LM Studio</span><span>llama.cpp</span><span>vLLM</span><span>OpenAI</span><span>OpenRouter</span><span>Groq</span><span>Any OpenAI-compatible server</span>
+      </div>
+    </div>
+    <div class="byok-card" aria-hidden="true">
+      <div class="byok-head"><strong>Your own model</strong><span class="ok">Connected</span></div>
+      <label>Server address<span>https://openrouter.ai/api/v1</span></label>
+      <label>Model<span>your-favourite/model</span></label>
+      <label>API key<span>&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull; in keychain</span></label>
+      <div class="byok-actions"><span class="b2">Test connection</span><span class="b1">Save</span><em>Answered in 410 ms</em></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>What it does</h2>
+    <div class="grid-3">
+      <div class="card pic">
+        <img src="/screens/ai-write.jpg" width="1760" height="1760" loading="lazy" alt="A note and the reply it became" />
+        <div><span class="pill">Write</span><h3>A few words become a reply</h3><p>Type what you mean and get a full draft in your own tone.</p></div>
+      </div>
+      <div class="card pic">
+        <img src="/screens/ai-rewrite.jpg" width="1760" height="1760" loading="lazy" alt="A sentence struck through with its shorter version beside it" />
+        <div><span class="pill">Rewrite</span><h3>Change a sentence by saying how</h3><p>See the new text beside the old before you keep it.</p></div>
+      </div>
+      <div class="card pic">
+        <img src="/screens/ai-summary.jpg" width="1760" height="840" loading="lazy" alt="A one-line summary above a message" />
+        <div><span class="pill">Summarise</span><h3>A long conversation in one line</h3><p>What it says, and what is asked of you.</p></div>
+      </div>
+    </div>
+    <p class="muted">It also learns how you write: short notes kept on your computer, which you can read, delete or switch off.</p>
+  </section>
+
+  <section class="band quiet">
+    <h2>What happens to your mail</h2>
+    <div class="flow">
+      <div class="step">
+        <h3>1. Your computer</h3>
+        <ul class="ticks"><li>Only the message you ask about</li><li>Names, addresses and numbers masked</li><li>You can read the text first</li></ul>
+      </div>
+      <span class="arrow"><Icon name="arrow" size={28} /></span>
+      <div class="step">
+        <h3>2. Your model server</h3>
+        <ul class="ticks"><li>The one address you entered</li><li>On your computer, or a service you chose</li><li>No HankoMail server in between</li></ul>
+      </div>
+    </div>
+    <div class="masking">
+      <div><small>What you see</small>Hi <strong>Mona Kane</strong>, call me on <strong>+44 20 7946 0958</strong> about card <strong>4111 1111 1111 1111</strong>.</div>
+      <span class="arrow"><Icon name="arrow" size={24} /></span>
+      <div><small>What is sent</small>Hi <mark>[NAME_1]</mark>, call me on <mark>[PHONE_1]</mark> about card <mark>[CARD_1]</mark>.</div>
+    </div>
+    <ul class="ticks grid-2">
+      <li>Never sent: sign-in codes, encrypted mail, mail with a warning, and anything on your never-send list</li>
+      <li>Settings lists every request of the last 30 days with the exact text that left</li>
+    </ul>
+    <p class="muted small">The text goes straight from your computer to that server. What a hosted service keeps is set by your agreement with it. The <a href="/privacy/#the-optional-ai-features">privacy page</a> has the full account.</p>
+  </section>
+
+  <section class="section">
+    <h2>What it costs: what your provider charges</h2>
+    <div class="grid-3">
+      <div class="plan main">
+        <h3>A model on your computer</h3>
+        <p class="price"><strong>Free</strong></p>
+        <ul class="ticks"><li>Ollama, LM Studio or any local server</li><li>Your mail never leaves your computer</li></ul>
+      </div>
+      <div class="plan">
+        <h3>A hosted service, with your key</h3>
+        <p class="price"><strong>At cost</strong></p>
+        <ul class="ticks"><li>Any server that speaks the OpenAI API</li><li>You pay the service directly; HankoMail takes nothing</li></ul>
+      </div>
+      <div class="plan">
+        <h3>The same everywhere</h3>
+        <p class="price"><strong>Same rules</strong></p>
+        <ul class="ticks"><li>Write, rewrite, summarise, memory</li><li>Masking, never-send list, request list</li></ul>
+      </div>
+    </div>
+    <p class="muted small">HankoMail sells no AI service and has no server in between. The mail app and its AI features are free.</p>
+  </section>
+
+  <section class="section">
+    <h2>Questions</h2>
+    <div class="questions">
+      <div><h3>Is my mail used to train a model?</h3><p>Not by HankoMail. A model on your computer keeps nothing; for a hosted service, its own terms apply.</p></div>
+      <div><h3>Does it read all my mail?</h3><p>No. One message or conversation at a time, the one you ask about.</p></div>
+      <div><h3>Which model is it?</h3><p>Whichever you choose, on the server you enter. Change it any time by typing a new name.</p></div>
+      <div><h3>Do I need an account?</h3><p>Not with HankoMail. A hosted service may need one of its own, for its key.</p></div>
+      <div><h3>Does it cost anything?</h3><p>Not from HankoMail. A local model is free; a hosted service charges you directly.</p></div>
+      <div><h3>Can I leave the AI off?</h3><p>Yes. It is off until you switch it on, and one switch turns it off again.</p></div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <h2>Bring your model. Keep your mail.</h2>
+    <div class="actions">
+      <a class="button" href="/download/#linux"><OsIcon os="linux" /> Linux</a>
+      <a class="button" href="/download/#windows"><OsIcon os="windows" /> Windows</a>
+      <a class="button" href="/download/#macos"><OsIcon os="macos" /> macOS</a>
+    </div>
+    <p class="muted small">Free. Bring your own model.</p>
+  </section>
+</Base>
+
+<style>
+  .questions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 56px;
+    margin-top: 8px;
+  }
+  .questions > div {
+    padding: 18px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .questions h3 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .questions p {
+    margin: 4px 0 0;
+    color: var(--text-2);
+  }
+  ol.byok-points {
+    counter-reset: none;
+  }
+  .byok code {
+    font-family: var(--mono);
+    font-size: 0.85em;
+    background: none;
+    color: var(--gold);
+  }
+  .byok {
+    margin-bottom: 24px;
+  }
+  .ticks.grid-2 {
+    gap: 10px 40px;
+  }
+  @media (max-width: 700px) {
+    .questions {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
