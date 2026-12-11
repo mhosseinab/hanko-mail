@@ -67,3 +67,14 @@ test("rewrite: Stop while it runs leaves the draft", async ({ page }) => {
   await expect(pane(page).getByRole("region", { name: "Suggested rewrite" })).toHaveCount(0);
   expect(await html(page)).toBe(before);
 });
+
+test("rewrite: the other changes open beside the chevron that opens them", async ({ page }) => {
+  await write(page);
+  const chevron = pane(page).getByRole("button", { name: "Other changes" });
+  await chevron.click();
+  const menu = page.getByRole("menu", { name: "Changes" });
+  await expect(menu).toBeVisible();
+  const c = (await chevron.boundingBox())!;
+  const m = (await menu.boundingBox())!;
+  expect(Math.abs(m.x + m.width - (c.x + c.width))).toBeLessThanOrEqual(16); // the bar's padding
+});

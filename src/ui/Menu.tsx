@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import type { Placement } from "@floating-ui/dom";
 import { Icon, type IconName } from "./Icon";
 import { Popover } from "./Popover";
 
@@ -15,12 +16,14 @@ interface MenuProps {
   /** A heading in the menu ("Snooze until"). */
   title?: string;
   width?: number;
+  /** Where it opens against the anchor; below its start by default. */
+  placement?: Placement;
   /** Drawn in place (a design frame of the menu alone). */
   inline?: boolean;
   children: ReactNode;
 }
 
-export function Menu({ anchor, open, onClose, label, title, width = 360, inline, children }: MenuProps) {
+export function Menu({ anchor, open, onClose, label, title, width = 360, placement, inline, children }: MenuProps) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(ITEMS)?.focus());
@@ -38,7 +41,7 @@ export function Menu({ anchor, open, onClose, label, title, width = 360, inline,
     else if (e.key === "End") go(items.length - 1);
   };
   return (
-    <Popover anchor={anchor} open={open} onClose={onClose} label={label} role="menu" width={width} inline={inline}>
+    <Popover anchor={anchor} open={open} onClose={onClose} label={label} role="menu" width={width} placement={placement} inline={inline}>
       <div ref={list} className="flex flex-col gap-1" onKeyDown={onKey}>
         {title && <span className="flex h-9 items-center px-3 text-strong text-primary">{title}</span>}
         {children}

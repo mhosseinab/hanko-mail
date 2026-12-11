@@ -186,7 +186,7 @@ export function Composer() {
           />
         </span>
         )}
-        <Menu anchor={presetAnchor} open={presets} onClose={() => setPresets(false)} label="Changes" width={260}>
+        <Menu anchor={presetAnchor} open={presets} onClose={() => setPresets(false)} label="Changes" width={260} placement="bottom-end">
           {PRESETS.map(([name, instruction]) => (
             <MenuItem key={name} icon="wand" label={name} onSelect={() => (setPresets(false), void s.startRewrite(instruction, name))} />
           ))}
