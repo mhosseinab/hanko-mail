@@ -1,5 +1,9 @@
 // R5-5: Notifications, Storage, About and What's new — switches write their settings; What's new once.
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
+
+/** The preview's version: the top entry of the changelog. */
+const latest = readFileSync("CHANGELOG.md", "utf8").match(/^## (\S+)/m)![1];
 
 type Win = { hankomail: { store: { getState: () => { settings: Record<string, string>; init: () => Promise<void>; whatsNew: unknown } } } };
 const settings = (page: Page) => page.getByRole("region", { name: "Settings" });
@@ -28,7 +32,7 @@ test("what's new shows once per version, and again from About", async ({ page })
   const dialog = page.getByRole("dialog", { name: "What’s new" });
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Got it" }).click();
-  await expect.poll(() => setting(page, "seen_version")).toBe("0.2.1");
+  await expect.poll(() => setting(page, "seen_version")).toBe(latest);
   await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().init());
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().whatsNew)).toBeNull();
