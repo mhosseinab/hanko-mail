@@ -97,7 +97,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # cmd, because PowerShell drops the bare "--" and Tauri then rejects --locked.
       - run: pnpm tauri build --no-bundle -- --locked
+        shell: cmd
         env:
           # Only native desktop credentials belong in distributed app builds.
           HANKOMAIL_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}

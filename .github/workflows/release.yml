@@ -131,7 +131,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # cmd, because PowerShell drops the bare "--" and Tauri then rejects --locked.
       - run: pnpm tauri build --no-bundle -- --locked
+        shell: cmd
         env:
           # Native desktop registrations owned by this repository's maintainer.
           # Google's desktop "secret" is shipped in the app, not a confidential web secret.
