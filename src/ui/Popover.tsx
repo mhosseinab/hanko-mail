@@ -38,7 +38,12 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
         flip(),
         shift({ padding: 8 }),
         // Never taller than the window has room for; a long list scrolls inside it.
-        size({ padding: 8, apply: ({ availableHeight }) => void (p.style.maxHeight = `${Math.max(160, availableHeight)}px`) }),
+        size({ padding: 8, apply: ({ availableHeight }) => {
+          const max = Math.max(160, availableHeight);
+          p.style.maxHeight = `${max}px`;
+          // Only a list that really does not fit scrolls: a sub-pixel overflow would draw a track.
+          p.style.overflowY = p.scrollHeight > max + 1 ? "auto" : "hidden";
+        } }),
       ] }).then(({ x, y }) => {
         Object.assign(p.style, { left: `${x}px`, top: `${y}px` });
       }),
@@ -81,7 +86,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       ref={panel}
       role={role}
       aria-label={label}
-      className={`${inline ? "relative" : "fixed z-50 [transform:translateZ(0)]"} flex flex-col gap-1 overflow-y-auto rounded-4 border border-border bg-surface p-2 shadow-overlay`}
+      className={`${inline ? "relative" : "fixed z-50 [transform:translateZ(0)]"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}
       style={inline ? { width } : { width, left: 0, top: 0 }}
     >
       {children}
