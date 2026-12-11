@@ -19,8 +19,10 @@ jobs:
     # browser the interface checks run in (tests/ui): keep its version equal to @playwright/test's.
     container:
       image: mcr.microsoft.com/playwright:v1.63.0-noble
-      options: --user 1001
     steps:
+      # The design's code font. The app does not ship it and falls back to the system's monospace,
+      # but the references of the message source screens were drawn with it.
+      - run: apt-get update && apt-get install -y --no-install-recommends fonts-jetbrains-mono
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
