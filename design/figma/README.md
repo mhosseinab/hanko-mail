@@ -19,7 +19,4 @@ name and the round-seal logo; frame ids, sizes and the json files did not change
   primitives), spacing, radius and the ten text styles.
 - `not-read.json`: plan ids that have no box of their own, with the reason.
 
-Check: `node scripts/check-figma-refs.mjs`.
-
-Re-export: follow `scripts/figma-export.md`. If the design changed, re-export
-in a commit of its own that says so; never edit a reference to make a test pass.
+If the design changed, re-export in a commit of its own that says so.
