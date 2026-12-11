@@ -113,3 +113,16 @@ test("actions: the row's context menu archives it", async ({ page }) => {
   await page.getByRole("menu", { name: "Message actions" }).getByRole("menuitem", { name: "Archive" }).click();
   await expect.poll(() => calls(page, "moveMessages").then((c) => c.length)).toBe(1);
 });
+
+test("actions: the app's scrollbars fade while a menu floats over them, and come back after", async ({ page }) => {
+  await open(page);
+  const overlays = () => page.evaluate(() => document.documentElement.dataset.overlays ?? null);
+  await page.getByRole("list", { name: "Message list" }).getByRole("listitem").filter({ hasText: "Launch checklist" }).click({ button: "right" });
+  await expect(page.getByRole("menu", { name: "Message actions" })).toBeVisible();
+  expect(await overlays()).toBe("1");
+  const thumb = await page.evaluate(() => getComputedStyle(document.querySelector('[aria-label="Message list"]')!, "::-webkit-scrollbar-thumb").backgroundColor);
+  expect(thumb).toBe("rgba(0, 0, 0, 0)");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "Message actions" })).toHaveCount(0);
+  expect(await overlays()).toBeNull();
+});

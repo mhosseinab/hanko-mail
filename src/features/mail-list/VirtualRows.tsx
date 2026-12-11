@@ -40,7 +40,7 @@ export function VirtualRows({ items, onNearEnd, label }: { items: VirtualItem[];
     if (onNearEnd && el.scrollTop + el.clientHeight > total - 2000) onNearEnd();
   };
   return (
-    <div ref={box} role="list" aria-label={label} onScroll={onScroll} className="isolate min-h-0 flex-1 overflow-y-auto">
+    <div ref={box} role="list" aria-label={label} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
       <div className="relative w-full" style={{ height: total }}>
         {items.slice(first, last).map((it, i) => (
           <div key={it.key} role="listitem" className="absolute inset-x-0" style={{ top: offsets[first + i], height: it.height }}>

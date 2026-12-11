@@ -38,6 +38,11 @@ body {
   border-radius: 5px;
   border: 2px solid var(--color-surface);
 }
+/* While a popover floats over the app, the scrollbars under it fade (see Popover). */
+html[data-overlays] #root *::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-color: transparent;
+}
 
 /* Search matches. */
 mark {

@@ -53,6 +53,10 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
   useEffect(() => {
     if (!open) return;
     const back = opener.current;
+    // WebKitGTK draws the app's scrollbars above anything floating over them, so they fade while
+    // one is open (counted: a popover can open from another).
+    const html = document.documentElement;
+    html.dataset.overlays = String(Number(html.dataset.overlays ?? 0) + 1);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -68,6 +72,9 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
     // A click inside the mail's frame never reaches this document; the window losing focus shows it.
     window.addEventListener("blur", onClose);
     return () => {
+      const left = Number(html.dataset.overlays) - 1;
+      if (left > 0) html.dataset.overlays = String(left);
+      else delete html.dataset.overlays;
       window.removeEventListener("blur", onClose);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("mousedown", onDown, true);

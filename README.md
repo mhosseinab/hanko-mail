@@ -450,3 +450,5 @@ explains confidential vulnerability disclosure.
 Code: [GPL-3.0-or-later](LICENSE). The "HankoMail" name and logo fall outside
 that grant, as [TRADEMARKS.md](TRADEMARKS.md) explains. Bundled third-party
 components appear in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+HankoMail was inspired by [openwren](https://github.com/VinceGHER/openwren).
