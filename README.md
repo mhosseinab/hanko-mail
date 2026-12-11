@@ -16,7 +16,7 @@
 - **All your mail in one place.** Gmail, Outlook and any IMAP account, with a unified inbox.
 - **Stays on your machine.** Encrypted local database, passwords in the system keyring, no HankoMail server.
 - **Blocks tracking and flags phishing.** Tracking pixels and link trackers are stripped; spoofed senders and misleading links get a warning.
-- **Fast.** 14 MB installer, opens in about half a second, searches 200,000 messages in milliseconds.
+- **Fast.** 16 MB installer, opens in under half a second, searches 200,000 messages in milliseconds.
 - **Optional AI with any model you choose.** Ollama, LM Studio, OpenAI, OpenRouter, or any OpenAI-compatible endpoint. Off by default.
 - **Free and open source.** GPL-3.0-or-later.
 
@@ -49,13 +49,11 @@ HankoMail connects to your mail providers and to nothing else, with two exceptio
 
 ## Known limitations
 
-- Windows (tested on 11 only) and macOS (tested on Intel only) have had less testing than Linux.
 - Gmail sign-in needs an OAuth client compiled into the build or entered in Settings. Some work or school Outlook tenants need admin approval. See [docs/oauth-setup.md](docs/oauth-setup.md).
 - Categories sync as labels with Gmail and as categories with Outlook; on other IMAP servers they stay local. Pins and snoozes always stay local: no provider exposes them.
 - Server-side search only handles ASCII terms.
 - HTML mail always renders on a white background, even in dark mode.
 - Blocked senders are only filtered while HankoMail is running.
-- No Flatpak yet.
 
 ## Development
 
