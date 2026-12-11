@@ -24,6 +24,7 @@ const EXCEPTIONS = {
   hex: {
     "src/lib/brandIcons.ts": "third-party logo colours are data, not styling",
     "src/lib/brands.ts": "third-party logo colours are data, not styling",
+    "src/lib/textColours.ts": "text colours a writer puts into mail are data, not styling",
     "src/lib/privacy.ts": "colour values inside mail are data being inspected",
     "src/backend/sample/newsletter.ts": "the authored HTML of a sample mail is data",
   },

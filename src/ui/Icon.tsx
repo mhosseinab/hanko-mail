@@ -2,9 +2,11 @@ import {
   IconAlertCircle, IconAlertTriangle, IconArchive, IconArrowLeft, IconArrowsMaximize, IconBell, IconCheck, IconChevronDown, IconChevronLeft, IconChevronRight, IconClock, IconCopy,
   IconDatabase, IconDots, IconFilter, IconFlag, IconFolder, IconInbox, IconInfoCircle, IconMail, IconMenu2, IconPalette, IconPaperclip, IconPencil,
   IconPlus, IconSearch, IconSend, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconTrash, IconWand, IconWifiOff, IconX,
+  IconAlignLeft, IconArrowBackUp, IconArrowForwardUp, IconBold, IconClearFormatting, IconDotsVertical, IconIndentDecrease, IconIndentIncrease,
+  IconItalic, IconLink, IconList, IconListNumbers, IconMoodSmile, IconPhoto, IconQuote, IconSignature, IconTextColor, IconTextSize, IconUnderline,
 } from "@tabler/icons-react";
 
-// The 35 icons of the design ("Icon/<name>"). The only importer of Tabler.
+// The 54 icons of the design ("Icon/<name>"). The only importer of Tabler.
 const icons = {
   inbox: IconInbox, search: IconSearch, archive: IconArchive, trash: IconTrash, pencil: IconPencil, "chevron-down": IconChevronDown,
   "chevron-left": IconChevronLeft, "chevron-right": IconChevronRight, star: IconStar, clock: IconClock, send: IconSend, folder: IconFolder,
@@ -12,6 +14,10 @@ const icons = {
   sparkles: IconSparkles, "shield-check": IconShieldCheck, "arrows-maximize": IconArrowsMaximize, "arrow-left": IconArrowLeft, copy: IconCopy,
   mail: IconMail, bell: IconBell, palette: IconPalette, filter: IconFilter, database: IconDatabase, "info-circle": IconInfoCircle,
   "wifi-off": IconWifiOff, menu: IconMenu2, flag: IconFlag, "alert-circle": IconAlertCircle, "alert-triangle": IconAlertTriangle,
+  link: IconLink, "mood-smile": IconMoodSmile, photo: IconPhoto, signature: IconSignature, "dots-vertical": IconDotsVertical, bold: IconBold,
+  italic: IconItalic, underline: IconUnderline, "text-size": IconTextSize, list: IconList, "list-numbers": IconListNumbers, "align-left": IconAlignLeft,
+  "indent-increase": IconIndentIncrease, "indent-decrease": IconIndentDecrease, quote: IconQuote, "clear-formatting": IconClearFormatting,
+  "arrow-back-up": IconArrowBackUp, "arrow-forward-up": IconArrowForwardUp, "text-color": IconTextColor,
 } as const;
 
 export type IconName = keyof typeof icons;

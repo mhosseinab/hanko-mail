@@ -10,6 +10,7 @@ import { ChoiceRow } from "../../ui/ChoiceRow";
 import { NoteLine } from "../../ui/NoteLine";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
+import { CodeText } from "../../ui/CodeText";
 import { AccountFields } from "./AccountFields";
 import { Field } from "../../ui/Field";
 import { Welcome } from "./Welcome";
@@ -121,7 +122,7 @@ function CertificateWarning() {
         {servers.map(({ host, cert }) => (
           <Well key={host} tone="subtle">
             <Text variant="small" tone="secondary">{host} · SHA-256</Text>
-            <span className="block break-all font-mono text-small">{cert.fingerprint}</span>
+            <CodeText>{cert.fingerprint}</CodeText>
           </Well>
         ))}
         <div className="flex justify-end gap-2">

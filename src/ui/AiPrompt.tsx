@@ -16,9 +16,10 @@ interface AiPromptProps {
   radius?: 8 | 10;
   /** The chevron after the action: other presets. */
   onPresets?: () => void;
+  autoFocus?: boolean;
 }
 
-export function AiPrompt({ placeholder, preset, value = "", onSubmit, disabled, radius = 8, onPresets }: AiPromptProps) {
+export function AiPrompt({ placeholder, preset, value = "", onSubmit, disabled, radius = 8, onPresets, autoFocus }: AiPromptProps) {
   const [text, setText] = useState(value);
   const submit = () => onSubmit(text.trim() || preset);
   return (
@@ -27,6 +28,7 @@ export function AiPrompt({ placeholder, preset, value = "", onSubmit, disabled, 
       <input
         aria-label={placeholder}
         value={text}
+        autoFocus={autoFocus}
         placeholder={placeholder}
         disabled={disabled}
         onChange={(e) => setText(e.target.value)}

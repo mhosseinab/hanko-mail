@@ -6,18 +6,20 @@ import { Divider } from "../../ui/Divider";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { RecipientField } from "../../ui/RecipientField";
-import { RichEditor, type EditorCommands, type Marks } from "../../ui/RichEditor";
+import { NO_MARKS, RichEditor, type EditorCommands, type Marks } from "../../ui/RichEditor";
 import { Surface } from "../../ui/Surface";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
 import type { Draft } from "../../types";
-import { ComposerActions } from "./ComposerActions";
+import { ComposerActions, type ComposeTools } from "./ComposerActions";
+import { FormatBar } from "./FormatBar";
 import { NarrowComposeBar, NarrowComposeTools } from "./NarrowParts";
 import { FromRow, SubjectRow } from "./rows";
 import { QuotedOriginal } from "./QuotedOriginal";
 import { RewriteCard } from "./RewriteCard";
 import { AiSurface } from "../../patterns/AiSurface";
 import { Menu, MenuItem } from "../../ui/Menu";
+import { Pill } from "../../ui/Pill";
 
 // The composer in the main pane: header, From, recipients, Subject, the
 // text, the quoted original, the AI instruction and the actions. Saved one second after the last
@@ -57,7 +59,11 @@ export function Composer() {
   const presetAnchor = useRef<HTMLSpanElement>(null);
   const reviewing = s.rewrite.state !== "none";
   const commands = useRef<EditorCommands | null>(null);
-  const [marks, setMarks] = useState<Marks>({ bold: false, italic: false, underline: false, bulletList: false, orderedList: false, link: false });
+  const [marks, setMarks] = useState<Marks>(NO_MARKS);
+  // Gmail's row: Aa shows the formatting bar in place of Help me write; the wand shows or hides it.
+  const [tools, setTools] = useState<ComposeTools>({ format: false, help: true, plain: false, spell: true });
+  const [promptFocus, setPromptFocus] = useState(0);
+  const onTools = (patch: Partial<ComposeTools>) => setTools((t) => ({ ...t, ...patch }));
   const [copies, setCopies] = useState({ cc: false, bcc: false });
   const latest = useRef(d);
   latest.current = d;
@@ -130,7 +136,10 @@ export function Composer() {
           <Divider />
         </div>
         <div className={`flex flex-1 flex-col ${narrow ? "gap-3 px-4 py-5" : "min-h-[514px] gap-5 px-7 pb-6 pt-6"}`}>
-          <div className={`flex flex-col gap-2 ${reviewing ? "" : "max-w-[780px]"}`}>
+          <div className={`relative flex flex-col gap-2 ${reviewing ? "" : "max-w-[780px]"}`}>
+            {!d.html && !reviewing && !narrow && s.settings.ai_consent === "yes" && (!tools.help || tools.format) && (
+              <span className="pointer-events-none absolute left-0 top-0"><Text variant="body" tone="muted">Press / for Help me write</Text></span>
+            )}
             {reviewing && <Text variant="caption" tone="muted">YOUR DRAFT</Text>}
             <RichEditor
               muted={reviewing}
@@ -141,6 +150,7 @@ export function Composer() {
               onChange={(html) => change({ html })}
               onEditor={(c) => (commands.current = c)}
               onMarks={setMarks}
+              onSlash={narrow || s.settings.ai_consent !== "yes" ? undefined : () => (onTools({ help: true, format: false }), setPromptFocus((n) => n + 1))}
               onOtherFiles={(files) => s.showToast(`${files.length === 1 ? files[0].name : `${files.length} files`}: use the paperclip to attach files. Dropping into the text adds pictures.`)}
             />
           </div>
@@ -170,12 +180,16 @@ export function Composer() {
         </div>
       </div>
       <div className={`flex shrink-0 flex-col ${narrow ? "px-4" : "gap-[42px] px-7 pb-7 pt-3"}`}>
-        {s.settings.ai_consent !== "yes" ? (
+        {tools.format && !narrow ? (
+          <FormatBar marks={marks} commands={commands} />
+        ) : !tools.help && !narrow ? null : s.settings.ai_consent !== "yes" ? (
           <AiSurface icon="wand" title="AI off" radius={10} action={{ label: "Set up AI", onClick: () => s.setDialog("settings", "ai") }} />
         ) : (
-        <span ref={presetAnchor} className="flex">
+        <span className="flex items-center gap-3">
+        <span ref={presetAnchor} className="flex min-w-0 flex-1">
           <AiPrompt
-            key={`${s.composeSeq}-${s.rewrite.state === "none" ? "" : s.rewrite.instruction}`}
+            key={`${s.composeSeq}-${s.rewrite.state === "none" ? "" : s.rewrite.instruction}-${promptFocus}`}
+            autoFocus={promptFocus > 0}
             placeholder="Describe your change…"
             preset="Polish"
             value={s.rewrite.state === "none" || s.rewrite.instruction === "Polish" ? "" : s.rewrite.instruction}
@@ -185,13 +199,20 @@ export function Composer() {
             onPresets={() => setPresets(true)}
           />
         </span>
+        {!narrow && (
+          <Pill tone="ai" tall>
+            <IconButton icon="arrow-back-up" label="Back a step" disabled={!marks.canUndo} onClick={() => commands.current?.undo()} />
+            <IconButton icon="arrow-forward-up" label="Forward a step" disabled={!marks.canRedo} onClick={() => commands.current?.redo()} />
+          </Pill>
+        )}
+        </span>
         )}
         <Menu anchor={presetAnchor} open={presets} onClose={() => setPresets(false)} label="Changes" width={260} placement="bottom-end">
           {PRESETS.map(([name, instruction]) => (
             <MenuItem key={name} icon="wand" label={name} onSelect={() => (setPresets(false), void s.startRewrite(instruction, name))} />
           ))}
         </Menu>
-        {!narrow && <ComposerActions draft={d} marks={marks} commands={commands} />}
+        {!narrow && <ComposerActions draft={d} marks={marks} commands={commands} tools={tools} onTools={onTools} />}
       </div>
       {/* The narrow frame leaves 101 under the tools. */}
       {narrow && <div className="flex shrink-0 flex-col pb-[101px]"><NarrowComposeTools draft={d} marks={marks} commands={commands} /></div>}

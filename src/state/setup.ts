@@ -41,7 +41,7 @@ export interface SetupSlice {
   dismissCertificates: () => void;
 }
 
-export interface ServerCertificates {
+interface ServerCertificates {
   incoming: ServerCertificate | null;
   outgoing: ServerCertificate | null;
 }

@@ -1,34 +1,40 @@
 import { useRef, useState, type RefObject } from "react";
 import { useApp } from "../../state";
-import { Button } from "../../ui/Button";
+import { FilePicker } from "../../ui/FilePicker";
 import { IconButton } from "../../ui/IconButton";
 import { Menu, MenuItem } from "../../ui/Menu";
-import type { EditorCommands, Marks } from "../../ui/RichEditor";
+import { asDataUrl, type EditorCommands, type Marks } from "../../ui/RichEditor";
 import { SplitButton } from "../../ui/SplitButton";
 import { Text } from "../../ui/Text";
-import { TextButton } from "../../ui/TextButton";
+import { ToolButton } from "../../ui/ToolButton";
 import type { Draft } from "../../types";
 import { SnoozeMenu } from "../actions/SnoozeMenu";
-import { LinkDialog } from "./LinkDialog";
+import { EmojiPicker } from "./EmojiPicker";
+import { LinkPopover } from "./LinkPopover";
 
-// The composer's last row: Send with "Send later", Aa (formatting), attach,
-// Link, schedule, the key hint and discard.
+// The composer's last row, as in Gmail: Send with "Send later", then Aa (the formatting bar), the
+// wand (Help me write), attach, link, emoji, photo, signature, schedule and more; the key hint
+// and discard at the end.
 
-const MARKS: [keyof Marks & ("bold" | "italic" | "underline" | "bulletList" | "orderedList"), string][] = [
-  ["bold", "Bold"],
-  ["italic", "Italic"],
-  ["underline", "Underline"],
-  ["bulletList", "Bulleted list"],
-  ["orderedList", "Numbered list"],
-];
+export type ComposeTools = { format: boolean; help: boolean; plain: boolean; spell: boolean };
+type Open = "later" | "link" | "emoji" | "signature" | "more" | null;
 const mac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
 
-export function ComposerActions({ draft, marks, commands }: { draft: Draft; marks: Marks; commands: RefObject<EditorCommands | null> }) {
+interface Props {
+  draft: Draft;
+  marks: Marks;
+  commands: RefObject<EditorCommands | null>;
+  tools: ComposeTools;
+  onTools: (patch: Partial<ComposeTools>) => void;
+}
+
+export function ComposerActions({ draft, marks, commands, tools, onTools }: Props) {
   const s = useApp();
-  const [menu, setMenu] = useState<"later" | "format" | null>(null);
-  const [link, setLink] = useState(false);
-  const later = useRef<HTMLSpanElement>(null);
-  const aa = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const [selected, setSelected] = useState("");
+  const refs = { later: useRef<HTMLSpanElement>(null), link: useRef<HTMLSpanElement>(null), emoji: useRef<HTMLSpanElement>(null), signature: useRef<HTMLSpanElement>(null), more: useRef<HTMLSpanElement>(null) };
+  const photo = useRef<HTMLInputElement>(null);
+  const close = () => setOpen(null);
   const attach = async () => {
     try {
       const files = await s.pickFiles();
@@ -37,32 +43,54 @@ export function ComposerActions({ draft, marks, commands }: { draft: Draft; mark
       s.showToast(String(e));
     }
   };
+  const defaults = s.signatureDefaults.find((x) => x.accountId === draft.accountId);
+  const signature = draft.signatureId !== undefined ? draft.signatureId : ((draft.isReply ? defaults?.replyId : defaults?.newId) ?? null);
+  const sign = (signatureId: number | null) => (close(), s.touchDraft({ ...(useApp.getState().draft ?? draft), signatureId }));
+  const at = (name: Exclude<Open, null>, icon: Parameters<typeof IconButton>[0]["icon"], label: string, onClick = () => setOpen(name)) => (
+    <span ref={refs[name]} className="flex"><IconButton icon={icon} label={label} pressed={open === name} onClick={onClick} /></span>
+  );
   return (
     <div className="flex h-10 items-center gap-3">
-      <span ref={later} className="flex">
-        <SplitButton label="Send" icon="send" onClick={() => void s.sendOpen()} onMenu={() => setMenu("later")} menuLabel="Send later" />
+      <span ref={refs.later} className="flex">
+        <SplitButton label="Send" icon="send" onClick={() => void s.sendOpen()} onMenu={() => setOpen("later")} menuLabel="Send later" />
       </span>
-      <span ref={aa} className="flex">
-        <TextButtonAa onClick={() => setMenu("format")} />
-      </span>
-      <IconButton icon="paperclip" label="Attach files" onClick={() => void attach()} />
-      <Button variant="subtle" size={32} width={56} onClick={() => (marks.link ? commands.current?.unsetLink() : setLink(true))}>{marks.link ? "Unlink" : "Link"}</Button>
-      <IconButton icon="clock" label="Send later" onClick={() => setMenu("later")} />
+      <div className="flex items-center gap-1">
+        {!tools.plain && (
+          <ToolButton label="Formatting options" pressed={tools.format} onClick={() => onTools({ format: !tools.format })}>Aa</ToolButton>
+        )}
+        <IconButton icon="wand" label="Help me write" pressed={tools.help && !tools.format} onClick={() => onTools({ help: !(tools.help && !tools.format), format: false })} />
+        <IconButton icon="paperclip" label="Attach files" onClick={() => void attach()} />
+        {marks.link
+          ? <IconButton icon="link" label="Remove link" pressed onClick={() => commands.current?.unsetLink()} />
+          : at("link", "link", "Insert link", () => (setSelected(commands.current?.selected() ?? ""), setOpen("link")))}
+        {at("emoji", "mood-smile", "Insert emoji")}
+        <IconButton icon="photo" label="Insert photo" onClick={() => photo.current?.click()} />
+        {at("signature", "signature", "Insert signature")}
+        <IconButton icon="clock" label="Send later" onClick={() => setOpen("later")} />
+        {at("more", "dots-vertical", "More options")}
+      </div>
+      <FilePicker ref={photo} accept="image/*" onFiles={(files) => {
+        for (const f of files) void asDataUrl(f).then((src) => commands.current?.insertImage(src));
+      }} />
       <span className="flex-1" />
       <Text variant="small" tone="muted">{mac ? "⌘ + Enter to send" : "Ctrl + Enter to send"}</Text>
       <IconButton icon="trash" label="Discard draft" onClick={() => void s.discardOpen()} />
-      <SnoozeMenu anchor={later} open={menu === "later"} onClose={() => setMenu(null)} onSnooze={(at) => void s.sendOpen(at)} title="Send later" verb="Schedule" />
-      <Menu anchor={aa} open={menu === "format"} onClose={() => setMenu(null)} label="Formatting" width={240}>
-        {MARKS.map(([mark, label]) => (
-          <MenuItem key={mark} label={label} selected={marks[mark]} onSelect={() => (setMenu(null), commands.current?.toggle(mark))} />
-        ))}
+      <SnoozeMenu anchor={refs.later} open={open === "later"} onClose={close} onSnooze={(at) => void s.sendOpen(at)} title="Send later" verb="Schedule" />
+      <LinkPopover anchor={refs.link} open={open === "link"} onClose={close} selected={selected} onApply={(text, href) => commands.current?.link(text, href)} />
+      <EmojiPicker anchor={refs.emoji} open={open === "emoji"} onClose={close} onPick={(e) => commands.current?.insertText(e)} />
+      <Menu anchor={refs.signature} open={open === "signature"} onClose={close} label="Signature" width={240} placement="top-start">
+        <MenuItem label="No signature" selected={signature === null} onSelect={() => sign(null)} />
+        {s.signatures.map((x) => <MenuItem key={x.id} label={x.name} selected={signature === x.id} onSelect={() => sign(x.id)} />)}
       </Menu>
-      <LinkDialog open={link} onClose={() => setLink(false)} onLink={(href) => commands.current?.setLink(href)} />
+      <Menu anchor={refs.more} open={open === "more"} onClose={close} label="More options" width={260} placement="top-end">
+        <MenuItem label="Plain text mode" selected={tools.plain} onSelect={() => {
+          close();
+          if (!tools.plain) commands.current?.clear(true);
+          onTools({ plain: !tools.plain, format: false });
+        }} />
+        <MenuItem label="Check spelling" selected={tools.spell} onSelect={() => (close(), commands.current?.spellcheck(!tools.spell), onTools({ spell: !tools.spell }))} />
+        <MenuItem label="Print" onSelect={() => (close(), window.print())} />
+      </Menu>
     </div>
   );
-}
-
-/** "Aa": the formatting popover's button, heading-size letters. */
-function TextButtonAa({ onClick }: { onClick: () => void }) {
-  return <TextButton label="Aa" big title="Formatting" onClick={onClick} />;
 }
