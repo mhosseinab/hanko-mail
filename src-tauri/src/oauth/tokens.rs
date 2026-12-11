@@ -3,7 +3,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::Deserialize;
 
 use super::config::{
-    Config, GMAIL_SCOPE, GOOGLE_TOKEN_URL, MICROSOFT_TOKEN_URL, OUTLOOK_REFRESH_SCOPE,
+    Config, GMAIL_SCOPE, GOOGLE_TOKEN_URL, GRAPH_SCOPE, MICROSOFT_TOKEN_URL,
+    OUTLOOK_EXCHANGE_SCOPE, OUTLOOK_REFRESH_SCOPE,
 };
 use super::id_token::{validate_direct_id_token, Identity};
 use crate::error::{Error, Result};
@@ -92,7 +93,14 @@ pub(super) fn check_token_endpoint(config: &Config) -> Result<()> {
     ))
 }
 
-async fn token_request(config: &Config, form: &[(&str, &str)]) -> Result<Tokens> {
+/// What a token is for: the mail connections, or Outlook's categories over Graph.
+#[derive(Clone, Copy, PartialEq)]
+enum Purpose {
+    Mail,
+    Graph,
+}
+
+async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<Tokens> {
     check_token_endpoint(config)?;
     let mut form = form.to_vec();
     form.push(("client_id", config.client_id.as_str()));
@@ -140,6 +148,12 @@ async fn token_request(config: &Config, form: &[(&str, &str)]) -> Result<Tokens>
     if let Some(scope) = &tokens.scope {
         let granted: Vec<_> = scope.split_whitespace().collect();
         let has_mail_access = match config.provider {
+            Provider::Microsoft if purpose == Purpose::Graph => granted.iter().any(|scope| {
+                scope
+                    .strip_prefix("https://graph.microsoft.com/")
+                    .unwrap_or(scope)
+                    == "Mail.ReadWrite"
+            }),
             Provider::Google => granted.contains(&GMAIL_SCOPE),
             Provider::Microsoft => ["IMAP.AccessAsUser.All", "SMTP.Send"]
                 .iter()
@@ -172,13 +186,17 @@ pub async fn exchange_code(
     redirect_uri: &str,
     expected_nonce: &str,
 ) -> Result<Tokens> {
-    let form = [
+    let mut form = vec![
         ("code", code),
         ("code_verifier", verifier),
         ("grant_type", "authorization_code"),
         ("redirect_uri", redirect_uri),
     ];
-    let mut tokens = token_request(config, &form).await?;
+    // Microsoft's consent covers Graph too; the token wanted here is the mail one.
+    if config.provider == Provider::Microsoft {
+        form.push(("scope", OUTLOOK_EXCHANGE_SCOPE));
+    }
+    let mut tokens = token_request(config, &form, Purpose::Mail).await?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
     // The identity is only a login hint: the mail server checks it against the access token,
     // and PKCE already binds the code to this request. An identity that is missing or fails
@@ -202,9 +220,23 @@ pub async fn refresh(config: &Config, refresh_token: &str) -> Result<Tokens> {
     if config.provider == Provider::Microsoft {
         form.push(("scope", OUTLOOK_REFRESH_SCOPE));
     }
-    let mut tokens = token_request(config, &form).await?;
+    let mut tokens = token_request(config, &form, Purpose::Mail).await?;
     // Refresh does not change the stored mailbox identity. Never interpret a refresh
     // response's ID token without the original nonce/subject binding.
+    tokens.id_token = None;
+    Ok(tokens)
+}
+
+/// A Microsoft Graph token for Outlook's categories, from the same refresh token. An account
+/// added before HankoMail asked for Graph is refused until the user signs in again.
+pub async fn graph_token(config: &Config, refresh_token: &str) -> Result<Tokens> {
+    let scope = format!("{GRAPH_SCOPE} offline_access");
+    let form = [
+        ("refresh_token", refresh_token),
+        ("grant_type", "refresh_token"),
+        ("scope", scope.as_str()),
+    ];
+    let mut tokens = token_request(config, &form, Purpose::Graph).await?;
     tokens.id_token = None;
     Ok(tokens)
 }

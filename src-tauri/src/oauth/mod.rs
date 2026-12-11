@@ -13,12 +13,14 @@ mod tokens;
 pub use callback::{wait_for_code, Loopback};
 pub use config::Config;
 pub use flow::{authorize_url, challenge_for, random_token};
-pub use tokens::{exchange_code, refresh, revoke, xoauth2, Tokens};
+pub use tokens::{exchange_code, graph_token, refresh, revoke, xoauth2, Tokens};
 
 #[cfg(test)]
 mod tests {
     use super::callback::{parse_callback, MAX_CALLBACK_BYTES};
-    use super::config::{MICROSOFT_TOKEN_URL, OUTLOOK_REFRESH_SCOPE};
+    use super::config::{
+        GRAPH_SCOPE, MICROSOFT_TOKEN_URL, OUTLOOK_EXCHANGE_SCOPE, OUTLOOK_REFRESH_SCOPE,
+    };
     use super::flow::url_safe;
     use super::id_token::{validate_direct_id_token, CLOCK_SKEW_SECS};
     use super::tokens::{check_token_endpoint, MAX_TOKEN_RESPONSE_BYTES};
@@ -744,6 +746,62 @@ mod tests {
             MICROSOFT_TOKEN_URL,
         ] {
             assert!(check_token_endpoint(&config(url.into())).is_err(), "{url}");
+        }
+    }
+
+    fn form_scope(request: &str) -> Option<String> {
+        request
+            .split('&')
+            .find_map(|pair| pair.strip_prefix("scope="))
+            .map(|scope| {
+                scope
+                    .replace('+', " ")
+                    .replace("%3A", ":")
+                    .replace("%2F", "/")
+            })
+    }
+
+    #[test]
+    fn microsoft_sign_in_also_asks_to_manage_mail_categories_over_graph() {
+        assert!(Config::microsoft("app-1".into())
+            .scope
+            .contains(GRAPH_SCOPE));
+        assert!(!OUTLOOK_REFRESH_SCOPE.contains("graph"));
+    }
+
+    #[tokio::test]
+    async fn a_microsoft_code_exchange_asks_for_the_mail_token_and_who_signed_in() {
+        let (url, server) = fake_token_server().await;
+        let config = Config {
+            token_url: url,
+            ..Config::microsoft("app-1".into())
+        };
+        exchange_code(&config, "M.abc", "v", "http://localhost:4000", "n")
+            .await
+            .unwrap();
+        let request = server.await.unwrap();
+        assert_eq!(
+            form_scope(&request).as_deref(),
+            Some(OUTLOOK_EXCHANGE_SCOPE)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_graph_token_asks_for_graph_and_needs_it_granted() {
+        for (scope, accepted) in [
+            ("https://graph.microsoft.com/Mail.ReadWrite", true),
+            ("Mail.ReadWrite", true),
+            ("https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send", false),
+            ("https://graph.microsoft.com/Mail.Read", false),
+        ] {
+            let mut response = token_response();
+            response["scope"] = scope.into();
+            let (url, server) = fake_response(response.to_string(), "200 OK", String::new()).await;
+            let config = Config { token_url: url, ..Config::microsoft("app-1".into()) };
+            let tokens = graph_token(&config, "saved-refresh").await;
+            assert_eq!(tokens.is_ok(), accepted, "{scope}");
+            let request = server.await.unwrap();
+            assert_eq!(form_scope(&request).as_deref(), Some(format!("{GRAPH_SCOPE} offline_access").as_str()));
         }
     }
 }

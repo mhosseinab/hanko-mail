@@ -2,12 +2,19 @@ use crate::model::Provider;
 
 /// Full access to Gmail over IMAP and SMTP.
 pub const GMAIL_SCOPE: &str = "https://mail.google.com/";
-/// Outlook over IMAP and SMTP, and a refresh token to stay signed in.
-/// OpenID Connect adds the identity the user signed in with.
-pub const OUTLOOK_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email profile";
+/// Outlook's categories, which IMAP does not carry: set on messages over Microsoft Graph
+/// (Mail.ReadWrite), their names read from the mailbox settings (MailboxSettings.Read).
+pub(crate) const GRAPH_SCOPE: &str =
+    "https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxSettings.Read";
+/// Outlook over IMAP and SMTP, its categories over Graph, and a refresh token to stay
+/// signed in. OpenID Connect adds the identity the user signed in with. One consent covers
+/// both services; each token is then asked for one of them.
+pub const OUTLOOK_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send https://graph.microsoft.com/Mail.ReadWrite https://graph.microsoft.com/MailboxSettings.Read offline_access openid email profile";
 /// What a Microsoft renewal asks for: only the mail access and refresh token, which every
 /// account has approved, including accounts added before "profile" joined OUTLOOK_SCOPE.
 /// Asking for less than the sign-in did never needs new consent.
+/// The code exchange keeps `openid email profile`, so the reply still names who signed in.
+pub(super) const OUTLOOK_EXCHANGE_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email profile";
 pub(super) const OUTLOOK_REFRESH_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access";
 
 pub(super) const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";

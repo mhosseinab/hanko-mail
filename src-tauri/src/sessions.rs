@@ -117,10 +117,39 @@ pub(crate) async fn account_secret(
         let stored = load_password(address.clone()).await?;
         return Ok((address, settings, Secret::Password(stored)));
     };
-    if let Some((token, expires)) = state.tokens.lock().unwrap().get(&account_id).cloned() {
-        if expires > crate::now() + 60 {
-            return Ok((address, settings, Secret::OAuthToken(token)));
-        }
+    let token = renewed_token(state, account_id, &address, provider, false).await?;
+    Ok((address, settings, Secret::OAuthToken(token)))
+}
+
+/// A Microsoft Graph token for an Outlook account's categories.
+pub(crate) async fn graph_secret(state: &AppState, account_id: i64) -> Result<String> {
+    let (address, _) = db::account_settings(&state.conn(), account_id)?;
+    renewed_token(state, account_id, &address, Provider::Microsoft, true).await
+}
+
+type TokenCache = std::sync::Mutex<std::collections::HashMap<i64, (String, i64)>>;
+
+fn cached(cache: &TokenCache, account_id: i64) -> Option<String> {
+    let (token, expires) = cache.lock().unwrap().get(&account_id).cloned()?;
+    (expires > crate::now() + 60).then_some(token)
+}
+
+/// An access token from the cache, or renewed with the refresh token in the keyring.
+/// Graph tokens, for Outlook's categories, are kept apart from the mail ones.
+async fn renewed_token(
+    state: &AppState,
+    account_id: i64,
+    address: &str,
+    provider: Provider,
+    graph: bool,
+) -> Result<String> {
+    let cache = if graph {
+        &state.graph_tokens
+    } else {
+        &state.tokens
+    };
+    if let Some(token) = cached(cache, account_id) {
+        return Ok(token);
     }
     // Only one caller per account can use and replace its refresh token at a time. Recheck
     // the cache after waiting: the caller before may have renewed it already.
@@ -132,14 +161,17 @@ pub(crate) async fn account_secret(
         .or_default()
         .clone();
     let _renewing = renewal.lock().await;
-    if let Some((token, expires)) = state.tokens.lock().unwrap().get(&account_id).cloned() {
-        if expires > crate::now() + 60 {
-            return Ok((address, settings, Secret::OAuthToken(token)));
-        }
+    if let Some(token) = cached(cache, account_id) {
+        return Ok(token);
     }
-    let stored = load_password(address.clone()).await?;
+    let stored = load_password(address.to_string()).await?;
     // For these accounts the keyring holds the refresh token.
-    let tokens = oauth::refresh(&oauth_config(state, provider)?, &stored).await?;
+    let config = oauth_config(state, provider)?;
+    let tokens = if graph {
+        oauth::graph_token(&config, &stored).await?
+    } else {
+        oauth::refresh(&config, &stored).await?
+    };
     {
         // The account may have been removed while the provider was answering. Its token
         // must not come back into the keyring then: removal waits for this lock too.
@@ -149,9 +181,9 @@ pub(crate) async fn account_secret(
         }
         // Microsoft replaces the refresh token each time it is used. Keep the new one.
         if let Some(next) = tokens.refresh_token.filter(|next| *next != stored) {
-            save_password(address.clone(), next).await?;
+            save_password(address.to_string(), next).await?;
         }
-        state.tokens.lock().unwrap().insert(
+        cache.lock().unwrap().insert(
             account_id,
             (
                 tokens.access_token.clone(),
@@ -159,7 +191,7 @@ pub(crate) async fn account_secret(
             ),
         );
     }
-    Ok((address, settings, Secret::OAuthToken(tokens.access_token)))
+    Ok(tokens.access_token)
 }
 
 pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result<Session> {

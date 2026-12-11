@@ -254,6 +254,7 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
         let _removing = state.credentials.lock().await;
         db::delete_account(&state.conn(), id)?;
         state.tokens.lock().unwrap().remove(&id);
+        state.graph_tokens.lock().unwrap().remove(&id);
         state.renewals.lock().unwrap().remove(&id);
         forget_password(address).await;
     }

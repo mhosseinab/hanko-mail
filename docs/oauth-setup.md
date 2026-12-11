@@ -64,8 +64,9 @@ in at build time.
    - `IMAP.AccessAsUser.All`
    - `SMTP.Send`
 
-   Also add `offline_access`, `openid`, `email` and `profile` (delegated,
-   Microsoft Graph).
+   Also add `offline_access`, `openid`, `email`, `profile`, `Mail.ReadWrite`
+   and `MailboxSettings.Read` (delegated, Microsoft Graph). The last two carry
+   Outlook's categories, which IMAP does not.
 5. Copy the **Application (client) ID**. No secret is needed.
 
 ## Using the client

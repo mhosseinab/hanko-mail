@@ -10,7 +10,10 @@ use rusqlite::{Connection, Result};
 
 /// Migrations in order. The database's `user_version` is the number applied.
 /// Never edit a released migration; append a new one.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_initial.sql"),
+    include_str!("../migrations/0002_send_local_categories.sql"),
+];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
 

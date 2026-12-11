@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 use crate::events::Events;
 use crate::sessions::{return_session, take_session};
 use crate::state::AppState;
-use crate::sync_loop::wake_later;
+use crate::sync_loop::{wake_account, wake_later};
 use crate::{actions, blocked, model, now, settings, sync};
 
 /// Block the sender of a message (or everyone at their domain): their inbox mail
@@ -214,7 +214,9 @@ pub fn set_categories(
     id: i64,
     categories: Vec<String>,
 ) -> Result<()> {
-    db::set_categories(&state.conn(), id, &categories)?;
+    if let Some(account_id) = actions::set_categories(&state.db, id, &categories)? {
+        wake_account(&state, account_id);
+    }
     Events::new(&app).mail_changed(0);
     Ok(())
 }
@@ -243,7 +245,9 @@ pub fn rename_label(
     from: String,
     to: String,
 ) -> Result<()> {
-    db::rename_label(&state.conn(), &from, &to)?;
+    for account_id in actions::rename_label(&state.db, &from, &to)? {
+        wake_account(&state, account_id);
+    }
     Events::new(&app).mail_changed(0);
     Ok(())
 }

@@ -93,3 +93,122 @@ pub fn undo(db: &Db, op_id: i64) -> Result<bool> {
     )?;
     Ok(true)
 }
+
+/// Set a message's categories here and queue them for its server: Gmail keeps them as
+/// labels, Outlook as categories (over Graph). Other servers have nowhere to keep them.
+/// Returns the account to wake when something was queued.
+pub fn set_categories(db: &Db, id: i64, categories: &[String]) -> Result<Option<i64>> {
+    let conn = db::lock(db);
+    db::set_categories(&conn, id, categories)?;
+    queue_categories(&conn, id)
+}
+
+/// Rename a label, here and on the servers of the messages that carry it. Returns the
+/// accounts to wake.
+pub fn rename_label(db: &Db, from: &str, to: &str) -> Result<Vec<i64>> {
+    let conn = db::lock(db);
+    let carrying = db::carrying_category(&conn, from)?;
+    db::rename_label(&conn, from, to)?;
+    let mut accounts = Vec::new();
+    for id in carrying {
+        accounts.extend(queue_categories(&conn, id)?);
+    }
+    accounts.sort_unstable();
+    accounts.dedup();
+    Ok(accounts)
+}
+
+fn queue_categories(conn: &rusqlite::Connection, id: i64) -> Result<Option<i64>> {
+    let Some(location) = db::location(conn, id)? else {
+        return Ok(None); // mid-move: this change stays here until the categories are set again
+    };
+    let (_, settings) = db::account_settings(conn, location.account_id)?;
+    let (kind, payload) = if settings.provider() == Some(crate::model::Provider::Microsoft) {
+        (db::GRAPH_CATEGORIES, json!({ "id": id }))
+    } else if settings.is_gmail() {
+        let payload = json!({ "id": id, "srcPath": location.folder_path, "uid": location.uid });
+        (db::GMAIL_LABELS, payload)
+    } else {
+        return Ok(None);
+    };
+    db::enqueue_op(conn, location.account_id, kind, &payload, 0)?;
+    Ok(Some(location.account_id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{AccountSettings, ImapSettings, Provider, Security};
+    use crate::parse::Header;
+    use std::sync::{Arc, Mutex};
+
+    fn account(settings: AccountSettings) -> (Db, i64) {
+        let db: Db = Arc::new(Mutex::new(crate::store::open_in_memory().unwrap()));
+        let conn = db::lock(&db);
+        let account = db::insert_account(&conn, "k@x.test", "K", "imap", &settings).unwrap();
+        let folder = db::upsert_folder(&conn, account, "INBOX", "Inbox", "inbox").unwrap();
+        let header = Header::default();
+        let message = db::NewMessage {
+            account_id: account,
+            folder_id: folder,
+            uid: Some(7),
+            header: &header,
+            fallback_date: 0,
+            size: 0,
+            unread: false,
+            flagged: false,
+        };
+        let id = db::insert_message(&conn, &message).unwrap();
+        drop(conn);
+        (db, id)
+    }
+
+    fn queued(db: &Db) -> Vec<(String, serde_json::Value)> {
+        let conn = db::lock(db);
+        db::due_ops(&conn, 1, i64::MAX)
+            .unwrap()
+            .into_iter()
+            .map(|op| (op.kind, op.payload))
+            .collect()
+    }
+
+    #[test]
+    fn categories_are_queued_for_gmail_and_outlook_but_stay_local_elsewhere() {
+        let gmail = AccountSettings {
+            imap: Some(ImapSettings {
+                host: "imap.gmail.com".into(),
+                port: 993,
+                security: Security::Tls,
+                username: "k@x.test".into(),
+            }),
+            ..Default::default()
+        };
+        let (db, id) = account(gmail);
+        assert_eq!(set_categories(&db, id, &["Work".into()]).unwrap(), Some(1));
+        assert_eq!(db::categories_of(&db::lock(&db), id).unwrap(), ["Work"]);
+        assert_eq!(rename_label(&db, "work", "Jobs").unwrap(), [1]);
+        assert_eq!(db::categories_of(&db::lock(&db), id).unwrap(), ["Jobs"]);
+        db::lock(&db)
+            .execute("DELETE FROM pending_ops WHERE id > 1", [])
+            .unwrap();
+        let expected = json!({ "id": id, "srcPath": "INBOX", "uid": 7 });
+        assert_eq!(queued(&db), [(db::GMAIL_LABELS.to_string(), expected)]);
+
+        let outlook = AccountSettings {
+            oauth: true,
+            provider: Some(Provider::Microsoft),
+            ..Default::default()
+        };
+        let (db, id) = account(outlook);
+        assert_eq!(set_categories(&db, id, &[]).unwrap(), Some(1));
+        assert_eq!(
+            queued(&db),
+            [(db::GRAPH_CATEGORIES.to_string(), json!({ "id": id }))]
+        );
+
+        let (db, id) = account(AccountSettings::default());
+        assert_eq!(set_categories(&db, id, &["Work".into()]).unwrap(), None);
+        assert!(queued(&db).is_empty());
+        assert_eq!(db::categories_of(&db::lock(&db), id).unwrap(), ["Work"]);
+    }
+}

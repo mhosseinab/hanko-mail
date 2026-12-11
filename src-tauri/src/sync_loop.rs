@@ -86,6 +86,8 @@ async fn sync_loop(
         if left > 0 {
             continue;
         }
+        // Once per pass that reaches the end, not on every round of message text.
+        sync_categories(&state, account_id, &notifier).await;
         sync::Notifier::progress(
             &notifier,
             Progress {
@@ -97,6 +99,22 @@ async fn sync_loop(
             },
         );
         session = wait_for_news(session, wake).await?;
+    }
+}
+
+/// Outlook keeps categories where IMAP cannot see them: exchange them over Graph. Mail goes
+/// on syncing when that fails, as it does for an account added before HankoMail asked for
+/// Graph, until its user signs in again.
+async fn sync_categories(state: &AppState, account_id: i64, notifier: &Events) {
+    let outlook = db::account_settings(&state.conn(), account_id)
+        .is_ok_and(|(_, s)| s.provider() == Some(Provider::Microsoft));
+    if !outlook {
+        return;
+    }
+    match crate::graph::sync_account(state, account_id).await {
+        Ok(true) => sync::Notifier::changed(notifier, account_id),
+        Ok(false) => {}
+        Err(e) => eprintln!("Outlook categories were not synced: {}", e.0),
     }
 }
 

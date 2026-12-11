@@ -28,6 +28,8 @@ pub struct AppState {
     pub(crate) update: Mutex<Option<updates::Available>>,
     /// OAuth access tokens per account, with their expiry (Unix seconds).
     pub(crate) tokens: Mutex<HashMap<i64, (String, i64)>>,
+    /// Microsoft Graph access tokens per Outlook account, for its categories.
+    pub(crate) graph_tokens: Mutex<HashMap<i64, (String, i64)>>,
     /// The browser sign-in currently owned by an account dialog.
     pub(crate) sign_ins: signin::SignIns,
     /// One renewal at a time per account, so a rotated refresh token is never used twice.

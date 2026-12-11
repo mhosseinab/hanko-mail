@@ -234,6 +234,7 @@ fn manage_state(app: &tauri::App, conn: rusqlite::Connection) {
         tray: Default::default(),
         update: Default::default(),
         tokens: Default::default(),
+        graph_tokens: Default::default(),
         sign_ins: Default::default(),
         renewals: Default::default(),
         credentials: Default::default(),

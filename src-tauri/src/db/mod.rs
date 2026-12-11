@@ -6,6 +6,7 @@ use rusqlite::Connection;
 
 mod accounts;
 mod ai;
+mod categories;
 mod contacts;
 mod drafts;
 mod folders;
@@ -27,6 +28,10 @@ pub use ai::{
     ai_request_counts, ai_request_text, ai_requests, ai_summary, contact_notes,
     contacts_with_notes, known_names, log_ai_request, recent_subjects_from, save_ai_summary,
     set_contact_notes,
+};
+pub use categories::{
+    carrying_category, categories_of, message_header, reconcile_categories, server_categories,
+    GMAIL_LABELS, GRAPH_CATEGORIES,
 };
 pub use contacts::{remember_contact, suggest_contacts};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};

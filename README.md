@@ -51,7 +51,7 @@ HankoMail connects to your mail providers and to nothing else, with two exceptio
 
 - Windows (tested on 11 only) and macOS (tested on Intel only) have had less testing than Linux.
 - Gmail sign-in needs an OAuth client compiled into the build or entered in Settings. Some work or school Outlook tenants need admin approval. See [docs/oauth-setup.md](docs/oauth-setup.md).
-- Categories, pins and snoozes don't sync to the server.
+- Categories sync as labels with Gmail and as categories with Outlook; on other IMAP servers they stay local. Pins and snoozes always stay local: no provider exposes them.
 - Server-side search only handles ASCII terms.
 - HTML mail always renders on a white background, even in dark mode.
 - Blocked senders are only filtered while HankoMail is running.

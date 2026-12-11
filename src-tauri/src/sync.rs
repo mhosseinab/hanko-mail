@@ -76,12 +76,23 @@ pub async fn sync_headers(
         out
     };
     notifier.changed(account_id);
+    // Gmail's labels are the account's categories.
+    let gmail = session.capabilities().await?.has_str("X-GM-EXT-1");
 
     // Inbox first, so the most useful mail appears first.
     let mut ordered = folders;
     ordered.sort_by_key(|f| !f.1.eq_ignore_ascii_case("INBOX"));
     for (folder_id, path, name) in ordered {
-        sync_folder(db, session, account_id, folder_id, &path, &name, notifier).await?;
+        sync_folder(
+            db,
+            session,
+            (account_id, gmail),
+            folder_id,
+            &path,
+            &name,
+            notifier,
+        )
+        .await?;
         if path.eq_ignore_ascii_case("INBOX") {
             // The newest mail is what gets opened first: download its text now,
             // before the other folders, so it opens without a wait.
@@ -122,12 +133,17 @@ fn check_uid_validity(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Res
 async fn sync_known_flags(
     db: &Db,
     session: &mut Session,
-    account_id: i64,
+    (account_id, gmail): (i64, bool),
     folder_id: i64,
     local: &std::collections::HashSet<u32>,
     notifier: &dyn Notifier,
 ) -> Result<()> {
-    let fetches = imap::fetch(session, "1:*", "(UID FLAGS)").await?;
+    let query = if gmail {
+        "(UID FLAGS X-GM-LABELS)"
+    } else {
+        "(UID FLAGS)"
+    };
+    let fetches = imap::fetch(session, "1:*", query).await?;
     let mut changed = false;
     {
         let conn = db::lock(db);
@@ -135,6 +151,10 @@ async fn sync_known_flags(
             if let Some(uid) = f.uid.filter(|uid| local.contains(uid)) {
                 let (unread, flagged) = imap::flags_of(f);
                 changed |= db::update_flags(&conn, folder_id, uid, unread, flagged)?;
+                if let Some(labels) = f.gmail_labels().filter(|_| gmail) {
+                    let names = crate::labels::user_labels(labels);
+                    changed |= db::server_categories(&conn, folder_id, uid, &names)?;
+                }
             }
         }
     }
@@ -297,7 +317,7 @@ fn forget_gone(
 async fn sync_folder(
     db: &Db,
     session: &mut Session,
-    account_id: i64,
+    (account_id, gmail): (i64, bool),
     folder_id: i64,
     path: &str,
     name: &str,
@@ -323,7 +343,15 @@ async fn sync_folder(
     forget_gone(db, account_id, folder_id, &gone, notifier)?;
 
     if local.len() > gone.len() {
-        sync_known_flags(db, session, account_id, folder_id, &local, notifier).await?;
+        sync_known_flags(
+            db,
+            session,
+            (account_id, gmail),
+            folder_id,
+            &local,
+            notifier,
+        )
+        .await?;
     }
 
     // New headers, newest first, in chunks so the list fills while syncing.
@@ -411,6 +439,12 @@ pub async fn run_ops(db: &Db, session: &mut Session, account_id: i64) -> Result<
                 )
                 .await
             }
+            db::GMAIL_LABELS => {
+                let id = op.payload["id"].as_i64().unwrap_or(0);
+                crate::labels::push(db, session, &text("srcPath"), uid, id).await
+            }
+            // Sent over Microsoft Graph, not this connection (graph.rs).
+            db::GRAPH_CATEGORIES => continue,
             "mark-read" => mark_all_read(session, &text("srcPath")).await,
             "draft-upload" => {
                 crate::drafts::upload(db, session, op.payload["draftId"].as_i64().unwrap_or(0))
