@@ -84,13 +84,10 @@ td:last-child{text-align:right;font-family:var(--mono);color:#fff}
 
 /* install */
 .install{background:var(--deep)}
-.plats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;margin-top:36px;background:#ffffff22;border:1px solid #ffffff22}
-.plat{background:var(--deep);padding:20px 22px;text-decoration:none;display:block}
-.plat:hover{background:#0a5294}
-.plat strong{display:block;color:#fff;font-weight:550}
-.plat .mono{color:var(--mist);opacity:.75}
 pre{background:var(--night);font-family:var(--mono);font-size:.85rem;padding:16px 20px;margin-top:24px;overflow-x:auto;border-radius:6px}
 .note{margin-top:16px;font-size:.92rem}
+.dls{margin-top:18px;color:var(--mist);opacity:.85;line-height:2}
+.dls a{color:#fff;text-underline-offset:3px;text-decoration-color:var(--sapphire)}
 
 footer{padding:48px 0 64px;color:var(--dusk)}
 footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
@@ -102,7 +99,6 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   .guard .grid{grid-template-columns:1fr 1fr}
   .guard .cell:nth-child(2){border-right:0}
   .guard .cell:nth-child(-n+2){border-bottom:1px solid var(--line)}
-  .plats{grid-template-columns:1fr 1fr}
   .rail nav a:not(:last-child){display:none}
 }
 </style>
@@ -240,14 +236,24 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   <div class="wrap">
     <span class="label" style="color:var(--mist)">Free and open source · GPL-3.0-or-later</span>
     <h2>Install</h2>
-    <div class="plats">
-      <a class="plat" href="https://github.com/mhosseinab/hanko-mail/blob/main/docs/install.md#linux"><strong>Debian / Ubuntu</strong><span class="mono">apt repository</span></a>
-      <a class="plat" href="https://github.com/mhosseinab/hanko-mail/releases/latest"><strong>Fedora</strong><span class="mono">.rpm</span></a>
-      <a class="plat" href="https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-linux-x86_64.AppImage"><strong>Any Linux</strong><span class="mono">AppImage</span></a>
-      <a class="plat" href="https://aur.archlinux.org/packages/hankomail-bin"><strong>Arch</strong><span class="mono">AUR · hankomail-bin</span></a>
-      <a class="plat" href="https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-windows-x64-setup.exe"><strong>Windows</strong><span class="mono">10 / 11 · x64</span></a>
-      <a class="plat" href="https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-macos-universal.dmg"><strong>macOS</strong><span class="mono">11+ · universal</span></a>
-    </div>
+    <p class="links" style="margin-top:28px">
+      <a class="btn" id="dl-primary" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Download</a>
+      <a class="quiet" href="https://github.com/mhosseinab/hanko-mail">Source on GitHub</a>
+    </p>
+    <p class="dls mono" id="downloads">
+      <span id="dl-version">v0.4.0</span> ·
+      <a data-os="mac" data-match="_universal.dmg" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_universal.dmg">macOS (universal, .dmg)</a> ·
+      <a data-os="win" data-match="_x64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_x64-setup.exe">Windows installer</a> ·
+      <a data-os="linux" data-match="_amd64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.deb">Debian/Ubuntu .deb</a> ·
+      <a data-match=".x86_64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail-0.4.0-1.x86_64.rpm">Fedora .rpm</a> ·
+      <a data-match="_amd64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.AppImage">AppImage</a> ·
+      <a href="https://aur.archlinux.org/packages/hankomail-bin">Arch (AUR)</a> ·
+      <a href="https://github.com/mhosseinab/hanko-mail/releases">All releases</a>
+    </p>
+    <p class="note">On Debian or Ubuntu, add the apt repository instead and updates arrive with your system updates:</p>
+<pre>curl -fsSL https://github.com/mhosseinab/hanko-mail/releases/latest/download/hankomail.gpg | sudo tee /usr/share/keyrings/hankomail.gpg &gt; /dev/null
+echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhosseinab/hanko-mail/releases/latest/download/ ./" | sudo tee /etc/apt/sources.list.d/hankomail.list
+sudo apt update &amp;&amp; sudo apt install hankomail</pre>
     <p class="note">The Windows and macOS builds aren't signed yet, so the first launch shows a warning. <a href="https://github.com/mhosseinab/hanko-mail/blob/main/docs/install.md">Install notes</a> explain what to do.</p>
   </div>
 </section>
@@ -259,5 +265,28 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   </div>
 </footer>
 
+<script>
+// Point the links at the newest release; the static links above are the fallback.
+(function () {
+  var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux/.test(navigator.platform) ? 'linux' : null;
+  function primary() {
+    var link = os && document.querySelector('#downloads a[data-os="' + os + '"]');
+    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux' }[os]; }
+  }
+  primary();
+  fetch('https://api.github.com/repos/mhosseinab/hanko-mail/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (release) {
+      if (!release || !release.assets) return;
+      document.querySelectorAll('#downloads a[data-match]').forEach(function (a) {
+        var asset = release.assets.find(function (x) { return x.name.endsWith(a.dataset.match); });
+        if (asset) a.href = asset.browser_download_url;
+      });
+      document.getElementById('dl-version').textContent = release.tag_name;
+      primary();
+    })
+    .catch(function () {});
+})();
+</script>
 </body>
 </html>

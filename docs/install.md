@@ -25,7 +25,7 @@ sudo apt update && sudo apt install hankomail
 sudo dnf install ./hankomail-*.x86_64.rpm
 ```
 
-**AppImage** (self-updating): download [HankoMail-linux-x86_64.AppImage](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-linux-x86_64.AppImage), `chmod +x`, run.
+**AppImage** (self-updating): download `hankomail_<version>_amd64.AppImage` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest), `chmod +x`, run.
 
 **Arch**: [hankomail-bin](https://aur.archlinux.org/packages/hankomail-bin) on the AUR (community-maintained).
 
@@ -33,13 +33,13 @@ sudo dnf install ./hankomail-*.x86_64.rpm
 
 Windows 10/11, 64-bit; tested on 11. Installs per user, no admin needed.
 
-Run [HankoMail-windows-x64-setup.exe](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-windows-x64-setup.exe). The installer is unsigned, so SmartScreen may block it: **More info → Run anyway**.
+Run `HankoMail_<version>_x64-setup.exe` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest). The installer is unsigned, so SmartScreen may block it: **More info → Run anyway**.
 
 ## macOS
 
 macOS 11+, universal binary; tested on Intel with macOS 14.
 
-Open [HankoMail-macos-universal.dmg](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-macos-universal.dmg) and drag HankoMail to Applications. The app is unsigned, so Gatekeeper blocks the first launch; clear the quarantine flag once and relaunch:
+Open `HankoMail_<version>_universal.dmg` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest) and drag HankoMail to Applications. The app is unsigned, so Gatekeeper blocks the first launch; clear the quarantine flag once and relaunch:
 
 ```bash
 xattr -cr /Applications/HankoMail.app

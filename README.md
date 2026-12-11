@@ -22,14 +22,24 @@
 
 ## Install
 
-| Platform | Get it |
+**Debian / Ubuntu**: add the apt repository, and updates arrive with your system updates.
+
+```bash
+curl -fsSL https://github.com/mhosseinab/hanko-mail/releases/latest/download/hankomail.gpg | sudo tee /usr/share/keyrings/hankomail.gpg > /dev/null
+echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhosseinab/hanko-mail/releases/latest/download/ ./" | sudo tee /etc/apt/sources.list.d/hankomail.list
+sudo apt update && sudo apt install hankomail
+```
+
+Everything else is on the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest):
+
+| Platform | File |
 | --- | --- |
-| Debian / Ubuntu | apt repository ([setup](docs/install.md#linux)) |
-| Fedora | `.rpm` from the [release](https://github.com/mhosseinab/hanko-mail/releases/latest) |
-| Any Linux | [AppImage](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-linux-x86_64.AppImage) |
-| Arch | AUR: `hankomail-bin` |
-| Windows 10/11 | [Installer](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-windows-x64-setup.exe) |
-| macOS 11+ | [DMG](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-macos-universal.dmg) |
+| Debian / Ubuntu, without apt | `hankomail_<version>_amd64.deb` |
+| Fedora | `hankomail-<version>-1.x86_64.rpm` |
+| Any Linux | `hankomail_<version>_amd64.AppImage` |
+| Arch | AUR: [`hankomail-bin`](https://aur.archlinux.org/packages/hankomail-bin) |
+| Windows 10/11 | `HankoMail_<version>_x64-setup.exe` |
+| macOS 11+ | `HankoMail_<version>_universal.dmg` |
 
 The Windows and macOS builds are unsigned, so the first launch shows a warning. [docs/install.md](docs/install.md) explains how to get past it, and also covers uninstalling.
 
