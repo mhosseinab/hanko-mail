@@ -72,6 +72,20 @@ mod tests {
     }
 
     #[test]
+    fn an_older_message_in_a_long_thread_is_the_one_sent_last() {
+        let (conn, id) = mailbox();
+        for n in 100..110 {
+            conn.execute("INSERT INTO messages (id, account_id, from_name, from_address, subject, date, thread_key) VALUES (?1, 1, 'Laurence', 'laurence@contoso.example', 'Re: September expense reports', ?1, 'thread-1')", [n]).unwrap();
+            conn.execute("INSERT INTO message_folders (message_id, folder_id) VALUES (?1, 10)", [n]).unwrap();
+            conn.execute("INSERT INTO bodies (message_id, plain) VALUES (?1, ?2)", params![n, format!("Later note {n}.")]).unwrap();
+        }
+        let prepared = prepare(&conn, &Request::Summary { message_id: id, warned: false, allowed: false }).unwrap();
+        let sent = prepared.sent_text();
+        assert!(sent.contains("Call me on [PHONE_1]"), "the opened message is sent: {sent}");
+        assert!(!sent.contains("Later note"), "nothing after it is sent as if it came last: {sent}");
+    }
+
+    #[test]
     fn a_reply_request_says_who_the_user_is_and_which_mail_is_theirs() {
         let (conn, id) = mailbox();
         // Katy's own earlier message in the same conversation.
@@ -995,6 +1009,18 @@ mod tests {
                 && request.contains("Summarise.")
                 && request.contains("The mail.")
         );
+    }
+
+    #[test]
+    fn a_server_and_model_count_as_entered_while_the_ai_switch_is_off() {
+        let conn = crate::store::open_in_memory().unwrap();
+        for (key, value) in [("ai_server", "https://other.example/v1"), ("ai_model", "other")] {
+            db::set_setting(&conn, key, value).unwrap();
+        }
+        let config = Config::load(&conn).unwrap();
+        assert!(config.entered(), "the settings show the model as set up");
+        assert!(!config.complete(), "mail is still sent only with AI on");
+        assert_eq!(config.missing(), Some("AI is off. Turn it on at the top of this page first."));
     }
 
     #[test]

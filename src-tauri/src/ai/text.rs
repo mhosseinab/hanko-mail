@@ -121,8 +121,10 @@ pub(super) fn conversation(
         .iter()
         .map(|m| m.id)
         .collect();
-    if !ids.contains(&id) {
-        ids = vec![id];
+    // The window ends at the opened message: replies after it are not what is being answered.
+    match ids.iter().position(|&m| m == id) {
+        Some(at) => ids.truncate(at + 1),
+        None => ids = vec![id],
     }
     let earlier = ids.len().saturating_sub(MESSAGES_SENT);
     let mut left_out = 0;
