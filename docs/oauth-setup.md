@@ -38,6 +38,10 @@ Settings.
    `email` and `profile`: the last three give HankoMail the account's address and
    name, so the user never types them. While the app is in *Testing*, add each Google
    account that will sign in as a test user.
+   For verification, the consent screen's app home page, privacy policy and terms
+   of service must sit on a domain you have verified. HankoMail's own client uses
+   `https://mhosseinab.github.io/hanko-mail/`, `…/privacy.html` and `…/terms.html`;
+   a fork that publishes to everyone needs its own.
 4. **Credentials → Create credentials → OAuth client ID**, with application
    type **Desktop app**.
 5. Copy the client ID and the client secret.
