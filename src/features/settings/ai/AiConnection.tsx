@@ -26,7 +26,7 @@ export function AiConnection() {
       <Field label="Model" value={model} onChange={setModel} placeholder="llama3.1:8b" />
       <Field label="API key" type="password" value={key} onChange={setKey} placeholder={s.aiStatus?.hasKey ? "Saved · type to change" : "Not needed for a local server"} />
       <div className="flex h-10 items-center gap-3">
-        <Button onClick={() => void s.aiTest()}>Test connection</Button>
+        <Button disabled={!server.trim() || !model.trim()} onClick={() => void s.aiTest({ server, model, key }).then(() => setKey(""))}>Test connection</Button>
         <Button variant="primary" size={40} disabled={!server.trim() || !model.trim()} onClick={() => void s.aiSaveOwn(server, model, key).then(() => setKey(""))}>Save</Button>
         <span className="flex-1" />
         {s.aiTested && <Tag tone={s.aiTested.ok ? "success" : "danger"}>{s.aiTested.text}</Tag>}

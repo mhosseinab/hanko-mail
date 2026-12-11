@@ -13,7 +13,8 @@ export interface AiConnectionSlice {
   aiTested: { ok: boolean; text: string } | null;
   loadAi: () => Promise<void>;
   aiSaveOwn: (server: string, model: string, key: string) => Promise<void>;
-  aiTest: () => Promise<void>;
+  /** Saves the form's server, model and key (Test checks what is typed), then asks the model. */
+  aiTest: (own: { server: string; model: string; key: string }) => Promise<void>;
   /** "Preview a request" (D08): the review of a summary of the newest message, sending nothing. */
   aiPreviewSample: () => Promise<void>;
   /** The requests sent or held back in the last 30 days, newest first. */
@@ -23,6 +24,12 @@ export interface AiConnectionSlice {
 
 export const createAiConnection: Slice<AiConnectionSlice> = (set, get) => {
   const fail = (e: unknown) => (get().showToast(errorText(e)), false);
+  const save = async (server: string, model: string, key: string) => {
+    await get().setSetting("ai_server", server.trim());
+    await get().setSetting("ai_model", model.trim());
+    if (key) await backend.aiSetKey(key).catch(fail);
+    await get().loadAi();
+  };
   return {
     aiTab: "features",
     setAiTab: (aiTab) => set({ aiTab }),
@@ -32,10 +39,7 @@ export const createAiConnection: Slice<AiConnectionSlice> = (set, get) => {
       set({ aiStatus: await backend.aiStatus().catch(() => null) });
     },
     aiSaveOwn: async (server, model, key) => {
-      await get().setSetting("ai_server", server.trim());
-      await get().setSetting("ai_model", model.trim());
-      if (key) await backend.aiSetKey(key).catch(fail);
-      await get().loadAi();
+      await save(server, model, key);
       get().showToast("Your model is saved.");
     },
     aiHistory: null,
@@ -52,7 +56,8 @@ export const createAiConnection: Slice<AiConnectionSlice> = (set, get) => {
         fail(e);
       }
     },
-    aiTest: async () => {
+    aiTest: async ({ server, model, key }) => {
+      await save(server, model, key);
       const t0 = performance.now();
       try {
         const text = await backend.aiTest();
