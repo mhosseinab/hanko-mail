@@ -75,7 +75,6 @@ pub async fn outbox_worker(app: AppHandle) {
     loop {
         tokio::select! { _ = tokio::time::sleep(Duration::from_secs(1)) => {}, _ = state.outbox_wake.notified() => {} }
         remove_old_opened_attachments(&app);
-        commands::system::count_usage(&app);
         commands::system::look_for_update(&app, false);
         if let Ok(accounts) = db::wake_snoozed(&state.conn(), now()) {
             for account in accounts {

@@ -166,33 +166,6 @@ pub fn body_counts(conn: &Connection, account_id: i64) -> Result<(u32, u32)> {
     )?)
 }
 
-/// Newest messages whose sender checks and unsubscribe options have not been read yet
-/// (mail synced by an earlier version): (message id, folder path, uid).
-pub fn missing_header_info(
-    conn: &Connection,
-    account_id: i64,
-    limit: u32,
-) -> Result<Vec<(i64, String, u32)>> {
-    let mut stmt = conn.prepare(
-        "SELECT m.id, f.path, mf.uid FROM messages m
-           JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id
-          WHERE m.account_id = ?1 AND m.auth IS NULL AND mf.uid IS NOT NULL
-          ORDER BY m.date DESC LIMIT ?2",
-    )?;
-    let rows = stmt.query_map(params![account_id, limit], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-pub fn set_header_info(conn: &Connection, id: i64, auth: &str, unsubscribe: &str) -> Result<()> {
-    conn.execute(
-        "UPDATE messages SET auth = ?2, unsubscribe = ?3 WHERE id = ?1",
-        params![id, auth, unsubscribe],
-    )?;
-    Ok(())
-}
-
 /// The account and unsubscribe options of a message, and whether its sender is confirmed.
 pub fn unsubscribe_info(conn: &Connection, id: i64) -> Result<(i64, bool, Unsubscribe)> {
     let (account, auth, json): (i64, Option<String>, String) = conn.query_row(

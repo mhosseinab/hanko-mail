@@ -8,10 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Automated runs never send the anonymous usage request.
-  HANKOMAIL_NO_STATS: "1"
-
 jobs:
   interface:
     runs-on: ubuntu-latest

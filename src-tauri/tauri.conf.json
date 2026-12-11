@@ -15,8 +15,8 @@
         "title": "HankoMail",
         "width": 1200,
         "height": 760,
-        "minWidth": 480,
-        "minHeight": 600,
+        "minWidth": 1024,
+        "minHeight": 640,
         "visible": false,
         "dragDropEnabled": false
       }
@@ -64,7 +64,7 @@
       "appimage": {}
     },
     "publisher": "The HankoMail authors",
-    "homepage": "https://hankomail.app",
+    "homepage": "https://github.com/mhosseinab/hanko-mail",
     "shortDescription": "A modern, open-source mail app",
     "longDescription": "HankoMail is a mail app for Gmail and any IMAP account. It keeps your mail in an encrypted database on your own computer, removes trackers and warns about suspicious messages."
   },
@@ -72,7 +72,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk1QUVGNkM5QzUxNDFDQTQKUldTa0hCVEZ5ZmF1bGQ3QS9EWDdXT3MvbDVUY0VUTTZjbGI2R2d0SjNQOWtDM2RGZDhZK3RtTG8K",
       "endpoints": [
-        "https://packages.hankomail.app/latest.json"
+        "https://github.com/mhosseinab/hanko-mail/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"

@@ -14,7 +14,7 @@ all with a local model.
 | --------------------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------- |
 | Ollama, LM Studio, llama.cpp, vLLM, OpenAI, OpenRouter, Groq, or any OpenAI-compatible server | Any model that server offers; switch any time | Only if the server needs one; kept in your system keychain |
 
-Free and open source, for [Linux, Windows and macOS](https://hankomail.app/download/).
+Free and open source, for [Linux, Windows and macOS](https://github.com/mhosseinab/hanko-mail/releases/latest).
 Gmail, Outlook and any IMAP account in one inbox, mail kept encrypted on your own
 computer, search that reaches back years, and protection against trackers and
 phishing built in. It is built with **Rust** and **React**: a 14 MB download that
@@ -47,7 +47,6 @@ It is built to send as little as possible:
 The AI is optional and off until you switch it on. Connect any server that speaks
 the OpenAI API, with your own key, or a model on your computer such as Ollama.
 HankoMail sells no AI service and has no server in between.
-More on [hankomail.app/ai](https://hankomail.app/ai/).
 
 ## Why HankoMail
 
@@ -61,49 +60,42 @@ More on [hankomail.app/ai](https://hankomail.app/ai/).
 ## Install
 
 HankoMail runs on Linux, Windows and macOS. The same
-steps, with copy buttons, are on the [download page](https://hankomail.app/download/).
+steps, with copy buttons, are on the [download page](https://github.com/mhosseinab/hanko-mail/releases/latest).
 
 ### Linux
 
-The apt and dnf repositories deliver updates through your normal system
-updates, and HankoMail tells you when a new version is out.
-
-**Debian, Ubuntu and derivatives**
+**Debian, Ubuntu and derivatives:** add the apt repository once, and new versions
+arrive with your normal system updates.
 
 ```bash
-curl -fsSL https://packages.hankomail.app/key.gpg | sudo tee /usr/share/keyrings/hankomail.gpg > /dev/null
+curl -fsSL https://github.com/mhosseinab/hanko-mail/releases/latest/download/hankomail.gpg | sudo tee /usr/share/keyrings/hankomail.gpg > /dev/null
 ```
 
 ```bash
-echo "deb [arch=amd64 signed-by=/usr/share/keyrings/hankomail.gpg] https://packages.hankomail.app/apt stable main" | sudo tee /etc/apt/sources.list.d/hankomail.list
+echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhosseinab/hanko-mail/releases/latest/download/ ./" | sudo tee /etc/apt/sources.list.d/hankomail.list
 ```
 
 ```bash
 sudo apt update && sudo apt install hankomail
 ```
 
-**Fedora and other dnf systems**
+The repository is the latest GitHub release itself, so only the newest version is offered.
 
-```bash
-sudo curl -fsSL -o /etc/yum.repos.d/hankomail.repo https://packages.hankomail.app/rpm/hankomail.repo
-```
+**Fedora and other dnf systems:** download `hankomail-<version>-1.x86_64.rpm` and run
+`sudo dnf install ./hankomail-*.x86_64.rpm`.
 
-```bash
-sudo dnf install hankomail
-```
+To update an .rpm install, download and install the new file; HankoMail
+tells you when one is out.
 
-**AppImage:** download [HankoMail-linux-x86_64.AppImage](https://packages.hankomail.app/latest/HankoMail-linux-x86_64.AppImage), make it executable and run it. It updates itself from inside the app.
+**AppImage:** download [HankoMail-linux-x86_64.AppImage](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-linux-x86_64.AppImage), make it executable and run it. It updates itself from inside the app.
 
 **Arch Linux and Manjaro:** [hankomail-bin](https://aur.archlinux.org/packages/hankomail-bin) on the AUR, for example `yay -S hankomail-bin`. It is maintained by the community, not by this project.
-
-The repositories are signed with the HankoMail key, fingerprint
-`8991 7136 148C 9676 F3A5 1B21 4B8A FB6E 4238 18E0`.
 
 ### Windows
 
 For 64-bit Windows 10 and 11. Tested on Windows 11.
 
-1. Download [HankoMail-windows-x64-setup.exe](https://packages.hankomail.app/latest/HankoMail-windows-x64-setup.exe) and run it.
+1. Download [HankoMail-windows-x64-setup.exe](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-windows-x64-setup.exe) and run it.
 2. The installer is not signed with a certificate yet, so Windows may show
    "Windows protected your PC": choose **More info**, then **Run anyway**.
 3. Follow the installer. It installs for your user only and needs no
@@ -116,7 +108,7 @@ HankoMail tells you when a new version is out and installs it for you.
 For all Macs, Apple silicon and Intel, with macOS 11 or later. Tested on
 macOS 14 with an Intel processor; not yet tried on Apple silicon.
 
-1. Download [HankoMail-macos-universal.dmg](https://packages.hankomail.app/latest/HankoMail-macos-universal.dmg), open it and drag HankoMail into Applications.
+1. Download [HankoMail-macos-universal.dmg](https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-macos-universal.dmg), open it and drag HankoMail into Applications.
 2. Open HankoMail. The app is not signed with an Apple certificate yet, so
    macOS refuses the first time ("cannot be opened because Apple cannot check
    it for malicious software"). Click **OK**.
@@ -128,8 +120,8 @@ xattr -cr /Applications/HankoMail.app
 
 HankoMail tells you when a new version is out and installs it for you.
 
-Checksums of the Windows and macOS files:
-[SHA256SUMS](https://packages.hankomail.app/latest/SHA256SUMS).
+Checksums of every file:
+[SHA256SUMS](https://github.com/mhosseinab/hanko-mail/releases/latest/download/SHA256SUMS).
 
 ### Build from source
 
@@ -333,13 +325,8 @@ to the server you entered, and nowhere else.
 
 Two requests go to the project itself, and both can be switched off:
 
-- **Anonymous usage count**, only if you choose it. Once a day the app sends
-  one request so the project can count how many people use it. It carries the
-  app version, the kind of package and system, and nothing that identifies you;
-  the server keeps only totals. It is off until you switch on "Count this
-  installation" in Settings → Storage & sync; nothing is sent before that.
 - **Looking for a new version**, on unless switched off. A few times a day the app downloads one small
-  public file from `packages.hankomail.app` that names the newest version. The
+  public file (`latest.json`) from this project's GitHub releases that names the newest version. The
   request carries nothing about you or your computer, not even the version you
   have. Switch it off with "Check automatically" in Settings → About HankoMail.
 
@@ -387,8 +374,6 @@ src-tauri/src/       engine (Rust); docs/engine-architecture.md says where code 
   db/                all the SQL, one file per concern
   parse.rs           reading and cleaning mail
   smtp.rs oauth/     sending, Google and Microsoft sign-in
-stats/               the usage counter (Cloudflare Worker)
-website/             hankomail.app (Astro)
 ```
 
 ## Tests

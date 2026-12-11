@@ -20,7 +20,7 @@ particular the engine refactor (`docs/plans/engine-refactor-*.md`, `docs/loop-co
 - `src/backend/generated.ts` regenerates byte for byte.
 - Event names and payloads; setting keys and stored values; the schema (`migrations/`).
 - Behaviour, including every security rule (sanitising, image blocking, link checks, masking).
-- `src/`, `stats/`, `website/`, CI workflows.
+- `src/`, CI workflows.
 
 ## Where things are
 

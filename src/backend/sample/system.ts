@@ -62,7 +62,7 @@ export const system: SystemApi = {
   },
 
   // Add ?update to the address to see the notice in the preview.
-  updateStatus: async () => (query().includes("update") || query().includes("screen=settings-about") ? { version: "0.3.0", notes: "Faster search and a new look for conversations.", how: "system", package: "deb" } : null),
+  updateStatus: async () => (query().includes("update") || query().includes("screen=settings-about") ? { version: "0.3.0", notes: "Faster search and a new look for conversations.", how: "download", package: "deb" } : null),
   checkUpdate: async () => null,
   installUpdate: async () => {},
   onUpdate: () => () => {},

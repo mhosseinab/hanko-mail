@@ -49,7 +49,6 @@ pub fn database_key(database: &std::path::Path) -> std::result::Result<String, S
     let keyring_error = |e: keyring::Error| {
         format!("HankoMail could not use the system keyring, which holds the key of its mail database: {e}")
     };
-    crate::app::adopt_old_secret("database-key");
     let entry =
         keyring::Entry::new(crate::KEYRING_SERVICE, "database-key").map_err(keyring_error)?;
     match entry.get_password() {

@@ -48,9 +48,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         chrono::Utc::now().timestamp(),
     )
     .map_err(|e| e.0)?;
-    // No welcome screens and no usage request during a benchmark.
+    // No welcome screens during a benchmark.
     db::set_setting(&conn, "onboarded", "yes").map_err(|e| e.0)?;
-    db::set_setting(&conn, "usage_stats", "off").map_err(|e| e.0)?;
     conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);")?;
     println!("{count} messages in {}", database.display());
     Ok(())

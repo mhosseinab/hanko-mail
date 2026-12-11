@@ -1,7 +1,6 @@
 /**
  * The fonts the app can be shown in. Inter ships with the app, so it looks the
  * same on every computer; "system" is whatever the desktop is set to use.
- * (An older "nunito" setting reads as Inter: that font is no longer shipped.)
  */
 type FontChoice = "inter" | "system";
 

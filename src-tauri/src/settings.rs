@@ -38,14 +38,8 @@ pub const NOTIFY_MUTED: &str = "notify_muted";
 pub const ONBOARDED: &str = "onboarded";
 pub const READING_PANE: &str = "reading_pane";
 pub const START_AT_LOGIN: &str = "start_at_login";
-pub const STATS_INSTALL_WEEK: &str = "stats_install_week";
-pub const STATS_LAST_DAY: &str = "stats_last_day";
-pub const STATS_LAST_MONTH: &str = "stats_last_month";
-pub const STATS_LAST_WEEK: &str = "stats_last_week";
 pub const TRAY_HINT_SHOWN: &str = "tray_hint_shown";
 pub const UPDATE_CHECK: &str = "update_check";
-pub const USAGE_CHOICE_KEPT: &str = "usage_choice_kept";
-pub const USAGE_STATS: &str = "usage_stats";
 
 /// A client ID or secret the user typed: trimmed, and blank counts as not entered.
 fn entered(value: Option<String>) -> Option<String> {
@@ -162,38 +156,6 @@ pub fn start_at_login_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "start_at_login")?.as_deref() != Some("off"))
 }
 
-pub fn stats_install_week(conn: &Connection) -> Result<Option<String>> {
-    db::get_setting(conn, "stats_install_week")
-}
-
-pub fn set_stats_install_week(conn: &Connection, value: &str) -> Result<()> {
-    db::set_setting(conn, "stats_install_week", value)
-}
-
-pub fn stats_last_day(conn: &Connection) -> Result<Option<String>> {
-    db::get_setting(conn, "stats_last_day")
-}
-
-pub fn set_stats_last_day(conn: &Connection, value: &str) -> Result<()> {
-    db::set_setting(conn, "stats_last_day", value)
-}
-
-pub fn stats_last_month(conn: &Connection) -> Result<Option<String>> {
-    db::get_setting(conn, "stats_last_month")
-}
-
-pub fn set_stats_last_month(conn: &Connection, value: &str) -> Result<()> {
-    db::set_setting(conn, "stats_last_month", value)
-}
-
-pub fn stats_last_week(conn: &Connection) -> Result<Option<String>> {
-    db::get_setting(conn, "stats_last_week")
-}
-
-pub fn set_stats_last_week(conn: &Connection, value: &str) -> Result<()> {
-    db::set_setting(conn, "stats_last_week", value)
-}
-
 /// Whether the tray hint has been shown once.
 pub fn tray_hint_shown(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "tray_hint_shown")?.is_some())
@@ -206,29 +168,6 @@ pub fn set_tray_hint_shown(conn: &Connection) -> Result<()> {
 /// On unless the user switched it off.
 pub fn update_check_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "update_check")?.as_deref() != Some("off"))
-}
-
-/// Whether the one-time carry-over of the earlier usage-count default has run.
-pub fn usage_choice_kept(conn: &Connection) -> Result<bool> {
-    Ok(db::get_setting(conn, "usage_choice_kept")?.is_some())
-}
-
-pub fn set_usage_choice_kept(conn: &Connection) -> Result<()> {
-    db::set_setting(conn, "usage_choice_kept", "yes")
-}
-
-/// Whether the user has chosen at all, yes or no.
-pub fn usage_stats_chosen(conn: &Connection) -> Result<bool> {
-    Ok(db::get_setting(conn, "usage_stats")?.is_some())
-}
-
-/// Off unless the user said yes.
-pub fn usage_stats_on(conn: &Connection) -> Result<bool> {
-    Ok(db::get_setting(conn, "usage_stats")?.as_deref() == Some("on"))
-}
-
-pub fn set_usage_stats_on(conn: &Connection) -> Result<()> {
-    db::set_setting(conn, "usage_stats", "on")
 }
 
 #[cfg(test)]
@@ -285,14 +224,8 @@ mod tests {
             ONBOARDED,
             READING_PANE,
             START_AT_LOGIN,
-            STATS_INSTALL_WEEK,
-            STATS_LAST_DAY,
-            STATS_LAST_MONTH,
-            STATS_LAST_WEEK,
             TRAY_HINT_SHOWN,
             UPDATE_CHECK,
-            USAGE_CHOICE_KEPT,
-            USAGE_STATS,
         ];
         let snapshot = include_str!("../tests/contract/settings.txt");
         let mut keys: Vec<&str> = snapshot.lines().filter(|k| !k.contains('{')).collect();
@@ -337,48 +270,14 @@ mod tests {
     }
 
     #[test]
-    fn usage_stats_only_on_a_yes() {
-        let conn = conn();
-        assert!(!usage_stats_on(&conn).unwrap());
-        assert!(!usage_stats_chosen(&conn).unwrap());
-        put(&conn, USAGE_STATS, "off");
-        assert!(!usage_stats_on(&conn).unwrap());
-        assert!(usage_stats_chosen(&conn).unwrap());
-        put(&conn, USAGE_STATS, "maybe");
-        assert!(!usage_stats_on(&conn).unwrap());
-        set_usage_stats_on(&conn).unwrap();
-        assert!(usage_stats_on(&conn).unwrap());
-    }
-
-    #[test]
     fn flags_that_only_exist_once_set() {
         let conn = conn();
-        assert!(!usage_choice_kept(&conn).unwrap());
         assert!(!tray_hint_shown(&conn).unwrap());
-        set_usage_choice_kept(&conn).unwrap();
         set_tray_hint_shown(&conn).unwrap();
-        assert!(usage_choice_kept(&conn).unwrap());
         assert!(tray_hint_shown(&conn).unwrap());
         // Any stored value counts, not only "yes".
         put(&conn, TRAY_HINT_SHOWN, "whatever");
         assert!(tray_hint_shown(&conn).unwrap());
-    }
-
-    #[test]
-    fn stats_texts_round_trip_and_start_absent() {
-        let conn = conn();
-        assert_eq!(stats_last_day(&conn).unwrap(), None);
-        assert_eq!(stats_last_week(&conn).unwrap(), None);
-        assert_eq!(stats_last_month(&conn).unwrap(), None);
-        assert_eq!(stats_install_week(&conn).unwrap(), None);
-        set_stats_last_day(&conn, "d").unwrap();
-        set_stats_last_week(&conn, "w").unwrap();
-        set_stats_last_month(&conn, "m").unwrap();
-        set_stats_install_week(&conn, "i").unwrap();
-        assert_eq!(stats_last_day(&conn).unwrap().as_deref(), Some("d"));
-        assert_eq!(stats_last_week(&conn).unwrap().as_deref(), Some("w"));
-        assert_eq!(stats_last_month(&conn).unwrap().as_deref(), Some("m"));
-        assert_eq!(stats_install_week(&conn).unwrap().as_deref(), Some("i"));
     }
 
     #[test]

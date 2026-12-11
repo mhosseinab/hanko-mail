@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 use crate::error::{Error, Result};
 use crate::events::Events;
 use crate::state::AppState;
-use crate::{app, now, settings, stats, store, updates};
+use crate::{app, now, settings, store, updates};
 
 #[derive(Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
@@ -83,47 +83,6 @@ fn web_link(url: &str) -> Result<reqwest::Url> {
     Ok(parsed)
 }
 
-/// Send today's anonymous usage request if it has not gone out yet (see stats.rs).
-/// Called often; tries a few minutes after start and then at most once an hour.
-pub fn count_usage(app: &AppHandle) {
-    static NEXT_TRY: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
-    use std::sync::atomic::Ordering::Relaxed;
-    if NEXT_TRY.load(Relaxed) == 0 {
-        // Within the first 30 seconds: not at the very moment of starting, and not at the same second for everyone.
-        let mut random = [0u8; 2];
-        let _ = getrandom::fill(&mut random);
-        NEXT_TRY.store(
-            now() + 10 + i64::from(u16::from_le_bytes(random)) % 20,
-            Relaxed,
-        );
-    }
-    if now() < NEXT_TRY.load(Relaxed) {
-        return;
-    }
-    NEXT_TRY.store(now() + 3600, Relaxed);
-    let state = app.state::<AppState>();
-    let ping = {
-        let conn = state.conn();
-        if !stats::enabled(&conn) {
-            return;
-        }
-        match stats::next(
-            &conn,
-            chrono::Utc::now(),
-            &app.package_info().version.to_string(),
-        ) {
-            Ok(Some(ping)) => ping,
-            _ => return,
-        }
-    };
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        if stats::send(&ping).await.is_ok() {
-            let _ = stats::record(&app.state::<AppState>().conn(), &ping, chrono::Utc::now());
-        }
-    });
-}
-
 /// Look for a newer version: shortly after starting, then every six hours. Off when the
 /// user switched the check off, and in development builds. `now` skips the timetable.
 pub fn look_for_update(app: &AppHandle, forced: bool) {
@@ -177,13 +136,13 @@ pub async fn check_update(app: AppHandle) -> Result<Option<updates::Available>> 
 }
 
 /// Download the newer version, check its signature, install it and start it.
-/// Only for installations the app updates itself; apt and dnf do their own.
+/// Only for installations the app updates itself (AppImage, Windows, macOS).
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<()> {
     use tauri_plugin_updater::UpdaterExt;
-    if updates::how(&stats::package_kind()) != "install" {
+    if updates::how(&updates::package_kind()) != "install" {
         return Err(Error(
-            "This copy of HankoMail is updated by your system, not by the app.".into(),
+            "This copy of HankoMail cannot update itself: download the new version from the releases page.".into(),
         ));
     }
     let failed =

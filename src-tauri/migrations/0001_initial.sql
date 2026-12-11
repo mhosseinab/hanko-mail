@@ -1,4 +1,4 @@
--- HankoMail schema, version 1. See PLAN.md section 3.
+-- HankoMail schema.
 -- Secrets (passwords, OAuth tokens) are never stored here; they live in the system keyring.
 -- Dates are Unix seconds (UTC).
 
@@ -53,18 +53,21 @@ CREATE TABLE messages (
   has_attachment INTEGER NOT NULL DEFAULT 0,
   snoozed_until INTEGER,
   categories    TEXT NOT NULL DEFAULT '[]'
-);
+, thread_key TEXT, to_addresses TEXT NOT NULL DEFAULT '', cc_addresses TEXT NOT NULL DEFAULT '', auth TEXT, unsubscribe TEXT NOT NULL DEFAULT '');
+
 CREATE INDEX messages_by_date ON messages (account_id, date DESC);
+
 CREATE INDEX messages_by_thread ON messages (thread_id);
+
 CREATE INDEX messages_by_message_id ON messages (message_id);
 
--- A message can sit in several folders (Gmail labels); one row per placement.
 CREATE TABLE message_folders (
   message_id    INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
   folder_id     INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
-  uid           INTEGER,         -- server UID in that folder (IMAP) or NULL (POP3, local)
+  uid           INTEGER, date INTEGER NOT NULL DEFAULT 0,         -- server UID in that folder (IMAP) or NULL (POP3, local)
   PRIMARY KEY (message_id, folder_id)
 );
+
 CREATE INDEX message_folders_by_folder ON message_folders (folder_id, uid);
 
 CREATE TABLE bodies (
@@ -82,6 +85,7 @@ CREATE TABLE attachments (
   content_id    TEXT,
   cache_path    TEXT             -- set once downloaded
 );
+
 CREATE INDEX attachments_by_message ON attachments (message_id);
 
 CREATE TABLE contacts (
@@ -96,7 +100,7 @@ CREATE TABLE signatures (
   name          TEXT NOT NULL,
   html          TEXT NOT NULL DEFAULT '',
   plain         TEXT NOT NULL DEFAULT ''
-);
+, layout TEXT NOT NULL DEFAULT 'text', image TEXT NOT NULL DEFAULT '', raw_html INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE signature_defaults (
   account_id    INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
@@ -120,9 +124,8 @@ CREATE TABLE outbox (
   send_after    INTEGER NOT NULL DEFAULT 0,
   attempts      INTEGER NOT NULL DEFAULT 0,
   last_error    TEXT
-);
+, mail_from TEXT NOT NULL DEFAULT '', recipients TEXT NOT NULL DEFAULT '[]', to_list TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '');
 
--- Server operations waiting to be replayed (move, flag, delete).
 CREATE TABLE pending_ops (
   id            INTEGER PRIMARY KEY,
   account_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -130,18 +133,71 @@ CREATE TABLE pending_ops (
   payload       TEXT NOT NULL DEFAULT '{}',
   attempts      INTEGER NOT NULL DEFAULT 0,
   last_error    TEXT
-);
+, not_before INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE settings (
   key           TEXT PRIMARY KEY,
   value         TEXT NOT NULL
 );
 
--- Full-text index; rowid is messages.id. Kept in step by the sync code.
 CREATE VIRTUAL TABLE search_index USING fts5 (
   subject, sender, recipients, body,
   tokenize = 'unicode61 remove_diacritics 2'
 );
+
 CREATE TRIGGER messages_delete_search AFTER DELETE ON messages BEGIN
   DELETE FROM search_index WHERE rowid = old.id;
 END;
+
+CREATE INDEX messages_by_thread_key ON messages (account_id, thread_key);
+
+CREATE TABLE drafts (
+  id            INTEGER PRIMARY KEY,
+  account_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  content       TEXT NOT NULL,
+  updated_at    INTEGER NOT NULL
+, message_id TEXT);
+
+CREATE TABLE picked_files (
+  path          TEXT PRIMARY KEY
+, picked_at INTEGER NOT NULL DEFAULT 0);
+
+CREATE INDEX message_folders_by_date ON message_folders (folder_id, date DESC, message_id DESC);
+
+CREATE INDEX messages_unread ON messages (id) WHERE unread = 1;
+
+CREATE INDEX messages_pinned ON messages (id) WHERE pinned = 1;
+
+CREATE INDEX messages_snoozed ON messages (snoozed_until) WHERE snoozed_until IS NOT NULL;
+
+CREATE TABLE ai_requests (
+  id            INTEGER PRIMARY KEY,
+  at            INTEGER NOT NULL,            -- Unix seconds, UTC
+  kind          TEXT NOT NULL,               -- 'summary', 'reply', 'draft', 'rewrite' or 'ask'
+  subject       TEXT NOT NULL DEFAULT '',    -- what it was about, for the list in Settings
+  host          TEXT NOT NULL DEFAULT '',    -- the server it went to; empty when held back
+  result        TEXT NOT NULL CHECK (result IN ('sent', 'held')),
+  reason        TEXT NOT NULL DEFAULT '',    -- why it was held back
+  sent_text     TEXT NOT NULL DEFAULT ''     -- exactly what left this computer
+, took_ms INTEGER, model TEXT NOT NULL DEFAULT '');
+
+CREATE INDEX ai_requests_by_time ON ai_requests (at);
+
+CREATE TABLE ai_summaries (
+  message_id    INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+  text          TEXT NOT NULL,
+  request_id    INTEGER NOT NULL             -- the ai_requests row, which may be gone after 30 days
+);
+
+CREATE TABLE contact_notes (
+  address       TEXT PRIMARY KEY,            -- lowercased
+  notes         TEXT NOT NULL DEFAULT '[]'   -- JSON array of text, in the user's order
+);
+
+CREATE TABLE labels (
+  name     TEXT PRIMARY KEY COLLATE NOCASE,
+  colour   TEXT NOT NULL DEFAULT 'muted',
+  position INTEGER NOT NULL DEFAULT 0,
+  -- Listed in the navigation's Labels group. A label made in the label picker is.
+  in_nav   INTEGER NOT NULL DEFAULT 1
+);

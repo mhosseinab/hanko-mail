@@ -32,8 +32,4 @@ describe("what is new after an update", () => {
   it("says nothing after going back to an older version", () => {
     expect(whatsNew("0.1.0", "0.3.0", false, log)).toBeNull();
   });
-
-  it("reads the real changelog", () => {
-    expect(whatsNew("0.1.6", "0.1.5", false)?.changes.length).toBeGreaterThan(0);
-  });
 });

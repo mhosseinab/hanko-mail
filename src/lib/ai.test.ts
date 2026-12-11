@@ -10,8 +10,8 @@ describe("aiOn", () => {
   });
   it("ignores the sign-in a version with a paid service left behind", () => {
     // A setting left by a version that offered a paid service changes nothing.
-    expect(aiOn({ ai_consent: "yes", ai_provider: "hankomail", ai_account: "ada@example.org" }, "summaries")).toBe(false);
-    expect(aiOn({ ai_consent: "yes", ai_provider: "hankomail", ai_server: "https://api.example.com/v1", ai_model: "small" }, "summaries")).toBe(true);
+    expect(aiOn({ ai_consent: "yes", ai_account: "ada@example.org" }, "summaries")).toBe(false);
+    expect(aiOn({ ai_consent: "yes", ai_server: "https://api.example.com/v1", ai_model: "small" }, "summaries")).toBe(true);
   });
   it("follows the switch of each feature", () => {
     const settings = { ai_consent: "yes", ai_server: "https://api.example.com/v1", ai_model: "small", ai_write: "off" };

@@ -22,11 +22,5 @@ notify_muted
 onboarded
 reading_pane
 start_at_login
-stats_install_week
-stats_last_day
-stats_last_month
-stats_last_week
 tray_hint_shown
 update_check
-usage_choice_kept
-usage_stats

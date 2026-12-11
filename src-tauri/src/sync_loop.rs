@@ -16,8 +16,6 @@ use crate::{db, network, settings, sync};
 
 /// Bodies downloaded between two header syncs, so new mail is never far behind.
 const BODIES_PER_ROUND: u32 = 400;
-/// Sender checks re-read between two header syncs.
-const HEADER_INFO_PER_ROUND: u32 = 4000;
 /// Waits between attempts after syncs failed in a row; the last is repeated. A wrong password
 /// must not be tried thousands of times a day: mail servers count failed sign-ins. It never
 /// stops trying, so a computer that was offline gets its mail back without being asked.
@@ -64,13 +62,8 @@ async fn sync_loop(
     loop {
         sync::run_ops(&state.db, &mut session, account_id).await?;
         sync::sync_headers(&state.db, &mut session, account_id, &notifier).await?;
-        // Sender checks of mail synced by an earlier version come before message text:
-        // they are small, and logos and warnings depend on them. Newest mail first.
-        let unread_headers =
-            sync::sync_header_info(&state.db, &mut session, account_id, HEADER_INFO_PER_ROUND)
-                .await?;
         // Which server's sender checks to believe is learned from the mailbox as a whole.
-        if db::learn_auth_server(&state.conn(), account_id)? || unread_headers > 0 {
+        if db::learn_auth_server(&state.conn(), account_id)? {
             sync::Notifier::changed(&notifier, account_id);
         }
         // "Keep message text for": 0 means everything, otherwise a number of days.
@@ -90,7 +83,7 @@ async fn sync_loop(
         )
         .await?;
         *failures = 0;
-        if left > 0 || unread_headers > 0 {
+        if left > 0 {
             continue;
         }
         sync::Notifier::progress(

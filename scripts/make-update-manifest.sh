@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Write latest.json: the small public file every HankoMail downloads to learn
+# Write latest.json: the small file, attached to each GitHub Release, that every HankoMail downloads to learn
 # whether a newer version exists (src-tauri/src/updates.rs), and that the in-app
 # updater reads to find the signed update for its system.
 #
@@ -17,7 +17,7 @@ fi
 version=$1
 dir=$(cd "$2" && pwd)
 out=$3
-base="https://packages.hankomail.app/releases/$version"
+base="https://github.com/mhosseinab/hanko-mail/releases/download/v$version"
 root=$(cd "$(dirname "$0")/.." && pwd)
 
 one() { # the single file matching a pattern, with its signature

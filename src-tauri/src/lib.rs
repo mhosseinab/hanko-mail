@@ -24,7 +24,6 @@ pub mod settings;
 mod signin;
 pub mod smtp;
 pub mod state;
-pub mod stats;
 pub mod store;
 pub mod sync;
 pub mod sync_loop;

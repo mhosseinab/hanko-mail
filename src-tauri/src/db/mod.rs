@@ -38,8 +38,7 @@ pub use folders::{
 };
 pub use mailbox::{
     adopt_placeholder, body_counts, delete_uids, drop_stale_placeholders, has_body, insert_message,
-    local_uids, location, missing_bodies, missing_header_info, save_body, set_header_info,
-    unsubscribe_info, without_body, NewMessage,
+    local_uids, location, missing_bodies, save_body, unsubscribe_info, without_body, NewMessage,
 };
 pub use messages::{
     delete_message, list_filtered, list_ids, list_messages, list_pinned, list_sorted,

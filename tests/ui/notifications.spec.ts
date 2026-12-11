@@ -22,14 +22,6 @@ test("notifications: each switch writes its setting", async ({ page }) => {
   await expect(sw("Show the sender and subject")).toBeDisabled();
 });
 
-test("storage: the usage count switch writes its setting", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto("/?screen=settings-storage&theme=light");
-  const before = await setting(page, "usage_stats");
-  await settings(page).getByRole("switch", { name: "Count this installation" }).click();
-  await expect.poll(() => setting(page, "usage_stats")).toBe(before === "on" ? "off" : "on");
-});
-
 test("what's new shows once per version, and again from About", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/?screen=inbox&theme=light&whatsnew");

@@ -10,7 +10,7 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     // The usage counter is a project of its own; their local databases change constantly.
-    watch: { ignored: ["**/src-tauri/**", "**/stats/**", "**/website/**"] },
+    watch: { ignored: ["**/src-tauri/**"] },
   },
   test: { environment: "node", include: ["src/**/*.test.ts", "src/**/*.test.tsx"] },
 });

@@ -1,21 +1,22 @@
 //! Knowing when a newer HankoMail exists, and installing it where the app can.
 //!
-//! Each release publishes one small public file, `latest.json`, with the newest
+//! Each GitHub Release carries one small file, `latest.json`, with the newest
 //! version. The app downloads it at most a few times a day. The request carries
 //! nothing about the user: no identifier, no version, no settings.
 //!
 //! What happens next depends on how HankoMail was installed:
-//! - apt or dnf: the system's own updates install it; the app only says so.
 //! - AppImage, Windows, macOS: the app can download and install the update itself.
 //!   The update must carry a signature made with the HankoMail update key, whose
 //!   public half is built into the app (tauri.conf.json), or it is refused.
-//! - anything else (run from a build folder): a link to the download page.
+//! - .deb: apt installs it from the flat repository on GitHub Releases; the app only says so.
+//! - anything else (.rpm, run from a build folder): a link to the releases page.
 
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 
-pub const MANIFEST: &str = "https://packages.hankomail.app/latest.json";
+pub const MANIFEST: &str =
+    "https://github.com/mhosseinab/hanko-mail/releases/latest/download/latest.json";
 
 /// What the interface shows when a newer version exists.
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -29,7 +30,7 @@ pub struct Available {
     pub version: String,
     /// One line about the release, or empty.
     pub notes: String,
-    /// "system" (apt or dnf installs it), "install" (the app can) or "download" (the download page).
+    /// "system" (apt installs it), "install" (the app can) or "download" (the releases page).
     #[cfg_attr(test, ts(type = "\"system\" | \"install\" | \"download\""))]
     pub how: &'static str,
     /// How it was installed: "deb", "rpm", "appimage", "dmg", "exe" or "other".
@@ -62,8 +63,8 @@ pub fn newer(latest: &str, current: &str) -> bool {
 /// How an installation of this kind gets a new version.
 pub fn how(package: &str) -> &'static str {
     match package {
-        "deb" | "rpm" => "system",
         "appimage" | "dmg" | "exe" => "install",
+        "deb" => "system",
         _ => "download",
     }
 }
@@ -93,7 +94,8 @@ pub async fn check(current: &str) -> Result<Option<Available>> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .user_agent("HankoMail")
-        .redirect(reqwest::redirect::Policy::none())
+        // GitHub answers the "latest" address with a redirect to the file itself.
+        .redirect(reqwest::redirect::Policy::limited(5))
         .build()?;
     let response = client.get(MANIFEST).send().await?;
     if !response.status().is_success() {
@@ -106,12 +108,83 @@ pub async fn check(current: &str) -> Result<Option<Available>> {
     if body.len() > 64 * 1024 {
         return Err(Error("The update check returned too much.".into()));
     }
-    Ok(read(&body, current, &crate::stats::package_kind()))
+    Ok(read(&body, current, &package_kind()))
+}
+
+/// How this copy was installed: "deb", "rpm", "appimage", "flatpak", "dmg", "exe" or "other".
+pub fn package_kind() -> String {
+    if cfg!(target_os = "macos") {
+        return "dmg".into();
+    }
+    if cfg!(target_os = "windows") {
+        return "exe".into();
+    }
+    let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let exe = std::env::current_exe()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    describe(
+        &release,
+        &exe,
+        std::env::var_os("APPIMAGE").is_some(),
+        std::path::Path::new("/.flatpak-info").exists(),
+    )
+}
+
+fn describe(os_release: &str, exe: &str, appimage: bool, flatpak: bool) -> String {
+    let field = |name: &str| {
+        os_release
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            .map(|value| value.trim().trim_matches('"').to_lowercase())
+            .unwrap_or_default()
+    };
+    let family = format!("{} {}", field("ID"), field("ID_LIKE"));
+    let pkg = if appimage {
+        "appimage"
+    } else if flatpak {
+        "flatpak"
+    } else if !exe.starts_with("/usr/") {
+        "other" // run from a build folder or unpacked by hand
+    } else if ["debian", "ubuntu"].iter().any(|f| family.contains(f)) {
+        "deb"
+    } else if ["fedora", "rhel", "suse", "centos"]
+        .iter()
+        .any(|f| family.contains(f))
+    {
+        "rpm"
+    } else {
+        "other"
+    };
+    pkg.to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_how_this_copy_was_installed() {
+        let ubuntu = "ID=ubuntu\nID_LIKE=debian\nVERSION_ID=\"24.04\"\n";
+        assert_eq!(describe(ubuntu, "/usr/bin/hankomail", false, false), "deb");
+        assert_eq!(
+            describe(ubuntu, "/home/someone/build/hankomail", false, false),
+            "other"
+        );
+        assert_eq!(
+            describe(ubuntu, "/tmp/.mount_x/usr/bin/hankomail", true, false),
+            "appimage"
+        );
+        assert_eq!(
+            describe("ID=fedora\n", "/usr/bin/hankomail", false, false),
+            "rpm"
+        );
+        assert_eq!(
+            describe("ID=arch\n", "/usr/bin/hankomail", false, false),
+            "other"
+        );
+        assert_eq!(describe("", "/usr/bin/hankomail", false, true), "flatpak");
+    }
 
     #[test]
     fn compares_versions_by_number() {
@@ -135,7 +208,7 @@ mod tests {
     #[test]
     fn each_kind_of_installation_updates_its_own_way() {
         assert_eq!(how("deb"), "system");
-        assert_eq!(how("rpm"), "system");
+        assert_eq!(how("rpm"), "download");
         assert_eq!(how("appimage"), "install");
         assert_eq!(how("exe"), "install");
         assert_eq!(how("dmg"), "install");
@@ -191,7 +264,7 @@ mod tests {
         for (platform, entry) in manifest["platforms"].as_object().unwrap() {
             let url = entry["url"].as_str().unwrap();
             assert!(
-                url.starts_with("https://packages.hankomail.app/releases/"),
+                url.starts_with("https://github.com/mhosseinab/hanko-mail/releases/download/"),
                 "{platform}: {url}"
             );
             if !checked.insert(url.to_string()) {

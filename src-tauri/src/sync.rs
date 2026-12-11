@@ -466,43 +466,6 @@ pub async fn fetch_bodies(
     Ok(())
 }
 
-/// Read the sender checks and unsubscribe options of mail synced before those
-/// were kept, newest first, in the background. Returns how many are still unread.
-pub async fn sync_header_info(
-    db: &Db,
-    session: &mut Session,
-    account_id: i64,
-    limit: u32,
-) -> Result<u32> {
-    let missing = db::missing_header_info(&db::lock(db), account_id, limit)?;
-    let mut by_folder: HashMap<&str, Vec<(i64, u32)>> = HashMap::new();
-    for (id, path, uid) in &missing {
-        by_folder
-            .entry(path.as_str())
-            .or_default()
-            .push((*id, *uid));
-    }
-    for (path, items) in by_folder {
-        session.select(path).await?;
-        for chunk in items.chunks(HEADER_CHUNK) {
-            let uids: Vec<u32> = chunk.iter().map(|i| i.1).collect();
-            let fetched =
-                imap::fetch(session, &imap::uid_set(&uids), "(UID BODY.PEEK[HEADER])").await?;
-            let found: HashMap<u32, (String, String)> = fetched
-                .iter()
-                .filter_map(|f| Some((f.uid?, parse::header_info(f.header()?))))
-                .collect();
-            let conn = db::lock(db);
-            for (id, uid) in chunk {
-                // A message the server no longer returns is marked as read too, so it is not asked for again.
-                let (auth, unsubscribe) = found.get(uid).cloned().unwrap_or_default();
-                db::set_header_info(&conn, *id, &auth, &unsubscribe)?;
-            }
-        }
-    }
-    Ok(db::missing_header_info(&db::lock(db), account_id, 1)?.len() as u32)
-}
-
 /// Make sure one message's body is stored, fetching it if needed.
 pub async fn ensure_body(db: &Db, session: &mut Session, message_id: i64) -> Result<()> {
     let location = {

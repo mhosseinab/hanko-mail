@@ -20,7 +20,7 @@ if pgrep -x hankomail >/dev/null; then echo "Close HankoMail first." >&2; exit 1
 data=$(mktemp -d)
 trap 'pkill -x hankomail 2>/dev/null || true; rm -rf "$data"' EXIT
 (cd "$root/src-tauri" && cargo run --quiet --release --example make_bench_data -- "$data" "$count")
-export XDG_DATA_HOME="$data" HANKOMAIL_NO_STATS=1
+export XDG_DATA_HOME="$data"
 
 # Every process the app started: itself and the web view's helpers.
 tree() { local pid=$1; echo "$pid"; for child in $(pgrep -P "$pid" || true); do tree "$child"; done; }

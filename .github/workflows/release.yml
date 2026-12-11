@@ -1,9 +1,9 @@
 name: Release
 
-# A tag such as v0.2.0 builds HankoMail for Linux, Windows and macOS, publishes a
-# GitHub Release, updates the apt and rpm repositories at packages.hankomail.app,
-# and publishes the signed update files and latest.json that tell every
-# installed copy a new version exists.
+# A tag such as v0.2.0 builds HankoMail for Linux, Windows and macOS and publishes
+# everything as a GitHub Release: the installers, SHA256SUMS, the signed update
+# files with latest.json, which the in-app updater reads from the latest release,
+# and the index files of a flat apt repository, which apt reads the same way.
 # Setup (secrets, variables, signing key): docs/packaging.md
 
 on:
@@ -14,7 +14,7 @@ on:
 # Nothing is granted by default; each job asks for what it needs.
 permissions: {}
 
-# Two releases must not rewrite the repositories at the same time.
+# Two releases must not publish at the same time.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -29,7 +29,6 @@ jobs:
     permissions:
       contents: read
     env:
-      HANKOMAIL_NO_STATS: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -418,25 +417,16 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # Publishes what the build jobs produced. It holds the package repository key and
-  # the storage token, not the update key: the update signatures arrive ready-made
-  # from the job above. It runs only this repository's own scripts.
+  # Publishes what the build jobs produced as a GitHub Release. It holds no signing
+  # key: the update signatures arrive ready-made from the job above.
   publish:
     needs: [build-linux, package-windows, build-macos, sign-updates]
     runs-on: ubuntu-22.04
     environment: release
     permissions:
       contents: write
-    env:
-      HANKOMAIL_GPG_KEY: ${{ vars.GPG_KEY_ID }}
-      R2_BUCKET: ${{ vars.R2_BUCKET }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Install packaging tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y rpm createrepo-c apt-utils
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -466,90 +456,42 @@ jobs:
             mv "signatures/$(basename "$file").sig" "$file.sig"
           done
 
-      - name: Import the package repository key
+      - name: Import the apt signing key
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
         run: |
           printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
-          gpg --batch --list-secret-keys "$HANKOMAIL_GPG_KEY"
+          gpg --batch --list-secret-keys "${{ vars.GPG_KEY_ID }}"
 
-      - name: Download the current repositories
+      # Packages, Release and InRelease beside the .deb turn the release into a flat
+      # apt repository at releases/latest/download/, so apt upgrades find new versions.
+      - name: Write the flat apt repository
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          HANKOMAIL_GPG_KEY: ${{ vars.GPG_KEY_ID }}
         run: |
-          # Only the apt and rpm repositories are needed; earlier releases stay in the bucket untouched.
-          mkdir -p site/apt site/rpm
-          aws s3 sync "s3://$R2_BUCKET/" site/ --endpoint-url "$R2_ENDPOINT" --no-progress \
-            --exclude "releases/*" --exclude "latest/*" --exclude "preview/*" --exclude "latest.json"
+          sudo apt-get update
+          sudo apt-get install -y apt-utils
+          scripts/make-flat-apt-repo.sh release
 
-      # Every package already in the bucket must come from an earlier release;
-      # otherwise the new indexes would vouch for a file someone planted there.
-      - name: Check what the bucket already holds
-        run: scripts/verify-repo.sh site
-
-      - name: Build the apt and rpm repositories
+      - name: Write latest.json
         run: |
-          scripts/make-apt-repo.sh release site/apt
-          scripts/make-rpm-repo.sh release site/rpm
-          cp site/apt/key.gpg site/apt/key.asc site/
-
-      - name: Lay out this release and the version file
-        run: |
-          version=${GITHUB_REF_NAME#v}
-          mkdir -p "site/releases/$version" site/latest
-          cp release/*.AppImage release/*.exe release/*.dmg release/*.app.tar.gz release/*.sig release/SHA256SUMS "site/releases/$version/"
-          # Addresses that stay the same from release to release, for the download page.
-          cp release/*.AppImage site/latest/HankoMail-linux-x86_64.AppImage
-          cp release/*-setup.exe site/latest/HankoMail-windows-x64-setup.exe
-          cp release/*.dmg site/latest/HankoMail-macos-universal.dmg
-          cp release/SHA256SUMS site/latest/SHA256SUMS
-          scripts/make-update-manifest.sh "$version" release site/latest.json
-          cat site/latest.json
+          scripts/make-update-manifest.sh "${GITHUB_REF_NAME#v}" release release/latest.json
+          cat release/latest.json
 
       - name: Create the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          files=(release/*.deb release/*.rpm release/*.AppImage release/*.exe release/*.dmg \
+                 release/*.app.tar.gz release/*.sig release/latest.json release/SHA256SUMS \
+                 release/Packages release/Packages.gz release/Release release/InRelease \
+                 release/Release.gpg release/hankomail.gpg)
           # Safe to run again: a rerun after a failed upload finds the release already there.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" --clobber \
-              release/*.deb release/*.rpm release/*.AppImage release/*.exe release/*.dmg release/SHA256SUMS
+            gh release upload "$GITHUB_REF_NAME" --clobber "${files[@]}"
           else
             gh release create "$GITHUB_REF_NAME" \
               --title "HankoMail ${GITHUB_REF_NAME#v}" \
               --generate-notes \
-              release/*.deb release/*.rpm release/*.AppImage release/*.exe release/*.dmg release/SHA256SUMS
+              "${files[@]}"
           fi
-
-      - name: Upload the repositories
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_DEFAULT_REGION: auto
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
-          R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
-        run: |
-          # The storage service sometimes times out on a large file: try each step up to four times.
-          retry() {
-            for attempt in 1 2 3 4; do
-              "$@" && return 0
-              echo "::warning::attempt $attempt failed: $1 $2 $3"
-              sleep $((attempt * 20))
-            done
-            return 1
-          }
-          # Packages first, indexes and the version file last, so nothing names a file that is not there yet.
-          retry aws s3 sync site/ "s3://$R2_BUCKET/" --endpoint-url "$R2_ENDPOINT" --no-progress \
-            --exclude "apt/dists/*" --exclude "rpm/repodata/*" --exclude "latest.json"
-          retry aws s3 sync site/apt/dists/ "s3://$R2_BUCKET/apt/dists/" --endpoint-url "$R2_ENDPOINT" --no-progress \
-            --cache-control "max-age=300"
-          retry aws s3 sync site/rpm/repodata/ "s3://$R2_BUCKET/rpm/repodata/" --endpoint-url "$R2_ENDPOINT" --no-progress \
-            --cache-control "max-age=300" --delete
-          retry aws s3 cp site/latest.json "s3://$R2_BUCKET/latest.json" --endpoint-url "$R2_ENDPOINT" --no-progress \
-            --cache-control "max-age=300" --content-type "application/json"

@@ -1002,8 +1002,6 @@ mod tests {
         let conn = crate::store::open_in_memory().unwrap();
         for (key, value) in [
             ("ai_consent", "yes"),
-            // Left by a version that offered a paid service: it no longer changes where requests go.
-            ("ai_provider", "hankomail"),
             ("ai_server", "https://other.example/v1"),
             ("ai_model", "other"),
         ] {

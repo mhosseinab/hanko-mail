@@ -32,7 +32,7 @@ Your concern: the tests still hold the engine to what it did before the step.
 - Sources of truth, read-only for you: `docs/plans/engine-refactor-implementation-steps.md`,
   `docs/plans/engine-refactor-plan.md`, `docs/loop-contract.md`, `src-tauri/CLAUDE.md`.
 - Behaviour does not change. Whole functions move; bodies are not rewritten unless the step says so.
-- Never edit: `src/`, `service/`, `stats/`, `website/`, `.github/`, `src-tauri/migrations/`, the
+- Never edit: `src/`, `service/`, `.github/`, `src-tauri/migrations/`, the
   root `CLAUDE.md`, `docs/plans/*`, `deny.toml`, `LICENSE`, `NOTICE`; never change Cargo.toml
   dependencies; never edit an existing test body (a moved test may change its `use` lines only).
 - No `git stash`, no force push, never push to `ui-refactor` or `main`.

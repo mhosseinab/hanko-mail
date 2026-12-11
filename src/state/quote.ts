@@ -57,7 +57,6 @@ export function replyDraft(m: MessageDetail): Draft {
     bcc: "",
     subject: prefixed("Re", m.subject),
     html: `<p></p>${quotedText(m)}`,
-    // Replies saved by earlier versions keep their quote here, apart from the text.
     quote: "",
     inReplyTo: m.messageIdHeader,
     references: [m.references, m.messageIdHeader].filter(Boolean).join(" ") || null,

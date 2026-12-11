@@ -1,5 +1,5 @@
 /** Where the source code lives. */
-export const REPOSITORY = "https://github.com/mhosseinab/hankomail";
+export const REPOSITORY = "https://github.com/mhosseinab/hanko-mail";
 
-/** What the daily usage count is and how to switch it off. */
-export const PRIVACY_PAGE = "https://hankomail.app/privacy";
+/** What HankoMail stores and sends. */
+export const PRIVACY_PAGE = `${REPOSITORY}/blob/main/PRIVACY.md`;

@@ -4,14 +4,14 @@ PackageIdentifier: HankoMail.HankoMail
 PackageVersion: 0.1.12
 PackageLocale: en-US
 Publisher: The HankoMail authors
-PublisherUrl: https://hankomail.app
-PublisherSupportUrl: https://github.com/mhosseinab/hankomail/issues
-PrivacyUrl: https://hankomail.app/privacy/
+PublisherUrl: https://github.com/mhosseinab/hanko-mail
+PublisherSupportUrl: https://github.com/mhosseinab/hanko-mail/issues
+PrivacyUrl: https://github.com/mhosseinab/hanko-mail/blob/main/PRIVACY.md
 Author: The HankoMail authors
 PackageName: HankoMail
-PackageUrl: https://hankomail.app
+PackageUrl: https://github.com/mhosseinab/hanko-mail
 License: GPL-3.0-or-later
-LicenseUrl: https://github.com/mhosseinab/hankomail/blob/main/LICENSE
+LicenseUrl: https://github.com/mhosseinab/hanko-mail/blob/main/LICENSE
 ShortDescription: A modern, fast, privacy-first email client that keeps your mail on your computer.
 Description: HankoMail is a free, open-source email client for Gmail and any IMAP account. It keeps your mail in an encrypted database on your own computer, searches it in milliseconds, removes trackers and warns about suspicious messages.
 Moniker: hankomail
@@ -23,6 +23,6 @@ Tags:
 - mail
 - open-source
 - privacy
-ReleaseNotesUrl: https://github.com/mhosseinab/hankomail/releases/tag/v0.1.12
+ReleaseNotesUrl: https://github.com/mhosseinab/hanko-mail/releases/tag/v0.1.12
 ManifestType: defaultLocale
 ManifestVersion: 1.28.0

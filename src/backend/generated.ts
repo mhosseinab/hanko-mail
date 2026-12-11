@@ -414,7 +414,7 @@ export type UpdateAvailable = { version: string,
  */
 notes: string, 
 /**
- * "system" (apt or dnf installs it), "install" (the app can) or "download" (the download page).
+ * "system" (apt installs it), "install" (the app can) or "download" (the releases page).
  */
 how: "system" | "install" | "download", 
 /**

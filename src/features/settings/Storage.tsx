@@ -4,7 +4,6 @@ import { SettingsPage } from "../../patterns/SettingsPage";
 import { useApp } from "../../state";
 import { Button } from "../../ui/Button";
 import { SettingRow } from "../../ui/SettingRow";
-import { Switch } from "../../ui/Switch";
 import { Tag } from "../../ui/Tag";
 import type { AppInfo } from "../../types";
 import { statusOf } from "./AccountList";
@@ -37,11 +36,6 @@ export function Storage({ nodes = false }: { nodes?: boolean }) {
             </SettingRow>
           );
         })}
-      </Card>
-      <Card caption="Usage count" node={n("29:3159")}>
-        <SettingRow title="Count this installation" description="One anonymous request a day, so the project knows how many people use it. No identifier and nothing about your mail." node={n("29:3162")}>
-          <Switch label="Count this installation" checked={s.settings.usage_stats === "on"} onChange={(v) => void s.setSetting("usage_stats", v ? "on" : "off")} />
-        </SettingRow>
       </Card>
     </SettingsPage>
   );

@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=src/backend/generated.ts
 before=$(mktemp)
-trap 'rm -f "$before"' EXIT
+trap '[ -f "$out" ] || cp "$before" "$out"; rm -f "$before"' EXIT
 [ -f "$out" ] && cp "$out" "$before"
 rm -f "$out"
 # Run from src-tauri: its .cargo/config.toml sets where ts-rs writes.
