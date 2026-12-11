@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/cover.png" alt="HankoMail: mail that stays yours. A private, open-source email client that writes with you, built with Rust and React.">
-</p>
-
 # HankoMail
 
 **Bring your own AI to your mail.** Plug in any model, one running on your computer
@@ -23,13 +19,7 @@ starts in about half a second.
 **If you like it, please star it.** It is the simplest way to help the project
 get found.
 
-| Light                                            | Dark                                                |
-| ------------------------------------------------ | --------------------------------------------------- |
-| ![The inbox with a message open](docs/inbox.png) | ![The inbox in the dark theme](docs/inbox-dark.png) |
-
 ## Bring your own AI
-
-<img src="docs/features/ai.jpg" width="720" alt="A reply being written: a suggested shorter rewrite with Use draft, Try again and Discard.">
 
 |               |                                                                                               |
 | ------------- | --------------------------------------------------------------------------------------------- |
@@ -205,98 +195,41 @@ build variables, consent requirements and testing.
 
 ## Features
 
-<table>
-<tr>
-<td width="46%"><img src="docs/features/ai.jpg" alt="A suggested shorter rewrite of a reply, with Use draft, Try again and Discard."></td>
-<td>
-
 **Writes with you**
 
 "Write for me" turns a few words into a reply or a new mail. Select text to have it rewritten, and see the change before you keep it. "Summarise" puts a long conversation into a few lines. Optional, with a model of your own, and every request is listed with the exact text that was sent.
-
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/accounts.png" alt="The sidebar with All inboxes and three accounts"></td>
-<td>
 
 **All your accounts, one inbox**
 
 Gmail and any IMAP account side by side. "All inboxes" shows every account's mail together; star the folders you use most to keep them at the top.
 
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/search.png" alt="A question typed in search: an answer from the mail with its sources, and the matching messages below"></td>
-<td>
-
 **Search that reaches back years**
 
 Every message is indexed on your computer, however old. Narrow by account, attachment or date, or type `from:`, `subject:`, `has:attachment`, `before:2024-01-31`. Text that is not downloaded yet can be searched on the server.
-
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/phishing.png" alt="A message with a warning listing three reasons it is suspicious"></td>
-<td>
 
 **Warns you before you click**
 
 A message is flagged when your mail server could not confirm the sender, when the name claims to be a company the address does not belong to, when a link shows one site but leads to another, or when an address imitates a known one with look-alike letters. One click blocks the sender.
 
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/trackers.png" alt="A mailing with trackers removed and an Unsubscribe button"></td>
-<td>
-
 **Removes trackers, offers unsubscribe**
 
 Hidden images that report when you open a message are removed, and tracking codes are stripped from links. Pictures from the internet load only when you ask. Mailings get an Unsubscribe button that sends the request for you.
-
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/writing.png" alt="The composer with a message being written"></td>
-<td>
 
 **Write with less friction**
 
 Rich text, signatures (with a picture if you like), attachments, send later, and a few seconds to undo a send. Drafts are saved as you type and kept on the server. A quick reply box sits under every message.
 
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/organise.png" alt="The Move to picker with the folders of two accounts and the labels"></td>
-<td>
-
 **Keep on top of it**
 
 Archive, delete and snooze are one click. Move by menu or by dragging onto a folder, mark with colours, pin, flag, set rules for new mail, and undo any of it.
-
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/privacy.png" alt="Settings, AI privacy: what is never sent to a model"></td>
-<td>
 
 **Private, and you can check**
 
 Mail is stored in an encrypted database; passwords stay in the system keyring. Every protection has a switch, and the two requests HankoMail makes for itself, the daily usage count and the check for a new version, can both be switched off.
 
-</td>
-</tr>
-<tr>
-<td width="46%"><img src="docs/features/../welcome.png" alt="Adding an email account: Google, Microsoft or any other"></td>
-<td>
-
 **Set up in a minute**
 
 Choose Google or Microsoft and finish in your browser, or any other provider by IMAP and SMTP, with the servers filled in from the address. Light and dark themes, Inter or your system's font, four text sizes, and a tray icon that keeps new-mail notifications coming.
-
-</td>
-</tr>
-</table>
 
 ## Fast
 
@@ -418,8 +351,8 @@ HANKOMAIL_TEST_IMAP=127.0.0.1:3143 HANKOMAIL_TEST_SMTP=127.0.0.1:3025 cargo test
 ```
 
 `pnpm dev` runs the interface in a browser on sample mail, with no mail server
-and no desktop app. `node scripts/screenshots.mjs` takes every picture in this
-README from it, including the cover.
+and no desktop app. `node scripts/screenshots.mjs` takes screenshots of it, including
+the cover.
 
 ## Contributing
 
