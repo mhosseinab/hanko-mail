@@ -104,6 +104,17 @@ describe("browser account sign-in", () => {
     expect(add).toHaveBeenCalledWith(expect.objectContaining({ address: "person@gmail.com", password: "abcdefghijklmnop", imap: { host: "imap.gmail.com", port: 993, security: "tls", username: "person@gmail.com" } }));
   });
 
+  it("offers a Gmail app password even when this copy has Google sign-in", async () => {
+    providers.mockResolvedValue(["google", "microsoft"]);
+    await s().loadSetupProviders();
+    const add = vi.spyOn(backend, "addAccount").mockResolvedValue(account);
+    s().setSetupStep("gmail");
+    expect(s().setupStep).toBe("gmail");
+    fill({ address: "person@gmail.com", password: "abcd efgh ijkl mnop" });
+    await s().connectAccount();
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ address: "person@gmail.com", imap: expect.objectContaining({ host: "imap.gmail.com" }) }));
+  });
+
   it("waits for the provider list before a browser sign-in can start", async () => {
     const list = deferred<Provider[]>();
     providers.mockReturnValue(list.promise);

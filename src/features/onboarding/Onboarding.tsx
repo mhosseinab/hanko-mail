@@ -6,6 +6,7 @@ import { Button } from "../../ui/Button";
 import { ChoiceRow } from "../../ui/ChoiceRow";
 import { NoteLine } from "../../ui/NoteLine";
 import { Text } from "../../ui/Text";
+import { TextButton } from "../../ui/TextButton";
 import { AccountFields } from "./AccountFields";
 import { Field } from "../../ui/Field";
 import { Welcome } from "./Welcome";
@@ -43,6 +44,7 @@ function Choice() {
           <ChoiceRow key={step} sign={sign} title={title} text={offeredText(step, text, s.setupProviders)} disabled={!offered(step, s.setupProviders)} onClick={() => s.setSetupStep(step)} />
         ))}
       </div>
+      {s.setupProviders?.includes("google") && <div className="px-1"><TextButton link label="Use a Gmail app password" onClick={() => s.setSetupStep("gmail")} /></div>}
       {s.setupProvidersError && <Banner tone="danger" title="Sign-in options unavailable" text={s.setupProvidersError} action={{ label: "Try again", onClick: () => void s.loadSetupProviders() }} />}
       {s.setupProviders && !s.setupProviders.includes("microsoft") && (
         <Banner tone="info" title="Microsoft sign-in is not set up in this copy" text="Outlook and Microsoft 365 accept only Microsoft's own sign-in." action={{ label: "Set up in Settings", onClick: () => s.setDialog("settings", "accounts") }} />
@@ -67,7 +69,7 @@ function SignIn() {
   const browser = step === "google" || step === "microsoft" ? PROVIDER_NAME[step] : null;
   const gmail = step === "gmail";
   const title = browser ? `Sign in with ${browser}` : gmail ? "Add your Gmail account" : s.accounts.length > 0 ? "Add another email account" : "Add your email account";
-  const text = browser ? `Your browser opens ${browser}'s sign-in page. Your address and name come from there.` : gmail ? "This copy has no Google sign-in. Create an app password in your Google account and paste it here." : "For any provider that offers IMAP and SMTP.";
+  const text = browser ? `Your browser opens ${browser}'s sign-in page. Your address and name come from there.` : gmail ? "Turn on 2-Step Verification, create an app password at myaccount.google.com/apppasswords and paste it here." : "For any provider that offers IMAP and SMTP.";
   const waiting = s.setupWaiting;
   let below: ReactNode = null;
   if (waiting)

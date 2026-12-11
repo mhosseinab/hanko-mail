@@ -74,3 +74,12 @@ test("onboarding: leaving the set-up cancels its own waiting sign-in", async ({ 
   await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { setDialog: (d: null) => void } } } }).hankomail.store.getState().setDialog(null));
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).cancelled.length)).toBe(1);
 });
+
+test("onboarding: Gmail with an app password is offered beside Google sign-in", async ({ page }) => {
+  await open(page);
+  await expect(page.getByRole("button", { name: /Add Google account/ })).toBeEnabled();
+  await page.getByRole("button", { name: "Use a Gmail app password" }).click();
+  await expect(page.getByRole("heading", { name: "Add your Gmail account" })).toBeVisible();
+  await expect(page.getByLabel("App password")).toBeVisible();
+  await expect(page.getByLabel("Incoming server (IMAP)")).toHaveCount(0);
+});
