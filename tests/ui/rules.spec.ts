@@ -24,18 +24,23 @@ test("rules: every condition and action kind can be created, saved and reloaded"
   for (const [i, c] of CASES.entries()) {
     await settings(page).getByRole("button", { name: "New rule" }).click();
     await settings(page).getByRole("textbox", { name: "Name" }).fill(`Rule ${i}`);
-    await settings(page).getByRole("combobox", { name: "When" }).selectOption({ label: c.when });
+    await settings(page).getByRole("button", { name: "When" }).click();
+    await page.getByRole("menuitem", { name: c.when, exact: true }).click();
     const first = c.when === "From and subject" ? "From contains" : "Text";
     await settings(page).getByRole("textbox", { name: first }).fill(`x${i + 1}.example`);
     if (c.when === "From and subject") await settings(page).getByRole("textbox", { name: "Subject contains" }).fill("invoice");
-    await settings(page).getByRole("combobox", { name: "Then" }).selectOption({ label: c.action });
+    await settings(page).getByRole("button", { name: "Then" }).click();
+    await page.getByRole("menuitem", { name: c.action, exact: true }).click();
     if (c.target && c.action === "Move to folder") {
       await settings(page).getByRole("button", { name: "Folder" }).click();
       // The folders are grouped under their account, as in Move to.
       const picker = page.getByRole("dialog", { name: "Folder" });
       await expect(picker.getByText(/^Personal · /)).toBeVisible();
       await picker.getByRole("menuitem", { name: c.target }).first().click();
-    } else if (c.target) await settings(page).getByRole("combobox", { name: "Label" }).selectOption(c.target);
+    } else if (c.target) {
+      await settings(page).getByRole("button", { name: "Label" }).click();
+      await page.getByRole("menuitem", { name: c.target, exact: true }).click();
+    }
     await settings(page).getByRole("button", { name: "Save rule" }).click();
     await expect(settings(page).getByText(`Rule ${i}`, { exact: true })).toBeVisible();
   }
@@ -46,6 +51,6 @@ test("rules: every condition and action kind can be created, saved and reloaded"
   }
   // Reloaded into the form unchanged.
   await settings(page).getByRole("button", { name: "Edit" }).nth(stored.findIndex((x) => x.name === "Rule 2")).click();
-  await expect(settings(page).getByRole("combobox", { name: "When" })).toHaveValue("both");
+  await expect(settings(page).getByRole("button", { name: "When" })).toHaveText("From and subject");
   await expect(settings(page).getByRole("textbox", { name: "Subject contains" })).toHaveValue("invoice");
 });

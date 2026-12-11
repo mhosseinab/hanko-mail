@@ -99,5 +99,6 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       {children}
     </div>
   );
-  return inline ? box : createPortal(box, document.body);
+  // Inside a modal window the rest of the page is inert and drawn below it, so it opens there.
+  return inline ? box : createPortal(box, anchor.current?.closest("dialog") ?? document.body);
 }

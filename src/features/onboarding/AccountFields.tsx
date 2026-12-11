@@ -3,35 +3,30 @@ import { useApp } from "../../state";
 import { withAddress, withIncoming, withSecurity, type ServerForm } from "../../lib/setup";
 import { isOnThisComputer } from "../../lib/servers";
 import { Field } from "../../ui/Field";
-import { Select } from "../../ui/Select";
 import { FOCUS } from "../../ui/Button";
 import type { Security } from "../../types";
 
 /** Only for a server on this computer (Proton Mail Bridge); the engine refuses it anywhere else. */
-const LOCAL: { value: Security; label: string } = { value: "none", label: "None (this computer)" };
+const LOCAL: { value: Security; label: string } = { value: "none", label: "None" };
 const SECURITY: { value: Security; label: string }[] = [
   { value: "tls", label: "TLS" },
   { value: "starttls", label: "STARTTLS" },
 ];
-const INCOMING: { value: "imap" | "pop3"; label: string; hint: string }[] = [
-  { value: "imap", label: "IMAP", hint: "Mail stays on the server." },
-  { value: "pop3", label: "POP3", hint: "Mail is downloaded to this computer." },
+const INCOMING: { value: "imap" | "pop3"; label: string }[] = [
+  { value: "imap", label: "IMAP" },
+  { value: "pop3", label: "POP3" },
 ];
 
-/** Only two ways to get mail, so both show at once: a pair of buttons, not a menu. */
-function IncomingChoice({ value, onChange }: { value: "imap" | "pop3"; onChange: (v: "imap" | "pop3") => void }) {
+/** A few choices that all fit, shown at once in small type under the inputs they set: quiet, not a menu. */
+function Choice<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span id="incoming-mail" className="text-small text-secondary">Incoming mail</span>
-      <div role="radiogroup" aria-labelledby="incoming-mail" className="flex w-fit max-w-full rounded-3 border border-border p-[3px]">
-        {INCOMING.map((o) => (
-          <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
-            className={`flex h-8 cursor-pointer items-center rounded-2 px-4 ${o.value === value ? "bg-soft text-brand-text" : "text-primary hover:bg-subtle"} ${FOCUS}`}>
-            <span className="text-label">{o.label}</span>
-          </button>
-        ))}
-      </div>
-      <span className="text-small text-secondary">{INCOMING.find((o) => o.value === value)?.hint}</span>
+    <div role="radiogroup" aria-label={name} className="flex items-center">
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} onClick={() => onChange(o.value)}
+          className={`flex h-6 cursor-pointer items-center rounded-2 px-2 text-small ${o.value === value ? "bg-soft text-brand-text" : "text-secondary hover:text-primary"} ${FOCUS}`}>
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -46,16 +41,22 @@ export function AccountFields({ servers, password }: { servers: boolean; passwor
     const pop3 = p === "imap" && form.incoming === "pop3";
     const put = (next: ServerForm) => set({ ...form, [p]: next });
     return (
-      <FormRow widths={[undefined, 80, 112]}>
-        <Field label={label} value={s.host} onChange={(host) => put({ ...s, host, edited: true })} />
-        <Field label="Port" value={s.port} onChange={(port) => put({ ...s, port })} />
-        {pop3 ? (
-          // POP3 goes over TLS only: nothing to choose, so no menu.
-          <Field label="Security" value="TLS" disabled onChange={() => {}} />
-        ) : (
-          <Select label="Security" value={s.security} options={isOnThisComputer(s.host) || s.security === "none" ? [...SECURITY, LOCAL] : SECURITY} onChange={(v) => put(withSecurity(s, v, p))} />
-        )}
-      </FormRow>
+      <div className="flex flex-col gap-1">
+        <FormRow widths={[undefined, 80]}>
+          <Field label={label} value={s.host} onChange={(host) => put({ ...s, host, edited: true })} />
+          <Field label="Port" value={s.port} onChange={(port) => put({ ...s, port })} />
+        </FormRow>
+        <div className="flex flex-wrap items-center gap-x-2 text-small text-secondary">
+          {p === "imap" && <Choice name="Incoming mail" value={form.incoming} options={INCOMING} onChange={(v) => set(withIncoming(form, v))} />}
+          {p === "imap" && <span aria-hidden className="h-3 w-px bg-border" />}
+          {pop3 ? (
+            // POP3 goes over TLS only: nothing else to choose.
+            <Choice name="Incoming security" value="tls" options={[SECURITY[0]]} onChange={() => {}} />
+          ) : (
+            <Choice name={`${p === "imap" ? "Incoming" : "Outgoing"} security`} value={s.security} options={isOnThisComputer(s.host) || s.security === "none" ? [...SECURITY, LOCAL] : SECURITY} onChange={(v) => put(withSecurity(s, v, p))} />
+          )}
+        </div>
+      </div>
     );
   };
   return (
@@ -71,7 +72,6 @@ export function AccountFields({ servers, password }: { servers: boolean; passwor
       )}
       {servers && (
         <>
-          <IncomingChoice value={form.incoming} onChange={(v) => set(withIncoming(form, v))} />
           {server("imap", "Incoming server")}
           {server("smtp", "Outgoing server")}
         </>

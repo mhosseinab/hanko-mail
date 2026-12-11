@@ -19,4 +19,15 @@ describe("Popover", () => {
     expect(closed).toHaveBeenCalled();
     act(() => root.unmount());
   });
+
+  it("opens inside the modal window its control is in, where it can be clicked", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const anchor = createRef<HTMLButtonElement>();
+    act(() => root.render(<dialog open><button ref={anchor}>Open</button></dialog>));
+    act(() => root.render(<dialog open><button ref={anchor}>Open</button><Popover anchor={anchor} open onClose={() => {}} label="Choices" role="menu">Item</Popover></dialog>));
+    expect(document.querySelector('[role="menu"]')?.closest("dialog")).not.toBeNull();
+    act(() => root.unmount());
+  });
 });

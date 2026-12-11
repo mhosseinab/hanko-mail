@@ -62,7 +62,8 @@ test("signatures: a saved signature keeps its HTML", async ({ page }) => {
 
 test("signatures: the default for new mail goes into a new message from that account", async ({ page }) => {
   await open(page);
-  await settings(page).getByRole("combobox", { name: "New mail from Personal" }).selectOption({ label: "New mail: Work" });
+  await settings(page).getByRole("button", { name: "New mail from Personal" }).click();
+  await page.getByRole("menuitem", { name: "New mail: Work", exact: true }).click();
   await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().setDialog(null));
   await page.getByRole("button", { name: "New message" }).click();
   const pane = page.getByRole("region", { name: "Reading" });

@@ -23,8 +23,10 @@ test("appearance: the theme applies at once", async ({ page }) => {
 
 test("appearance: density and the reading pane change the window", async ({ page }) => {
   await open(page, "settings-appearance");
-  await settings(page).getByRole("combobox", { name: "Message list density" }).selectOption("compact");
-  await settings(page).getByRole("combobox", { name: "Reading pane" }).selectOption("below");
+  await settings(page).getByRole("button", { name: "Message list density" }).click();
+  await page.getByRole("menuitem", { name: "Compact", exact: true }).click();
+  await settings(page).getByRole("button", { name: "Reading pane" }).click();
+  await page.getByRole("menuitem", { name: "Below the list", exact: true }).click();
   await expect.poll(() => setting(page, "list_density")).toBe("compact");
   await expect.poll(() => setting(page, "reading_pane")).toBe("below");
   await back(page);
@@ -40,7 +42,8 @@ test("appearance: density and the reading pane change the window", async ({ page
 
 test("appearance: text size scales the window", async ({ page }) => {
   await open(page, "settings-appearance");
-  await settings(page).getByRole("combobox", { name: "Text size" }).selectOption("18");
+  await settings(page).getByRole("button", { name: "Text size" }).click();
+  await page.getByRole("menuitem", { name: "18", exact: true }).click();
   await expect.poll(() => setting(page, "text_size")).toBe("18");
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe("19.2px");
 });
@@ -63,6 +66,7 @@ test("mail: pinned at the top, and the manage lists write their settings", async
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect.poll(() => setting(page, "blocked_senders")).toContain("junk.example");
   await dialog.getByRole("button", { name: "Done" }).click();
-  await settings(page).getByRole("combobox", { name: "Undo send" }).selectOption("30");
+  await settings(page).getByRole("button", { name: "Undo send" }).click();
+  await page.getByRole("menuitem", { name: "30 seconds", exact: true }).click();
   await expect.poll(() => setting(page, "undo_seconds")).toBe("30");
 });

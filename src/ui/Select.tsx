@@ -1,7 +1,10 @@
+import { useRef, useState } from "react";
 import { fieldShell } from "./Field";
 import { Icon } from "./Icon";
+import { Menu, MenuItem } from "./Menu";
 
-/** A field with a chevron that picks one of a few values (Field with "Chevron" on). Keyboard: arrows change it. */
+/** A field with a chevron that picks one of a few values (Field with "Chevron" on). It opens the
+ * app's menu, as the search filters do, as wide as the field; arrows move, enter picks. */
 interface SelectProps<T extends string> {
   label: string;
   value: T;
@@ -15,25 +18,33 @@ interface SelectProps<T extends string> {
 }
 
 export function Select<T extends string>({ label, value, options, onChange, disabled, error, autoFocus, hideLabel }: SelectProps<T>) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  const shown = options.find((o) => o.value === value)?.label ?? "";
   return fieldShell({
     label, disabled, error, hideLabel,
     children: (id) => (
         <>
-          <select
+          <button
+            ref={anchor}
             id={id}
-            value={value}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={open}
             disabled={disabled}
             autoFocus={autoFocus}
-            onChange={(e) => onChange(e.target.value as T)}
-            className={`min-w-0 flex-1 cursor-pointer appearance-none bg-transparent text-ui outline-none ${disabled ? "text-muted" : "text-primary"}`}
+            onClick={() => setOpen(true)}
+            onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), setOpen(true))}
+            className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ui outline-none disabled:cursor-default ${disabled ? "text-muted" : "text-primary"}`}
           >
+            <span className="min-w-0 flex-1 truncate">{shown}</span>
+            <Icon name="chevron-down" size={16} />
+          </button>
+          <Menu anchor={anchor} open={open} onClose={() => setOpen(false)} label={label} width={Math.max(160, anchor.current?.parentElement?.offsetWidth ?? 0)}>
             {options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
+              <MenuItem key={o.value} label={o.label} selected={o.value === value} onSelect={() => (setOpen(false), onChange(o.value))} />
             ))}
-          </select>
-          <Icon name="chevron-down" size={16} />
+          </Menu>
         </>
     ),
   });

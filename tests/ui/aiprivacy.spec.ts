@@ -13,8 +13,12 @@ test("ai privacy: adding and removing exclusions changes ai_never_send", async (
   const add = async (what: string, value: string, pick: boolean) => {
     await settings(page).getByRole("button", { name: "Add exclusion" }).click();
     const d = page.getByRole("dialog", { name: "Add exclusion" });
-    await d.getByRole("combobox", { name: "What" }).selectOption({ label: what });
-    if (pick) await d.getByRole("combobox").nth(1).selectOption({ index: 1 });
+    await d.getByRole("button", { name: "What" }).click();
+    await page.getByRole("menuitem", { name: what, exact: true }).click();
+    if (pick) {
+      await d.getByRole("button", { name: /^(Account|Folder)$/ }).click();
+      await page.getByRole("menuitem").nth(1).click();
+    }
     else await d.getByRole("textbox").fill(value);
     await d.getByRole("button", { name: "Add", exact: true }).click();
   };

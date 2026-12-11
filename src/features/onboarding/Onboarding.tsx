@@ -88,8 +88,6 @@ function SignIn() {
         <div className="flex items-center gap-3">
           <Button type="submit" variant="primary" size={40} disabled={s.setupBusy}>{browser ? "Continue in browser" : gmail ? "Add account" : "Connect account"}</Button>
           <Button variant="subtle" iconStart="arrow-left" disabled={!!waiting} onClick={() => s.setSetupStep("choice")}>Back</Button>
-          <span className="min-w-0 flex-1" />
-          {!browser && !gmail && <Text variant="small" tone="secondary">Servers are filled in when we recognise the address.</Text>}
         </div>
       </form>
       {s.setupCertificates && <CertificateWarning />}

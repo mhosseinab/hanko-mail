@@ -118,7 +118,7 @@ test("onboarding: incoming mail is a two-way choice and the server inputs line u
   await page.setViewportSize({ width: 1240, height: 800 });
   await page.getByRole("button", { name: /Other email account/ }).click();
   await expect(page.getByRole("radio", { name: /IMAP/ })).toBeChecked();
-  await expect(page.getByRole("combobox", { name: "Incoming mail" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Incoming mail" })).toHaveCount(0);
   for (const host of ["Incoming server", "Outgoing server"]) {
     const row = page.getByLabel(host).locator("xpath=ancestor::div[contains(@class,'flex w-full gap-4')][1]");
     const tops = await row.locator("input, select").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
@@ -130,8 +130,37 @@ test("onboarding: POP3 shows its only security, TLS, without a menu", async ({ p
   await open(page);
   await page.getByRole("button", { name: /Other email account/ }).click();
   await page.getByRole("radio", { name: /POP3/ }).click();
-  await expect(page.getByRole("combobox", { name: "Security" })).toHaveCount(1);
-  await expect(page.getByRole("textbox", { name: "Security" })).toHaveValue("TLS");
+  const incoming = page.getByRole("radiogroup", { name: "Incoming security" });
+  await expect(incoming.getByRole("radio")).toHaveText(["TLS"]);
+  await expect(incoming.getByRole("radio", { name: "TLS" })).toBeChecked();
+});
+
+test("onboarding: security is a TLS or STARTTLS toggle, with None only for this computer", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await expect(page.getByRole("button", { name: "Security" })).toHaveCount(0);
+  const out = page.getByRole("radiogroup", { name: "Outgoing security" });
+  await expect(out.getByRole("radio")).toHaveText(["TLS", "STARTTLS"]);
+  await out.getByRole("radio", { name: "STARTTLS" }).click();
+  await expect(out.getByRole("radio", { name: "STARTTLS" })).toBeChecked();
+  await page.getByLabel("Outgoing server").fill("localhost");
+  await expect(out.getByRole("radio")).toHaveText(["TLS", "STARTTLS", "None"]);
+});
+
+test("onboarding: each server's choices are one quiet line under its inputs", async ({ page }) => {
+  await open(page);
+  await page.setViewportSize({ width: 1240, height: 800 });
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await expect(page.getByText("Incoming mail", { exact: true })).toHaveCount(0);
+  for (const [host, groups] of [["Incoming server", ["Incoming mail", "Incoming security"]], ["Outgoing server", ["Outgoing security"]]] as const) {
+    const input = (await page.getByLabel(host, { exact: true }).locator("..").boundingBox())!;
+    for (const g of groups) {
+      const box = (await page.getByRole("radiogroup", { name: g }).boundingBox())!;
+      expect(box.y - (input.y + input.height)).toBeLessThan(12);
+      expect(box.height).toBeLessThanOrEqual(28);
+      expect(box.x).toBeGreaterThanOrEqual(input.x);
+    }
+  }
 });
 
 test("onboarding: a certificate no authority vouches for is shown, then trusted or refused", async ({ page }) => {
