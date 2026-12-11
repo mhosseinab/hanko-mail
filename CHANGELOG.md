@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- The composer's tools are as in Gmail: a formatting bar (font, size, bold, italic, underline, colour, alignment, lists, indent, quote, remove formatting), a link pop-over, an emoji picker with search, photos in the text, a signature menu, and more options with plain text mode, spell check and print.
+- Help me write can be hidden and shown; press / in an empty message to open it, with back and forward steps beside it.
+- Text runs right to left or left to right on its own, paragraph by paragraph, also in the mail that is sent.
+- AI & privacy has a History tab: every request of the last 30 days by day, filtered by what was sent or held back and by kind, and a sent request opens to show exactly what left this computer.
+
 ## 0.4.0
 
 - POP3 accounts: mail is downloaded over TLS and kept here; deleting here can also delete it on the server, if you choose.
