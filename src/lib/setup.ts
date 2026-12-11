@@ -1,4 +1,4 @@
-// The account set-up form (plan D21): servers guessed from the address, checked, made into a new account.
+// The account set-up form: servers guessed from the address, checked, made into a new account.
 import type { NewAccount, Security, ServerSettings } from "../types";
 import { isMicrosoftAddress, isOnThisComputer, isProtonAddress, protonBridge } from "./servers";
 

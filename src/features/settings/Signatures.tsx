@@ -12,13 +12,13 @@ import type { SavedSignature } from "../../types";
 import { LinkDialog } from "../compose/LinkDialog";
 import { SignatureDefaults } from "./SignatureDefaults";
 
-// Settings · Signatures (plan D13, Figma 28:2088): the list, the editor (the composer's text editor),
+// Settings · Signatures: the list, the editor (the composer's text editor),
 // and which one each account uses. A signature's picture and layout are kept as they are.
 
 const blank: SavedSignature = { id: 0, name: "", html: "", layout: "text", image: "", rawHtml: false };
 const firstLine = (html: string) => (new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, " · ").replace(/<\/p>/gi, " · "), "text/html").body.textContent ?? "").replace(/(\s·\s)+$/, "").slice(0, 60);
 
-export function Signatures({ nodes = false }: { nodes?: boolean }) {
+export function Signatures() {
   const s = useApp();
   const [chosen, setChosen] = useState<number | null>(null);
   const editing = s.signatures.find((x) => x.id === chosen) ?? (chosen === 0 ? blank : s.signatures[0] ?? blank);
@@ -37,7 +37,7 @@ export function Signatures({ nodes = false }: { nodes?: boolean }) {
   return (
     <SettingsPage title="Signatures" subtitle="Text added to the end of your mail. Each account can have its own.">
       <div className="flex items-start gap-6">
-        <div data-node={nodes ? "28:2265" : undefined} className="flex w-[320px] shrink-0 flex-col gap-2">
+        <div className="flex w-[320px] shrink-0 flex-col gap-2">
           <div className="flex h-6 items-center"><Text variant="heading" as="h2">Your signatures</Text></div>
           {s.signatures.map((x) => (
             <ListCard key={x.id} title={x.name} detail={firstLine(x.html)} selected={x.id === editing.id} onClick={() => setChosen(x.id)} />
@@ -46,7 +46,7 @@ export function Signatures({ nodes = false }: { nodes?: boolean }) {
             <Button onClick={() => setChosen(0)}>New signature</Button>
           </div>
         </div>
-        <div data-node={nodes ? "28:2283" : undefined} className="flex min-w-0 flex-1 flex-col gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
           <Field label="Name" value={name} onChange={setName} placeholder="Work, Personal…" />
           {editing.rawHtml ? (
             <Text tone="secondary">This signature is written in HTML. It is kept as it is; change it in the classic settings.</Text>

@@ -14,23 +14,18 @@ import { initialsOf, timeOf } from "../mail-list/rows";
 import { AnswerCard } from "../ai/AnswerCard";
 import { DATES, narrow, senders, type Order } from "./filters";
 
-// Search results (plan D05, Figma 11:1120): in place of the list and the main pane while there is a
+// Search results: in place of the list and the main pane while there is a
 // search. The local index answers at once; "Search server" asks the server for older mail.
 
-const SEARCH_NODES = {
-  root: "11:1120", title: "11:1121", filters: "11:1125", accounts: "11:1126", time: "11:1134", from: "11:1140", attachment: "11:1146", local: "11:1153",
-  messages: "11:1183", heading: "11:1184", rows: ["11:1191", "11:1201", "11:1211"], hint: "11:1220", server: "11:1226",
-};
 
-/** The design's widths of the filter buttons with their default labels (11:1126 … 11:1146); Inter's
+/** The design's widths of the filter buttons with their default labels; Inter's
  * metrics in the browser differ from Figma's by up to 3 px on these words. Other labels size to fit. */
 const WIDTHS: Record<string, number> = { "All accounts": 111, "Any time": 87, "From anyone": 115, "Has attachment": 135 };
 
 type MenuName = "accounts" | "time" | "from" | "attachment";
 
-export function SearchResults({ reading, nodes = false }: { reading: ReactNode; nodes?: boolean }) {
+export function SearchResults({ reading }: { reading: ReactNode }) {
   const s = useApp();
-  const n = nodes ? SEARCH_NODES : undefined;
   const [from, setFrom] = useState<string | null>(null);
   const [order, setOrder] = useState<Order>("newest");
   const [active, setActive] = useState(0);
@@ -76,20 +71,20 @@ export function SearchResults({ reading, nodes = false }: { reading: ReactNode; 
   };
 
   return (
-    <Surface tone="surface" scroll node={n?.root}>
+    <Surface tone="surface" scroll>
     <div className="flex flex-col px-9 pb-6 pt-7" onKeyDown={onKey}>
       <div className="flex flex-col gap-6">
-        <div data-node={n?.title} className="flex h-9 items-center justify-between">
+        <div className="flex h-9 items-center justify-between">
           <Text variant="title" as="h1">Search results</Text>
           <Text variant="small" tone="secondary">{rows.length === 1 ? "1 matching message" : `${rows.length} matching messages`}</Text>
         </div>
-        <div data-node={n?.filters} role="toolbar" aria-label="Search filters" className="flex h-9 items-center gap-2">
-          <Filter anchor={anchors.accounts} node={n?.accounts} onClick={() => setMenu("accounts")}>{account ? account.displayName || account.address : "All accounts"}</Filter>
-          <Filter anchor={anchors.time} node={n?.time} onClick={() => setMenu("time")}>{DATES.find(([d]) => d === s.filters.date)?.[1] ?? "Any time"}</Filter>
-          <Filter anchor={anchors.from} node={n?.from} onClick={() => setMenu("from")}>{from ?? "From anyone"}</Filter>
-          <Filter anchor={anchors.attachment} node={n?.attachment} onClick={() => setMenu("attachment")}>Has attachment</Filter>
+        <div role="toolbar" aria-label="Search filters" className="flex h-9 items-center gap-2">
+          <Filter anchor={anchors.accounts} onClick={() => setMenu("accounts")}>{account ? account.displayName || account.address : "All accounts"}</Filter>
+          <Filter anchor={anchors.time} onClick={() => setMenu("time")}>{DATES.find(([d]) => d === s.filters.date)?.[1] ?? "Any time"}</Filter>
+          <Filter anchor={anchors.from} onClick={() => setMenu("from")}>{from ?? "From anyone"}</Filter>
+          <Filter anchor={anchors.attachment} onClick={() => setMenu("attachment")}>Has attachment</Filter>
           <span className="flex-1" />
-          <Text variant="small" tone="secondary" node={n?.local}>Search locally</Text>
+          <Text variant="small" tone="secondary">Search locally</Text>
         </div>
       </div>
       <Menu anchor={anchors.accounts} open={menu === "accounts"} onClose={close} label="Account" width={240}>
@@ -114,7 +109,7 @@ export function SearchResults({ reading, nodes = false }: { reading: ReactNode; 
         <MenuItem label="Has attachment" selected={s.filters.hasAttachment} onSelect={pick(() => s.setFilters({ hasAttachment: true }))} />
       </Menu>
 
-      <AnswerCard nodes={nodes} />
+      <AnswerCard />
 
       {rows.length === 0 ? (
         <div className="flex justify-center pt-12">
@@ -123,8 +118,8 @@ export function SearchResults({ reading, nodes = false }: { reading: ReactNode; 
           </div>
         </div>
       ) : (
-        <section data-node={n?.messages} aria-label="Matching messages" className="mt-6 flex flex-col">
-          <div data-node={n?.heading} className="flex h-9 items-center justify-between">
+        <section aria-label="Matching messages" className="mt-6 flex flex-col">
+          <div className="flex h-9 items-center justify-between">
             <Text variant="strong" as="h2">Messages</Text>
             <span ref={anchors.order}>
               <TextButton label={order === "newest" ? "Newest first" : "Oldest first"} iconEnd="chevron-down" onClick={() => setMenu("order")} />
@@ -145,7 +140,6 @@ export function SearchResults({ reading, nodes = false }: { reading: ReactNode; 
                   state={m.unread ? "unread" : "read"}
                   selected={i === active}
                   onClick={() => (setActive(i), open(m.id))}
-                  node={n?.rows[i]}
                 />
               </div>
             ))}
@@ -157,22 +151,22 @@ export function SearchResults({ reading, nodes = false }: { reading: ReactNode; 
         <MenuItem label="Oldest first" selected={order === "oldest"} onSelect={pick(() => setOrder("oldest"))} />
       </Menu>
 
-      {rows.length > 0 && <div data-node={n?.hint} className="mt-6 flex h-9 shrink-0 items-center gap-2">
+      {rows.length > 0 && <div className="mt-6 flex h-9 shrink-0 items-center gap-2">
         <span className="flex items-center gap-1">
           <Icon name="search" size={20} />
           <Text variant="small" tone="secondary">Need older mail? Search the server for more results.</Text>
         </span>
-        <Button variant="subtle" size={32} disabled={asking} onClick={() => void askServer()} node={n?.server}>{asking ? "Searching the server…" : "Search server"}</Button>
+        <Button variant="subtle" size={32} disabled={asking} onClick={() => void askServer()}>{asking ? "Searching the server…" : "Search server"}</Button>
       </div>}
     </div>
     </Surface>
   );
 }
 
-function Filter({ anchor, node, onClick, children }: { anchor: RefObject<HTMLSpanElement | null>; node?: string; onClick: () => void; children: string }) {
+function Filter({ anchor, onClick, children }: { anchor: RefObject<HTMLSpanElement | null>; onClick: () => void; children: string }) {
   return (
     <span ref={anchor}>
-      <Button size={36} onClick={onClick} node={node} width={WIDTHS[children]}>{children}</Button>
+      <Button size={36} onClick={onClick} width={WIDTHS[children]}>{children}</Button>
     </span>
   );
 }

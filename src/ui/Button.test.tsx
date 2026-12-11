@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// R1-2 AC2: a disabled Button does not fire.
+// a disabled Button does not fire.
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";

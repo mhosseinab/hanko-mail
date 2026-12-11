@@ -12,20 +12,15 @@ import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
 
-// The message list (redesign plan 6.3, Figma 7:328).
+// The message list.
 
 type Filter = "all" | "unread" | "flagged" | "focused" | "other";
-/** Rows of frame 01 that its json names, by position. */
-const ROW_NODES: Record<number, string> = { 0: "7:353", 4: "7:391", 7: "7:418" };
-const GROUP_NODES: Record<string, string> = { Today: "7:351", Yesterday: "7:389" };
-
-/** `narrowNodes`: the ids of the narrow frame R01 (15:1737, 15:1743). */
-export function MessageList({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: number; nodes?: boolean; narrowNodes?: boolean }) {
+export function MessageList({ hoverId }: { hoverId?: number }) {
   const outbox = useApp((x) => x.folderId === OUTBOX);
-  return outbox ? <OutboxList nodes={nodes} narrowNodes={narrowNodes} /> : <Mail hoverId={hoverId} nodes={nodes} narrowNodes={narrowNodes} />;
+  return outbox ? <OutboxList /> : <Mail hoverId={hoverId} />;
 }
 
-function Mail({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: number; nodes?: boolean; narrowNodes?: boolean }) {
+function Mail({ hoverId }: { hoverId?: number }) {
   const s = useApp();
   const menuAnchor = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
@@ -39,18 +34,16 @@ function Mail({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: numbe
   const visible = s.visibleMessages();
   const bulk = s.checking || s.selected.length > 1;
   const focused = s.settings.focused_inbox === "on" && folder?.role === "inbox";
-  // With Focused and Other on, the filters are All, Focused, Other, Unread (frame 22, 33:3317).
+  // With Focused and Other on, the filters are All, Focused, Other, Unread.
   const filters: { value: Filter; label: string }[] = focused
     ? [{ value: "all", label: "All" }, { value: "focused", label: "Focused" }, { value: "other", label: "Other" }, { value: "unread", label: "Unread" }]
     : [{ value: "all", label: "All" }, { value: "unread", label: "Unread" }, { value: "flagged", label: "Flagged" }];
 
   const open = (id: number, e: MouseEvent) => void s.selectMessage(id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single");
-  let row = 0;
-  // The narrow list draws no day groups (R01, 15:1743).
+  // The narrow list draws no day groups.
   const items: VirtualItem[] = list.filter((e) => !(s.narrow && e.kind === "group")).map((e) => {
-    if (e.kind === "group") return { key: `g-${e.label}`, height: 28, render: () => <GroupLabel label={e.label} node={nodes ? GROUP_NODES[e.label] : undefined} /> };
+    if (e.kind === "group") return { key: `g-${e.label}`, height: 28, render: () => <GroupLabel label={e.label} /> };
     const m = e.message;
-    const node = nodes ? ROW_NODES[row++] : undefined;
     return {
       key: m.id,
       height: ROW_HEIGHT[density],
@@ -77,7 +70,6 @@ function Mail({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: numbe
               snooze: () => void s.snooze(m.id, Math.floor(now.getTime() / 1000) + 86400),
               flag: () => void s.setFlags(m.id, { flagged: !m.flagged }),
             }}
-            node={node}
           />
         </div>
       ),
@@ -97,8 +89,6 @@ function Mail({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: numbe
         onFilter={(f) => s.setOnly(f)}
         sort={{ label: s.sort === "newest" ? "Newest" : "Oldest", onClick: () => s.setSort(s.sort === "newest" ? "oldest" : "newest") }}
         selectAll={{ checked: bulk && s.selected.length >= visible.length && visible.every((m) => s.selected.includes(m.id)), mixed: bulk, onChange: (all) => useApp.setState({ selected: all ? visible.map((m) => m.id) : [] }) }}
-        node={s.narrow ? (narrowNodes ? "15:1737" : undefined) : nodes ? "7:329" : undefined}
-        parts={nodes ? { title: "7:330", filters: "7:341", tabs: { flagged: "46:4868" } } : undefined}
       />
       </div>
       <Menu anchor={menuAnchor} open={menu} onClose={() => setMenu(false)} label={`${folder?.name ?? "Folder"} actions`}>
@@ -113,7 +103,7 @@ function Mail({ hoverId, nodes = false, narrowNodes = false }: { hoverId?: numbe
           </div>
         </div>
       ) : (
-        <VirtualRows items={items} node={narrowNodes ? "15:1743" : undefined} label="Message list" onNearEnd={() => void s.loadMore()} />
+        <VirtualRows items={items} label="Message list" onNearEnd={() => void s.loadMore()} />
       )}
     </div>
   );

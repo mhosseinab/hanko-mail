@@ -8,7 +8,7 @@ import { Tag, type TagTone } from "../../ui/Tag";
 import { Text } from "../../ui/Text";
 import type { Account } from "../../types";
 
-// The accounts (26:2124): name, address and provider, the sync status, Edit or Reconnect, Remove
+// The accounts: name, address and provider, the sync status, Edit or Reconnect, Remove
 // (asked first). Rows can be dragged into another order.
 
 const providerName = (a: Account) => (a.kind === "gmail" ? "Gmail" : a.kind === "outlook" ? "Microsoft 365" : "IMAP");
@@ -20,9 +20,7 @@ export function statusOf(s: ReturnType<typeof useApp.getState>, a: Account): { t
   return { text: "Up to date", tone: "success", attention: false };
 }
 
-const ROWS = ["26:2125", "26:2150"];
-
-export function AccountList({ editing, onEdit, nodes }: { editing: number | null; onEdit: (id: number) => void; nodes?: boolean }) {
+export function AccountList({ editing, onEdit }: { editing: number | null; onEdit: (id: number) => void }) {
   const s = useApp();
   const [removing, setRemoving] = useState<Account | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -34,13 +32,12 @@ export function AccountList({ editing, onEdit, nodes }: { editing: number | null
   };
   return (
     <>
-      <Card node={nodes ? "26:2124" : undefined}>
-        {s.accounts.map((a, i) => {
+      <Card>
+        {s.accounts.map((a) => {
           const st = statusOf(s, a);
           return (
             <div
               key={a.id}
-              data-node={nodes ? ROWS[i] : undefined}
               draggable
               onDragStart={() => setDragged(a.id)}
               onDragOver={(e) => e.preventDefault()}

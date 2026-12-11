@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject } fr
 import { createPortal } from "react-dom";
 
 // A surface that floats beside the control that opened it: bordered, radius 12, padding 8,
-// the overlay shadow (Figma 31:3122). Closed by escape or a click outside; focus goes back.
+// the overlay shadow. Closed by escape or a click outside; focus goes back.
 interface PopoverProps {
   /** The element it is placed against. */
   anchor: RefObject<HTMLElement | null>;
@@ -14,13 +14,12 @@ interface PopoverProps {
   width?: number;
   label: string;
   role?: "dialog" | "menu" | "listbox";
-  node?: string;
   /** Drawn where it stands instead of floating (the design's frames of a popover on its own). */
   inline?: boolean;
   children: ReactNode;
 }
 
-export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", node, inline, children }: PopoverProps) {
+export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", inline, children }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null);
   // Who had the focus before it opened, read while rendering: a field inside that takes the focus
   // on mount (autoFocus) does so before any effect runs.
@@ -74,7 +73,6 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
   const box = (
     <div
       ref={panel}
-      data-node={node}
       role={role}
       aria-label={label}
       className={`${inline ? "relative" : "fixed z-50 [transform:translateZ(0)]"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}

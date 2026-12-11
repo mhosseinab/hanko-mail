@@ -11,15 +11,12 @@ interface SelectProps<T extends string> {
   error?: string;
   /** Takes the focus when it appears. */
   autoFocus?: boolean;
-  node?: string;
-  /** Figma nodes of the label and the box, for the visual checks. */
-  parts?: { label?: string; box?: string; message?: string };
   hideLabel?: boolean;
 }
 
-export function Select<T extends string>({ label, value, options, onChange, disabled, error, autoFocus, node, parts, hideLabel }: SelectProps<T>) {
+export function Select<T extends string>({ label, value, options, onChange, disabled, error, autoFocus, hideLabel }: SelectProps<T>) {
   return fieldShell({
-    label, disabled, error, node, parts, hideLabel,
+    label, disabled, error, hideLabel,
     children: (id) => (
         <>
           <select

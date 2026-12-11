@@ -1,4 +1,4 @@
-// The shape of the one store, assembled from its slices (docs/plans/redesign-plan.md, section 8).
+// The shape of the one store, assembled from its slices.
 import type { StateCreator } from "zustand";
 import type { AccountsSlice } from "./accounts";
 import type { AiSlice } from "./ai";
@@ -33,8 +33,6 @@ export interface Toast {
   action?: { label: string; run: () => void };
   /** When set (milliseconds), the text is a countdown to this moment: "Sending in 7 seconds". */
   sendsAt?: number;
-  /** Figma id, on a design screen. */
-  node?: string;
 }
 
 export const plural = (n: number, one: string) => (n === 1 ? `1 ${one}` : `${n} ${one}s`);

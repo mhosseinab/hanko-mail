@@ -62,7 +62,7 @@ test("ai settings: with AI off, every AI surface says AI off", async ({ page }) 
     st.toggleAsk();
   });
   const pane = page.getByRole("region", { name: "Reading" });
-  await expect(pane.getByText("AI off")).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Set up AI to summarize" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Ask Hanko" }).getByRole("heading", { name: "A little help, when you want it" })).toBeVisible();
   await pane.getByRole("button", { name: "Reply", exact: true }).click();
   await expect(pane.getByText("AI off")).toBeVisible();

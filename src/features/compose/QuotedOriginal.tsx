@@ -4,15 +4,15 @@ import { Quote } from "../../ui/Quote";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
 
-// The message answered, under the reply (49:4336): read-only, folded away with "Hide original",
+// The message answered, under the reply: read-only, folded away with "Hide original",
 // and moved into the text with "Edit quoted text".
-/** `folded`: starts folded, as the narrow composer draws it (R04, 49:7410). */
-export function QuotedOriginal({ from, html, onEdit, node, folded }: { from: string; html: string; onEdit: () => void; node?: string; folded?: boolean }) {
+/** `folded`: starts folded, as the narrow composer draws it. */
+export function QuotedOriginal({ from, html, onEdit, folded }: { from: string; html: string; onEdit: () => void; folded?: boolean }) {
   const [shown, setShown] = useState(!folded);
   // Only its text is shown here: the quote is HTML this app wrote from the original's text.
   const paragraphs = useMemo(() => withoutSignOff([...new DOMParser().parseFromString(html.replace(/<br\s*\/?>/gi, "\n"), "text/html").querySelectorAll("p")].map((p) => p.textContent ?? ""), from), [html, from]);
   return (
-    <section data-node={node} aria-label="Quoted original" className="flex flex-col gap-4">
+    <section aria-label="Quoted original" className="flex flex-col gap-4">
       <div className="flex h-6 items-center gap-3">
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <Icon name={shown ? "chevron-down" : "chevron-right"} size={14} />

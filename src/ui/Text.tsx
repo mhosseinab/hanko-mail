@@ -1,6 +1,6 @@
 import type { ElementType, ReactNode } from "react";
 
-/** The ten text styles of the design (Figma "HankoMail/…", node 19:1966). */
+/** The ten text styles of the design ("HankoMail/…"). */
 type TextVariant = "title" | "subject" | "heading" | "body" | "ui" | "label" | "strong" | "small" | "caption" | "code";
 type TextTone = "primary" | "secondary" | "muted" | "brand" | "ai" | "success" | "warning" | "danger" | "on-accent" | "inherit";
 
@@ -37,17 +37,15 @@ interface TextProps {
   as?: ElementType;
   /** One line, cut with an ellipsis. */
   truncate?: boolean;
-  /** The Figma node this text draws, for the visual checks. */
-  node?: string;
   id?: string;
   children: ReactNode;
 }
 
 /** Text in one of the design's styles. Features never set a font size; they pick a variant and a tone. */
-export function Text({ variant = "ui", tone = "primary", as: As = "span", truncate, node, id, children }: TextProps) {
+export function Text({ variant = "ui", tone = "primary", as: As = "span", truncate, id, children }: TextProps) {
   const cls = [variants[variant], tones[tone], truncate ? "truncate" : "", "m-0"].filter(Boolean).join(" ");
   return (
-    <As className={cls} data-node={node} id={id}>
+    <As className={cls} id={id}>
       {children}
     </As>
   );

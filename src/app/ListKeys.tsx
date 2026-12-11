@@ -1,7 +1,7 @@
 import { useApp } from "../state";
 import { useKeymap } from "./keymap";
 
-/** The message list's shortcuts (plan 6.3, scope "list"), bound while a list is on screen. */
+/** The message list's shortcuts (scope "list"), bound while a list is on screen. */
 export function ListKeys() {
   const s = useApp();
   const visible = s.visibleMessages();

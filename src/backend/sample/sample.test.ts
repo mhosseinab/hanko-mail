@@ -1,4 +1,4 @@
-// R0-5: the sample backend shows exactly what the design shows.
+// the sample backend shows exactly what the design shows.
 import { describe, expect, it } from "vitest";
 import { listTime } from "../../lib/dates";
 import { searchMessages } from "../../lib/search";

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** A design page that shows specimens under captions (e.g. "Short notices", frame 31:3253). Design screens only. */
+/** A design page that shows specimens under captions (e.g. "Short notices"). Design screens only. */
 export function SpecimenPage({ title, text, sections }: { title: string; text: string; sections: [string, ReactNode][] }) {
   return (
     <div className="flex min-h-screen flex-col bg-canvas p-8">

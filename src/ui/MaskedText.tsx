@@ -1,7 +1,7 @@
 import { forwardRef } from "react";
 
 // Text that is sent to a model, its placeholders ([Person 1], [EMAIL_1]) set off. Pointing at one
-// shows what it stands for; that stays on this computer (D11, 14:1914). Editable as plain text only:
+// shows what it stands for; that stays on this computer. Editable as plain text only:
 // nothing pasted in can bring markup along.
 
 const PLACEHOLDER = /(\[[A-Za-z]+[ _]\d+\])/g;
@@ -11,14 +11,12 @@ interface MaskedTextProps {
   hidden?: { placeholder: string; value: string }[];
   editable?: boolean;
   label: string;
-  node?: string;
 }
 
-export const MaskedText = forwardRef<HTMLPreElement, MaskedTextProps>(function MaskedText({ text, hidden = [], editable, label, node }, ref) {
+export const MaskedText = forwardRef<HTMLPreElement, MaskedTextProps>(function MaskedText({ text, hidden = [], editable, label }, ref) {
   return (
     <pre
       ref={ref}
-      data-node={node}
       contentEditable={editable ? "plaintext-only" : undefined}
       suppressContentEditableWarning
       role={editable ? "textbox" : undefined}

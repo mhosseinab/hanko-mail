@@ -4,23 +4,23 @@ import { Button } from "../../ui/Button";
 import { Tag } from "../../ui/Tag";
 import { Text } from "../../ui/Text";
 
-// The suggested rewrite (plan D04, Figma 10:1220): beside the original, which stays until the
+// The suggested rewrite: beside the original, which stays until the
 // suggestion is applied. Use draft, Try again, Discard; Stop while it runs; AI unavailable keeps the draft.
 
-export function RewriteCard({ onUse, node }: { onUse: (text: string) => void; node?: string }) {
+export function RewriteCard({ onUse }: { onUse: (text: string) => void }) {
   const s = useApp();
   const r = s.rewrite;
   if (r.state === "none") return null;
   const again = () => void s.startRewrite(r.instruction, r.preset);
   if (r.state === "running")
     return (
-      <AiSurface icon="wand" title="Rewriting your draft…" radius={12} action={{ label: "Stop", onClick: s.stopRewrite }} node={node}>
+      <AiSurface icon="wand" title="Rewriting your draft…" radius={12} action={{ label: "Stop", onClick: s.stopRewrite }}>
         <Text tone="secondary">Your draft stays as it is while this runs.</Text>
       </AiSurface>
     );
   if (r.state === "failed")
     return (
-      <AiSurface icon="wand" title="AI unavailable" radius={12} node={node}>
+      <AiSurface icon="wand" title="AI unavailable" radius={12}>
         <Text tone="secondary">{`No rewrite this time: ${r.reason} Your draft is unchanged.`}</Text>
         <div className="flex gap-2 pt-2">
           <Button size={36} onClick={again}>Try again</Button>
@@ -29,7 +29,7 @@ export function RewriteCard({ onUse, node }: { onUse: (text: string) => void; no
       </AiSurface>
     );
   return (
-    <AiSurface icon="wand" title="Suggested rewrite" radius={12} roomy="rewrite" trailing={<Tag tone="surface">{r.preset}</Tag>} node={node}>
+    <AiSurface icon="wand" title="Suggested rewrite" radius={12} roomy="rewrite" trailing={<Tag tone="surface">{r.preset}</Tag>}>
       <div className="flex flex-col gap-6">
         {r.text.split(/\n{2,}/).map((p, i) => (
           <div key={i} className="flex flex-col">

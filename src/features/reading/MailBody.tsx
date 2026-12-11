@@ -5,7 +5,7 @@ import { REMOTE } from "../../lib/privacy";
 import { useApp } from "../../state";
 import { Text } from "../../ui/Text";
 
-// The text of a message (Figma 7:510). Plain text follows the theme, paragraphs 12 apart, at most
+// The text of a message. Plain text follows the theme, paragraphs 12 apart, at most
 // 720 wide. Formatted mail sits in the locked-down frame of the old HtmlBody, unchanged in
 // behaviour: sanitised by the engine, no scripts (sandbox), a policy that blocks every request
 // except images the reader allowed, links opened outside through `openLink`, and the frame
@@ -13,10 +13,10 @@ import { Text } from "../../ui/Text";
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-export function MailBody({ html, plain, images, node }: { html: string | null; plain: string; images: boolean; node?: string }) {
+export function MailBody({ html, plain, images }: { html: string | null; plain: string; images: boolean }) {
   if (!html) {
     return (
-      <div data-node={node} className="flex w-full select-text flex-col gap-3">
+      <div className="flex w-full select-text flex-col gap-3">
         {plain.split(/\n{2,}/).map((p, i) => (
           <p key={i} className="m-0 max-w-[720px] whitespace-pre-line">
             <Text variant="body">{p}</Text>
@@ -25,10 +25,10 @@ export function MailBody({ html, plain, images, node }: { html: string | null; p
       </div>
     );
   }
-  return <MailFrame html={html} images={images} node={node} />;
+  return <MailFrame html={html} images={images} />;
 }
 
-function MailFrame({ html, images, node }: { html: string; images: boolean; node?: string }) {
+function MailFrame({ html, images }: { html: string; images: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const openLink = useApp((s) => s.openLink);
   const systemFont = useApp((s) => s.systemFont);
@@ -56,7 +56,7 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
   // So every link points at a blank page of the app, with the real address after the #.
   const framed = useMemo(() => {
     const parsed = new DOMParser().parseFromString(html, "text/html");
-    // A hidden image keeps its box and says what it was (D27 41:4073): nothing is requested for it.
+    // A hidden image keeps its box and says what it was: nothing is requested for it.
     if (!images) {
       for (const img of Array.from(parsed.querySelectorAll("img"))) {
         if (!REMOTE.test(img.getAttribute("src") ?? "")) continue;
@@ -107,7 +107,7 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
   @font-face { font-family: "HankoMail Sans"; src: url("${fontUrl}") format("woff2"); font-weight: 200 1000; }
   html, body { margin: 0; padding: 0; }
   body { font: 400 ${textSize}px/1.6 ${family}; color: ${token(ink.text)}; background: ${token(ink.ground)}; padding: 0; overflow-wrap: break-word; }
-  ${narrow ? "/* Narrow window (R08): fixed widths give way to the pane first; what is still wider is scaled. */ table { width: 100% !important; max-width: 100% !important; table-layout: fixed; } td { display: block; width: auto !important; text-align: left !important; } td[style*='padding:'] { padding-left: 20px !important; padding-right: 20px !important; padding-bottom: 4px !important; } img { width: auto !important; max-width: 100% !important; height: auto !important; } .hidden-image { display: flex !important; width: 100% !important; max-width: 100% !important; height: auto !important; aspect-ratio: 3 / 1; }" : ""}
+  ${narrow ? "/* Narrow window: fixed widths give way to the pane first; what is still wider is scaled. */ table { width: 100% !important; max-width: 100% !important; table-layout: fixed; } td { display: block; width: auto !important; text-align: left !important; } td[style*='padding:'] { padding-left: 20px !important; padding-right: 20px !important; padding-bottom: 4px !important; } img { width: auto !important; max-width: 100% !important; height: auto !important; } .hidden-image { display: flex !important; width: 100% !important; max-width: 100% !important; height: auto !important; aspect-ratio: 3 / 1; }" : ""}
   p { margin: 0; }
   p + p { margin-top: 12px; }
   ${authored ? "" : "p { max-width: 720px; }"}
@@ -140,7 +140,7 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
     }
     const inner = frame.current?.contentDocument;
     if (!inner) return;
-    // Mail laid out wider than the pane (a 600 px newsletter in a narrow window, R08) is scaled to
+    // Mail laid out wider than the pane (a 600 px newsletter in a narrow window) is scaled to
     // fit; ctrl + wheel zooms it from there.
     let zoom = 1;
     const measure = () => {
@@ -177,13 +177,13 @@ function MailFrame({ html, images, node }: { html: string; images: boolean; node
   }
 
   return (
-    <Wrap authored={authored} node={node}>
+    <Wrap authored={authored}>
       <iframe key={shown} ref={frame} title="Message" data-mail-frame="" sandbox="allow-same-origin" srcDoc={doc} onLoad={onLoad} className="block w-full" style={{ height, border: 0 }} />
     </Wrap>
   );
 }
 
 /** The mail sits straight on the reading pane, as in Outlook; authored mail keeps its white sheet with rounded corners. */
-function Wrap({ authored, node, children }: { authored: boolean; node?: string; children: ReactNode }) {
-  return <div data-node={node} className={authored ? "w-full overflow-hidden rounded-lg" : "w-full"}>{children}</div>;
+function Wrap({ authored, children }: { authored: boolean; children: ReactNode }) {
+  return <div className={authored ? "w-full overflow-hidden rounded-lg" : "w-full"}>{children}</div>;
 }

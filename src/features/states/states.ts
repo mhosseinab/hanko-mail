@@ -1,4 +1,4 @@
-// The twelve drawn states (plan, the states table; Figma 16:2031): one wording each, used where
+// The twelve drawn states (the states table): one wording each, used where
 // its condition occurs and by the `states` screen. "Action completed" and "Message sent" are toasts in the app.
 import type { EmptyStateProps } from "../../patterns/EmptyState";
 

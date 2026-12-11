@@ -1,10 +1,9 @@
 import { FOCUS } from "./Button";
 
-/** A theme to choose (Figma 28:2784): a swatch of it, name and description; the chosen one AI-tinted with the brand border. */
-export function ThemeCard({ name, description, swatch, selected, onClick, node }: { name: string; description: string; swatch: "light" | "dark"; selected: boolean; onClick: () => void; node?: string }) {
+/** A theme to choose: a swatch of it, name and description; the chosen one AI-tinted with the brand border. */
+export function ThemeCard({ name, description, swatch, selected, onClick }: { name: string; description: string; swatch: "light" | "dark"; selected: boolean; onClick: () => void }) {
   return (
     <button
-      data-node={node}
       type="button"
       role="radio"
       aria-checked={selected}

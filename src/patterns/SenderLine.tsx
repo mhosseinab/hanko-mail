@@ -4,7 +4,7 @@ import { IconButton } from "../ui/IconButton";
 import { Popover } from "../ui/Popover";
 import { TextButton } from "../ui/TextButton";
 
-/** Who wrote a message, to whom, when, and its flag (Figma 7:498). */
+/** Who wrote a message, to whom, when, and its flag. */
 interface SenderLineProps {
   initials: string;
   brand?: string;
@@ -14,11 +14,8 @@ interface SenderLineProps {
   time: string;
   flagged?: boolean;
   onFlag?: () => void;
-  node?: string;
-  /** 40 high, as in the narrow frames (R08). */
+  /** 40 high, as in the narrow frames. */
   compact?: boolean;
-  /** Figma id of the time, where a frame names it (41:3584). */
-  timeNode?: string;
   /** In place of the flag: another action for this line (the Outbox's Edit). */
   end?: ReactNode;
   /** Beside the name, such as Unsubscribe as a link (Gmail). */
@@ -29,11 +26,11 @@ interface SenderLineProps {
   details?: { label: string; value: string }[];
 }
 
-export function SenderLine({ initials, brand, name, detail, time, flagged, onFlag, node, timeNode, end, compact, details, nameExtra, actions }: SenderLineProps) {
+export function SenderLine({ initials, brand, name, detail, time, flagged, onFlag, end, compact, details, nameExtra, actions }: SenderLineProps) {
   const opener = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   return (
-    <div data-node={node} className={`flex ${compact ? "h-10" : "h-11"} w-full items-center gap-3`}>
+    <div className={`flex ${compact ? "h-10" : "h-11"} w-full items-center gap-3`}>
       <Avatar initials={initials} brand={brand} size={36} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 items-center gap-3">
@@ -49,7 +46,7 @@ export function SenderLine({ initials, brand, name, detail, time, flagged, onFla
         )}
       </div>
       {actions}
-      <span data-node={timeNode} className="text-small text-secondary">{time}</span>
+      <span className="text-small text-secondary">{time}</span>
       {onFlag && <IconButton icon="flag" label={flagged ? "Unflag" : "Flag"} pressed={flagged} onClick={onFlag} />}
       {end}
       {details && (

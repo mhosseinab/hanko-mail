@@ -11,19 +11,17 @@ import { AiFeatures } from "./AiFeatures";
 import { AiPrivacy } from "./AiPrivacy";
 import { AiMemory } from "./AiMemory";
 
-// Settings · AI & privacy (plan D07, D08, D09, D20): the main switch (asks first), three tabs.
-export function AiPage({ nodes = false }: { nodes?: boolean }) {
+// Settings · AI & privacy: the main switch (asks first), three tabs.
+export function AiPage() {
   const s = useApp();
   const [asking, setAsking] = useState(false);
   const on = s.settings.ai_consent === "yes";
   const tab = s.aiTab === "connection" ? "features" : s.aiTab;
   useEffect(() => void s.loadAi(), []);
-  const n = (id: string) => (nodes ? id : undefined);
   return (
     <SettingsPage
       title="AI & privacy"
-      node={n("13:1454")}
-      parts={{ status: n("13:1457"), toggle: n("13:1459"), subtitle: n("13:1461") }}
+     
       status={on ? { text: "AI is on", tone: "success" } : { text: "AI is off", tone: "neutral" }}
       toggle={{ checked: on, onChange: (v) => (v ? setAsking(true) : void s.setSetting("ai_consent", "no")), label: "Use AI" }}
       subtitle="A little help with your mail. Always on your terms."
@@ -34,7 +32,6 @@ export function AiPage({ nodes = false }: { nodes?: boolean }) {
           label="AI settings"
           value={tab}
           onChange={(t) => s.setAiTab(t)}
-          node={n("13:1462")}
           tabs={[
             { value: "features", label: "Model & features" },
             { value: "privacy", label: "What may be sent" },
@@ -43,10 +40,10 @@ export function AiPage({ nodes = false }: { nodes?: boolean }) {
         />
         <Divider />
       </div>
-      {s.aiTab === "features" && <AiFeatures nodes={nodes} />}
+      {s.aiTab === "features" && <AiFeatures />}
       {s.aiTab === "connection" && <AiConnection />}
-      {s.aiTab === "privacy" && <AiPrivacy nodes={nodes} />}
-      {s.aiTab === "memory" && <AiMemory nodes={nodes} />}
+      {s.aiTab === "privacy" && <AiPrivacy />}
+      {s.aiTab === "memory" && <AiMemory />}
       <Dialog open={asking} onClose={() => setAsking(false)} label="Turn on AI" width={520}>
         <div className="flex flex-col gap-4 p-6">
           <Text variant="heading" as="h2">Turn on AI?</Text>

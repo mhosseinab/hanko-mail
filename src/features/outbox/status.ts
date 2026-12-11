@@ -1,4 +1,4 @@
-// What the Outbox says about a message that has not left (plan D26).
+// What the Outbox says about a message that has not left.
 import { chipLabel, splitRecipients } from "../../lib/recipients";
 import type { OutboxItem } from "../../types";
 

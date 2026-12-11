@@ -2,9 +2,9 @@ import { useState } from "react";
 import { FOCUS } from "./Button";
 import { Icon } from "./Icon";
 
-// The question box at the bottom of Ask Hanko (Figma 7:1012): the question, "Allowed mail only" with
+// The question box at the bottom of Ask Hanko: the question, "Allowed mail only" with
 // the shield (only mail the AI settings allow is read), and send. Enter sends; shift-Enter breaks the line.
-export function AskField({ placeholder, onAsk, disabled, node }: { placeholder: string; onAsk: (q: string) => void; disabled?: boolean; node?: string }) {
+export function AskField({ placeholder, onAsk, disabled }: { placeholder: string; onAsk: (q: string) => void; disabled?: boolean }) {
   const [text, setText] = useState("");
   const send = () => {
     if (!text.trim() || disabled) return;
@@ -12,7 +12,7 @@ export function AskField({ placeholder, onAsk, disabled, node }: { placeholder: 
     setText("");
   };
   return (
-    <div data-node={node} className="flex h-[100px] w-full flex-col justify-between rounded-4 border border-border bg-surface px-3 pb-3 pt-3">
+    <div className="flex h-[100px] w-full flex-col justify-between rounded-4 border border-border bg-surface px-3 pb-3 pt-3">
       <textarea
         aria-label={placeholder}
         placeholder={placeholder}

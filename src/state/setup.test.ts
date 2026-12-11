@@ -1,5 +1,5 @@
 // Adding an account: the rules carried over from the old dialog's tests (src/features/AddAccount.test.ts,
-// removed with it in R6-5), now on the store's set-up slice. No browser or provider is contacted.
+// removed with it in), now on the store's set-up slice. No browser or provider is contacted.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backend } from "../backend";
 import type { Account, Provider } from "../types";

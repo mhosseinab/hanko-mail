@@ -1,4 +1,4 @@
-// Recipients as the composer's chips (D03): a list of "Name <address>" or bare addresses.
+// Recipients as the composer's chips: a list of "Name <address>" or bare addresses.
 
 /** Split a recipient list on commas and semicolons outside quotes and angle brackets. */
 export function splitRecipients(text: string): string[] {

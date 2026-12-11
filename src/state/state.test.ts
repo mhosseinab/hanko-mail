@@ -1,4 +1,4 @@
-// R0-7: the slices on the sample backend.
+// the slices on the sample backend.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { backend } from "../backend";
 import type { MessageSummary } from "../types";

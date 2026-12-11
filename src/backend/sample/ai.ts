@@ -18,7 +18,7 @@ const notes = new Map<string, string[]>([
   ["lena.meyer@northstar.example", ["Works on Northstar product launches."]],
   ["marcus.lee@gmail.example", ["Prefers quick, informal replies."]],
 ]);
-// E4 as in ai.rs: proposed notes wait; the last change can be undone once.
+// as in ai.rs: proposed notes wait; the last change can be undone once.
 let pending: { about: string; note: string }[] = [{ about: "lena.meyer@northstar.example", note: "Prefers to schedule reviews in the morning." }];
 let lastChange: [string, string[]] | null = null;
 const change = (address: string, list: string[]) => {
@@ -67,7 +67,7 @@ function prepare(request: AiRequestInput): { subject: string; text: string; held
     (n) => (n.kind === "sender" && n.value === m.fromAddress.toLowerCase()) || (n.kind === "domain" && (domain === n.value || domain.endsWith(`.${n.value}`))) || (n.kind === "folder" && n.value === m.folderId) || (n.kind === "account" && n.value === m.accountId),
   );
   const held = listed ? `${listed.kind === "sender" || listed.kind === "domain" ? listed.value : listed.kind === "folder" ? "This folder" : "This account"} is on your never-send list, so AI features are disabled.` : request.warned ? "This message carries a warning, so AI features are disabled." : null;
-  // Lena's conversation, as the engine condenses a thread for a summary (frame 14:1891).
+  // Lena's conversation, as the engine condenses a thread for a summary.
   if (request.kind === "summary" && m.subject === "Launch checklist — final review")
     return { subject: m.subject, text: "[Person 1]: Please review the three open items and send your sign-off by Friday at 15:00.\n\n[Person 2]: Release notes are approved.\n\n[You]: I can review the remaining items on Friday morning.", held, sources: launchThread() };
   const body = m.plain.replace(/[^\s<>]+@[^\s<>]+\.[a-z]+/gi, "[EMAIL_1]").replace(/\bLena\b/g, "[Person 1]");

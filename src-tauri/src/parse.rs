@@ -1,5 +1,6 @@
 //! Turning raw mail into the fields we store.
 
+mod body_style;
 mod hidden;
 
 use mail_parser::{
@@ -366,7 +367,7 @@ pub fn sanitize_html(html: &str) -> String {
                 value.into()
             })
         })
-        .clean(html)
+        .clean(&body_style::with_body_style(html))
         .to_string()
 }
 

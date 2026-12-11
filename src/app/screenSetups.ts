@@ -10,9 +10,6 @@ export function inboxState() {
   void useApp.getState().selectMessage(1);
 }
 
-/** Nodes of a screen that a later task draws: node id → task. */
-export const INBOX_PENDING: Record<string, string> = {};
-
 /** Frame 22: Lena's message as a suspicious one with remote images from a mailing list; Focused on; Papertrail pinned. */
 export function warningsState() {
   const lena = messages.find((m) => m.id === 1)!;
@@ -40,7 +37,7 @@ export function newsletterState() {
   void useApp.getState().selectMessage(7);
 }
 
-/** Frame 11:935: a question searched, its answer still to come (R4-1), the three messages it found. */
+/** Frame: a question searched, its answer still to come, the three messages it found. */
 const SEARCH_QUESTION = "When does Lena need my sign-off?";
 export function searchState() {
   const pick = (subject: string, from: string) => named(messages.find((m) => m.subject === subject && m.fromName === from)!);
@@ -54,7 +51,7 @@ export function searchState() {
   void useApp.getState().reloadList(false);
 }
 
-/** Frame 11:1232: four of today's conversations ticked, Lena's the open one. */
+/** Frame: four of today's conversations ticked, Lena's the open one. */
 export function bulkState() {
   const id = (subject: string) => messages.find((m) => m.subject === subject && m.folderId >= 0 && !m.subject.startsWith("Re:"))!.id;
   const ticked = ["Launch checklist — final review", "Design review moved to 14:00", "Your monthly receipt", "Release notes are approved"].map(id);
@@ -62,12 +59,12 @@ export function bulkState() {
   void useApp.getState().selectMessage(ticked[0]).then(() => useApp.setState({ selected: ticked }));
 }
 
-/** Frame 31:3173: each account has a folder of its own (Personal: Receipts, Work: Projects). */
+/** Frame: each account has a folder of its own (Personal: Receipts, Work: Projects). */
 export function moveState() {
   if (!folders.some((f) => f.role === "custom")) folders.push({ id: 16, accountId: 1, name: "Receipts", role: "custom", favorite: false }, { id: 26, accountId: 2, name: "Projects", role: "custom", favorite: false });
 }
 
-/** Frame 41:4093: the source of Lena's message, checked by the Work account's server. */
+/** Frame: the source of Lena's message, checked by the Work account's server. */
 const LENA_SOURCE = [
   "Return-Path: <lena@northstar.example>",
   "Delivered-To: alex@northstar.example",
@@ -133,7 +130,7 @@ function lenaFull(plain: string): string {
   return `${head}${base64}\r\n--b1_7d3e--\r\n`;
 }
 
-/** Frame 10:487: a reply to Lena, written and saved, the original quoted under it. */
+/** Frame: a reply to Lena, written and saved, the original quoted under it. */
 export function composeState(): Promise<void> {
   useApp.setState({ folderId: -1 });
   return useApp
@@ -149,7 +146,7 @@ export function composeState(): Promise<void> {
     });
 }
 
-/** Frame 41:3456: the Outbox, the failed reply to Lena open. Each waiting message keeps its text. */
+/** Frame: the Outbox, the failed reply to Lena open. Each waiting message keeps its text. */
 export function outboxState(open: number | null = 901) {
   if (outbox.length === 0) outbox.push(...OUTBOX_FRAME.map((o) => ({ ...o })));
   const copy = (outboxId: number, accountId: number, to: string, subject: string, html: string) =>
@@ -164,7 +161,7 @@ export function outboxState(open: number | null = 901) {
   });
 }
 
-/** Frame 14:1891: a summary of Lena's conversation waiting for review. */
+/** Frame: a summary of Lena's conversation waiting for review. */
 export function aiRequestState() {
   useApp.setState({ folderId: -1 });
   void useApp
@@ -174,7 +171,7 @@ export function aiRequestState() {
     .then(() => useApp.getState().runAi({ kind: "summary", messageId: 1, warned: false }));
 }
 
-/** Frame 7:546: Lena's message open, its summary expanded, and one question answered in Ask Hanko. */
+/** Frame: Lena's message open, its summary expanded, and one question answered in Ask Hanko. */
 export function askState() {
   useApp.setState({ folderId: -1, askOpen: true });
   const st = useApp.getState();
@@ -185,7 +182,7 @@ export function askState() {
     .then(() => Promise.all([useApp.getState().summarize(1, false), useApp.getState().askHanko("What do I need to do?")]));
 }
 
-/** Frame 10:884: the reply's rewrite suggested beside the original. */
+/** Frame: the reply's rewrite suggested beside the original. */
 export function rewriteState() {
   void useApp
     .getState()
@@ -194,17 +191,17 @@ export function rewriteState() {
     .then(() => useApp.getState().startRewrite("Make this shorter and keep it friendly", "Shorter"));
 }
 
-/** Frame 18:2161: the rewrite applied (the text replaced in one step), its notice showing. */
+/** Frame: the rewrite applied (the text replaced in one step), its notice showing. */
 export function rewriteAppliedState() {
   void composeState().then(() => {
     const st = useApp.getState();
     const html = "<p>Hi Lena,</p><p>I’ll review the three open items on Friday morning and send my sign-off before 15:00.</p><p>Thanks,<br>Alex</p>";
     useApp.setState((x) => ({ draft: { ...x.draft!, html }, composeSeq: x.composeSeq + 1 }));
-    st.showToast("Rewrite applied. Your original is kept.", { label: "Undo", run: () => {} }, undefined, "36:3621");
+    st.showToast("Rewrite applied. Your original is kept.", { label: "Undo", run: () => {} });
   });
 }
 
-/** Frame 26:1937: Settings, Accounts; Work needs signing in again (the sample's sync report). */
+/** Frame: Settings, Accounts; Work needs signing in again (the sample's sync report). */
 export function settingsState(page: "accounts" | "signatures" | "mail" | "appearance" | "rules" | "notifications" | "sync" | "about" | "ai", aiTab?: "features" | "connection" | "privacy" | "memory") {
   useApp.setState({ folderId: -1 });
   useApp.getState().setDialog("settings", page);
@@ -213,23 +210,23 @@ export function settingsState(page: "accounts" | "signatures" | "mail" | "appear
   }
   if (aiTab) useApp.getState().setAiTab(aiTab);
   // The AI frames: the sample's own model server is set up.
-  // 13:1537: never send the Personal account, the Receipts folder and one sender.
+  // Privacy: never send the Personal account, the Receipts folder and one sender.
   if (aiTab === "privacy") void backend.setSetting("ai_never_send", JSON.stringify([{ kind: "account", value: 1 }, { kind: "folder", value: 16 }, { kind: "sender", value: "billing@papertrail.example" }]));
   if (aiTab === "privacy" && !folders.some((f) => f.id === 16)) folders.push({ id: 16, accountId: 1, name: "Receipts", role: "custom", favorite: false });
   if (page === "mail") {
-    // 28:2359: three senders whose images load, two senders and one domain blocked.
+    // Images: three senders whose images load, two senders and one domain blocked.
     void backend.setSetting("image_senders", JSON.stringify(["receipts@papertrail.example", "lena@northstar.example", "updates@northstar.example"]));
     void backend.setSetting("blocked_senders", JSON.stringify(["deals@shop.example", "promo@travel.example", "spam.example"]));
   }
   useApp.getState().setProgress({ accountId: 2, phase: "error", done: 0, total: 0, message: "Work needs you to sign in again." });
 }
 
-/** Frame 41:4201: What's new after an update to 0.3.0. */
+/** Frame: What's new after an update to 0.3.0. */
 export function whatsNewState() {
   useApp.setState({ whatsNew: { version: "0.3.0", changes: ["Pin a message to keep it at the top of its folder.", "Rules can match on a sender’s whole domain.", "Images from the internet stay hidden until you ask for them.", "Undo send can wait 5, 10 or 30 seconds.", "Message source shows headers or the full raw text.", "Fixed: drafts keep their signature after a restart."] } });
 }
 
-/** Frames D10 and D21: adding another account; D21 with a refused password and a browser sign-in waiting. */
+/** Frames: adding another account; with a refused password and a browser sign-in waiting. */
 export function setupState(step: "choice" | "imap") {
   useApp.setState({ dialog: "add-account", setupStep: step });
   if (step === "imap")

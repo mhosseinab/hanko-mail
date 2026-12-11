@@ -1,4 +1,4 @@
-// R6-3 AC2: every text colour reaches 4.5:1 on each ground it is drawn on, in both themes.
+// Every text colour reaches 4.5:1 on each ground it is drawn on, in both themes.
 import { describe, expect, it } from "vitest";
 
 const fs = "node:fs";

@@ -23,7 +23,7 @@ export interface MailSlice {
   selectLabel: (label: string) => void;
   tab: Tab;
   only: Only;
-  /** The order of the list (E2). */
+  /** The order of the list. */
   sort: ListSort;
   setSort: (sort: ListSort) => void;
   /** The current list: a folder page or search results. */
@@ -48,9 +48,9 @@ export interface MailSlice {
   clearDetail: () => void;
   /** Apply a change to one message everywhere it is shown. */
   patchMessage: (id: number, change: Partial<MessageSummary>) => void;
-  /** Tick every message of the folder and filter, not only the loaded page (E11). */
+  /** Tick every message of the folder and filter, not only the loaded page. */
   selectWholeFolder: () => Promise<void>;
-  /** Every message id of the folder and filter (E11). */
+  /** Every message id of the folder and filter. */
   folderIds: () => Promise<number[]>;
   /** Messages in the order they appear on screen. */
   visibleMessages: () => MessageSummary[];

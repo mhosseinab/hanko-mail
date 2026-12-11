@@ -1,4 +1,4 @@
-// The Northstar newsletter of frame 27 (41:3818, the layout 41:4069), as authored HTML: a 600 px
+// The Northstar newsletter of frame 27, as authored HTML: a 600 px
 // table with a masthead, two remote images (blocked by the mail frame), a link styled as a
 // button and a footer with Unsubscribe and "View in browser". Colours are the sender's own.
 const P = "margin:0;font-size:15px;line-height:24px;color:#5e5d59";

@@ -1,4 +1,4 @@
-// Adding an account (plan D10, D21): the provider choice, the browser sign-in and the IMAP form.
+// Adding an account: the provider choice, the browser sign-in and the IMAP form.
 // Carries over the old dialog's rules: providers this copy can sign in with, a Gmail app password
 // when Google sign-in is not set up, Proton Mail Bridge's servers, one sign-in at a time, and a
 // browser sign-in cancelled (by its own request id) when it is abandoned.

@@ -12,14 +12,13 @@ interface StackProps {
   align?: keyof typeof aligns;
   justify?: keyof typeof justifies;
   grow?: boolean;
-  node?: string;
   children: ReactNode;
 }
 
-export function Stack({ direction = "column", gap = 0, align = "stretch", justify = "start", grow, node, children }: StackProps) {
+export function Stack({ direction = "column", gap = 0, align = "stretch", justify = "start", grow, children }: StackProps) {
   const cls = [direction === "row" ? "flex flex-row" : "flex flex-col", gaps[gap], aligns[align], justifies[justify], grow ? "min-w-0 flex-1" : ""];
   return (
-    <div data-node={node} className={cls.filter(Boolean).join(" ")}>
+    <div className={cls.filter(Boolean).join(" ")}>
       {children}
     </div>
   );

@@ -19,9 +19,9 @@ function trapTab(e: KeyboardEvent<HTMLDialogElement>) {
   }
 }
 
-// A modal window (D11, D28, D30, D31): the rest of the app is inert, tab stays inside,
+// A modal window: the rest of the app is inert, tab stays inside,
 // escape closes, and focus goes back to what opened it. `sheet` rises from the bottom
-// on narrow windows (R10, R11) with the same behaviour.
+// on narrow windows with the same behaviour.
 interface DialogProps {
   open: boolean;
   onClose: () => void;
@@ -30,15 +30,12 @@ interface DialogProps {
   /** Width of the window in px; a sheet takes the full width. */
   width?: number;
   sheet?: boolean;
-  /** The whole window, for narrow layouts (R09). */
+  /** The whole window, for narrow layouts. */
   full?: boolean;
-  node?: string;
-  /** A sheet's scrim as an element of its own, for the narrow frames' checks (43:4682). */
-  scrimNode?: string;
   children: ReactNode;
 }
 
-export function Dialog({ open, onClose, label, width = 640, sheet = false, full = false, node, scrimNode, children }: DialogProps) {
+export function Dialog({ open, onClose, label, width = 640, sheet = false, full = false, children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -55,10 +52,9 @@ export function Dialog({ open, onClose, label, width = 640, sheet = false, full 
   return (
     <>
     {/* A sheet's scrim is drawn under the dialog's top layer: black at 40 %, as Figma draws it. */}
-    {sheet && <div data-node={scrimNode} aria-hidden="true" className="fixed inset-0 z-50 bg-shade opacity-40" />}
+    {sheet && <div aria-hidden="true" className="fixed inset-0 z-50 bg-shade opacity-40" />}
     <dialog
       ref={ref}
-      data-node={node}
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault();

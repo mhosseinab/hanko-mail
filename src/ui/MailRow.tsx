@@ -4,14 +4,14 @@ import { FOCUS } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { IconButton } from "./IconButton";
 
-// A message in a list (Figma "Mail row" 5:171: Read, Unread, Selected with a 3 px brand edge,
+// A message in a list ("Mail row": Read, Unread, Selected with a 3 px brand edge,
 // Hover with quick actions). One component at 340, 300, 390 and 1148 wide.
 export type Density = "roomy" | "cozy" | "compact";
 const pad: Record<Density, string> = { roomy: "py-5", cozy: "py-[15px]", compact: "py-2" };
 /** Row heights by density: the list lays rows out by these. */
 export const ROW_HEIGHT: Record<Density, number> = { roomy: 102, cozy: 92, compact: 58 };
 
-export interface MailRowProps {
+interface MailRowProps {
   sender: string;
   initials: string;
   /** A sender's logo, when known. */
@@ -24,7 +24,7 @@ export interface MailRowProps {
   flagged?: boolean;
   state: "read" | "unread";
   selected?: boolean;
-  /** Ticked for a bulk action: the avatar becomes a check (11:1232). */
+  /** Ticked for a bulk action: the avatar becomes a check. */
   checked?: boolean;
   /** Draw the hover state without the pointer (the gallery). */
   hover?: boolean;
@@ -32,9 +32,8 @@ export interface MailRowProps {
   onClick: (e: MouseEvent) => void;
   /** Clicking the avatar circle ticks the message for a bulk action. */
   onCheck?: () => void;
-  /** Archive, Delete, Snooze, Flag on hover (45:4096); left out where the list has no such actions. */
+  /** Archive, Delete, Snooze, Flag on hover; left out where the list has no such actions. */
   quick?: { archive: () => void; remove: () => void; snooze: () => void; flag: () => void };
-  node?: string;
 }
 
 export function MailRow(p: MailRowProps) {
@@ -50,7 +49,7 @@ export function MailRow(p: MailRowProps) {
     <Avatar initials={p.initials} brand={p.brand} />
   );
   return (
-    <div data-node={p.node} className={`group relative flex w-full items-center gap-3 pr-4 ${pad[p.density ?? "cozy"]} ${back}`}>
+    <div className={`group relative flex w-full items-center gap-3 pr-4 ${pad[p.density ?? "cozy"]} ${back}`}>
       {p.onCheck ? (
         <button type="button" onClick={p.onCheck} aria-pressed={!!p.checked} aria-label={p.checked ? "Deselect" : "Select"} className={`relative z-10 shrink-0 cursor-pointer rounded-pill ${FOCUS}`}>
           {circle}

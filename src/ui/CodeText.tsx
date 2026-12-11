@@ -1,7 +1,7 @@
 import { FOCUS } from "./Button";
 
-/** Text as it was written, in the code style, wrapping long lines (the message source, 41:4119).
- * `words`: lines break between words where they can (the narrow source, 43:4635).
+/** Text as it was written, in the code style, wrapping long lines (the message source).
+ * `words`: lines break between words where they can (the narrow source).
  * `scroll`: it scrolls on its own and takes the keyboard to do so, under this name. */
 export function CodeText({ children, words, scroll }: { children: string; words?: boolean; scroll?: string }) {
   const pre = <pre className={`m-0 whitespace-pre-wrap text-code text-primary ${words ? "break-words" : "break-all"}`}>{children}</pre>;

@@ -15,31 +15,27 @@ import { detectPlatform } from "./platform";
 import type { Platform } from "../ui/WindowControls";
 import { ToastLayer } from "../ui/Toast";
 
-/** The header's parts in the desktop frames (7:148 of frame 01; the same ids in every frame built from it). */
-const FRAME_NODES = { header: "7:148", brand: "7:149", mark: "7:150", name: "7:160", search: "7:161", searchIcon: "7:162", searchText: "7:166", hint: "7:167", ask: "7:170", settings: "7:178", avatar: "7:183" };
 import { layoutFor, useWindowWidth, Workspace, type MainSlot } from "./Workspace";
 
-// The new app: header and workspace, wired to the store. The panes are filled in by the
-// feature tasks (R2-2 folders, R2-3 list, R2-4 reading …); until then each gets a placeholder.
+// The app: header and workspace, wired to the store.
 
 interface ShellPanes {
   folders?: ReactNode;
   list?: ReactNode;
   main?: Partial<Record<MainSlot, ReactNode>>;
   ask?: ReactNode;
-  /** The search results (D05), shown while there is a search. */
+  /** The search results, shown while there is a search. */
   search?: ReactNode;
-  /** Settings (D07 to D19): their navigation in the folders' place, the page in the rest. */
+  /** Settings: their navigation in the folders' place, the page in the rest. */
   settingsNav?: ReactNode;
   settings?: ReactNode;
-  /** Adding an account (D10, D21): the whole window, on a first start or from the account menu. */
+  /** Adding an account: the whole window, on a first start or from the account menu. */
   setup?: ReactNode;
 }
 
 const initialsOf = (name: string) => name.split(/\s+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase() || "?";
 
-/** `dialogNodes`: the dialogs drawn by the shell carry their frame's ids (the narrow frames R09, R11). */
-export function Shell({ panes = {}, platform, paneNodes, dialogNodes }: { panes?: ShellPanes; platform?: Platform | "none"; paneNodes?: { folders?: string; list?: string; main?: string; ask?: string }; dialogNodes?: boolean }) {
+export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?: Platform | "none" }) {
   const search = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
   const query = useApp((s) => s.query);
@@ -89,19 +85,19 @@ export function Shell({ panes = {}, platform, paneNodes, dialogNodes }: { panes?
   const outboxOpen = useApp((s) => (s.folderId === OUTBOX ? s.outboxOpen : null));
   const wide = layoutFor(useWindowWidth()) === "three";
   const slotNow = draft ? "composer" : null;
-  // In the composer the notices sit over it, above its instruction and Send (D04b, 36:3621), not over the list.
+  // In the composer the notices sit over it, above its instruction and Send, not over the list.
   const toastPlace = slotNow && wide && !composeMax ? { left: 220 + (askOpen ? 300 : 340), right: askOpen ? 340 : 0, bottom: 174 } : undefined;
   const slot: MainSlot = draft ? "composer" : selected.length > 1 || checking ? "selection" : messageId !== null || outboxOpen !== null ? "reading" : "empty";
-  // One pane: Ask Hanko takes the whole window (R03); the list's top is the narrow one (R01).
+  // One pane: Ask Hanko takes the whole window; the list's top is the narrow one.
   const narrowAsk = compact && askOpen && !draft && !!panes.ask;
   const wideNow = settingsOpen && panes.settings ? panes.settings : query.trim() ? panes.search : undefined;
   const narrowList = compact && slot === "empty" && !narrowAsk && !wideNow;
   const submit = (q: string) => (isQuestion(q) && aiAsk ? void useApp.getState().ask(q) : setQuery(q));
   return (
     <>
-    <SourceDialog nodes={dialogNodes} />
+    <SourceDialog />
     <RequestReview />
-    <WhatsNewDialog nodes={dialogNodes} />
+    <WhatsNewDialog />
     <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={KEYMAP} mac={isMac()} />
     <ToastLayer toasts={toasts} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} place={toastPlace} />
     {setupOpen && panes.setup ? (
@@ -110,11 +106,10 @@ export function Shell({ panes = {}, platform, paneNodes, dialogNodes }: { panes?
     <Workspace
       header={
         compact ? (
-          narrowList ? <NarrowTop typed={typed} onTyped={setTyped} onSubmit={submit} onEscape={() => (setTyped(""), setQuery(""))} onFolders={() => setFoldersOpen(true)} initials={initialsOf(accounts[0]?.displayName ?? "")} nodes={platform === "none"} /> : null
+          narrowList ? <NarrowTop typed={typed} onTyped={setTyped} onSubmit={submit} onEscape={() => (setTyped(""), setQuery(""))} onFolders={() => setFoldersOpen(true)} initials={initialsOf(accounts[0]?.displayName ?? "")} /> : null
         ) : (
         <AppHeader
           platform={platform ?? detectPlatform()}
-          nodes={platform === "none" ? FRAME_NODES : undefined}
           query={typed}
           onQuery={setTyped}
           onSubmit={submit}
@@ -147,12 +142,11 @@ export function Shell({ panes = {}, platform, paneNodes, dialogNodes }: { panes?
       ask={askOpen ? panes.ask : undefined}
       askWide={askMax}
       position={slot === "composer" && composeMax ? "full" : position}
-      nodes={paneNodes ?? (platform === "none" ? { folders: "7:186", list: "7:328", main: "7:427" } : undefined)}
     />
     )}
     {narrowList && !setupOpen && (
       <div className="fixed bottom-4 right-4 z-10">
-        <Button variant="primary" size={48} width={168} iconStart="pencil" onClick={() => useApp.getState().compose()} node={platform === "none" ? "15:1807" : undefined}>New message</Button>
+        <Button variant="primary" size={48} width={168} iconStart="pencil" onClick={() => useApp.getState().compose()}>New message</Button>
       </div>
     )}
     </>

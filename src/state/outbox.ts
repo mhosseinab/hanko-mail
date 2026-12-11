@@ -1,17 +1,17 @@
-// The Outbox (plan D26): messages that have not left, with Send now (E9), Edit and Delete.
+// The Outbox: messages that have not left, with Send now, Edit and Delete.
 import { backend, errorText } from "../backend";
 import type { OutboxItem, StoredDraft } from "../types";
 import type { Slice } from "./types";
 
 export interface OutboxSlice {
   outbox: OutboxItem[];
-  /** The text of each message in the outbox, kept as a draft until it has left (D26: Edit). */
+  /** The text of each message in the outbox, kept as a draft until it has left (Edit brings it back). */
   sending: StoredDraft[];
   /** The outbox message shown in the reading pane. */
   outboxOpen: number | null;
   openOutbox: (id: number | null) => void;
   loadOutbox: () => Promise<void>;
-  /** Send an outbox message now (E9). */
+  /** Send an outbox message now. */
   sendNow: (id: number) => Promise<void>;
   /** Take an outbox message back into the composer, as it was written. */
   editOutgoing: (id: number) => Promise<void>;

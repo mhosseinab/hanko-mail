@@ -13,19 +13,17 @@ import { MailBody } from "../reading/MailBody";
 import { firstRecipient, stateOf } from "./status";
 import { useNow } from "./useNow";
 
-// An Outbox message in the reading pane (plan D26): why it has not left, its text, and Send now,
+// An Outbox message in the reading pane: why it has not left, its text, and Send now,
 // Edit (back into the composer) and Delete in place of Reply.
 
-const N = { tag: "41:3562", state: "41:3566", time: "41:3584", banner: "41:3761", actions: "41:3593", send: "42:3888", edit: "42:3896", remove: "41:3596" };
 const two = (n: number) => String(n).padStart(2, "0");
 /** When it was last tried: the worker waits one minute per attempt so far, at most 30 (lib.rs, outbox_worker). */
 const lastTry = (o: { sendAt: number; attempts: number }) => o.sendAt - 60 * Math.min(o.attempts, 30);
 const clock = (t: number) => `${two(new Date(t * 1000).getHours())}:${two(new Date(t * 1000).getMinutes())}`;
 
-export function OutboxPane({ nodes = false }: { nodes?: boolean }) {
+export function OutboxPane() {
   const s = useApp();
   const now = useNow();
-  const n = nodes ? N : undefined;
   const order = [...s.outbox].sort((a, b) => Number(!!b.lastError) - Number(!!a.lastError) || a.sendAt - b.sendAt);
   const at = order.findIndex((o) => o.id === s.outboxOpen);
   const o = order[at];
@@ -49,7 +47,6 @@ export function OutboxPane({ nodes = false }: { nodes?: boolean }) {
               subject={o.subject || "(no subject)"}
               tags={[{ label: "Outbox", tone: "neutral" }, ...(account ? [{ label: account.displayName, tone: "brand" as const }] : [])]}
               count={st === "failed" ? "Not sent" : st === "waiting" ? "Waiting to send" : "Queued"}
-              parts={{ firstTag: n?.tag, count: n?.state }}
             />
             {st === "failed" && (
               <Banner
@@ -57,7 +54,6 @@ export function OutboxPane({ nodes = false }: { nodes?: boolean }) {
                 title="This message wasn’t sent"
                 text={`${o.lastError} Your message is kept here until it can be sent.`}
                 action={signIn ? { label: "Reconnect", onClick: () => s.setDialog("settings", "accounts") } : { label: "Try again", onClick: () => void s.sendNow(o.id) }}
-                node={n?.banner}
               />
             )}
             <SenderLine
@@ -66,13 +62,12 @@ export function OutboxPane({ nodes = false }: { nodes?: boolean }) {
               detail={`to ${firstRecipient(o.to)}${account ? ` · ${account.displayName}` : ""}`}
               time={o.attempts > 0 ? `Tried ${clock(lastTry(o))}` : st === "waiting" ? `Sends ${clock(o.sendAt)}` : "Queued"}
               end={<IconButton icon="pencil" label="Edit" onClick={() => void s.editOutgoing(o.id)} />}
-              timeNode={n?.time}
             />
             {copy ? <MailBody html={copy.html || "<p></p>"} plain="" images={false} /> : <Text tone="secondary">The text of this message is not kept on this computer.</Text>}
-            <div data-node={n?.actions} className="flex gap-2">
-              <Button variant="primary" onClick={() => void s.sendNow(o.id)} node={n?.send}>Send now</Button>
-              <Button onClick={() => void s.editOutgoing(o.id)} node={n?.edit}>Edit</Button>
-              <Button variant="subtle" onClick={() => void s.deleteOutgoing(o.id)} node={n?.remove}>Delete</Button>
+            <div className="flex gap-2">
+              <Button variant="primary" onClick={() => void s.sendNow(o.id)}>Send now</Button>
+              <Button onClick={() => void s.editOutgoing(o.id)}>Edit</Button>
+              <Button variant="subtle" onClick={() => void s.deleteOutgoing(o.id)}>Delete</Button>
             </div>
           </div>
         </Surface>

@@ -11,7 +11,7 @@ export function allInboxes(folders: Folder[]): Folder {
   return { id: ALL_INBOXES, accountId: 0, name: "All inboxes", role: "inbox", favorite: true, unread };
 }
 
-/** The unified views across accounts (engine E1) and the outbox, by their folder ids. */
+/** The unified views across accounts (engine) and the outbox, by their folder ids. */
 export const VIEWS: Record<number, { name: string; role: Folder["role"] }> = {
   [-2]: { name: "Flagged", role: "custom" },
   [-3]: { name: "Snoozed", role: "custom" },
@@ -34,11 +34,11 @@ export function currentFolder(s: { folders: Folder[]; folderId: number | null })
 export interface AccountsSlice {
   accounts: Account[];
   folders: Folder[];
-  /** Every label, in the order made (E12). */
+  /** Every label, in the order made. */
   labels: Label[];
   /** Make a label and put it on `messageIds` (the label picker's "Create label"). */
   createLabel: (name: string, messageIds: number[]) => Promise<void>;
-  /** Save an account's changes (D12). Resolves with the engine's message when it refuses, else null. */
+  /** Save an account's changes. Resolves with the engine's message when it refuses, else null. */
   saveAccount: (id: number, update: AccountUpdate) => Promise<string | null>;
   removeAccount: (id: number) => Promise<void>;
   reorderAccounts: (ids: number[]) => Promise<void>;

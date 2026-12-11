@@ -4,7 +4,7 @@ import {
   IconPlus, IconSearch, IconSend, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconTrash, IconWand, IconWifiOff, IconX,
 } from "@tabler/icons-react";
 
-// The 33 icons of the design (Figma "Icon/<name>", page 3:3). The only importer of Tabler.
+// The 33 icons of the design ("Icon/<name>"). The only importer of Tabler.
 const icons = {
   inbox: IconInbox, search: IconSearch, archive: IconArchive, trash: IconTrash, pencil: IconPencil, "chevron-down": IconChevronDown,
   "chevron-left": IconChevronLeft, "chevron-right": IconChevronRight, star: IconStar, clock: IconClock, send: IconSend, folder: IconFolder,
@@ -27,14 +27,13 @@ interface IconProps {
   name: IconName;
   size?: 14 | 16 | 18 | 20 | 24;
   tone?: IconTone;
-  node?: string;
 }
 
 /** A design icon. Decorative: the control around it carries the name. Stroke 1.6 at 20 px, as drawn. */
-export function Icon({ name, size = 20, tone = "secondary", node }: IconProps) {
+export function Icon({ name, size = 20, tone = "secondary" }: IconProps) {
   const Tabler = icons[name];
   return (
-    <span data-node={node} data-icon={name} className={`inline-flex shrink-0 ${tones[tone]}`} aria-hidden="true">
+    <span data-icon={name} className={`inline-flex shrink-0 ${tones[tone]}`} aria-hidden="true">
       <Tabler size={size} stroke={1.6 * (24 / 20)} />
     </span>
   );

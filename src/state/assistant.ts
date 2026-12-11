@@ -1,4 +1,4 @@
-// Ask Hanko (D02) and the conversation summary (D01 7:478, D02 7:877): AI reading mail for the
+// Ask Hanko and the conversation summary: AI reading mail for the
 // reader, each answer with its sources. Stop stops waiting: the reply, if it comes, is dropped.
 import { backend, errorText } from "../backend";
 import type { AiAnswer } from "../types";

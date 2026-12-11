@@ -3,7 +3,7 @@ import { FOCUS } from "./Button";
 import { Icon } from "./Icon";
 import { Popover } from "./Popover";
 
-// Recipients as chips (Figma 10:807): typing suggests people; `,` `;` Enter and Tab make a chip;
+// Recipients as chips: typing suggests people; `,` `;` Enter and Tab make a chip;
 // Backspace in the empty field takes the last one off; an entry that is not an address is marked.
 
 interface RecipientFieldProps {
@@ -19,12 +19,11 @@ interface RecipientFieldProps {
   /** Things at the right end of the row (Cc, Bcc). */
   end?: ReactNode;
   autoFocus?: boolean;
-  node?: string;
-  /** 48 high, as in the narrow composer (R04, 15:1989). */
+  /** 48 high, as in the narrow composer. */
   compact?: boolean;
 }
 
-export function RecipientField({ label, entries, onChange, suggest, chip, split, end, autoFocus, node, compact }: RecipientFieldProps) {
+export function RecipientField({ label, entries, onChange, suggest, chip, split, end, autoFocus, compact }: RecipientFieldProps) {
   const [typed, setTyped] = useState("");
   const [found, setFound] = useState<{ name: string; address: string }[]>([]);
   const [at, setAt] = useState(0);
@@ -66,7 +65,7 @@ export function RecipientField({ label, entries, onChange, suggest, chip, split,
   };
 
   return (
-    <div data-node={node} className={`flex ${compact ? "min-h-12 py-1.5" : "min-h-[52px] py-2"} w-full items-center gap-2`}>
+    <div className={`flex ${compact ? "min-h-12 py-1.5" : "min-h-[52px] py-2"} w-full items-center gap-2`}>
       <label className="w-12 shrink-0 text-small text-secondary" onClick={() => input.current?.focus()}>{label}</label>
       <div ref={box} className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
         {entries.map((e, i) => {

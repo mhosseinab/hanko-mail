@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const registry = readFileSync(join(process.cwd(), "src/app/screens.ts"), "utf8");
-const screens = [...registry.matchAll(/^\s{2}"?([a-z][a-z-]*)"?: \{ task:/gm)].map((m) => m[1]).filter((n) => n !== "gallery");
+const screens = [...registry.matchAll(/^\s{2}"?([a-z][a-z-]*)"?: \{/gm)].map((m) => m[1]);
 
 const nameOfFocus = () => {
   const el = document.activeElement as HTMLElement | null;

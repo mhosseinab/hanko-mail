@@ -11,16 +11,14 @@ import { SourceCard } from "../../ui/SourceCard";
 import { Text } from "../../ui/Text";
 import { cited, shape } from "./answer";
 
-// The answer over the search results (D05, Figma 11:1154): shown only for a question with "Ask in
+// The answer over the search results: shown only for a question with "Ask in
 // search" on; it appears when ready and never holds back the results under it.
 
-const N = { root: "11:1154", heading: "11:1155", first: "11:1168", second: "11:1169", sources: "11:1170" };
 const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
 
-export function AnswerCard({ nodes = false }: { nodes?: boolean }) {
+export function AnswerCard() {
   const s = useApp();
   const a = s.answer;
-  const n = nodes ? N : undefined;
   const dots = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState(false);
   if (!a || a.question !== s.query.trim()) return null;
@@ -28,7 +26,7 @@ export function AnswerCard({ nodes = false }: { nodes?: boolean }) {
   if (a.busy)
     return (
       <div className="mt-6">
-        <AiSurface icon="sparkles" title="Finding an answer in your mail…" radius={12} roomy="answer" action={{ label: "Stop", onClick: s.closeAnswer }} node={n?.root}>
+        <AiSurface icon="sparkles" title="Finding an answer in your mail…" radius={12} roomy="answer" action={{ label: "Stop", onClick: s.closeAnswer }}>
           <Text tone="secondary">The results below are already here; the answer joins them when it is ready.</Text>
         </AiSurface>
       </div>
@@ -60,8 +58,6 @@ export function AnswerCard({ nodes = false }: { nodes?: boolean }) {
         title="Answer from your mail"
         radius={12}
         roomy="answer"
-        node={n?.root}
-        headerNode={n?.heading}
         trailing={
           <>
             <Text variant="small" tone="secondary">{numbers.length === 1 ? "1 source" : `${numbers.length} sources`}</Text>
@@ -72,9 +68,9 @@ export function AnswerCard({ nodes = false }: { nodes?: boolean }) {
         }
       >
         {paragraphs.map((p, i) => (
-          <CitedText key={i} parts={p} variant={i === 0 ? "heading" : "ui"} tone={i === 0 ? "primary" : "secondary"} onCite={open} node={i === 0 ? n?.first : i === 1 ? n?.second : undefined} />
+          <CitedText key={i} parts={p} variant={i === 0 ? "heading" : "ui"} tone={i === 0 ? "primary" : "secondary"} onCite={open} />
         ))}
-        <div data-node={n?.sources} className="flex gap-3">
+        <div className="flex gap-3">
           {numbers.map((k) => {
             const m = r.sources[k - 1];
             return (

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { KEYMAP } from "./keymap";
 import { GROUPS, shortcutRows } from "../features/shortcuts/rows";
 
-// R2-9 AC2: every binding of keymap.ts appears in the list, and nothing else does.
+// every binding of keymap.ts appears in the list, and nothing else does.
 describe("shortcut list", () => {
   const rows = GROUPS.flatMap(([g]) => shortcutRows(KEYMAP, g));
   const shown = rows.flatMap((r) => r.keys.map((k) => `${r.label}: ${k.join("+")}`));
