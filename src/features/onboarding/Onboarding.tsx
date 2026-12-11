@@ -3,6 +3,9 @@ import { SetupFrame } from "../../patterns/SetupFrame";
 import { useApp } from "../../state";
 import { Banner } from "../../ui/Banner";
 import { Button } from "../../ui/Button";
+import { Dialog } from "../../ui/Dialog";
+import { Icon } from "../../ui/Icon";
+import { Well } from "../../ui/Well";
 import { ChoiceRow } from "../../ui/ChoiceRow";
 import { NoteLine } from "../../ui/NoteLine";
 import { Text } from "../../ui/Text";
@@ -89,9 +92,46 @@ function SignIn() {
           {!browser && !gmail && <Text variant="small" tone="secondary">Servers are filled in when we recognise the address.</Text>}
         </div>
       </form>
+      {s.setupCertificates && <CertificateWarning />}
       {s.setupError && <Banner tone="danger" title="Couldn’t sign in" text={s.setupError} action={{ label: "Try again", onClick: () => void s.connectAccount() }} />}
       {below}
     </>
+  );
+}
+
+/** A server's certificate that no public authority vouches for, such as one's own server's:
+ * the user trusts exactly this certificate for this account, or the account is not added. */
+function CertificateWarning() {
+  const s = useApp();
+  const shown = s.setupCertificates;
+  if (!shown) return null;
+  const servers = [
+    shown.incoming && { host: s.setupForm.imap.host.trim(), cert: shown.incoming },
+    shown.outgoing && { host: s.setupForm.smtp.host.trim(), cert: shown.outgoing },
+  ].filter((x) => !!x);
+  const label = "Trust this server’s certificate?";
+  return (
+    <Dialog open onClose={s.dismissCertificates} label={label} width={480}>
+      <div className="flex flex-col gap-4 p-6">
+        <div className="flex items-center gap-3">
+          <Icon name="alert-triangle" size={20} tone="warning" />
+          <Text variant="subject" as="h2">{label}</Text>
+        </div>
+        <Text variant="body" tone="secondary" as="p">
+          No public authority vouches for {servers.map((x) => x.host).join(" or ")}. Trust it only if it is your own server, or your provider gave you this fingerprint. Anyone else could be listening in.
+        </Text>
+        {servers.map(({ host, cert }) => (
+          <Well key={host} tone="subtle">
+            <Text variant="small" tone="secondary">{host} · SHA-256</Text>
+            <span className="block break-all font-mono text-small">{cert.fingerprint}</span>
+          </Well>
+        ))}
+        <div className="flex justify-end gap-2">
+          <Button variant="subtle" onClick={s.dismissCertificates}>Don’t trust</Button>
+          <Button variant="primary" onClick={() => void s.trustCertificates()}>Trust and continue</Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }
 

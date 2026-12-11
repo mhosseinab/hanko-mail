@@ -2,15 +2,12 @@
 
 use std::fmt::Debug;
 use std::net::IpAddr;
-use std::sync::Arc;
 use std::time::Duration;
 
 use async_imap::types::{Fetch, Flag, NameAttribute};
 use futures::TryStreamExt;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
-use tokio_rustls::rustls::{ClientConfig, RootCertStore};
-use tokio_rustls::TlsConnector;
 
 use crate::error::{Error, Result};
 use crate::model::{ImapSettings, Secret, Security};
@@ -23,17 +20,12 @@ pub type Session = async_imap::Session<Box<dyn IoStream>>;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
-pub(crate) async fn tls(host: &str, tcp: impl IoStream + 'static) -> Result<Box<dyn IoStream>> {
-    let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let config = ClientConfig::builder()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    let name = rustls_pki_types::ServerName::try_from(host.to_string())?;
-    Ok(Box::new(
-        TlsConnector::from(Arc::new(config))
-            .connect(name, tcp)
-            .await?,
-    ))
+pub(crate) async fn tls(
+    host: &str,
+    tcp: impl IoStream + 'static,
+    trusted: Option<&str>,
+) -> Result<Box<dyn IoStream>> {
+    Ok(Box::new(crate::certificate::tls(host, tcp, trusted).await?))
 }
 
 struct XOAuth2(String);
@@ -79,7 +71,7 @@ async fn greeted_client(
     let client = match settings.security {
         Security::Tls => {
             let mut client = async_imap::Client::new(
-                tls(&settings.host, tcp)
+                tls(&settings.host, tcp, settings.trusted_certificate.as_deref())
                     .await
                     .map_err(|e| settings.explain_certificate_error(e.0))?,
             );
@@ -97,7 +89,7 @@ async fn greeted_client(
                 .ok_or(Error("The server closed the connection.".into()))?;
             plain.run_command_and_check_ok("STARTTLS", None).await?;
             async_imap::Client::new(
-                tls(&settings.host, plain.into_inner())
+                tls(&settings.host, plain.into_inner(), settings.trusted_certificate.as_deref())
                     .await
                     .map_err(|e| settings.explain_certificate_error(e.0))?,
             )

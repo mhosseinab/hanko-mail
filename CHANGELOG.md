@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- POP3 accounts: mail is downloaded over TLS and kept here; deleting here can also delete it on the server, if you choose.
+- Adding an account: IMAP or POP3 is a two-way choice, the server fields line up, and the window can be moved and closed.
+- Error banners show an alert icon.
+
 ## 0.3.1
 
 - Gmail accounts can be added with an app password, from a link under the providers.

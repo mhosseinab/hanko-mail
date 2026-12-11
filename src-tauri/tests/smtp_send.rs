@@ -13,6 +13,7 @@ fn server(var: &str, user: &str) -> Option<ServerSettings> {
         port: port.parse().ok()?,
         security: Security::None,
         username: user.into(),
+        trusted_certificate: None,
     })
 }
 

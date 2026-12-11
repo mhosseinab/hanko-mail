@@ -6,7 +6,7 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 
 | Request | When | To whom |
 |---|---|---|
-| Reading and sending mail | Always, for the accounts you add | Your own mail servers (IMAP and SMTP) |
+| Reading and sending mail | Always, for the accounts you add | Your own mail servers (IMAP or POP3, and SMTP) |
 | Google sign-in | When you choose "Sign in with Google", when an access token needs renewal, and when you remove that account, to cancel its access | Google |
 | Microsoft sign-in | When you choose "Sign in with Microsoft" and when an access token needs renewal | Microsoft |
 | Remote images in a message | Only when you click "Show images", or for senders you chose to always allow | The server named in the message |

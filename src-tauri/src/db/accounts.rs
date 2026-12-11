@@ -610,6 +610,7 @@ mod tests {
                 port: 995,
                 security: Security::Tls,
                 username: "ann".into(),
+                trusted_certificate: None,
             }),
             ..Default::default()
         };

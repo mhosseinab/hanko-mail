@@ -38,7 +38,7 @@ HANKOMAIL_TEST_IMAP=127.0.0.1:3143 HANKOMAIL_TEST_SMTP=127.0.0.1:3025 cargo test
 
 The UI never touches the network or the database. It calls commands in the Rust core and listens for events; everything on screen comes from the local store.
 
-One background worker per account: push queued local changes → pull folders, headers and flags (inbox first) → fetch bodies, newest first → IMAP IDLE until new mail.
+One background worker per account: push queued local changes → pull folders, headers and flags (inbox first) → fetch bodies, newest first → IMAP IDLE until new mail. A POP3 account instead downloads new inbox mail each round, and deletes on the server only what you deleted here, if you chose that.
 
 HTML mail is sanitised in Rust and shown in a sandboxed frame with scripts off and remote requests blocked until you click "Show images".
 
@@ -55,6 +55,7 @@ src/                 UI (React, TypeScript); layers import strictly downward
 src-tauri/src/       Rust core
   commands/          commands the UI calls, one file per domain
   sync.rs imap.rs    server sync
+  pop3.rs pop3_sync.rs  POP3 download
   db/                all SQL, one file per concern
   parse.rs           parsing and sanitising
   smtp.rs oauth/     sending; Google and Microsoft sign-in

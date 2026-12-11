@@ -13,7 +13,6 @@ const SECURITY: { value: Security; label: string }[] = [
   { value: "tls", label: "TLS" },
   { value: "starttls", label: "STARTTLS" },
 ];
-const TLS_ONLY = SECURITY.slice(0, 1);
 const INCOMING: { value: "imap" | "pop3"; label: string; hint: string }[] = [
   { value: "imap", label: "IMAP", hint: "Mail stays on the server." },
   { value: "pop3", label: "POP3", hint: "Mail is downloaded to this computer." },
@@ -50,7 +49,12 @@ export function AccountFields({ servers, password }: { servers: boolean; passwor
       <FormRow widths={[undefined, 80, 112]}>
         <Field label={label} value={s.host} onChange={(host) => put({ ...s, host, edited: true })} />
         <Field label="Port" value={s.port} onChange={(port) => put({ ...s, port })} />
-        <Select label="Security" value={s.security} options={pop3 ? TLS_ONLY : isOnThisComputer(s.host) || s.security === "none" ? [...SECURITY, LOCAL] : SECURITY} onChange={(v) => put(withSecurity(s, v, p))} />
+        {pop3 ? (
+          // POP3 goes over TLS only: nothing to choose, so no menu.
+          <Field label="Security" value="TLS" disabled onChange={() => {}} />
+        ) : (
+          <Select label="Security" value={s.security} options={isOnThisComputer(s.host) || s.security === "none" ? [...SECURITY, LOCAL] : SECURITY} onChange={(v) => put(withSecurity(s, v, p))} />
+        )}
       </FormRow>
     );
   };

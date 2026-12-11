@@ -39,6 +39,16 @@ pub fn reorder_accounts(state: State<'_, AppState>, ids: Vec<i64>) -> Result<()>
     db::reorder_accounts(&mut state.conn(), &ids)
 }
 
+/// The certificate a server presents when it is not publicly trusted (self-signed or the
+/// user's own), for the user to accept or refuse; `None` when it is publicly trusted.
+#[tauri::command]
+pub async fn server_certificate(
+    server: ServerSettings,
+    outgoing: bool,
+) -> Result<Option<crate::certificate::ServerCertificate>> {
+    crate::certificate::presented(&server, outgoing).await
+}
+
 /// Check the servers accept the sign-in, then save the account and start syncing it.
 #[tauri::command]
 pub async fn add_account(
@@ -464,6 +474,7 @@ mod tests {
             port,
             security: Security::Tls,
             username: "ann@example.test".into(),
+            trusted_certificate: None,
         };
         AccountSettings {
             imap: Some(server("imap.example.test", 993)),
@@ -560,6 +571,7 @@ mod tests {
         let other_login = AccountUpdate {
             imap: Some(ServerSettings {
                 username: "bob".into(),
+                trusted_certificate: None,
                 ..saved.imap.clone().unwrap()
             }),
             ..unchanged()
@@ -591,6 +603,7 @@ mod tests {
             port: 993,
             security: Security::Tls,
             username: "ann@outlook.com".into(),
+            trusted_certificate: None,
         };
         let saved = AccountSettings {
             imap: Some(server),
@@ -649,6 +662,7 @@ mod tests {
             &AccountUpdate {
                 imap: Some(ServerSettings {
                     username: "bob".into(),
+                    trusted_certificate: None,
                     ..saved.imap.clone().unwrap()
                 }),
                 ..unchanged()
@@ -661,6 +675,7 @@ mod tests {
         // Spaces and capitals do not make another login; the update's spelling is what is saved.
         let respelt = ServerSettings {
             username: " ANN@Example.test ".into(),
+            trusted_certificate: None,
             ..saved.imap.clone().unwrap()
         };
         let change = plan_account_change(
@@ -682,6 +697,7 @@ mod tests {
             port: 995,
             security: Security::Tls,
             username: "ann".into(),
+            trusted_certificate: None,
         };
         let saved = AccountSettings {
             pop3: Some(pop3.clone()),

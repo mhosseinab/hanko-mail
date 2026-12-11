@@ -4,7 +4,7 @@ These terms apply to the HankoMail desktop app and this website. By installing o
 
 ## What HankoMail is
 
-HankoMail is a free, open-source email program that runs on your own computer. It connects to the mail accounts you add (Gmail, Outlook, Microsoft 365 or any IMAP server) and, only if you switch them on, to an AI model server you choose. There is no HankoMail account, no subscription and no HankoMail server that receives your mail.
+HankoMail is a free, open-source email program that runs on your own computer. It connects to the mail accounts you add (Gmail, Outlook, Microsoft 365 or any IMAP or POP3 server) and, only if you switch them on, to an AI model server you choose. There is no HankoMail account, no subscription and no HankoMail server that receives your mail.
 
 ## Licence
 

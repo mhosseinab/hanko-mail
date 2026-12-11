@@ -139,6 +139,7 @@ pub(crate) fn provider_servers(provider: Provider, user: &str) -> (ServerSetting
         port,
         security,
         username: user.to_string(),
+        trusted_certificate: None,
     };
     match provider {
         Provider::Google => (

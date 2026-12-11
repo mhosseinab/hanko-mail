@@ -21,6 +21,7 @@ async fn a_draft_is_uploaded_replaced_and_removed() {
         port: port.parse().unwrap(),
         security: Security::None,
         username: user.clone(),
+        trusted_certificate: None,
     };
     let db: Db = Arc::new(Mutex::new(store::open_in_memory().unwrap()));
     let account = db::insert_account(

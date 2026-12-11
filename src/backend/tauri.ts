@@ -22,6 +22,7 @@ export const tauriBackend: Backend = {
 
   listAccounts: () => invoke("list_accounts"),
   addAccount: (account) => invoke("add_account", { account }),
+  serverCertificate: (server, outgoing) => invoke("server_certificate", { server, outgoing }),
   updateAccount: (id, account) => invoke("update_account", { id, account }),
   retryAccount: (id) => invoke("retry_account", { id }),
   pop3Settings: (id) => invoke("pop3_settings", { id }),

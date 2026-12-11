@@ -5,6 +5,7 @@ use std::str::FromStr;
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
+use lettre::transport::smtp::client::Tls;
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 use crate::error::{Error, Result};
@@ -190,6 +191,10 @@ fn transport(
             AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(settings.host.as_str())
         }
     };
+    let builder = match &settings.trusted_certificate {
+        Some(trusted) => builder.tls(trusted_tls(settings, trusted)?),
+        None => builder,
+    };
     let builder = match secret {
         Secret::Password(p) => {
             builder.credentials(Credentials::new(settings.username.clone(), p.clone()))
@@ -202,6 +207,16 @@ fn transport(
         .port(settings.port)
         .timeout(Some(std::time::Duration::from_secs(60)))
         .build())
+}
+
+/// TLS that accepts exactly the certificate the user trusted for this server.
+fn trusted_tls(settings: &ServerSettings, trusted: &str) -> Result<Tls> {
+    let parameters = crate::certificate::smtp_tls(&settings.host, trusted)?;
+    Ok(match settings.security {
+        Security::Tls => Tls::Wrapper(parameters),
+        Security::Starttls => Tls::Required(parameters),
+        Security::None => Tls::None,
+    })
 }
 
 /// Check that the outgoing server answers and accepts the sign-in.

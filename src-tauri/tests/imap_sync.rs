@@ -21,6 +21,7 @@ fn settings() -> Option<ImapSettings> {
         port: port.parse().ok()?,
         security: Security::None,
         username: USER.into(),
+        trusted_certificate: None,
     })
 }
 

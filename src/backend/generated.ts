@@ -411,9 +411,27 @@ export type Security = "tls" | "starttls" | "none";
 export type SendFailed = { id: number, subject: string, error: string, };
 
 /**
+ * A certificate the server presented, to show and, if the user accepts it, to keep.
+ */
+export type ServerCertificate = { 
+/**
+ * The certificate itself, base64 DER: what is stored when the user trusts it.
+ */
+der: string, 
+/**
+ * SHA-256 of the certificate, as colon-separated hex, for the user to compare.
+ */
+fingerprint: string, };
+
+/**
  * How to reach one server (IMAP or SMTP).
  */
-export type ServerSettings = { host: string, port: number, security: Security, username: string, };
+export type ServerSettings = { host: string, port: number, security: Security, username: string, 
+/**
+ * The one certificate (base64 DER) the user chose to trust for this server when adding
+ * the account, such as a self-signed one; publicly trusted certificates need none.
+ */
+trustedCertificate?: string, };
 
 export type SignatureDefaults = { accountId: number, newId: number | null, replyId: number | null, };
 

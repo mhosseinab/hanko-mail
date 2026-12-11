@@ -125,3 +125,50 @@ test("onboarding: incoming mail is a two-way choice and the server inputs line u
     expect(new Set(tops).size).toBe(1);
   }
 });
+
+test("onboarding: POP3 shows its only security, TLS, without a menu", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await page.getByRole("radio", { name: /POP3/ }).click();
+  await expect(page.getByRole("combobox", { name: "Security" })).toHaveCount(1);
+  await expect(page.getByRole("textbox", { name: "Security" })).toHaveValue("TLS");
+});
+
+test("onboarding: a certificate no authority vouches for is shown, then trusted or refused", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { added: unknown[] };
+    w.added = [];
+    w.hankomail.backend.addAccount = async (a: unknown) => {
+      w.added.push(a);
+      if (w.added.length === 1) throw "invalid peer certificate: UnknownIssuer";
+      return new Promise(() => {});
+    };
+    w.hankomail.backend.serverCertificate = async (_s: unknown, outgoing: unknown) => (outgoing ? null : { der: "ZGVy", fingerprint: "AB:CD:EF" });
+  });
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await page.getByLabel("Email address").fill("me@own.example");
+  await page.getByLabel("Password").fill("pw");
+  await page.getByRole("button", { name: "Connect account" }).click();
+  const warning = page.getByRole("dialog", { name: "Trust this server’s certificate?" });
+  await expect(warning).toContainText("AB:CD:EF");
+  await expect(warning).toContainText("imap.own.example");
+  await expect(page.getByRole("alert").filter({ hasText: "Couldn’t sign in" })).toHaveCount(0);
+  // Refused: dropped, nothing added.
+  await warning.getByRole("button", { name: "Don’t trust" }).click();
+  await expect(warning).toHaveCount(0);
+  // Escape refuses it the same way.
+  await page.evaluate(() => ((window as unknown as { added: unknown[] }).added.length = 0));
+  await page.getByRole("button", { name: "Connect account" }).click();
+  await expect(warning).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(warning).toHaveCount(0);
+  // Asked again, then trusted: that certificate goes with the incoming server.
+  await page.evaluate(() => ((window as unknown as { added: unknown[] }).added.length = 0));
+  await page.getByRole("button", { name: "Connect account" }).click();
+  await warning.getByRole("button", { name: "Trust and continue" }).click();
+  const added = await page.evaluate(() => (window as unknown as { added: { imap: { trustedCertificate?: string }; smtp: { trustedCertificate?: string } }[] }).added);
+  expect(added).toHaveLength(2);
+  expect(added[1].imap.trustedCertificate).toBe("ZGVy");
+  expect(added[1].smtp.trustedCertificate).toBeUndefined();
+});

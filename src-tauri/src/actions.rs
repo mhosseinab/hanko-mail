@@ -185,6 +185,7 @@ mod tests {
                 port: 993,
                 security: Security::Tls,
                 username: "k@x.test".into(),
+                trusted_certificate: None,
             }),
             ..Default::default()
         };
@@ -227,6 +228,7 @@ mod tests {
                 port: 995,
                 security: Security::Tls,
                 username: "k".into(),
+                trusted_certificate: None,
             }),
             ..Default::default()
         };

@@ -4,7 +4,7 @@
 // browser sign-in cancelled (by its own request id) when it is abandoned.
 import { backend, errorText } from "../backend";
 import { emptyForm, gmailAccount, toNewAccount, type SetupForm } from "../lib/setup";
-import type { Provider } from "../types";
+import type { NewAccount, Provider, ServerCertificate } from "../types";
 import type { Slice } from "./types";
 
 /** "gmail": a Gmail account with an app password, for a copy without Google sign-in. */
@@ -23,6 +23,11 @@ export interface SetupSlice {
   /** The browser sign-ins this copy offers; null while asked. */
   setupProviders: Provider[] | null;
   setupProvidersError: string | null;
+  /** Certificates the servers presented that no public authority vouches for, waiting for the
+   * user to trust or refuse them; null when there is nothing to decide. */
+  setupCertificates: ServerCertificates | null;
+  /** The certificates the user trusted for these servers (base64 DER), sent with the account. */
+  setupTrusted: { incoming?: string; outgoing?: string };
   loadSetupProviders: () => Promise<void>;
   setSetupStep: (step: SetupStep) => void;
   setSetupForm: (form: SetupForm) => void;
@@ -30,6 +35,28 @@ export interface SetupSlice {
   connectAccount: () => Promise<void>;
   /** Abandon the browser sign-in. While the engine is already saving it, it cannot be: the wait goes on. */
   cancelSignIn: () => Promise<void>;
+  /** Trust the certificates shown and connect again. */
+  trustCertificates: () => Promise<void>;
+  /** Refuse them: nothing is added. */
+  dismissCertificates: () => void;
+}
+
+export interface ServerCertificates {
+  incoming: ServerCertificate | null;
+  outgoing: ServerCertificate | null;
+}
+
+/** The account with the certificates the user trusted for its servers. */
+function withTrusted(account: NewAccount, trusted: SetupSlice["setupTrusted"]): NewAccount {
+  const put = <T extends object>(server: T | null, der?: string) => (server && der ? { ...server, trustedCertificate: der } : server);
+  return { ...account, imap: put(account.imap, trusted.incoming), pop3: put(account.pop3, trusted.incoming), smtp: put(account.smtp, trusted.outgoing) };
+}
+
+/** Asks the servers for certificates no public authority vouches for; null if there are none. */
+async function untrustedCertificates(account: NewAccount): Promise<ServerCertificates | null> {
+  const ask = async (server: NewAccount["smtp"], outgoing: boolean) => (server ? backend.serverCertificate(server, outgoing).catch(() => null) : null);
+  const [incoming, outgoing] = await Promise.all([ask(account.imap ?? account.pop3, false), ask(account.smtp, true)]);
+  return incoming || outgoing ? { incoming, outgoing } : null;
 }
 
 /** Part of the engine's sentence for a Microsoft account signed in under an address from elsewhere (src-tauri/src/signin.rs). */
@@ -47,6 +74,8 @@ export const createSetup: Slice<SetupSlice> = (set, get) => ({
   setupWaiting: null,
   setupProviders: null,
   setupProvidersError: null,
+  setupCertificates: null,
+  setupTrusted: {},
   loadSetupProviders: async () => {
     set({ setupProviders: null, setupProvidersError: null });
     try {
@@ -64,16 +93,19 @@ export const createSetup: Slice<SetupSlice> = (set, get) => ({
     if (step === "google" && !offered) return;
     set({ setupStep: step, setupError: null, setupNeedsAddress: false });
   },
-  setSetupForm: (setupForm) => set({ setupForm }),
+  // A changed form may name other servers: what was trusted no longer applies.
+  setSetupForm: (setupForm) => set({ setupForm, setupTrusted: {}, setupCertificates: null }),
   connectAccount: async () => {
     const { setupStep: step, setupForm: form } = get();
     if (get().setupBusy || get().setupWaiting || step === "choice") return;
     let attempt: Promise<{ id: number }>;
     let requestId: string | null = null;
+    let typed: NewAccount | null = null;
     if (step === "imap" || step === "gmail") {
       const account = step === "gmail" ? gmailAccount(form) : toNewAccount(form);
       if (typeof account === "string") return set({ setupError: account });
-      attempt = backend.addAccount(account);
+      typed = withTrusted(account, get().setupTrusted);
+      attempt = backend.addAccount(typed);
     } else {
       requestId = newRequestId();
       set({ setupWaiting: { provider: step, requestId } });
@@ -96,11 +128,24 @@ export const createSetup: Slice<SetupSlice> = (set, get) => ({
       const now = get().setupWaiting;
       const abandoned = requestId !== null && (now?.requestId !== requestId || !!now?.cancelling);
       const error = errorText(e);
+      // A certificate no public authority vouches for, such as one's own server's: show it.
+      const certificates = typed && /certificate/i.test(error) ? await untrustedCertificates(typed) : null;
+      if (certificates) return set({ setupBusy: false, setupCertificates: certificates });
       set({ setupBusy: false, ...(abandoned ? {} : { setupWaiting: null, setupError: error }) });
       if (!abandoned && error.includes(OUTLOOK_ADDRESS_NEEDED)) set({ setupNeedsAddress: true });
       // Cancelled after all: the cancel itself finishes the return to the choice.
     }
   },
+  trustCertificates: async () => {
+    const shown = get().setupCertificates;
+    if (!shown) return;
+    const trusted = { ...get().setupTrusted };
+    if (shown.incoming) trusted.incoming = shown.incoming.der;
+    if (shown.outgoing) trusted.outgoing = shown.outgoing.der;
+    set({ setupTrusted: trusted, setupCertificates: null });
+    await get().connectAccount();
+  },
+  dismissCertificates: () => set({ setupCertificates: null, setupTrusted: {} }),
   cancelSignIn: async () => {
     const waiting = get().setupWaiting;
     if (!waiting || waiting.cancelling) return;

@@ -5,6 +5,7 @@ pub mod app;
 pub mod attachments;
 pub mod autostart;
 pub mod blocked;
+pub mod certificate;
 pub mod commands;
 pub mod db;
 pub mod drafts;
@@ -60,6 +61,7 @@ mod tests {
             port: 143,
             security,
             username: "a".into(),
+            trusted_certificate: None,
         };
         for local in [
             "localhost",
@@ -101,6 +103,7 @@ mod tests {
             port: 1143,
             security: Security::Starttls,
             username: "a".into(),
+            trusted_certificate: None,
         };
         let bad = || "invalid peer certificate: UnknownIssuer".to_string();
         assert!(on("127.0.0.1")
@@ -127,6 +130,7 @@ mod tests {
                 port: 993,
                 security: Security::Tls,
                 username: "a@b.c".into(),
+                trusted_certificate: None,
             }),
             ..Default::default()
         };
@@ -256,6 +260,7 @@ pub fn run() {
             commands::accounts::pop3_settings,
             commands::accounts::set_delete_from_server,
             commands::accounts::remove_account,
+            commands::accounts::server_certificate,
             commands::accounts::reorder_accounts,
             commands::account_names::rename_account,
             commands::account_names::set_sender_name,

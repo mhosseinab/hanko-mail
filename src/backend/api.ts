@@ -31,7 +31,7 @@ import type {
   SignatureDefaults,
   Provider,
 } from "../types";
-import type { AppInfo, ListSort, Pop3Settings, UpdateAvailable } from "./generated";
+import type { AppInfo, ListSort, Pop3Settings, ServerCertificate, ServerSettings, UpdateAvailable } from "./generated";
 
 export type { AppInfo, ListSort, UpdateAvailable };
 
@@ -103,6 +103,9 @@ export interface AccountApi {
 
   listAccounts(): Promise<Account[]>;
   addAccount(account: NewAccount): Promise<Account>;
+  /** The certificate a server presents when it is not publicly trusted (self-signed or the
+   * user's own), for the user to accept; null when it is publicly trusted. */
+  serverCertificate(server: ServerSettings, outgoing: boolean): Promise<ServerCertificate | null>;
   /** Change an account's name, password, ports or outgoing server. Its address and mail stay. */
   updateAccount(id: number, account: AccountUpdate): Promise<Account>;
   /** Try one account again now, after a failed sync. */

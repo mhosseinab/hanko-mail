@@ -23,6 +23,11 @@ pub struct ServerSettings {
     pub port: u16,
     pub security: Security,
     pub username: String,
+    /// The one certificate (base64 DER) the user chose to trust for this server when adding
+    /// the account, such as a self-signed one; publicly trusted certificates need none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub trusted_certificate: Option<String>,
 }
 impl ServerSettings {
     /// True for a server on this computer, the only place an unencrypted connection may

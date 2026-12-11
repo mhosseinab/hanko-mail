@@ -31,7 +31,7 @@ pub async fn connect(
         let tcp = crate::network::Watched::new(
             tokio::net::TcpStream::connect((settings.host.as_str(), settings.port)).await?,
         );
-        let tls = crate::imap::tls(&settings.host, tcp)
+        let tls = crate::imap::tls(&settings.host, tcp, settings.trusted_certificate.as_deref())
             .await
             .map_err(|e| settings.explain_certificate_error(e.0))?;
         let mut pop = Pop3::greeted(tls).await?;
@@ -185,6 +185,7 @@ mod tests {
                 port: 1,
                 security,
                 username: "ann".into(),
+                trusted_certificate: None,
             };
             let e = connect(&settings, "pw").await.err().unwrap();
             assert!(e.0.contains("TLS"), "{}", e.0);

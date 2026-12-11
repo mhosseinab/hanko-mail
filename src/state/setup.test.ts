@@ -171,3 +171,47 @@ describe("browser account sign-in", () => {
     await vi.waitFor(() => expect(s().dialog).toBeNull());
   });
 });
+
+describe("a server certificate that is not publicly trusted", () => {
+  const cert = { der: "ZGVy", fingerprint: "AB:CD" };
+  const own = () => {
+    s().setSetupStep("imap");
+    fill({ address: "me@own.test", password: "pw", imap: { host: "mail.own.test", port: "993", security: "tls", edited: true }, smtp: { host: "mail.own.test", port: "465", security: "tls", edited: true } });
+  };
+  const refused = () => {
+    vi.spyOn(backend, "serverCertificate").mockImplementation(async (_server, outgoing) => (outgoing ? null : cert));
+    return vi.spyOn(backend, "addAccount").mockRejectedValueOnce(new Error("invalid peer certificate: UnknownIssuer"));
+  };
+
+  it("is shown for the user to decide, in place of the error", async () => {
+    own();
+    refused();
+    await s().connectAccount();
+    expect(s().setupCertificates).toEqual({ incoming: cert, outgoing: null });
+    expect(s().setupError).toBeNull();
+    expect(backend.serverCertificate).toHaveBeenCalledWith(expect.objectContaining({ host: "mail.own.test", port: 993 }), false);
+  });
+
+  it("once accepted, is trusted for that server and the account is added", async () => {
+    own();
+    const add = refused().mockResolvedValueOnce(account);
+    await s().connectAccount();
+    await s().trustCertificates();
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(add.mock.calls[1][0].imap).toEqual(expect.objectContaining({ trustedCertificate: "ZGVy" }));
+    expect(add.mock.calls[1][0].smtp?.trustedCertificate).toBeUndefined();
+    await vi.waitFor(() => expect(s().dialog).toBeNull());
+  });
+
+  it("once refused, is dropped and nothing is added", async () => {
+    own();
+    const add = refused();
+    await s().connectAccount();
+    s().dismissCertificates();
+    expect(s().setupCertificates).toBeNull();
+    expect(add).toHaveBeenCalledTimes(1);
+    // A changed server forgets what was trusted.
+    fill({ imap: { host: "other.own.test", port: "993", security: "tls", edited: true } });
+    expect(s().setupTrusted).toEqual({});
+  });
+});

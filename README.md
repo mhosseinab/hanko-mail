@@ -13,7 +13,7 @@
   <img src="design/figma/inbox.png" alt="HankoMail main window: folders, message list, open conversation">
 </p>
 
-- **All your mail in one place.** Gmail, Outlook and any IMAP account, with a unified inbox.
+- **All your mail in one place.** Gmail, Outlook and any IMAP or POP3 account, with a unified inbox.
 - **Stays on your machine.** Encrypted local database, passwords in the system keyring, no HankoMail server.
 - **Blocks tracking and flags phishing.** Tracking pixels and link trackers are stripped; spoofed senders and misleading links get a warning.
 - **Fast.** 16 MB installer, opens in under half a second, searches 200,000 messages in milliseconds.
@@ -50,7 +50,8 @@ HankoMail connects to your mail providers and to nothing else, with two exceptio
 ## Known limitations
 
 - Gmail sign-in needs an OAuth client compiled into the build or entered in Settings. Some work or school Outlook tenants need admin approval. See [docs/oauth-setup.md](docs/oauth-setup.md).
-- Categories sync as labels with Gmail and as categories with Outlook; on other IMAP servers they stay local. Pins and snoozes always stay local: no provider exposes them.
+- Categories sync as labels with Gmail and as categories with Outlook; on other IMAP servers and POP3 accounts they stay local. Pins and snoozes always stay local: no provider exposes them.
+- POP3 accounts download the inbox only, over TLS; mail stays on the server unless you choose to delete it there when you delete it here.
 - Server-side search only handles ASCII terms.
 - HTML mail always renders on a white background, even in dark mode.
 - Blocked senders are only filtered while HankoMail is running.

@@ -6,7 +6,7 @@ import { desktopOnly, onChanged, outboxListeners, sendFailedListeners, settings 
 
 type SystemApi = Pick<
   Backend,
-  | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "updateAccount" | "retryAccount" | "pop3Settings" | "setDeleteFromServer" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
+  | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "serverCertificate" | "updateAccount" | "retryAccount" | "pop3Settings" | "setDeleteFromServer" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
   | "reorderAccounts" | "renameAccount" | "setSenderName" | "syncNow" | "listRules" | "saveRule" | "deleteRule" | "updateStatus" | "checkUpdate" | "installUpdate" | "onUpdate" | "markReady"
   | "getSetting" | "setSetting" | "openLink" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed"
 >;
@@ -28,6 +28,8 @@ export const system: SystemApi = {
   addAccount: async () => {
     throw desktopOnly("Adding accounts");
   },
+  // Accounts are not added here, so no server is asked.
+  serverCertificate: async () => null,
   updateAccount: async () => {
     throw desktopOnly("Editing accounts");
   },

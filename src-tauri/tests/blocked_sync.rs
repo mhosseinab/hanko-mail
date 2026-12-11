@@ -21,6 +21,7 @@ async fn new_mail_from_a_blocked_sender_goes_to_junk() {
         port: port.parse().unwrap(),
         security: Security::None,
         username: user.clone(),
+        trusted_certificate: None,
     };
     let db: Db = Arc::new(Mutex::new(store::open_in_memory().unwrap()));
     let account = db::insert_account(

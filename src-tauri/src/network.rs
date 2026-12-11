@@ -395,6 +395,7 @@ mod tests {
             port,
             security: crate::model::Security::None,
             username: "me".into(),
+            trusted_certificate: None,
         };
         let mut session = crate::imap::connect(&settings, "pass").await.unwrap();
         let started = Instant::now();

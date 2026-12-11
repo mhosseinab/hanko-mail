@@ -60,6 +60,7 @@ search_messages
 search_server
 send_message
 send_now
+server_certificate
 set_categories
 set_contact_notes
 set_delete_from_server
