@@ -152,20 +152,68 @@ pub fn list_sorted(
     offset: u32,
     now: i64,
 ) -> Result<Vec<MessageSummary>> {
-    let order = match sort {
-        Sort::Newest => "mf.date DESC, mf.message_id DESC",
-        Sort::Oldest => "mf.date ASC, mf.message_id ASC",
-    };
-    let sql = format!(
-        "{SUMMARY} {} ORDER BY {order} LIMIT ?3 OFFSET ?4",
-        listing_where(folder_id)
-    );
-    let mut stmt = conn.prepare(&sql)?;
+    let mut stmt = conn.prepare(&page_sql(conn, folder_id, sort)?)?;
     let rows = stmt.query_map(
         params![folder_id, focused, limit, offset, now, only],
         summary,
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The query for one page of a folder: `?3` rows from `?4` on.
+pub(super) fn page_sql(conn: &Connection, folder_id: i64, sort: Sort) -> Result<String> {
+    let order = match sort {
+        Sort::Newest => "DESC",
+        Sort::Oldest => "ASC",
+    };
+    let Some(role) = unified_role(folder_id) else {
+        return Ok(format!(
+            "{SUMMARY} {} ORDER BY mf.date {order}, mf.message_id {order} LIMIT ?3 OFFSET ?4",
+            listing_where(folder_id)
+        ));
+    };
+    // Filtering on the role would read and sort every message of every such folder.
+    // Instead take the first page of each folder from its date index, then merge those.
+    let mut stmt = conn.prepare("SELECT id FROM folders WHERE role = ?1")?;
+    let folders: Vec<i64> = stmt
+        .query_map([role], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let columns = SUMMARY.replacen(
+        " FROM messages m",
+        ", mf.date AS sort_date, mf.message_id AS sort_id FROM messages m",
+        1,
+    );
+    let rest = listing_where(folder_id).replacen(in_folder(folder_id), "?1 < 0", 1);
+    let pages: Vec<String> = folders
+        .iter()
+        .map(|id| {
+            format!(
+                "SELECT * FROM ({columns} {rest} AND mf.folder_id = {id}
+                   ORDER BY mf.date {order}, mf.message_id {order} LIMIT ?3 + ?4)"
+            )
+        })
+        .collect();
+    if pages.is_empty() {
+        return Ok(format!(
+            "{SUMMARY} WHERE 0 AND ?1 AND ?2 AND ?3 AND ?4 AND ?5 AND ?6"
+        ));
+    }
+    Ok(format!(
+        "{} ORDER BY sort_date {order}, sort_id {order} LIMIT ?3 OFFSET ?4",
+        pages.join(" UNION ALL ")
+    ))
+}
+
+/// The folder role a unified view shows, for the views that are exactly one role.
+fn unified_role(folder_id: i64) -> Option<&'static str> {
+    match folder_id {
+        ALL_INBOXES => Some("inbox"),
+        ALL_SENT => Some("sent"),
+        ALL_DRAFTS => Some("drafts"),
+        ALL_ARCHIVE => Some("archive"),
+        ALL_TRASH => Some("trash"),
+        _ => None,
+    }
 }
 
 /// Every message id of a folder under a filter, not only the loaded page (E11: "Select all").
@@ -310,13 +358,19 @@ pub fn delete_message(conn: &Connection, id: i64) -> Result<()> {
 /// first, across folders (so your own replies in Sent appear), leaving out
 /// Deleted, Junk and Drafts. A message filed in several folders (Gmail labels)
 /// is listed once.
-pub fn thread_messages(conn: &Connection, id: i64) -> Result<Vec<MessageSummary>> {
-    let sql = format!(
+/// The messages of a thread; `?1` is the open message.
+pub(super) fn thread_sql() -> String {
+    format!(
         "{SUMMARY} WHERE (m.id = ?1 OR f.role NOT IN ('trash', 'junk', 'drafts'))
-            AND (m.account_id, m.thread_key) = (SELECT account_id, thread_key FROM messages WHERE id = ?1 AND thread_key IS NOT NULL)
-          ORDER BY m.date, m.id"
-    );
-    let mut stmt = conn.prepare(&sql)?;
+            AND m.account_id = (SELECT account_id FROM messages WHERE id = ?1)
+            AND m.thread_key = (SELECT thread_key FROM messages WHERE id = ?1)
+          -- `+` keeps the date index for ordering out of the way: a thread is found by its key.
+          ORDER BY +m.date, m.id"
+    )
+}
+
+pub fn thread_messages(conn: &Connection, id: i64) -> Result<Vec<MessageSummary>> {
+    let mut stmt = conn.prepare(&thread_sql())?;
     let all: Vec<MessageSummary> = stmt
         .query_map([id], summary)?
         .collect::<rusqlite::Result<_>>()?;

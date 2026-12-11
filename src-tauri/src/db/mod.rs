@@ -189,4 +189,75 @@ mod tests {
             vec![20, 10]
         );
     }
+
+    /// The query plan of a page of `view`, one step per line.
+    fn page_plan(conn: &Connection, view: i64) -> String {
+        let sql = format!(
+            "EXPLAIN QUERY PLAN {}",
+            messages::page_sql(conn, view, Sort::Newest).unwrap()
+        );
+        let mut stmt = conn.prepare(&sql).unwrap();
+        let none: Option<i64> = None;
+        stmt.query_map(params![view, none, 100, 0, 0, none], |r| {
+            r.get::<_, String>(3)
+        })
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect::<Vec<_>>()
+        .join("\n")
+    }
+
+    #[test]
+    fn a_page_of_a_unified_view_reads_each_folder_by_date_not_the_whole_mailbox() {
+        let conn = two_accounts();
+        for view in [ALL_INBOXES, ALL_SENT, ALL_DRAFTS, ALL_ARCHIVE, ALL_TRASH] {
+            let plan = page_plan(&conn, view);
+            assert!(
+                !plan.contains("SCAN mf"),
+                "view {view} scans every message:\n{plan}"
+            );
+            assert!(
+                plan.contains("message_folders_by_date"),
+                "view {view}:\n{plan}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_unified_view_pages_across_accounts() {
+        let conn = two_accounts();
+        for (offset, want) in [(0, "inbox 2"), (1, "inbox 1")] {
+            let page = list_filtered(&conn, ALL_INBOXES, None, None, 1, offset, 0).unwrap();
+            assert_eq!(subjects(&page), vec![want]);
+        }
+        assert!(list_filtered(&conn, ALL_INBOXES, None, None, 1, 2, 0)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn a_unified_view_with_no_such_folder_is_empty() {
+        let conn = crate::store::open_in_memory().unwrap();
+        assert!(list_filtered(&conn, ALL_INBOXES, None, None, 50, 0, 0)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn a_thread_is_read_from_the_thread_index() {
+        let conn = two_accounts();
+        let sql = format!("EXPLAIN QUERY PLAN {}", messages::thread_sql());
+        let mut stmt = conn.prepare(&sql).unwrap();
+        let plan = stmt
+            .query_map([10], |r| r.get::<_, String>(3))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(plan.contains("messages_by_thread_key"), "{plan}");
+        assert!(
+            !plan.contains("SCAN m\n") && !plan.ends_with("SCAN m"),
+            "{plan}"
+        );
+    }
 }

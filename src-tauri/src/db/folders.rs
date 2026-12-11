@@ -38,17 +38,19 @@ pub fn keep_only_folders(conn: &Connection, account_id: i64, keep: &[i64]) -> Re
     Ok(())
 }
 
-pub fn list_folders(conn: &Connection) -> Result<Vec<Folder>> {
-    let mut stmt = conn.prepare(
-        "SELECT f.id, f.account_id, f.name, f.role, f.favorite,
-                (SELECT count(*) FROM messages m WHERE m.unread = 1
-                    AND EXISTS (SELECT 1 FROM message_folders mf WHERE mf.message_id = m.id AND mf.folder_id = f.id))
+/// Every folder with its unread count, in the order of the folder list.
+const FOLDERS: &str = "SELECT f.id, f.account_id, f.name, f.role, f.favorite, COALESCE(u.unread, 0)
            FROM folders f JOIN accounts a ON a.id = f.account_id
+           LEFT JOIN (SELECT mf.folder_id, count(*) AS unread FROM messages m
+                        JOIN message_folders mf ON mf.message_id = m.id
+                       WHERE m.unread = 1 GROUP BY mf.folder_id) u ON u.folder_id = f.id
           ORDER BY a.position, a.id,
                    CASE f.role WHEN 'inbox' THEN 0 WHEN 'drafts' THEN 1 WHEN 'sent' THEN 2 WHEN 'trash' THEN 3
                                WHEN 'junk' THEN 4 WHEN 'archive' THEN 5 ELSE 6 END,
-                   f.name COLLATE NOCASE",
-    )?;
+                   f.name COLLATE NOCASE";
+
+pub fn list_folders(conn: &Connection) -> Result<Vec<Folder>> {
+    let mut stmt = conn.prepare(FOLDERS)?;
     let rows = stmt.query_map([], |r| {
         Ok(Folder {
             id: r.get(0)?,
@@ -181,6 +183,9 @@ fn label_colour(colour: &str) -> Result<&str> {
 }
 
 /// Every label: those created, then any a message carries that was never created (shown muted).
+/// The label lists messages carry; read from an index of only the labelled messages.
+const CARRIED_LABELS: &str = "SELECT DISTINCT categories FROM messages WHERE categories <> '[]'";
+
 pub fn list_labels(conn: &Connection) -> Result<Vec<Label>> {
     let mut stmt = conn.prepare(
         "SELECT name, colour, in_nav FROM labels ORDER BY position, name COLLATE NOCASE",
@@ -194,8 +199,7 @@ pub fn list_labels(conn: &Connection) -> Result<Vec<Label>> {
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
-    let mut stmt =
-        conn.prepare("SELECT DISTINCT categories FROM messages WHERE categories <> '[]'")?;
+    let mut stmt = conn.prepare(CARRIED_LABELS)?;
     let mut carried: Vec<String> = Vec::new();
     for json in stmt.query_map([], |r| r.get::<_, String>(0))? {
         for name in serde_json::from_str::<Vec<String>>(&json?).unwrap_or_default() {
@@ -299,6 +303,36 @@ pub fn set_label_colour(conn: &Connection, name: &str, colour: &str) -> Result<(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn plan(conn: &Connection, sql: &str) -> String {
+        let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+        stmt.query_map([], |r| r.get::<_, String>(3))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn unread_counts_read_the_unread_mail_once_not_once_per_folder() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let plan = plan(&conn, FOLDERS);
+        assert!(!plan.contains("CORRELATED"), "{plan}");
+    }
+
+    #[test]
+    fn carried_labels_come_from_an_index_not_every_message() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let plan: String = conn
+            .query_row(&format!("EXPLAIN QUERY PLAN {CARRIED_LABELS}"), [], |r| {
+                r.get(3)
+            })
+            .unwrap();
+        assert!(
+            plan.contains("COVERING INDEX messages_by_categories"),
+            "{plan}"
+        );
+    }
 
     #[test]
     fn labels_are_created_renamed_on_their_messages_and_coloured() {
