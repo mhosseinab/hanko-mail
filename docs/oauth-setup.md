@@ -39,9 +39,11 @@ Settings.
    name, so the user never types them. While the app is in *Testing*, add each Google
    account that will sign in as a test user.
    For verification, the consent screen's app home page, privacy policy and terms
-   of service must sit on a domain you have verified. HankoMail's own client uses
-   `https://mhosseinab.github.io/hanko-mail/`, `…/privacy.html` and `…/terms.html`;
-   a fork that publishes to everyone needs its own.
+   of service must sit on a domain you have verified in Search Console as a
+   *Domain* property, which takes a DNS record. That cannot be done for
+   `github.io`, so HankoMail's site needs its own domain first: see
+   [Website for Google's review](#website-for-googles-review). A fork that
+   publishes to everyone needs its own.
 4. **Credentials → Create credentials → OAuth client ID**, with application
    type **Desktop app**.
 5. Copy the client ID and the client secret.
@@ -104,6 +106,39 @@ process.
   tenants may answer "needs admin approval": an administrator grants consent
   once, or the user enters a client registered in their own tenant. Some
   tenants turn off SMTP AUTH, which HankoMail uses to send mail.
+
+## Website for Google's review
+
+The site is `docs/`, published by GitHub Pages: `docs/index.html` is the home
+page, `docs/privacy.html` the privacy policy and `docs/terms.html` the terms.
+What Google checks:
+
+- The home page names the app as the consent screen does, says what it does,
+  explains why it asks for Gmail access (section `#gmail`) and links the privacy
+  policy.
+- The privacy policy says what Google data is read, used, stored and shared, and
+  carries the Limited Use statement. `docs/privacy.html` must say what
+  `PRIVACY.md` says, and both must list exactly the scopes
+  `src-tauri/src/oauth/config.rs` requests: change them together.
+
+Moving the site to its own domain, here `hankomail.app`:
+
+1. Verify the domain for GitHub Pages in the account's Settings → Pages, then set
+   it as the repository's *Custom domain* in Settings → Pages. GitHub commits a
+   `docs/CNAME` file.
+2. At the registrar: `A` records for `@` to `185.199.108.153`,
+   `185.199.109.153`, `185.199.110.153` and `185.199.111.153`; `AAAA` records to
+   `2606:50c0:8000::153` through `2606:50c0:8003::153`; `CNAME www` to
+   `mhosseinab.github.io`. Turn on *Enforce HTTPS* once the certificate is
+   issued.
+3. Replace `https://mhosseinab.github.io/hanko-mail/` with
+   `https://hankomail.app/` in the pages' canonical, Open Graph and structured
+   data tags, and in `docs/sitemap.xml` and `docs/robots.txt`.
+4. In Search Console, signed in as an Owner of the Cloud project, add a *Domain*
+   property for `hankomail.app` and verify it with its TXT record.
+5. In Google Auth Platform → Branding: home page `https://hankomail.app/`,
+   privacy policy `https://hankomail.app/privacy.html`, terms
+   `https://hankomail.app/terms.html`, authorized domain `hankomail.app`.
 
 ## Testing
 
