@@ -88,6 +88,13 @@ h1 em{font-style:normal;color:var(--mist)}
 .redact{background:var(--mist);color:transparent;border-radius:2px;user-select:none}
 .guard .foot{margin-top:24px;max-width:40rem}
 
+/* Gmail access, for Google's review of the sign-in */
+.access .intro p + p{margin-top:16px}
+.access ul{margin:24px 0 0;padding-left:1.2em;max-width:46rem}
+.access li{margin-top:12px}
+.access li strong{color:#fff;font-weight:550}
+.access code{font-family:var(--mono);font-size:.85em;color:#fff}
+
 /* client features */
 .feats{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:48px}
 .feats img{border-radius:6px;border:1px solid var(--line);margin-bottom:18px}
@@ -204,6 +211,24 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
       <div class="cell"><span class="mono">never sent</span><strong>Anything on your never-send list</strong></div>
     </div>
     <p class="foot">You can view the exact request first, and it goes only to the endpoint you entered. The rest of your mail stays in an encrypted database on your computer. HankoMail runs no server of its own; the full list of network connections is in the <a href="privacy.html">Privacy Policy</a>.</p>
+  </div>
+</section>
+
+<section class="access" id="gmail">
+  <div class="wrap">
+    <span class="label">Gmail access</span>
+    <h2>Why HankoMail asks for access to your Gmail.</h2>
+    <div class="intro">
+      <p>When you add a Gmail account, HankoMail opens Google's sign-in page in your browser and asks for your permission. You sign in on Google's own page; HankoMail never sees your password. It asks for:</p>
+    </div>
+    <ul>
+      <li><strong>Read, compose, send and permanently delete all your email from Gmail</strong> (<code>https://mail.google.com/</code>). HankoMail is a complete mail program that works with Gmail over IMAP and SMTP, and Google allows IMAP and SMTP only with this permission. HankoMail uses it to download your mail to your computer, show and search it, send the mail you write, save drafts, and apply the changes you make, such as reading, starring, moving and deleting.</li>
+      <li><strong>Your email address and name</strong> (<code>openid</code>, <code>email</code>, <code>profile</code>). They fill in the account for you and confirm you signed in to the account you chose.</li>
+    </ul>
+    <div class="intro">
+      <p style="margin-top:24px">Your mail travels directly between Google and your computer and is stored only there. The developer of HankoMail runs no server that receives it and has no access to it. HankoMail does not use your data for advertising, does not sell it, and does not use it to train AI models.</p>
+      <p>HankoMail's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Details are in the <a href="privacy.html">Privacy Policy</a>. You can remove HankoMail's access at any time under <a href="https://myaccount.google.com/connections">Third-party apps and services</a> in your Google account.</p>
+    </div>
   </div>
 </section>
 
