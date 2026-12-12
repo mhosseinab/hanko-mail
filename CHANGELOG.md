@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1
+
+- Sending works through a server whose own certificate you trusted, such as Proton Mail Bridge; before, it kept ending in a certificate error.
+- The question whether to trust a certificate says if it is for incoming or outgoing mail, and shows a certificate used for both once.
+- The message list no longer mixes up its day headings when sorted by sender, subject, size or flag.
+
 ## 0.6.0
 
 - The mail list's header is as in Outlook: Focused and Other tabs, then Jump to, Filter (unread, flagged, to me, has files) and Sort (date, from, subject, size, flag; oldest or newest on top).
