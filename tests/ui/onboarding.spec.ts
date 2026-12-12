@@ -201,3 +201,33 @@ test("onboarding: a certificate no authority vouches for is shown, then trusted 
   expect(added[1].imap.trustedCertificate).toBe("ZGVy");
   expect(added[1].smtp.trustedCertificate).toBeUndefined();
 });
+
+test("onboarding: each certificate says which mail it is for, and a shared one is shown once", async ({ page }) => {
+  await open(page);
+  const present = (incoming: string, outgoing: string) =>
+    page.evaluate(([incoming, outgoing]) => {
+      const w = window as unknown as Win;
+      w.hankomail.backend.addAccount = async () => {
+        throw "invalid peer certificate: UnknownIssuer";
+      };
+      w.hankomail.backend.serverCertificate = async (_s: unknown, out: unknown) => ({ der: "ZGVy", fingerprint: out ? outgoing : incoming });
+    }, [incoming, outgoing]);
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await page.getByLabel("Email address").fill("me@own.example");
+  await page.getByLabel("Password").fill("pw");
+  await page.getByLabel("Incoming server", { exact: true }).fill("127.0.0.1");
+  await page.getByLabel("Outgoing server", { exact: true }).fill("127.0.0.1");
+  const warning = page.getByRole("dialog", { name: "Trust this server’s certificate?" });
+  // One server for both, as a mail bridge is.
+  await present("AB:CD:EF", "AB:CD:EF");
+  await page.getByRole("button", { name: "Connect account" }).click();
+  await expect(warning.getByText("AB:CD:EF")).toHaveCount(1);
+  await expect(warning).toContainText("Incoming and outgoing mail · 127.0.0.1");
+  await expect(warning).toContainText("No public authority vouches for 127.0.0.1. Trust");
+  await warning.getByRole("button", { name: "Don’t trust" }).click();
+  // Two certificates, even on one address.
+  await present("AB:CD:EF", "12:34:56");
+  await page.getByRole("button", { name: "Connect account" }).click();
+  await expect(warning).toContainText("Incoming mail · 127.0.0.1 · SHA-256AB:CD:EF");
+  await expect(warning).toContainText("Outgoing mail · 127.0.0.1 · SHA-25612:34:56");
+});

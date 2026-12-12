@@ -104,10 +104,18 @@ function CertificateWarning() {
   const s = useApp();
   const shown = s.setupCertificates;
   if (!shown) return null;
-  const servers = [
-    shown.incoming && { host: s.setupForm.imap.host.trim(), cert: shown.incoming },
-    shown.outgoing && { host: s.setupForm.smtp.host.trim(), cert: shown.outgoing },
-  ].filter((x) => !!x);
+  const { incoming, outgoing } = shown;
+  const imap = s.setupForm.imap.host.trim();
+  const smtp = s.setupForm.smtp.host.trim();
+  const hosts = [...new Set([incoming && imap, outgoing && smtp].filter((x) => !!x))];
+  // One certificate for both servers, as a mail bridge has, is shown once.
+  const certificates =
+    incoming && incoming.fingerprint === outgoing?.fingerprint
+      ? [{ use: "Incoming and outgoing mail", host: hosts.join(", "), cert: incoming }]
+      : [
+          incoming && { use: "Incoming mail", host: imap, cert: incoming },
+          outgoing && { use: "Outgoing mail", host: smtp, cert: outgoing },
+        ].filter((x) => !!x);
   const label = "Trust this server’s certificate?";
   return (
     <Dialog open onClose={s.dismissCertificates} label={label} width={480}>
@@ -117,11 +125,11 @@ function CertificateWarning() {
           <Text variant="subject" as="h2">{label}</Text>
         </div>
         <Text variant="body" tone="secondary" as="p">
-          No public authority vouches for {servers.map((x) => x.host).join(" or ")}. Trust it only if it is your own server, or your provider gave you this fingerprint. Anyone else could be listening in.
+          No public authority vouches for {hosts.join(" or ")}. Trust it only if it is your own server, or your provider gave you this fingerprint. Anyone else could be listening in.
         </Text>
-        {servers.map(({ host, cert }) => (
-          <Well key={host} tone="subtle">
-            <Text variant="small" tone="secondary">{host} · SHA-256</Text>
+        {certificates.map(({ use, host, cert }) => (
+          <Well key={use} tone="subtle">
+            <Text variant="small" tone="secondary">{`${use} · ${host} · SHA-256`}</Text>
             <CodeText>{cert.fingerprint}</CodeText>
           </Well>
         ))}

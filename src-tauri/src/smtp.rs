@@ -4,8 +4,9 @@ use std::str::FromStr;
 
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
-use lettre::transport::smtp::authentication::{Credentials, Mechanism};
-use lettre::transport::smtp::client::Tls;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism, DEFAULT_MECHANISMS};
+use lettre::transport::smtp::client::AsyncSmtpConnection;
+use lettre::transport::smtp::extension::ClientId;
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
 
 use crate::error::{Error, Result};
@@ -179,6 +180,8 @@ fn body_of(o: &Outgoing) -> Result<MultiPart> {
 
 pub use crate::model::Secret;
 
+const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+
 fn transport(
     settings: &ServerSettings,
     secret: &Secret,
@@ -191,44 +194,98 @@ fn transport(
             AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(settings.host.as_str())
         }
     };
-    let builder = match &settings.trusted_certificate {
-        Some(trusted) => builder.tls(trusted_tls(settings, trusted)?),
-        None => builder,
-    };
-    let builder = match secret {
-        Secret::Password(p) => {
-            builder.credentials(Credentials::new(settings.username.clone(), p.clone()))
-        }
-        Secret::OAuthToken(t) => builder
-            .credentials(Credentials::new(settings.username.clone(), t.clone()))
-            .authentication(vec![Mechanism::Xoauth2]),
-    };
+    let (credentials, mechanisms) = sign_in(settings, secret);
     Ok(builder
+        .credentials(credentials)
+        .authentication(mechanisms)
         .port(settings.port)
-        .timeout(Some(std::time::Duration::from_secs(60)))
+        .timeout(Some(TIMEOUT))
         .build())
 }
 
-/// TLS that accepts exactly the certificate the user trusted for this server.
-fn trusted_tls(settings: &ServerSettings, trusted: &str) -> Result<Tls> {
-    let parameters = crate::certificate::smtp_tls(&settings.host, trusted)?;
-    Ok(match settings.security {
-        Security::Tls => Tls::Wrapper(parameters),
-        Security::Starttls => Tls::Required(parameters),
-        Security::None => Tls::None,
-    })
+fn sign_in(settings: &ServerSettings, secret: &Secret) -> (Credentials, Vec<Mechanism>) {
+    let (secret, mechanisms) = match secret {
+        Secret::Password(p) => (p, DEFAULT_MECHANISMS.to_vec()),
+        Secret::OAuthToken(t) => (t, vec![Mechanism::Xoauth2]),
+    };
+    (Credentials::new(settings.username.clone(), secret.clone()), mechanisms)
+}
+
+/// The certificate the user trusted for this server, when the connection is encrypted.
+fn trusted_certificate(settings: &ServerSettings) -> Option<&str> {
+    match settings.security {
+        Security::None => None,
+        Security::Tls | Security::Starttls => settings.trusted_certificate.as_deref(),
+    }
+}
+
+/// A signed-in connection to a server that must present exactly the certificate the user
+/// trusted; with any other, the password is never sent.
+async fn connect_trusted(
+    settings: &ServerSettings,
+    secret: &Secret,
+    trusted: &str,
+) -> Result<AsyncSmtpConnection> {
+    let (tls, trusted) = crate::certificate::smtp_tls(&settings.host, trusted)?;
+    let hello = ClientId::default();
+    let (at_once, later) = match settings.security {
+        Security::Starttls => (None, Some(tls)),
+        _ => (Some(tls), None),
+    };
+    let server = (settings.host.trim(), settings.port);
+    let mut connection =
+        AsyncSmtpConnection::connect_tokio1(server, Some(TIMEOUT), &hello, at_once, None).await?;
+    if let Some(tls) = later {
+        connection.starttls(tls, &hello).await?;
+    }
+    if connection.peer_certificate()? != trusted {
+        connection.abort().await;
+        return Err(Error(
+            "the server's certificate is not the one trusted for this account".into(),
+        ));
+    }
+    let (credentials, mechanisms) = sign_in(settings, secret);
+    connection.auth(&mechanisms, &credentials).await?;
+    Ok(connection)
+}
+
+async fn test_connection(settings: &ServerSettings, secret: &Secret) -> Result<bool> {
+    let Some(trusted) = trusted_certificate(settings) else {
+        return Ok(transport(settings, secret)?.test_connection().await?);
+    };
+    let mut connection = connect_trusted(settings, secret, trusted).await?;
+    let connected = connection.test_connected().await;
+    connection.abort().await;
+    Ok(connected)
+}
+
+async fn deliver(
+    settings: &ServerSettings,
+    secret: &Secret,
+    envelope: &lettre::address::Envelope,
+    raw: &[u8],
+) -> Result<()> {
+    let Some(trusted) = trusted_certificate(settings) else {
+        transport(settings, secret)?.send_raw(envelope, raw).await?;
+        return Ok(());
+    };
+    let mut connection = connect_trusted(settings, secret, trusted).await?;
+    connection.send(envelope, raw).await?;
+    connection.abort().await;
+    Ok(())
 }
 
 /// Check that the outgoing server answers and accepts the sign-in.
 pub async fn check(settings: &ServerSettings, secret: &Secret) -> Result<()> {
-    match transport(settings, secret)?.test_connection().await {
+    match test_connection(settings, secret).await {
         Ok(true) => Ok(()),
         Ok(false) => Err(Error(format!(
             "The outgoing server {} did not respond.",
             settings.host
         ))),
         Err(e) => Err(settings.explain_certificate_error(format!(
-            "The outgoing server did not accept the sign-in: {e}"
+            "The outgoing server did not accept the sign-in: {}",
+            e.0
         ))),
     }
 }
@@ -240,18 +297,17 @@ pub async fn send(
     recipients: &[String],
     raw: &[u8],
 ) -> Result<()> {
-    let transport = transport(settings, secret)?;
     let to = recipients
         .iter()
         .map(|r| Address::from_str(r))
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let envelope = lettre::address::Envelope::new(Some(Address::from_str(mail_from)?), to)?;
-    transport.send_raw(&envelope, raw).await.map_err(|e| {
+    deliver(settings, secret, &envelope, raw).await.map_err(|e| {
         settings.explain_certificate_error(format!(
-            "The outgoing server did not accept the message: {e}"
+            "The outgoing server did not accept the message: {}",
+            e.0
         ))
-    })?;
-    Ok(())
+    })
 }
 
 /// A reasonable content type from a file name.
@@ -396,5 +452,121 @@ mod tests {
     fn guesses_content_types() {
         assert_eq!(mime_for("Report.PDF"), "application/pdf");
         assert_eq!(mime_for("mystery"), "application/octet-stream");
+    }
+
+    type Commands = std::sync::Arc<std::sync::Mutex<Vec<String>>>;
+
+    /// Answers SMTP commands until the client leaves or asks for STARTTLS; returns the
+    /// connection in the latter case.
+    async fn converse<S>(stream: S, commands: &Commands) -> Option<S>
+    where
+        S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
+    {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+        let mut lines = tokio::io::BufReader::new(stream);
+        let mut in_message = false;
+        loop {
+            let mut line = String::new();
+            if lines.read_line(&mut line).await.ok()? == 0 {
+                return None;
+            }
+            let line = line.trim_end();
+            if in_message && line != "." {
+                continue;
+            }
+            commands.lock().unwrap().push(line.to_string());
+            let reply: &[u8] = match line.split(' ').next().unwrap_or("") {
+                "EHLO" => b"250-bridge\r\n250-STARTTLS\r\n250 AUTH PLAIN LOGIN\r\n",
+                "AUTH" => b"235 ok\r\n",
+                "DATA" => b"354 go\r\n",
+                _ => b"250 ok\r\n",
+            };
+            in_message = line == "DATA";
+            if line == "STARTTLS" {
+                lines.get_mut().write_all(b"220 go\r\n").await.ok()?;
+                return Some(lines.into_inner());
+            }
+            lines.get_mut().write_all(reply).await.ok()?;
+        }
+    }
+
+    /// An SMTP server as Proton Mail Bridge runs it: its own certificate is self-signed and
+    /// marked as an authority. Returns its settings, with that certificate trusted, and the
+    /// commands it receives.
+    async fn bridge(security: Security) -> (ServerSettings, Commands) {
+        use base64::Engine;
+        use tokio::io::AsyncWriteExt;
+        use tokio_rustls::rustls::{self, pki_types::PrivateKeyDer, ServerConfig};
+        let mut params = rcgen::CertificateParams::new(vec!["127.0.0.1".to_string()]).unwrap();
+        params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
+        let key = rcgen::KeyPair::generate().unwrap();
+        let cert = params.self_signed(&key).unwrap().der().clone();
+        let trusted = base64::engine::general_purpose::STANDARD.encode(&cert);
+        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+        let config = ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert], PrivateKeyDer::Pkcs8(key.serialize_der().into()))
+            .unwrap();
+        let acceptor = tokio_rustls::TlsAcceptor::from(std::sync::Arc::new(config));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let commands = Commands::default();
+        let (received, mode) = (commands.clone(), security.clone());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                if mode == Security::Starttls {
+                    socket.write_all(b"220 ready\r\n").await.unwrap();
+                    let Some(plain) = converse(socket, &received).await else { continue };
+                    socket = plain;
+                }
+                let Ok(mut tls) = acceptor.accept(socket).await else { continue };
+                if mode == Security::Tls {
+                    let _ = tls.write_all(b"220 ready\r\n").await;
+                }
+                converse(tls, &received).await;
+            }
+        });
+        let settings = ServerSettings {
+            host: "127.0.0.1".into(),
+            port,
+            security,
+            username: "katy@work.test".into(),
+            trusted_certificate: Some(trusted),
+        };
+        (settings, commands)
+    }
+
+    fn received(commands: &Commands, start: &str) -> bool {
+        commands.lock().unwrap().iter().any(|c| c.starts_with(start))
+    }
+
+    #[tokio::test]
+    async fn a_trusted_bridge_certificate_is_accepted_for_sending() {
+        let secret = Secret::Password("pass".into());
+        for security in [Security::Tls, Security::Starttls] {
+            let (settings, commands) = bridge(security).await;
+            check(&settings, &secret).await.unwrap();
+            assert!(received(&commands, "AUTH"));
+            let to = ["mona@contoso.example".to_string()];
+            send(&settings, &secret, "katy@work.test", &to, b"Subject: Hi\r\n\r\nHello\r\n")
+                .await
+                .unwrap();
+            assert!(received(&commands, "RCPT TO:<mona@contoso.example>"));
+            assert!(received(&commands, "."));
+        }
+    }
+
+    #[tokio::test]
+    async fn another_certificate_is_refused_before_the_password_is_sent() {
+        let secret = Secret::Password("pass".into());
+        for security in [Security::Tls, Security::Starttls] {
+            let (mut settings, commands) = bridge(security.clone()).await;
+            settings.trusted_certificate = bridge(security).await.0.trusted_certificate;
+            let error = check(&settings, &secret).await.unwrap_err();
+            assert!(error.0.to_lowercase().contains("certificate"), "{}", error.0);
+            assert!(!received(&commands, "AUTH"));
+        }
     }
 }

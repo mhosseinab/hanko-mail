@@ -213,18 +213,22 @@ pub async fn presented(
         .unwrap_or_else(|_| Err(Error(format!("Connecting to {} timed out.", settings.host.trim()))))
 }
 
-/// TLS settings for sending mail through a server whose certificate the user trusted: only
-/// that certificate is accepted, under any name.
+/// TLS settings for sending mail through a server whose certificate the user trusted, and that
+/// certificate. The handshake itself accepts any certificate, because the mail library refuses
+/// one marked as an authority, as Proton Mail Bridge's is, even when it is the trusted one. The
+/// caller must compare what the server presented before it sends anything private.
 pub(crate) fn smtp_tls(
     host: &str,
     trusted: &str,
-) -> Result<lettre::transport::smtp::client::TlsParameters> {
-    use lettre::transport::smtp::client::{Certificate, CertificateStore, TlsParameters};
-    Ok(TlsParameters::builder(host.trim().to_string())
+) -> Result<(lettre::transport::smtp::client::TlsParameters, Vec<u8>)> {
+    use lettre::transport::smtp::client::{CertificateStore, TlsParameters};
+    let trusted = decode(trusted)?;
+    let parameters = TlsParameters::builder(host.trim().to_string())
         .certificate_store(CertificateStore::None)
-        .add_root_certificate(Certificate::from_der(decode(trusted)?)?)
+        .dangerous_accept_invalid_certs(true)
         .dangerous_accept_invalid_hostnames(true)
-        .build_rustls()?)
+        .build_rustls()?;
+    Ok((parameters, trusted))
 }
 
 #[cfg(test)]
