@@ -100,6 +100,39 @@ process.
   once, or the user enters a client registered in their own tenant. Some
   tenants turn off SMTP AUTH, which HankoMail uses to send mail.
 
+## Website for Google's review
+
+Google's verification needs a homepage and a privacy policy on a domain the
+project owns, verified in Search Console as a Domain property (DNS). HankoMail's
+are in `site/`, published at `https://hankomail.app` by
+`.github/workflows/pages.yml`:
+
+| Page | Source | What Google checks |
+| --- | --- | --- |
+| `https://hankomail.app/` | `site/index.html` | Names the app as on the consent screen, says what it does, explains why it asks for Gmail access, links the privacy policy |
+| `https://hankomail.app/privacy/` | built from `PRIVACY.md` | Says what Google data is accessed, used, stored and shared; carries the Limited Use statement |
+| `https://hankomail.app/terms/` | `site/terms/index.html` | Optional terms of use |
+
+The privacy page is generated: after changing `PRIVACY.md`, run
+`scripts/make-site-privacy.py` and commit both. The workflow refuses to publish
+a privacy page that no longer matches. Whatever `PRIVACY.md` lists as requested
+scopes must stay equal to what `src-tauri/src/oauth/config.rs` asks for.
+
+One-time setup:
+
+1. **Settings → Pages:** set *Source* to *GitHub Actions*, then *Custom domain*
+   to `hankomail.app`. Verify the domain for GitHub Pages first, in the
+   account's Settings → Pages.
+2. **DNS at the registrar:** `A` records for `@` to `185.199.108.153`,
+   `185.199.109.153`, `185.199.110.153` and `185.199.111.153`; `AAAA` records to
+   `2606:50c0:8000::153` through `2606:50c0:8003::153`; `CNAME www` to
+   `mhosseinab.github.io`. Turn on *Enforce HTTPS* once the certificate is issued.
+3. **Search Console,** signed in as an Owner of the Cloud project: add a
+   *Domain* property for `hankomail.app` and verify it with its TXT record.
+4. **Google Auth Platform → Branding:** homepage `https://hankomail.app/`,
+   privacy policy `https://hankomail.app/privacy/`, terms
+   `https://hankomail.app/terms/`, authorized domain `hankomail.app`.
+
 ## Testing
 
 1. Enter the client in Settings, or build with the variables above.

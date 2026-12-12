@@ -1,5 +1,7 @@
 # Privacy
 
+This policy is also published at [hankomail.app/privacy](https://hankomail.app/privacy/), built from this file by `scripts/make-site-privacy.py`. After changing this file, run that script and commit both.
+
 HankoMail keeps your mail on your computer. The mail app has no HankoMail account and no HankoMail server that sees your mail.
 
 ## Every network request the app makes
@@ -26,12 +28,13 @@ This section describes how the HankoMail app accesses, uses, stores and shares G
 
 ### What Google user data HankoMail accesses
 
-With your permission, HankoMail asks Google for the Gmail scope `https://mail.google.com/`, and no other scope. Through it the app accesses:
+With your permission, HankoMail asks Google for the Gmail scope `https://mail.google.com/` and for the sign-in scopes `openid`, `email` and `profile`, and no other scope. Through them the app accesses:
 
 - your Gmail messages: senders, recipients, subjects, dates, text and attachments
 - your Gmail folders and labels, and whether a message is read, starred, a draft or deleted
+- your Google account's email address and name, so that you do not have to type them and so that the app notices a sign-in to a different account than the one you chose
 
-It requests no access to your profile, contacts, calendar, Drive files or photo library.
+The app reads no other part of your Google profile: it does not use your profile picture. It requests no access to your contacts, calendar, Drive files or photo library.
 
 ### How HankoMail uses Google user data
 
@@ -41,6 +44,7 @@ HankoMail uses this data only to work as your mail program:
 - to search your mail, on your computer
 - to send the messages you write, and to save your drafts
 - to apply the changes you make: mark as read, star, move, archive, delete
+- to fill in your address and name when you add the account, and to check that you signed in to that account
 - to protect you while you read: removing tracking pixels, warning about suspected phishing, and showing whether a sender was confirmed
 
 All of this happens on your computer, with one exception that is off unless you switch it on: the AI features described under "The optional AI features" below. HankoMail does not use Google user data for advertising, for profiling, for market research or for any purpose other than these features.
@@ -78,7 +82,7 @@ HankoMail does not use Google user data, or data obtained through Google Workspa
 
 ### Changes
 
-If the way HankoMail uses Google user data changes, this page is updated first, and the app asks for your consent again before using the data in a new way. The AI features are such a change: they stay off until you read what they send and switch them on, in Settings, AI. Last updated: 10 December 2026.
+If the way HankoMail uses Google user data changes, this page is updated first, and the app asks for your consent again before using the data in a new way. The AI features are such a change: they stay off until you read what they send and switch them on, in Settings, AI. Last updated: 12 December 2026.
 
 ## Microsoft account data
 

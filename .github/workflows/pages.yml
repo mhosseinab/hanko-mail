@@ -1,0 +1,60 @@
+name: Website
+
+# Publishes site/ to GitHub Pages at https://hankomail.app. The privacy page is
+# built from PRIVACY.md (scripts/make-site-privacy.py); the check below fails if
+# the committed page no longer matches it, because the policy Google reviews must
+# say what PRIVACY.md says.
+# One-time setup: Settings -> Pages -> Source: GitHub Actions, and the custom
+# domain hankomail.app (docs/oauth-setup.md, "Website for Google's review").
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "PRIVACY.md"
+      - "scripts/make-site-privacy.py"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "site/**"
+      - "PRIVACY.md"
+      - "scripts/make-site-privacy.py"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check that the privacy page matches PRIVACY.md
+        run: python3 scripts/make-site-privacy.py --check
+      - if: github.event_name != 'pull_request'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HankoMail: a private desktop mail program for Gmail, Outlook and IMAP</title>
+<meta name="description" content="HankoMail is a free, open-source desktop mail program for Linux, Windows and macOS. It keeps your Gmail, Outlook and IMAP mail encrypted on your own computer, blocks trackers and warns about phishing.">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="canonical" href="https://hankomail.app/">
+<meta property="og:title" content="HankoMail">
+<meta property="og:description" content="A private desktop mail program for Gmail, Outlook and IMAP. Your mail stays on your computer.">
+<meta property="og:image" content="https://hankomail.app/assets/inbox.png">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="32" height="32"> HankoMail</a>
+  <nav><a href="#download">Download</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="https://github.com/mhosseinab/hanko-mail">GitHub</a></nav>
+</header>
+
+<main>
+<section class="hero">
+  <img src="/assets/logo.svg" alt="HankoMail logo: a round seal with an envelope flap inside" width="96" height="96">
+  <h1>HankoMail</h1>
+  <p class="lead">A desktop mail program for Gmail, Outlook and any IMAP mailbox. Your mail is stored encrypted on your own computer, and nobody sits between you and your mail server.</p>
+  <div class="buttons">
+    <a class="button primary" href="#download">Download for free</a>
+    <a class="button" href="https://github.com/mhosseinab/hanko-mail">Source code</a>
+  </div>
+  <img class="shot" src="/assets/inbox.png" width="1440" height="960" alt="HankoMail's main window: folders on the left, the message list in the middle, an open conversation on the right">
+</section>
+
+<section class="section" id="features">
+  <h2>What HankoMail does</h2>
+  <p>HankoMail is a mail program that runs on your computer, like the one that came with your operating system. It reads, sends and organises the mail in the accounts you add to it.</p>
+  <div class="grid">
+    <div class="card"><h3>All your mailboxes together</h3><p>Add Gmail, Outlook, Microsoft 365 and any IMAP account, and read them in one inbox or one by one.</p></div>
+    <div class="card"><h3>Read, write and organise</h3><p>Reply, forward, write new mail with attachments, save drafts, and star, label, move, archive or delete messages. Changes go back to your mail server.</p></div>
+    <div class="card"><h3>Search years of mail</h3><p>Your mail is indexed on your computer, so search is fast and works without a connection.</p></div>
+    <div class="card"><h3>Trackers removed</h3><p>Tracking pixels are stripped and remote images stay blocked until you ask for them. Unsubscribe from a mailing in one click.</p></div>
+    <div class="card"><h3>Phishing warnings</h3><p>Suspicious messages and look-alike senders get a clear warning before you click anything.</p></div>
+    <div class="card"><h3>Encrypted on your computer</h3><p>Mail is kept in an encrypted database whose key sits in your system's password store. Passwords and sign-in tokens never touch HankoMail's own files.</p></div>
+  </div>
+</section>
+
+<section class="section" id="ai">
+  <h2>Optional AI, on your terms</h2>
+  <div class="split">
+    <div>
+      <p>HankoMail can summarise a conversation, draft a reply from a short note, or rewrite a passage. These features are <strong>off until you switch them on</strong> and enter a model server of your own choice: one running on your computer, such as Ollama, or a provider you pay yourself.</p>
+      <p>HankoMail runs no AI service. Nothing is sent unless you ask for it, you can see the exact text first, and names, addresses and numbers are replaced by placeholders on your computer before anything leaves it.</p>
+    </div>
+    <img src="/assets/rewrite.png" width="1440" height="960" alt="The composer showing a proposed shorter wording with the buttons Use draft, Try again and Discard">
+  </div>
+</section>
+
+<section class="section" id="gmail">
+  <h2>Why HankoMail asks for access to your Gmail</h2>
+  <p>When you add a Gmail account, HankoMail opens Google's sign-in page in your browser and asks for your permission. You sign in on Google's own page; HankoMail never sees your password.</p>
+  <div class="google">
+    <p><strong>What HankoMail asks Google for, and why:</strong></p>
+    <ul>
+      <li><strong>Read, compose, send and permanently delete all your email from Gmail</strong> (<code>https://mail.google.com/</code>). HankoMail is a complete mail program that works with Gmail over IMAP and SMTP, and Google gives IMAP and SMTP access only with this permission. HankoMail uses it to download your mail to your computer, show and search it, send the mail you write, save drafts, and apply the changes you make, such as reading, starring, moving and deleting.</li>
+      <li><strong>Your email address and name</strong> (<code>openid</code>, <code>email</code>, <code>profile</code>). These fill in the account for you and confirm you signed in to the account you chose.</li>
+    </ul>
+    <p>Your mail travels directly between Google and your computer and is stored only there. The developer of HankoMail runs no server that receives your mail and has no access to it. HankoMail does not use your data for advertising, sell it, or use it to train AI models.</p>
+    <p>HankoMail's use and transfer of information received from Google APIs to any other app will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+    <p>The full details are in the <a href="/privacy/">privacy policy</a>. You can remove HankoMail's access at any time in your Google account, under <a href="https://myaccount.google.com/connections">Third-party apps and services</a>.</p>
+  </div>
+</section>
+
+<section class="section" id="download">
+  <h2>Download</h2>
+  <p>HankoMail is free and open source under the GPL-3.0-or-later licence. There is no account to create and nothing to pay.</p>
+  <div class="grid">
+    <div class="card"><h3>Linux</h3><p>Debian and Ubuntu packages with an apt repository, an AppImage, and RPM packages. <a href="https://github.com/mhosseinab/hanko-mail#linux">Install instructions</a></p></div>
+    <div class="card"><h3>Windows</h3><p>Windows 10 and 11, 64-bit. <a href="https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-windows-x64-setup.exe">Download the installer</a></p></div>
+    <div class="card"><h3>macOS</h3><p>macOS 11 or later, Intel and Apple silicon. <a href="https://github.com/mhosseinab/hanko-mail/releases/latest/download/HankoMail-macos-universal.dmg">Download the disk image</a></p></div>
+  </div>
+  <p>All files, checksums and release notes: <a href="https://github.com/mhosseinab/hanko-mail/releases/latest">latest release on GitHub</a>.</p>
+</section>
+</main>
+
+<footer class="bottom">
+  <p>HankoMail is free software under the <a href="https://github.com/mhosseinab/hanko-mail/blob/main/LICENSE">GPL-3.0-or-later</a>. <a href="/privacy/">Privacy policy</a> · <a href="/terms/">Terms of use</a> · <a href="https://github.com/mhosseinab/hanko-mail/issues">Contact</a></p>
+  <p>Gmail and Google are trademarks of Google LLC. Outlook and Microsoft 365 are trademarks of Microsoft Corporation. HankoMail is not affiliated with or endorsed by either.</p>
+</footer>
+</body>
+</html>
