@@ -93,3 +93,15 @@ test("list: a pinned message appears under Pinned only", async ({ page }) => {
   await expect(row(page, "Release notes are approved")).toHaveCount(1);
   await expect(items.nth(1)).toContainText("Release notes are approved");
 });
+
+test("list: day headings that repeat when sorted by sender are drawn without a key clash", async ({ page }) => {
+  const clashes: string[] = [];
+  page.on("console", (m) => {
+    if (m.text().includes("same key")) clashes.push(m.text());
+  });
+  await openInbox(page);
+  await page.evaluate(() => ((window as unknown as Win).hankomail.store.getState().setSortBy as (by: string) => void)("from"));
+  const headings = () => list(page).getByRole("listitem").filter({ hasText: /^(Today|Yesterday|This week)$/ }).allTextContents();
+  await expect.poll(async () => { const h = await headings(); return h.length > new Set(h).size; }).toBe(true);
+  expect(clashes).toEqual([]);
+});

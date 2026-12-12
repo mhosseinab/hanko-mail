@@ -2,18 +2,19 @@
 import { groupLabel, listTime } from "../../lib/dates";
 import type { MessageSummary } from "../../types";
 
-type ListEntry = { kind: "group"; label: string } | { kind: "row"; message: MessageSummary };
+/** A label repeats when the list is not in date order, so a group is known by its first message. */
+type ListEntry = { kind: "group"; label: string; firstId: number } | { kind: "row"; message: MessageSummary };
 
 export function entries(items: MessageSummary[], pinned: MessageSummary[], now: Date, searching: boolean): ListEntry[] {
   const out: ListEntry[] = [];
   if (!searching && pinned.length) {
-    out.push({ kind: "group", label: "Pinned" });
+    out.push({ kind: "group", label: "Pinned", firstId: pinned[0].id });
     for (const m of pinned) out.push({ kind: "row", message: m });
   }
   let last = "";
   for (const m of searching ? items : items.filter((x) => !x.pinned)) {
     const label = groupLabel(new Date(m.date * 1000), now);
-    if (label !== last) out.push({ kind: "group", label });
+    if (label !== last) out.push({ kind: "group", label, firstId: m.id });
     last = label;
     out.push({ kind: "row", message: m });
   }

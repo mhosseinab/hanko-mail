@@ -38,7 +38,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const open = (id: number, e: MouseEvent) => void s.selectMessage(id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single");
   // The narrow list draws no day groups.
   const items: VirtualItem[] = list.filter((e) => !(s.narrow && e.kind === "group")).map((e) => {
-    if (e.kind === "group") return { key: `g-${e.label}`, height: 28, render: () => <GroupLabel label={e.label} /> };
+    if (e.kind === "group") return { key: `g-${e.firstId}`, height: 28, render: () => <GroupLabel label={e.label} /> };
     const m = e.message;
     return {
       key: m.id,
