@@ -25,6 +25,8 @@ pub fn this_process(time: Duration) {
     // Needs a descriptor of its own, so it comes before the next line.
     #[cfg(target_os = "linux")]
     let _ = refuse_files_and_connections();
+    #[cfg(target_os = "macos")]
+    refuse_everything();
     // No more than the three that are open: no files, and no connections.
     limit(libc::RLIMIT_NOFILE, 3);
     #[cfg(target_os = "linux")]
@@ -88,6 +90,20 @@ fn allow_only_what_reading_needs() -> Result<(), Box<dyn std::error::Error>> {
     .try_into()?;
     apply_filter(&filter)?;
     Ok(())
+}
+
+/// The kernel refuses this process files, connections, other programs and the services of the system.
+/// What is open already stays so: the two pipes. Apple calls the function deprecated and has no other
+/// for a process that locks itself; the sandboxes of browsers are made with it.
+#[cfg(target_os = "macos")]
+fn refuse_everything() {
+    use std::ffi::{c_char, c_int};
+    extern "C" {
+        fn sandbox_init(profile: *const c_char, flags: u64, error: *mut *mut c_char) -> c_int;
+    }
+    let mut error = std::ptr::null_mut();
+    // A system that does not take the profile leaves the other limits.
+    unsafe { sandbox_init(c"(version 1)(deny default)".as_ptr(), 0, &mut error) };
 }
 
 /// Ends the process soon after it has taken more than `most` bytes of memory.
