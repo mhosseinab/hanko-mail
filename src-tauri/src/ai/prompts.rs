@@ -88,6 +88,8 @@ pub struct Prepared {
     pub(super) summary_of: Option<i64>,
     /// Set for a reply or a new mail: the answer is JSON, and may hold things to remember.
     pub(super) written: Option<Written>,
+    /// True when the model may look facts up in the user's mail while it writes.
+    pub(super) looks_up: bool,
 }
 
 /// How the answer to a reply or a new mail is read.
@@ -204,6 +206,7 @@ pub(super) fn held(kind: &'static str, subject: String, reason: String) -> Prepa
         held: Some(reason),
         summary_of: None,
         written: None,
+        looks_up: false,
     }
 }
 
@@ -225,6 +228,7 @@ fn summary(
             held: None,
             summary_of: Some(message_id),
             written: None,
+            looks_up: false,
         },
     })
 }

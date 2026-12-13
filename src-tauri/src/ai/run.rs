@@ -8,6 +8,7 @@ use rusqlite::Connection;
 
 use super::agent::{ask_once, Task};
 use super::answer::{Answer, Hidden, Review, Told};
+use super::lookup::looked_up;
 use super::memory::remember;
 use super::prompts::{prepare, Prepared, Request};
 use super::service::{Config, Failed};
@@ -153,12 +154,14 @@ async fn look<T: Send + 'static>(stop: &Stop<'_>, db: &Db, read: impl FnOnce(Tur
 }
 
 /// Send a request of the interface and list it. One the rules hold back is listed too, and
-/// nothing is sent. `edited` is the text as the user changed it in the preview.
+/// nothing is sent. `edited` is the text as the user changed it in the preview. `tell` is told what
+/// the model does for a reply that looks facts up.
 pub(super) async fn run(
     state: &AppState,
     request: &Request,
     edited: Option<&str>,
     token: Option<String>,
+    tell: &(dyn Fn(Told) + Sync),
 ) -> Result<Answer> {
     let stop = state.ai_calls.start(token);
     let (request, edited) = (request.clone(), edited.map(String::from));
@@ -166,7 +169,7 @@ pub(super) async fn run(
         Ok(prepared) => prepared,
         Err(held) => return Ok(held),
     };
-    answer(&Line::open(state, stop).await?, prepared).await
+    answer(&Line::open(state, stop).await?.telling(tell), prepared).await
 }
 
 /// The request as it goes, or the answer that says why it is held back.
@@ -206,16 +209,21 @@ fn settled(
 }
 
 /// Send one prepared request and read what comes back.
-pub(super) async fn answer(line: &Line<'_>, prepared: Prepared) -> Result<Answer> {
-    let Prepared { kind, subject, system, user, .. } = &prepared;
-    // No review here: the user has seen this one in the preview, if they look at requests.
-    let said = ask_once(line, Task { kind, subject, instruction: system, question: user, tools: Vec::new(), review: None }).await?;
+pub(super) async fn answer(line: &Line<'_>, mut prepared: Prepared) -> Result<Answer> {
+    let (said, left_out) = if prepared.looks_up {
+        looked_up(line, &mut prepared).await?
+    } else {
+        let Prepared { kind, subject, system, user, .. } = &prepared;
+        // No review here: the user has seen this one in the preview, if they look at requests.
+        (ask_once(line, Task { kind, subject, instruction: system, question: user, tools: Vec::new(), review: None }).await?, 0)
+    };
     let tally = line.tally();
     let read = line.state.write(move |conn| kept_text(conn, &said, &prepared, tally.request_id)).await?;
     Ok(Answer {
         request_id: tally.request_id,
         took_ms: Some(tally.took_ms),
         requests: tally.requests,
+        left_out,
         ..read
     })
 }
@@ -259,6 +267,10 @@ mod tests {
 
     fn state() -> AppState {
         AppState::new(mailbox())
+    }
+
+    async fn run(state: &AppState, request: &Request, edited: Option<&str>, token: Option<String>) -> Result<Answer> {
+        super::run(state, request, edited, token, &|_| ()).await
     }
 
     fn listed_in(state: &AppState) -> Vec<(AiRequest, String)> {

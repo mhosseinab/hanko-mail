@@ -72,6 +72,14 @@ pub struct Preview {
     held: Option<String>,
 }
 
+/// Tells the interface what the model does, and which request waits for the user.
+fn telling<'a>(events: &'a Events) -> impl Fn(Told) + Sync + 'a {
+    |told| match told {
+        Told::Step(step) => events.ai_step(step),
+        Told::Review(review) => events.ai_review(review),
+    }
+}
+
 /// Ask a question about the mail, which the model answers with the tools. What it does is told by
 /// the events "ai-step" and "ai-review"; a request that is to be looked at waits for `ai_allow`.
 #[tauri::command]
@@ -84,10 +92,7 @@ pub async fn ai_ask(
     token: String,
 ) -> Result<Answer> {
     let events = Events::new(&app);
-    let tell = |told| match told {
-        Told::Step(step) => events.ai_step(step),
-        Told::Review(review) => events.ai_review(review),
-    };
+    let tell = telling(&events);
     let line = Line::open(&state, state.ai_calls.start(Some(token))).await?.telling(&tell);
     question::answer(&line, Question { question, message_id, earlier }, &events).await
 }
@@ -139,15 +144,17 @@ pub async fn ai_undo_memory(state: State<'_, AppState>) -> Result<bool> {
 }
 
 /// Send a request to the model and list it. A request the rules hold back is listed too, and
-/// nothing is sent. `edited` is the text as the user changed it in the preview.
+/// nothing is sent. `edited` is the text as the user changed it in the preview. A reply that looks
+/// facts up tells what it does as a question does, and its later requests wait for `ai_allow` too.
 #[tauri::command]
 pub async fn ai_run(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: Request,
     edited: Option<String>,
     token: Option<String>,
 ) -> Result<Answer> {
-    run::run(&state, &request, edited.as_deref(), token).await
+    run::run(&state, &request, edited.as_deref(), token, &telling(&Events::new(&app))).await
 }
 
 /// The summary already made for a message, so opening it again sends nothing.

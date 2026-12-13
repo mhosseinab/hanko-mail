@@ -79,7 +79,8 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
       get().setDialog("add-account");
       return;
     }
-    set((s) => ({ draft: { accountId, to: "", cc: "", bcc: "", subject: "", html: "", quote: "", inReplyTo: null, references: null, attachments: [], isReply: false, ...seed }, composeFocus: true, composeSeq: s.composeSeq + 1, draftSaved: true, rewrite: { state: "none" }, aiNote: "" }));
+    get().discardRewrite();
+    set((s) => ({ draft: { accountId, to: "", cc: "", bcc: "", subject: "", html: "", quote: "", inReplyTo: null, references: null, attachments: [], isReply: false, ...seed }, composeFocus: true, composeSeq: s.composeSeq + 1, draftSaved: true, aiNote: "" }));
   },
 
   openLink: (url) => {
@@ -117,7 +118,10 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
     get().compose({ accountId: m.accountId, isReply: true, html: `<p></p>${forwardedText(m)}`, subject: prefixed("Fw", m.subject), forwarded: items.length ? { messageId: m.id, items } : undefined });
   },
 
-  closeCompose: () => set({ draft: null, rewrite: { state: "none" }, aiNote: "" }),
+  closeCompose: () => {
+    get().discardRewrite();
+    set({ draft: null, aiNote: "" });
+  },
 
   saveDraft: async (draft) => {
     const { id, messageId, ...content } = draft;
@@ -148,7 +152,8 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
     const draft = get().drafts.find((d) => d.id === id);
     if (!draft) return;
     get().clearDetail();
-    set((s) => ({ draft, composeFocus: false, messageId: null, selected: [], composeSeq: s.composeSeq + 1, draftSaved: true, rewrite: { state: "none" }, aiNote: "" }));
+    get().discardRewrite();
+    set((s) => ({ draft, composeFocus: false, messageId: null, selected: [], composeSeq: s.composeSeq + 1, draftSaved: true, aiNote: "" }));
   },
 
   editDraft: () => {

@@ -1,11 +1,11 @@
-// One question on its way to an answer, for Ask Hanko and the search box alike: the engine looks for
-// the answer and tells each step, and waits before each request while the user reviews them.
+// One question on its way to an answer, for Ask Hanko and the search box alike, and the parts a reply
+// that looks facts up shares with it: the engine looks for the answer and tells each step, and waits before each request while the user reviews them.
 import { backend, errorText } from "../backend";
 import { tookText } from "../lib/ai";
 import type { AiAnswer, AiEarlier, AiReview, AiStep } from "../types";
 import type { AppState } from "./types";
 
-/** A question while it runs. Its token ends the request in the engine; once stopped, a late reply is dropped. */
+/** A question, or a reply, while it runs. Its token ends the request in the engine; once stopped, a late reply is dropped. */
 export interface Run {
   token: string;
   stopped: boolean;
@@ -39,14 +39,18 @@ export function tellTook(get: () => AppState, answer: AiAnswer): void {
   if (answer.tookMs != null && get().settings.ai_timing === "on") get().showToast(`The model answered in ${tookText(answer.tookMs)}.`);
 }
 
-/** Shows a request that waits. The user lets it go, lets all that follow go too, or ends the question. */
-async function review(get: () => AppState, run: Run, { number, host, instruction, text, hidden }: AiReview): Promise<void> {
+/** What the requests under review are for. */
+const QUESTION = { kind: "ask", scope: "Your question" } as const;
+export const REPLY = { kind: "reply", scope: "Your reply" } as const;
+
+/** Shows a request that waits. The user lets it go, lets all that follow go too, or ends the run. */
+export async function review(get: () => AppState, run: Run, { number, host, instruction, text, hidden }: AiReview, of: typeof QUESTION | typeof REPLY = QUESTION): Promise<void> {
   let rest = false;
   const allowRest = () => {
     rest = true;
     get().sendPreview?.answer(text);
   };
-  const allowed = await get().showPreview({ host, instruction, text, hidden, held: null, kind: "ask", scope: "Your question", allowRest }, run);
+  const allowed = await get().showPreview({ host, instruction, text, hidden, held: null, ...of, allowRest }, run);
   if (run.stopped) return;
   if (allowed === null) stopRun(get, run);
   else await backend.aiAllow(run.token, rest ? undefined : number);

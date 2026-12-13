@@ -1,6 +1,6 @@
 // Ask Hanko in the sample backend: what the engine does, with words in place of a model. Each question
 // takes two requests: the question itself, then what was found for it.
-import type { Backend } from "../index";
+import type { AiHear, Backend } from "../index";
 import type { AiAnswer, AiHidden, MessageDetail } from "../../types";
 import { factsOf, plainAnswer } from "./askAnswer";
 import { search, threadOf } from "./askFind";
@@ -40,10 +40,22 @@ function said(question: string, messageId: number | null, read: MessageDetail[])
   return { text: factsOf(question, read), sources: read.map(sourceOf) };
 }
 
-/** The questions whose next request waits for the user, by token. */
+/** The questions and replies whose next request waits for the user, by token. */
 const waiting = new Map<string, { number: number; allow: () => void; end: () => void }>();
-/** Up to which request each question may go on. */
+/** Up to which request each may go on. */
 const allowed = new Map<string, number>();
+
+/** Waits until the user has seen a request, if they look at requests. */
+export async function reviewed(token: string, number: number, hear: AiHear, shown: { text: string; hidden: AiHidden[] }): Promise<void> {
+  if (settings.get("ai_preview") === "off" || number <= (allowed.get(token) ?? 0)) return;
+  await new Promise<void>((allow, end) => {
+    waiting.set(token, { number, allow, end: () => end(STOPPED) });
+    hear.review({ token, number, host: host(), instruction: INSTRUCTION, ...shown });
+  });
+}
+
+/** Forgets what was allowed, once the answer is there or the user stopped it. */
+export const ended = (token: string) => (waiting.delete(token), allowed.delete(token));
 
 export const ask: AskApi = {
   aiAsk: async (question, messageId, earlier, token, hear) => {
@@ -52,11 +64,7 @@ export const ask: AskApi = {
     let requestId = 0;
     const request = async (number: number) => {
       const sent = masked(text, read);
-      if (settings.get("ai_preview") !== "off" && number > (allowed.get(token) ?? 0))
-        await new Promise<void>((allow, end) => {
-          waiting.set(token, { number, allow, end: () => end(STOPPED) });
-          hear.review({ token, number, host: host(), instruction: INSTRUCTION, ...sent });
-        });
+      await reviewed(token, number, hear, sent);
       requestId = log("ask", question, sent.text, null, null);
       await think(requestId, token);
     };
@@ -71,8 +79,7 @@ export const ask: AskApi = {
       text += `\n\nWhat was found:\n\n${mailText(read)}`;
       await request(2);
     } finally {
-      waiting.delete(token);
-      allowed.delete(token);
+      ended(token);
     }
     return { ...plainAnswer("", requestId), ...said(question, messageId, read), requests: 2, leftOut };
   },

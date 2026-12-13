@@ -22,6 +22,7 @@ mod evaluation;
 mod fake_model;
 mod figures;
 mod html;
+mod lookup;
 mod memory;
 mod prompts;
 mod question;

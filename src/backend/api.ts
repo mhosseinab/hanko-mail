@@ -175,7 +175,7 @@ export interface SettingsApi {
   setSetting(key: string, value: string): Promise<void>;
 }
 
-/** What a question tells on its way: each step, and each request that waits to be allowed. */
+/** What a question, or a reply that looks facts up, tells on its way: each step, and each request that waits to be allowed. */
 export interface AiHear {
   step: (step: AiStep) => void;
   review: (review: AiReview) => void;
@@ -192,12 +192,12 @@ export interface AiApi {
   aiTest(): Promise<string>;
   /** Answers a question from the mail, all of it or one message's conversation. With requests reviewed, each waits for `aiAllow`. */
   aiAsk(question: string, messageId: number | null, earlier: AiEarlier[], token: string, hear: AiHear): Promise<AiAnswer>;
-  /** Lets a question's requests go, up to this number; without one, all of them. */
+  /** Lets the requests of a question or a reply go, up to this number; without one, all of them. */
   aiAllow(token: string, upTo?: number): Promise<void>;
   /** What a request would send. Sends nothing. */
   aiPreview(request: AiRequestInput): Promise<AiPreview>;
-  /** Sends a request to the model and lists it. `edited` is the text as changed in the preview. */
-  aiRun(request: AiRequestInput, edited?: string, token?: string): Promise<AiAnswer>;
+  /** Sends a request to the model and lists it. `edited` is the text as changed in the preview. Only a reply that looks facts up tells `hear`. */
+  aiRun(request: AiRequestInput, edited?: string, token?: string, hear?: AiHear): Promise<AiAnswer>;
   /** Ends the request with this token, if it still runs; it then rejects with "Stopped.". */
   aiStop(token: string): Promise<void>;
   /** The summary already made for a message, if any. */

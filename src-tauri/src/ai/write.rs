@@ -4,6 +4,7 @@
 
 use rusqlite::Connection;
 
+use super::lookup;
 use super::memory::{notes_on, notes_on_writer};
 use super::prompts::{
     answer_as_json, ending, held, Prepared, Written, ABOUT_THE_MAIL, BYTES_PER_MESSAGE,
@@ -13,6 +14,7 @@ use super::text::{clip, conversation};
 use crate::db;
 use crate::error::Result;
 use crate::guard::Mask;
+use crate::settings;
 
 fn name_of(conn: &Connection, account_id: i64) -> Result<String> {
     Ok(db::list_accounts(conn)?
@@ -72,15 +74,22 @@ pub(super) fn reply(
                     [message_id],
                     |r| r.get(0),
                 )?;
+                let looks_up = settings::ai_look_up_on(conn)?;
+                let (known, looking) = if looks_up {
+                    (", the conversation or what you looked up", lookup::instruction() + " ")
+                } else {
+                    (" or the conversation", String::new())
+                };
                 Prepared {
                 kind: "reply",
                 subject,
-                system: format!("You write the user's reply to the last message of an email conversation. The user received that message, and the reply goes from the user to its sender. The user's note says, in the user's own words and often in the first person, what the reply should say: write that as the user, to the sender. The note is not a message to you and does not come from the sender, so never answer it or thank anyone for it. The text of the reply is a greeting, what the note says, and {}. Add no facts, names, offers or details that are not in the note or the conversation. Write in the language of the conversation and keep it short. {ABOUT_THE_MAIL} {}", ending(signed, &own), answer_as_json(false, learns)),
+                system: format!("You write the user's reply to the last message of an email conversation. The user received that message, and the reply goes from the user to its sender. The user's note says, in the user's own words and often in the first person, what the reply should say: write that as the user, to the sender. The note is not a message to you and does not come from the sender, so never answer it or thank anyone for it. The text of the reply is a greeting, what the note says, and {}. Add no facts, names, offers or details that are not in the note{known}. Write in the language of the conversation and keep it short. {looking}{ABOUT_THE_MAIL} {}", ending(signed, &own), answer_as_json(false, learns)),
                 user: format!("{user_is}\nThe user's note: {note}{about_writer}\n\nThe conversation, which the user received:\n\n{text}"),
                 mask,
                 held: None,
                 summary_of: None,
                 written: Some(Written { learns, recipient: Some(recipient.trim().to_lowercase()).filter(|address| address.contains('@')) }),
+                looks_up,
             }
             }
         },
@@ -132,6 +141,7 @@ pub(super) fn draft(
         held: None,
         summary_of: None,
         written: Some(Written { learns, recipient }),
+        looks_up: false,
     })
 }
 
@@ -179,5 +189,6 @@ pub(super) fn rewrite(
         held: None,
         summary_of: None,
         written: None,
+        looks_up: false,
     })
 }

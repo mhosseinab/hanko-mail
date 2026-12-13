@@ -15,7 +15,7 @@ export function RewriteCard({ onUse }: { onUse: (text: string) => void }) {
   const again = () => void s.startRewrite(r.instruction, r.preset);
   if (r.state === "running")
     return (
-      <AiSurface icon="wand" title="Rewriting your draft…" radius={12} action={{ label: "Stop", onClick: s.stopRewrite }}>
+      <AiSurface icon="wand" title={r.looking ? "Looking through your mail…" : "Rewriting your draft…"} radius={12} action={{ label: "Stop", onClick: s.stopRewrite }}>
         <Text tone="secondary">Your draft stays as it is while this runs.</Text>
       </AiSurface>
     );

@@ -1,6 +1,7 @@
 ai_ask
 ai_consent
 ai_files
+ai_look_up
 ai_memory
 ai_memory_pending
 ai_memory_undo

@@ -69,6 +69,8 @@ export function Composer() {
   latest.current = d;
   // Saved on close as well: leaving the composer never loses a change.
   useEffect(() => () => void (latest.current && !useApp.getState().draftSaved && useApp.getState().saveDraft(latest.current)), [s.composeSeq]);
+  // Left for other mail, sent or closed: a rewrite on its way has no draft to go to.
+  useEffect(() => () => void (!useApp.getState().draft && useApp.getState().discardRewrite()), [!d]);
   if (!d) return null;
   // Applying is one step in the editor, so one undo takes it back.
   const use = (text: string) => {

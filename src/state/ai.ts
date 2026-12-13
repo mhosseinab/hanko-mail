@@ -1,10 +1,10 @@
 // AI: requests with an optional preview, the request history, and questions asked of the mail.
 import { backend, errorText } from "../backend";
 import type { AiAnswer, AiPreview, AiRequestInput, AiSent, MessageSummary } from "../types";
-import { NOT_STARTED, newRun, runQuestion, stopRun, tellTook, type Progressing, type Run } from "./question";
+import { NOT_STARTED, REPLY, newRun, review, runQuestion, stopRun, tellTook, type Progressing, type Run } from "./question";
 import type { Slice } from "./types";
 
-/** A request under review. Only a question has a token, and can be let go on without further reviews. */
+/** A request under review. One with `allowRest` follows others of the same question or reply, which can go on without further reviews. */
 type Review = AiPreview & { kind: AiRequestInput["kind"] | "ask"; scope: string; token?: string; allowRest?: () => void; answer: (text: string | null) => void };
 
 export interface AiSlice {
@@ -18,8 +18,9 @@ export interface AiSlice {
   answer: ({ question: string } & Progressing) | null;
   /** Shows a request, after any other under review, and returns its text as the user lets it go. Null: cancelled, or its question was stopped. */
   showPreview: (preview: Omit<Review, "token" | "answer">, run?: Run) => Promise<string | null>;
-  /** Asks a model, after showing the text when that is switched on. Null when the user cancelled. */
-  runAi: (request: AiRequestInput) => Promise<AiAnswer | null>;
+  /** Asks a model, after showing the text when that is switched on. Null when the user cancelled, or stopped the run.
+   *  `looking` is told when a reply starts to look facts up; each of its further requests is shown too. */
+  runAi: (request: AiRequestInput, run?: Run, looking?: () => void) => Promise<AiAnswer | null>;
   showSent: (requestId: number) => Promise<void>;
   closeSent: () => void;
   allowAi: (messageId: number) => void;
@@ -68,20 +69,26 @@ export const createAi: Slice<AiSlice> = (set, get) => {
     return review;
   },
 
-  runAi: async (request) => {
+  runAi: async (request, run, looking) => {
     let edited: string | undefined;
     if (get().settings.ai_preview !== "off") {
       const preview = await backend.aiPreview(request);
       // A held-back request has nothing to show; the engine lists it and says why.
       if (!preview.held) {
-        const text = await get().showPreview({ ...preview, kind: request.kind, scope: scopeOf(request) });
+        const text = await get().showPreview({ ...preview, kind: request.kind, scope: scopeOf(request) }, run);
         if (text === null) return null;
         if (text !== preview.text) edited = text;
       }
     }
-    const answer = await backend.aiRun(request, edited);
-    tellTook(get, answer);
-    return answer;
+    try {
+      const answer = await backend.aiRun(request, edited, run?.token, run && { step: () => looking?.(), review: (asks) => void review(get, run, asks, REPLY) });
+      if (run?.stopped) return null;
+      tellTook(get, answer);
+      return answer;
+    } catch (e) {
+      if (run?.stopped) return null;
+      throw e;
+    }
   },
 
   showSent: async (requestId) => {

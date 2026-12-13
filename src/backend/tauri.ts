@@ -2,7 +2,8 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { Backend, Unsubscribe } from "./api";
+import type { AiAnswer } from "../types";
+import type { AiHear, Backend, Unsubscribe } from "./api";
 import { changeQueue } from "./changes";
 
 /** True inside the desktop app; false in a plain browser, where the sample backend is used. */
@@ -17,6 +18,18 @@ const queue = changeQueue();
 
 /** A command that changes what is stored. */
 const change = <T>(command: string, args?: Record<string, unknown>): Promise<T> => queue.change(() => invoke<T>(command, args));
+
+/** Asks the model, and hears what is told about this one request on its way. */
+async function hearing<T>(token: string, hear: AiHear, ask: () => Promise<T>): Promise<T> {
+  const mine = <P extends { token: string }>(told: (payload: P) => void) => (e: { payload: P }) => e.payload.token === token && told(e.payload);
+  // Both listen before the request goes: one that missed a review would wait for ever.
+  const off = await Promise.all([listen("ai-step", mine(hear.step)), listen("ai-review", mine(hear.review))]);
+  try {
+    return await ask();
+  } finally {
+    off.forEach((stop) => stop());
+  }
+}
 
 export const tauriBackend: Backend = {
   real: true,
@@ -107,19 +120,13 @@ export const tauriBackend: Backend = {
   aiStatus: () => invoke("ai_status"),
   aiSetKey: (key) => invoke("ai_set_key", { key }),
   aiTest: () => invoke("ai_test"),
-  aiAsk: async (question, messageId, earlier, token, hear) => {
-    const mine = <T extends { token: string }>(told: (payload: T) => void) => (e: { payload: T }) => e.payload.token === token && told(e.payload);
-    // Both listen before the question goes: one that missed a review would wait for ever.
-    const off = await Promise.all([listen("ai-step", mine(hear.step)), listen("ai-review", mine(hear.review))]);
-    try {
-      return await invoke("ai_ask", { question, messageId, earlier, token });
-    } finally {
-      off.forEach((stop) => stop());
-    }
-  },
+  aiAsk: (question, messageId, earlier, token, hear) => hearing(token, hear, () => invoke("ai_ask", { question, messageId, earlier, token })),
   aiAllow: (token, upTo) => invoke("ai_allow", { token, upTo: upTo ?? null }),
   aiPreview: (request) => invoke("ai_preview", { request }),
-  aiRun: (request, edited, token) => invoke("ai_run", { request, edited: edited ?? null, token: token ?? null }),
+  aiRun: (request, edited, token, hear) => {
+    const run = () => invoke<AiAnswer>("ai_run", { request, edited: edited ?? null, token: token ?? null });
+    return token && hear ? hearing(token, hear, run) : run();
+  },
   aiStop: (token) => invoke("ai_stop", { token }),
   aiSummary: (messageId) => invoke("ai_summary", { messageId }),
   aiRequests: (limit) => invoke("ai_requests", { limit }),

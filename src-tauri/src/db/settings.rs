@@ -89,7 +89,7 @@ pub fn announcement(
 /// Settings with a fixed set of choices (E8); any other key takes any value.
 pub fn setting_allowed(key: &str, value: &str) -> bool {
     match key {
-        "ai_files" | "files_older" => matches!(value, "on" | "off"),
+        "ai_files" | "ai_look_up" | "files_older" => matches!(value, "on" | "off"),
         "list_density" => matches!(value, "roomy" | "cozy" | "compact"),
         "reading_pane" => matches!(value, "right" | "below" | "full"),
         _ => true,

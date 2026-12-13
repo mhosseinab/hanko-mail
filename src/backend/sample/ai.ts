@@ -1,8 +1,8 @@
 // AI in the sample backend. There is no model: requests are answered with the
 // text the design draws (frames 02, 04, 05 and 09), so every AI screen can be seen.
-import type { Backend } from "../index";
+import type { AiHear, Backend } from "../index";
 import type { AiAnswer, AiRequestInput, AiSource } from "../../types";
-import { ask } from "./ask";
+import { ask, ended, reviewed } from "./ask";
 import { plainAnswer } from "./askAnswer";
 import { neverSent } from "./askFind";
 import { messages } from "./data";
@@ -60,6 +60,22 @@ function prepare(request: AiRequestInput): { subject: string; text: string; held
   return { subject: m.subject, text: `${note}From: [Person 1]\nSubject: ${m.subject}\n\n${body}`, held };
 }
 
+/** A reply that looks facts up takes a second request, with what was found for the note. */
+async function lookUp(subject: string, text: string, token: string, hear: AiHear): Promise<number> {
+  const step = { token, n: 1, tool: "sql" as const, about: subject, read: 0, total: 0 };
+  hear.step({ ...step, done: false });
+  const more = `${text}\n\nWhat was found:\n\nFrom: [Person 1]\nSubject: ${subject}`;
+  try {
+    await reviewed(token, 2, hear, { text: more, hidden: [{ placeholder: "[Person 1]", value: "Lena Meyer" }] });
+    hear.step({ ...step, done: true });
+    const requestId = log("reply", subject, more, null, null);
+    await think(requestId, token);
+    return requestId;
+  } finally {
+    ended(token);
+  }
+}
+
 export const ai: AiApi = {
   aiStatus: async () => ({ configured: !!settings.get("ai_server") && !!settings.get("ai_model"), host: host(), hasKey: settings.has("ai_key") }),
   aiSetKey: async (key) => {
@@ -76,15 +92,17 @@ export const ai: AiApi = {
     ];
     return { host: host(), instruction: "Summarise the conversation for the reader.", text: held ? "" : text, hidden, held };
   },
-  aiRun: async (request, edited, token) => {
+  aiRun: async (request, edited, token, hear) => {
     const { subject, text, held, sources = [] } = prepare(request);
-    const requestId = log(request.kind, subject, edited ?? text, held, null);
+    let requestId = log(request.kind, subject, edited ?? text, held, null);
     if (held) return { ...plainAnswer("", requestId), held, canAllow: held === WARNED, tookMs: null, requests: 0 };
     await think(requestId, token);
+    const looks = request.kind === "reply" && settings.get("ai_look_up") === "on" && token && hear;
+    if (looks) requestId = await lookUp(subject, edited ?? text, token, hear);
     const canned = CANNED[request.kind];
     const [first, ...rest] = canned.split("\n\n");
     const answer: AiAnswer =
-      request.kind === "draft" ? { ...plainAnswer(rest.join("\n\n"), requestId), subject: first.replace("Subject: ", "") } : { ...plainAnswer(canned, requestId), sources };
+      request.kind === "draft" ? { ...plainAnswer(rest.join("\n\n"), requestId), subject: first.replace("Subject: ", "") } : { ...plainAnswer(canned, requestId), sources, requests: looks ? 2 : 1 };
     if (request.kind === "summary") summaries.set(request.messageId, answer);
     return answer;
   },

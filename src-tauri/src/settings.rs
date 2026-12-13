@@ -16,6 +16,7 @@ use crate::error::Result;
 pub const AI_ASK: &str = "ai_ask";
 pub const AI_CONSENT: &str = "ai_consent";
 pub const AI_FILES: &str = "ai_files";
+pub const AI_LOOK_UP: &str = "ai_look_up";
 pub const AI_MEMORY: &str = "ai_memory";
 pub const AI_MEMORY_PENDING: &str = "ai_memory_pending";
 pub const AI_MEMORY_UNDO: &str = "ai_memory_undo";
@@ -89,6 +90,11 @@ pub fn ai_consent(conn: &Connection) -> Result<String> {
 /// Whether a request may hold text of attached files: only when the user switched it on.
 pub fn ai_files_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "ai_files")?.as_deref() == Some("on"))
+}
+
+/// Whether a reply may look facts up in other mail: only when the user switched it on.
+pub fn ai_look_up_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "ai_look_up")?.as_deref() == Some("on"))
 }
 
 /// On unless the user switched it off.
@@ -243,6 +249,7 @@ mod tests {
             AI_ASK,
             AI_CONSENT,
             AI_FILES,
+            AI_LOOK_UP,
             AI_MEMORY,
             AI_MEMORY_PENDING,
             AI_MEMORY_UNDO,
@@ -288,6 +295,17 @@ mod tests {
             store(&conn, AI_FILES, value).unwrap();
             assert_eq!(ai_files_on(&conn).unwrap(), on, "{value:?}");
         }
+    }
+
+    #[test]
+    fn a_reply_looks_nothing_up_unless_the_user_switched_it_on() {
+        let conn = crate::store::open_in_memory().unwrap();
+        assert!(!ai_look_up_on(&conn).unwrap(), "absent is off");
+        for (value, on) in [("off", false), ("", false), ("yes", false), ("on", true)] {
+            store(&conn, AI_LOOK_UP, value).unwrap();
+            assert_eq!(ai_look_up_on(&conn).unwrap(), on, "{value:?}");
+        }
+        assert!(!db::setting_allowed(AI_LOOK_UP, "yes"));
     }
 
     #[test]

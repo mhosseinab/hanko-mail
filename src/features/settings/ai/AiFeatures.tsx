@@ -14,6 +14,7 @@ import { Well } from "../../../ui/Well";
 export function AiFeatures() {
   const s = useApp();
   const on = (k: string) => s.settings[k] !== "off";
+  const looksUp = s.settings.ai_look_up === "on";
   const flip = (k: string) => (v: boolean) => void s.setSetting(k, v ? "on" : "off");
   const connect = () => s.setAiTab("connection");
   const ready = !!s.aiStatus?.configured;
@@ -27,6 +28,9 @@ export function AiFeatures() {
         </SettingRow>
         <SettingRow dense title="Writing assistance" description="Draft a reply or refine what you’ve already written.">
           <Switch label="Writing assistance" checked={on("ai_write")} onChange={flip("ai_write")} />
+        </SettingRow>
+        <SettingRow dense title="Look up facts for a reply" description={looksUp ? `The AI can search all your mail while it writes a reply. What it finds is sent to ${s.aiStatus?.host || "the AI you connect"}, with personal details masked.` : "A reply is written from your note and the open conversation only."}>
+          <Switch label="Look up facts for a reply" checked={looksUp} onChange={flip("ai_look_up")} />
         </SettingRow>
         <SettingRow dense title="Questions about your mail" description="Find answers with links to the messages they came from.">
           <Switch label="Questions about your mail" checked={on("ai_ask")} onChange={flip("ai_ask")} />
