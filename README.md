@@ -47,10 +47,16 @@ The macOS app is signed. The Windows installer is not yet, so SmartScreen shows 
 
 Point it at a model you run or pay for yourself. It can draft replies from a few words, rewrite a selection, and summarise long threads.
 
-Before anything is sent, names, addresses, phone numbers and card numbers are replaced with placeholders, and you can see the exact request. One-time codes, encrypted mail and anything on your never-send list are never sent. Requests go only to the endpoint you set.
+Before anything is sent, the names of people who write to you, email addresses, phone numbers and card numbers are replaced with placeholders, and you can see the exact request. One-time codes, encrypted mail and anything on your never-send list are never sent. Requests go only to the endpoint you set.
 
 <p align="center">
   <img src="design/figma/rewrite.png" width="720" alt="Composer showing an AI-suggested rewrite">
+</p>
+
+From the next release, Ask Hanko answers questions from your whole mailbox. The model looks for the answer with tools that run on your computer, and gets only what they found, with email addresses, phone numbers and the names of people who write to you hidden. [How the AI works](https://mhosseinab.github.io/hanko-mail/how-ai-works.html) explains each part.
+
+<p align="center">
+  <img src="docs/assets/ask-hanko.svg" width="900" alt="A question goes from you, through masking, to your model, which uses tools on your computer until it can answer">
 </p>
 
 ## Privacy

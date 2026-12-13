@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1064" height="438" viewBox="0 0 1064 438" role="img" aria-labelledby="t"><title id="t">Write, Rewrite and Summarise take one request each. What you point at is masked, shown to you, and sent. The model has no tools and sees nothing else. Its text comes back, the details are put back, and you decide what to do with it.</title>
+<style>
+text{font-family:ui-monospace,'JetBrains Mono','SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace}
+.t{font-size:14px;font-weight:600;fill:#fff}.s{font-size:12px;fill:#A8C4EC}.l{font-size:12px;fill:#8FB0DE;paint-order:stroke;stroke:#171a28;stroke-width:7px;stroke-linejoin:round}.n{font-size:12px;font-weight:600;fill:#fff}
+.z{font-size:12px;letter-spacing:1.4px;fill:#8FB0DE}.m{fill:#fff}
+.back{fill:#171a28}.zone{fill:none;stroke:#5379AE;stroke-dasharray:8 4}.far{stroke:#A8C4EC;fill:#06457F;fill-opacity:.16}
+.b{stroke-width:1.5}.app{fill:#0474C4;fill-opacity:.2;stroke:#0474C4}.safe{fill:#2C444C;stroke:#7FA3AD}.ai{fill:#06457F;stroke:#A8C4EC}.data{fill:#5379AE;fill-opacity:.2;stroke:#5379AE}.you{fill:#fff;fill-opacity:.06;stroke:#fff;stroke-opacity:.75}.plan{fill:none;stroke:#5379AE;stroke-dasharray:4 4}
+.ln{fill:none;stroke:#5379AE;stroke-width:1.5}.ln.out{stroke:#A8C4EC}.hn{fill:#5379AE}.hout{fill:#A8C4EC}.num{fill:#0474C4}
+</style>
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#fff" stroke-opacity=".035"/></pattern><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hn" d="M0 0L10 5L0 10z"/></marker><marker id="aout" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hout" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="back" width="1064" height="438" rx="10"/><rect width="1064" height="438" rx="10" fill="url(#grid)"/>
+<rect class="zone" x="12" y="12" width="790" height="372" rx="12"/><text class="z" x="34" y="40">YOUR COMPUTER</text>
+<rect class="zone far" x="834" y="12" width="218" height="372" rx="12"/><text class="z" x="856" y="40">YOUR MODEL SERVER</text>
+<path class="ln n" d="M330 100 L388 100" marker-end="url(#an)" marker-start="url(#an)"/>
+<path class="ln n" d="M330 206 L388 206" marker-end="url(#an)" marker-start="url(#an)"/>
+<path class="ln n" d="M330 312 L388 312" marker-end="url(#an)" marker-start="url(#an)"/>
+<path class="ln n" d="M592 206 L612 206" marker-end="url(#an)"/>
+<path class="ln out" d="M782 160 L852 160" marker-end="url(#aout)"/>
+<path class="ln out" d="M852 330 L592 330" marker-end="url(#aout)"/>
+<text class="l" x="722" y="320" text-anchor="middle">the text it wrote</text>
+<rect class="back" x="36" y="56" width="294" height="88" rx="6"/><rect class="b app" x="36" y="56" width="294" height="88" rx="6"/><text class="t" x="50" y="82">Write</text><text class="s" x="50" y="106">your note, and the last messages</text><text class="s" x="50" y="124">gives a draft you can edit</text>
+<rect class="back" x="36" y="162" width="294" height="88" rx="6"/><rect class="b app" x="36" y="162" width="294" height="88" rx="6"/><text class="t" x="50" y="188">Rewrite</text><text class="s" x="50" y="212">the passage you selected</text><text class="s" x="50" y="230">gives a new one beside the old</text>
+<rect class="back" x="36" y="268" width="294" height="88" rx="6"/><rect class="b app" x="36" y="268" width="294" height="88" rx="6"/><text class="t" x="50" y="294">Summarise</text><text class="s" x="50" y="318">the messages of a conversation</text><text class="s" x="50" y="336">gives a few lines, and what to do</text>
+<rect class="back" x="390" y="56" width="202" height="300" rx="6"/><rect class="b safe" x="390" y="56" width="202" height="300" rx="6"/><text class="t" x="404" y="82">Hide and put back</text><text class="s" x="404" y="106">the same rules as for</text><text class="s" x="404" y="124">questions, both ways:</text><text class="s" x="404" y="142">what may not go stays,</text><text class="s" x="404" y="160">details are hidden on</text><text class="s" x="404" y="178">the way out and put</text><text class="s" x="404" y="196">back on the way in</text>
+<rect class="back" x="614" y="112" width="168" height="188" rx="6"/><rect class="b you" x="614" y="112" width="168" height="188" rx="6"/><text class="t" x="628" y="138">You look first</text><text class="s" x="628" y="162">The exact text is</text><text class="s" x="628" y="180">shown before it</text><text class="s" x="628" y="198">goes, unless you</text><text class="s" x="628" y="216">switched that</text><text class="s" x="628" y="234">off.</text>
+<rect class="back" x="854" y="112" width="178" height="244" rx="6"/><rect class="b ai" x="854" y="112" width="178" height="244" rx="6"/><text class="t" x="868" y="138">The model</text><text class="s" x="868" y="162">One request, one</text><text class="s" x="868" y="180">answer. It has no</text><text class="s" x="868" y="198">tools and cannot</text><text class="s" x="868" y="216">look at anything</text><text class="s" x="868" y="234">else.</text>
+<rect class="b you" x="24" y="406" width="22" height="14" rx="3"/><text class="l" x="54" y="417">you</text><rect class="b app" x="102.2" y="406" width="22" height="14" rx="3"/><text class="l" x="132.2" y="417">HankoMail</text><rect class="b safe" x="224.8" y="406" width="22" height="14" rx="3"/><text class="l" x="254.8" y="417">keeps details in</text><rect class="b ai" x="399.20000000000005" y="406" width="22" height="14" rx="3"/><text class="l" x="429.20000000000005" y="417">your model</text><path class="ln out" d="M529.2 413 H553.2" marker-end="url(#aout)"/><text class="l" x="563.2" y="417">leaves your computer</text>
+</svg>

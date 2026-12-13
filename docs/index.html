@@ -108,6 +108,9 @@ pre{background:var(--night);font-family:var(--mono);font-size:.85rem;padding:16p
 .dls{margin-top:18px;color:var(--mist);opacity:.85;line-height:2}
 .dls a{color:#fff;text-underline-offset:3px;text-decoration-color:var(--sapphire)}
 
+.flow{overflow-x:auto;margin:40px 0 24px;border:1px solid var(--line);border-radius:12px;background:var(--ink)}
+.flow:focus-visible{outline:2px solid var(--mist);outline-offset:3px}
+.flow img{display:block;width:100%;min-width:900px;height:auto}
 footer{padding:48px 0 64px;color:var(--dusk)}
 footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
 
@@ -143,7 +146,7 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
       <p class="lede">HankoMail drafts replies, rewrites what you've written and summarises long threads, using a model on your own computer or any provider you already use. A desktop client for Linux, Windows and macOS.</p>
       <div class="links">
         <a class="btn" href="#install">Download</a>
-        <a class="quiet" href="#ai">How the AI works</a>
+        <a class="quiet" href="how-ai-works.html">How the AI works</a>
       </div>
     </div>
     <figure>
@@ -193,12 +196,22 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   </div>
 </section>
 
+<section id="ask">
+  <div class="wrap">
+    <span class="label">Ask Hanko</span>
+    <h2>Ask your mailbox a question.</h2>
+    <p class="intro">Your model looks for the answer with tools that run on your computer. It never gets the mailbox, only what the tools found, with email addresses, phone numbers and the names of people who write to you hidden. In the next release.</p>
+    <div class="flow" tabindex="0" role="group" aria-label="How Ask Hanko answers"><img src="assets/ask-hanko.svg" width="1064" height="792" loading="lazy" alt="Diagram: a question goes from you, through masking, to your model, which uses tools on your computer until it can answer"></div>
+    <p><a class="quiet" href="how-ai-works.html">See how each part works</a></p>
+  </div>
+</section>
+
 <section class="guard" id="privacy">
   <div class="wrap">
     <span class="label" style="color:var(--mist)">What gets sent</span>
     <h2>Before a request leaves your machine.</h2>
     <div class="grid">
-      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Names, email addresses, phone numbers <span class="redact">jane@doe.com</span></strong></div>
+      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Names of people who write to you, email addresses, phone numbers <span class="redact">jane@doe.com</span></strong></div>
       <div class="cell"><span class="mono">replaced with placeholders</span><strong>Postal addresses and card numbers <span class="redact">4111 1111</span></strong></div>
       <div class="cell"><span class="mono">never sent</span><strong>One-time codes and encrypted mail</strong></div>
       <div class="cell"><span class="mono">never sent</span><strong>Anything on your never-send list</strong></div>
@@ -280,7 +293,7 @@ sudo apt update &amp;&amp; sudo apt install hankomail</pre>
 <footer class="mono">
   <div class="wrap">
     <span>HankoMail · GPL-3.0-or-later</span>
-    <span><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="https://github.com/mhosseinab/hanko-mail">Source</a></span>
+    <span><a href="how-ai-works.html">How the AI works</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="https://github.com/mhosseinab/hanko-mail">Source</a></span>
   </div>
 </footer>
 
