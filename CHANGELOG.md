@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Earlier messages of a conversation open when clicked, with their whole text and attached files. Each shows its own warnings, and its images stay hidden until you ask for them.
+- A warning on a message no longer switches AI off for it: "Use AI anyway" lets a summary or a reply go, for that message until the app is closed. Your never-send list, sign-in codes and encrypted mail are still always held back.
+
 ## 0.7.0
 
 - Ask Hanko answers from the whole mailbox instead of six messages: your model searches, counts, adds up and opens mail with tools that run on your computer, and the answer names the messages it came from.
