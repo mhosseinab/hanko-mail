@@ -4,6 +4,8 @@
 mod archive;
 pub mod backfill;
 pub mod child;
+#[cfg(windows)]
+mod container;
 mod docx;
 mod html;
 mod kind;

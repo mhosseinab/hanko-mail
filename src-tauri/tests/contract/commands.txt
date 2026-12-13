@@ -15,9 +15,11 @@ ai_summary
 ai_test
 ai_undo_memory
 app_info
+attachment_page
 block_sender
 cancel_send
 check_update
+close_attachment
 contacts_with_notes
 create_label
 delete_draft

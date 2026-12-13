@@ -1,7 +1,14 @@
-// Attached files: how far their reading is, and whether the AI may be sent their text.
+// Attached files: how far their reading is, whether the AI may be sent their text, and the one in the viewer.
 import { backend, errorText } from "../backend";
-import type { FilesProgress } from "../types";
+import type { AttachmentPage, FilesProgress } from "../types";
 import type { Slice } from "./types";
+
+/** An attached file, by its message and its position in it. */
+export interface AttachedFile {
+  messageId: number;
+  index: number;
+  name: string;
+}
 
 export interface FilesSlice {
   filesProgress: FilesProgress | null;
@@ -13,6 +20,12 @@ export interface FilesSlice {
   agreeReadFiles: () => Promise<void>;
   declineReadFiles: () => void;
   stopReadFiles: () => Promise<void>;
+  /** The PDF shown in the viewer. */
+  viewed: AttachedFile | null;
+  viewFile: (file: AttachedFile) => void;
+  /** A page of the PDF in the viewer, or why it cannot be shown. */
+  drawPage: (file: AttachedFile, page: number, width: number) => Promise<AttachmentPage | string>;
+  closeFile: () => void;
 }
 
 export const createFiles: Slice<FilesSlice> = (set, get) => {
@@ -25,6 +38,7 @@ export const createFiles: Slice<FilesSlice> = (set, get) => {
       get().showToast(errorText(e));
     }
   };
+  let drawing: Promise<unknown> = Promise.resolve();
   return {
     filesProgress: null,
     loadFilesProgress: async () => set({ filesProgress: await backend.filesProgress().catch(() => null) }),
@@ -37,5 +51,18 @@ export const createFiles: Slice<FilesSlice> = (set, get) => {
     },
     declineReadFiles: () => set({ readFilesAsked: false }),
     stopReadFiles: () => store("off"),
+    viewed: null,
+    viewFile: (file) => set({ viewed: file }),
+    drawPage: (file, page, width) => {
+      const drawn = backend.attachmentPage(file.messageId, file.index, page, width).catch(errorText);
+      drawing = drawn;
+      return drawn;
+    },
+    closeFile: () => {
+      const file = get().viewed;
+      set({ viewed: null });
+      // A page still on its way would bring the file back into the engine's memory.
+      if (file) void drawing.then(() => backend.closeAttachment(file.messageId, file.index));
+    },
   };
 };

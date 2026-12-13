@@ -263,6 +263,19 @@ systemFontLight: boolean, };
 
 export type Attachment = { name: string, mimeType: string, size: number, };
 
+/**
+ * A page of an attached PDF, for the viewer.
+ */
+export type AttachmentPage = { 
+/**
+ * How many pages the file has.
+ */
+pages: number, 
+/**
+ * A PNG in Base64. Empty when this page cannot be drawn.
+ */
+picture: string, };
+
 export type Contact = { name: string, address: string, };
 
 /**

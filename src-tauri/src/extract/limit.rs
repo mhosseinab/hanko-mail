@@ -1,5 +1,5 @@
-//! Limits that the child process puts on itself before it looks at a file. Text extraction needs
-//! memory and the two pipes that are already open, and nothing else.
+//! Limits that the child process puts on itself before it looks at a file. Reading or drawing a
+//! file needs memory and the two pipes that are already open, and nothing else.
 
 use std::time::Duration;
 
@@ -22,8 +22,72 @@ pub fn this_process(time: Duration) {
     limit(libc::RLIMIT_CPU, time.as_secs() + 1);
     limit(libc::RLIMIT_CORE, 0);
     limit(libc::RLIMIT_FSIZE, 0);
+    // Needs a descriptor of its own, so it comes before the next line.
+    #[cfg(target_os = "linux")]
+    let _ = refuse_files_and_connections();
     // No more than the three that are open: no files, and no connections.
     limit(libc::RLIMIT_NOFILE, 3);
+    #[cfg(target_os = "linux")]
+    let _ = allow_only_what_reading_needs();
+}
+
+/// The kernel refuses this process every file and every connection, whatever the process does
+/// later. A kernel that cannot do (all of) it leaves the other limits.
+#[cfg(target_os = "linux")]
+fn refuse_files_and_connections() -> Result<(), landlock::RulesetError> {
+    use landlock::{Access, AccessFs, AccessNet, Ruleset, RulesetAttr, Scope, ABI};
+
+    Ruleset::default()
+        .handle_access(AccessFs::from_all(ABI::V6))?
+        .handle_access(AccessNet::from_all(ABI::V6))?
+        .scope(Scope::from_all(ABI::V6))?
+        .create()?
+        .restrict_self()?;
+    Ok(())
+}
+
+/// The kernel answers every other call as if it did not know it. That makes the C library start
+/// threads with `clone`, where a new process can be told from a thread, and not with `clone3`.
+#[cfg(target_os = "linux")]
+fn allow_only_what_reading_needs() -> Result<(), Box<dyn std::error::Error>> {
+    use libc::*;
+    use seccompiler::{
+        apply_filter, BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition,
+        SeccompFilter, SeccompRule,
+    };
+
+    let calls = [
+        // The two pipes.
+        SYS_read, SYS_readv, SYS_write, SYS_writev, SYS_close,
+        // Memory.
+        SYS_brk, SYS_mmap, SYS_mremap, SYS_munmap, SYS_mprotect, SYS_madvise,
+        // Threads, and the end of them and of the process.
+        SYS_futex, SYS_set_robust_list, SYS_rseq, SYS_sched_getaffinity, SYS_sched_yield,
+        SYS_getpid, SYS_gettid, SYS_exit, SYS_exit_group,
+        // Signals, for a stack that overflows.
+        SYS_sigaltstack, SYS_rt_sigaction, SYS_rt_sigprocmask, SYS_rt_sigreturn, SYS_restart_syscall,
+        // Time and chance.
+        SYS_clock_gettime, SYS_gettimeofday, SYS_nanosleep, SYS_clock_nanosleep, SYS_getrandom,
+    ];
+    let thread = CLONE_THREAD as u64;
+    let only_threads = SeccompRule::new(vec![SeccompCondition::new(
+        0,
+        SeccompCmpArgLen::Dword,
+        SeccompCmpOp::MaskedEq(thread),
+        thread,
+    )?])?;
+    let mut rules: std::collections::BTreeMap<i64, Vec<SeccompRule>> =
+        calls.into_iter().map(|call| (call, vec![])).collect();
+    rules.insert(SYS_clone, vec![only_threads]);
+    let filter: BpfProgram = SeccompFilter::new(
+        rules,
+        SeccompAction::Errno(ENOSYS as u32),
+        SeccompAction::Allow,
+        std::env::consts::ARCH.try_into()?,
+    )?
+    .try_into()?;
+    apply_filter(&filter)?;
+    Ok(())
 }
 
 /// Ends the process soon after it has taken more than `most` bytes of memory.

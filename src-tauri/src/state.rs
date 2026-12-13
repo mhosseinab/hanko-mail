@@ -53,6 +53,9 @@ pub struct AppState {
     pub(crate) ai_calls: crate::ai::Calls,
     /// Reads the attached files of mail.
     pub(crate) files: Arc<Reader>,
+    /// The attached files in the viewer, by their message and their place there. They are only
+    /// ever in memory, so that each page does not download the file again.
+    pub(crate) viewing: Mutex<HashMap<(i64, usize), Arc<Vec<u8>>>>,
 }
 
 impl AppState {
@@ -88,6 +91,7 @@ impl AppState {
             ai_calls: Default::default(),
             // Without a path every start fails, and the files stay unread.
             files: Arc::new(Reader::new(std::env::current_exe().unwrap_or_default(), &[ARGUMENT])),
+            viewing: Default::default(),
         }
     }
 

@@ -61,10 +61,19 @@ export function showFiles(state: FilesProgress["state"]): void {
   filesSettingChanged();
 }
 
+/** An empty sheet of paper: the sample files have no look of their own. */
+const BLANK_PAGE = "iVBORw0KGgoAAAANSUhEUgAAANIAAAEpAQAAAADOwEGBAAAAL0lEQVR42u3JQREAAAwCIPuX1gS7FYAv6S3OOeecc84555xzzjnnnHPOOeecc88NJ+s1f08PbwYAAAAASUVORK5CYII=";
+
 export const filesApi: FilesApi = {
   filesProgress: async () => current(),
   onFilesProgress: (listener) => {
     listeners.add(listener);
     return () => void listeners.delete(listener);
   },
+  attachmentPage: async (id, index) => {
+    const read = FILE_TEXT[find(id)?.attachments[index]?.name ?? ""];
+    if (read === "locked") throw "This PDF needs a password. Open it in another app to enter it.";
+    return { pages: Array.isArray(read) ? read.length : 1, picture: BLANK_PAGE };
+  },
+  closeAttachment: async () => {},
 };

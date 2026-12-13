@@ -133,6 +133,8 @@ export const tauriBackend: Backend = {
 
   filesProgress: () => invoke("files_progress"),
   onFilesProgress: (listener) => subscribe("files-progress", listener),
+  attachmentPage: (id, index, page, width) => invoke("attachment_page", { id, index, page, width }),
+  closeAttachment: (id, index) => invoke("close_attachment", { id, index }),
 
   openLink: (url) => invoke("open_link", { url }),
   onSaving: queue.onSaving,

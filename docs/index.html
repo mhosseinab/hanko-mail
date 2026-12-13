@@ -220,6 +220,33 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   </div>
 </section>
 
+<section id="attachments">
+  <div class="wrap">
+    <span class="label">Attachments</span>
+    <h2>Look at a PDF without trusting it.</h2>
+    <p class="intro">An attached PDF is a stranger's file. Click one and HankoMail opens it in a sandbox: a process of its own draws each page and hands back a picture. Scripts in the file never run, and its links lead nowhere.</p>
+    <div class="flow" tabindex="0" role="group" aria-label="How an attached PDF is shown"><img src="assets/pdf-sandbox.svg" width="1064" height="456" loading="lazy" alt="Diagram: an attached PDF goes to a separate, locked-down process that draws a page and hands back a picture; its way to your files, the internet and other programs is closed"></div>
+    <div class="jobs">
+      <div class="job">
+        <span class="label">Linux</span>
+        <h3>Locked by the kernel</h3>
+        <p>Landlock and seccomp refuse the process every file, every connection and every other program.</p>
+      </div>
+      <div class="job">
+        <span class="label">macOS</span>
+        <h3>Nothing to spare</h3>
+        <p>Capped memory and time, no writing to files, and no spare handle to open a file or a connection with.</p>
+      </div>
+      <div class="job">
+        <span class="label">Windows</span>
+        <h3>Kept small</h3>
+        <p>Capped memory and time, and no other programs. It is not yet cut off from files and the network.</p>
+      </div>
+    </div>
+    <p class="note">The viewer keeps the PDF and its pages in memory only, and forgets them when you close it. Prefer your own PDF app? "Open in another app" and "Save" are right there.</p>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <span class="label">The mail client</span>

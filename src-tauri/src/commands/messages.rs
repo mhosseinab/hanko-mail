@@ -137,6 +137,24 @@ pub async fn open_attachment(
     Ok(())
 }
 
+/// Draw a page of an attached PDF for the viewer in the window.
+#[tauri::command]
+pub async fn attachment_page(
+    state: State<'_, AppState>,
+    id: i64,
+    index: usize,
+    page: u32,
+    width: u32,
+) -> Result<attachments::AttachmentPage> {
+    attachments::page(&state, id, index, page, width).await
+}
+
+/// Forget the attachment that was shown in the viewer.
+#[tauri::command]
+pub fn close_attachment(state: State<'_, AppState>, id: i64, index: usize) {
+    attachments::close(&state, id, index);
+}
+
 /// Ask a mailing's sender to stop writing. Returns what was done:
 /// "posted" (request sent directly), "mailed" (unsubscribe mail queued) or "opened" (web page opened).
 #[tauri::command]

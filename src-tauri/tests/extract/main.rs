@@ -3,6 +3,7 @@
 mod backfill;
 mod child;
 mod common;
+mod draw;
 mod formats;
 mod hostile;
 mod pdf;

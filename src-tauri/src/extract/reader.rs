@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use tokio::sync::{mpsc, watch, OwnedSemaphorePermit, Semaphore};
 
-use super::{child, FileText, Limits, Status};
+use super::child::{self, Drawn};
+use super::{FileText, Limits, Status};
 use crate::db::{self, AttachedFile, Db};
 use crate::error::Result;
 use crate::parse;
@@ -112,6 +113,13 @@ impl Reader {
         let (program, args) = (self.program.clone(), self.args);
         let read = move || child::read_in_child(&program, args, &name, &mime, &bytes, &Limits::default());
         tokio::task::spawn_blocking(read).await.ok()?.ok()
+    }
+
+    /// A page of a PDF as a picture. It does not wait for the queue: the user is looking at it.
+    pub async fn draw(&self, bytes: Arc<Vec<u8>>, page: u32, width: u32) -> Result<std::result::Result<Drawn, Status>> {
+        let (program, args) = (self.program.clone(), self.args);
+        let draw = move || child::draw_in_child(&program, args, &bytes, page, width, &Limits::default());
+        Ok(tokio::task::spawn_blocking(draw).await??)
     }
 
     /// The messages whose files are in the queue or being read.

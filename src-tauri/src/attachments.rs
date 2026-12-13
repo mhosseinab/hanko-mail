@@ -2,10 +2,14 @@
 //! are handed to another program. The file dialogs and the opener are Tauri's and live in
 //! `commands/messages.rs`; what is decided here has no window in it.
 
+use std::sync::Arc;
 use std::time::Duration;
+
+use serde::Serialize;
 
 use crate::db;
 use crate::error::{Error, Result};
+use crate::extract::Status;
 use crate::imap;
 use crate::now;
 use crate::parse;
@@ -98,6 +102,10 @@ fn write_private(
     }
     #[cfg(not(unix))]
     folders.create(dir)?;
+    // Opened before, and perhaps still open: Windows does not let a file in use be written again.
+    if std::fs::read(path).is_ok_and(|there| there == data) {
+        return Ok(());
+    }
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -146,6 +154,43 @@ pub fn remove_old_opened(opened: Result<std::path::PathBuf>) {
 pub async fn read_attachment(state: &AppState, id: i64, index: usize) -> Result<Vec<u8>> {
     let raw = fetch_raw(state, id).await?;
     parse::attachment_bytes(&raw, index).ok_or(Error("That attachment could not be read.".into()))
+}
+
+/// A page of an attached PDF, for the viewer.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+pub struct AttachmentPage {
+    /// How many pages the file has.
+    pub pages: u32,
+    /// A PNG in Base64. Empty when this page cannot be drawn.
+    pub picture: String,
+}
+
+/// Draws one page (counted from 1), about `width` pixels wide. Nothing of it is written to disk.
+pub async fn page(state: &AppState, id: i64, index: usize, page: u32, width: u32) -> Result<AttachmentPage> {
+    use base64::Engine;
+    let kept = state.viewing.lock().unwrap().get(&(id, index)).cloned();
+    let bytes = match kept {
+        Some(bytes) => bytes,
+        None => {
+            let bytes = Arc::new(read_attachment(state, id, index).await?);
+            state.viewing.lock().unwrap().insert((id, index), bytes.clone());
+            bytes
+        }
+    };
+    let drawn = state.files.draw(bytes, page, width).await?.map_err(|status| {
+        Error(match status {
+            Status::Locked => "This PDF needs a password. Open it in another app to enter it.".into(),
+            Status::TooLarge => "This PDF is too large to show here. Open it in another app, or save it.".into(),
+            _ => "This PDF could not be shown. Open it in another app, or save it.".to_string(),
+        })
+    })?;
+    Ok(AttachmentPage { pages: drawn.pages, picture: base64::engine::general_purpose::STANDARD.encode(drawn.png) })
+}
+
+/// The viewer of this attachment was closed.
+pub fn close(state: &AppState, id: i64, index: usize) {
+    state.viewing.lock().unwrap().remove(&(id, index));
 }
 
 /// Write an attachment where the user chose to save it.
@@ -305,5 +350,82 @@ mod tests {
         std::fs::create_dir_all(dir.join("inside")).unwrap();
         assert!(write_private(&dir, &dir.join("inside"), b"x").is_err());
         std::fs::remove_dir_all(base).unwrap();
+    }
+
+    const TWO_FILES: &[u8] = b"From: ann@example.com\r\nTo: me@example.com\r\nSubject: Files\r\nMIME-Version: 1.0\r\n\
+Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nTwo files.\r\n\
+--b\r\nContent-Type: image/png\r\nContent-Disposition: attachment; filename=a.png\r\n\r\nfirst\r\n\
+--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=notes.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQ=\r\n--b--\r\n";
+
+    #[tokio::test]
+    async fn the_clicked_file_is_written_for_the_program_that_opens_it() {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, display_name, kind) VALUES (1, 'me@example.com', 'Me', 'pop3');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES (1, 1, 'INBOX', 'Inbox', 'inbox');",
+        )
+        .unwrap();
+        let id = crate::db::store_pop3_download(&mut conn, 1, 1, "u1", TWO_FILES, &crate::parse::parse_header(TWO_FILES), 5).unwrap();
+        let state = crate::state::AppState::new(conn);
+        let base = scratch("opened");
+
+        // The name comes from the sender: only its last part is used.
+        let (path, name) = super::write_opened(&state, id, 1, "../../notes.pdf".into(), Ok(base.clone())).await.unwrap();
+        assert_eq!(name, "notes.pdf");
+        assert_eq!(path, base.join(format!("{id}-1")).join("notes.pdf"));
+        assert_eq!(std::fs::read(&path).unwrap(), b"%PDF-1.4");
+
+        // A kind that could run something is refused, and nothing is written.
+        let refused = super::write_opened(&state, id, 0, "a.exe".into(), Ok(base.clone())).await.unwrap_err();
+        assert!(refused.0.contains("does not open this kind of file"));
+        assert!(!base.join(format!("{id}-0")).exists());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
+    fn two_files() -> (crate::state::AppState, i64) {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, display_name, kind) VALUES (1, 'me@example.com', 'Me', 'pop3');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES (1, 1, 'INBOX', 'Inbox', 'inbox');",
+        )
+        .unwrap();
+        let id = crate::db::store_pop3_download(&mut conn, 1, 1, "u1", TWO_FILES, &crate::parse::parse_header(TWO_FILES), 5).unwrap();
+        (crate::state::AppState::new(conn), id)
+    }
+
+    /// The other program may still hold the copy: Windows then lets nobody write to it.
+    #[tokio::test]
+    async fn a_file_that_is_still_open_in_another_program_opens_again() {
+        let (state, id) = two_files();
+        let base = scratch("again");
+        let (path, _) = super::write_opened(&state, id, 1, "notes.pdf".into(), Ok(base.clone())).await.unwrap();
+        let mut held = std::fs::metadata(&path).unwrap().permissions();
+        held.set_readonly(true);
+        std::fs::set_permissions(&path, held).unwrap();
+        assert_eq!(super::write_opened(&state, id, 1, "notes.pdf".into(), Ok(base.clone())).await.unwrap().0, path);
+
+        // Some versions of Windows keep a read-only file.
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[tokio::test]
+    async fn a_file_in_the_viewer_is_read_once_and_forgotten_when_the_viewer_closes() {
+        let (state, id) = two_files();
+        let kept = |index| state.viewing.lock().unwrap().get(&(id, index)).cloned();
+
+        // The program of this test draws nothing, so each page is an error. The file is kept all the same.
+        assert!(super::page(&state, id, 1, 1, 600).await.is_err());
+        let first = kept(1).unwrap();
+        assert_eq!(first.as_slice(), b"%PDF-1.4");
+
+        // A file that was closed while it was on its way arrives late: the one that is shown stays.
+        assert!(super::page(&state, id, 0, 1, 600).await.is_err());
+        assert!(super::page(&state, id, 1, 2, 600).await.is_err());
+        assert!(std::sync::Arc::ptr_eq(&first, &kept(1).unwrap()), "read a second time");
+
+        super::close(&state, id, 0);
+        assert!(kept(0).is_none() && kept(1).is_some());
+        super::close(&state, id, 1);
+        assert!(kept(1).is_none());
     }
 }

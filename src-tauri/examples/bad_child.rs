@@ -46,6 +46,12 @@ fn main() {
             }
         },
         "too-much-text" => say(&"a".repeat(3 * 1024 * 1024)),
+        // One page, and a picture that says it is 60,000 pixels wide and high.
+        "huge-picture" => {
+            let side = 60_000u32.to_be_bytes();
+            let picture = [&1u32.to_le_bytes()[..], b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR", &side, &side].concat();
+            std::io::stdout().write_all(&picture).unwrap();
+        }
         "close-and-hang" => {
             say("good");
             close_output();
@@ -66,10 +72,44 @@ fn main() {
             say(if refused { "refused" } else { "given" });
         }
         "open" => {
+            let program = std::env::current_exe().unwrap();
             limit::this_process(Duration::from_secs(20));
-            let file = refused(std::fs::File::open(std::env::current_exe().unwrap()));
+            let file = refused(std::fs::File::open(program));
             let net = refused(std::net::UdpSocket::bind("127.0.0.1:0"));
             say(&format!("{file} {net}"));
+        }
+        // The file that it is given names a file and an address that the test itself can reach.
+        "reach" => {
+            let mut input = Vec::new();
+            std::io::stdin().read_to_end(&mut input).unwrap();
+            let header = u32::from_le_bytes(input[..4].try_into().unwrap()) as usize;
+            let (path, address) = std::str::from_utf8(&input[4 + header..]).unwrap().split_once('\n').unwrap();
+            let address = address.parse().unwrap();
+            limit::this_process(Duration::from_secs(20));
+            let file = refused(std::fs::File::open(path));
+            let new = refused(std::fs::File::create(format!("{path}.new")));
+            let net = refused(std::net::TcpStream::connect_timeout(&address, Duration::from_secs(2)));
+            say(&format!("{file} {new} {net}"));
+        }
+        #[cfg(windows)]
+        "start-program" => {
+            let program = std::env::current_exe().unwrap();
+            limit::this_process(Duration::from_secs(20));
+            say(refused(std::process::Command::new(program).arg("exit").spawn()));
+        }
+        // With a descriptor to spare, so that only the kernel's lock is in the way.
+        #[cfg(target_os = "linux")]
+        "break-out" => {
+            let program = std::env::current_exe().unwrap();
+            limit::this_process(Duration::from_secs(20));
+            unsafe { libc::close(0) };
+            let made = std::env::temp_dir().join(format!("hankomail-break-out-{}", std::process::id()));
+            let file = refused(std::fs::File::open(program));
+            let new = refused(std::fs::File::create(&made));
+            let _ = std::fs::remove_file(&made);
+            let net = refused(std::net::UdpSocket::bind("127.0.0.1:0"));
+            unsafe { libc::execv(c"/bin/true".as_ptr(), [c"true".as_ptr(), std::ptr::null()].as_ptr()) };
+            say(&format!("{file} {new} {net} still here"));
         }
         "tell" => {
             let _ = std::io::stdin().read_to_end(&mut Vec::new());

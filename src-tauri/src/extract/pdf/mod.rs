@@ -4,6 +4,7 @@
 //! hayro unpacks a stream whatever its size, and only the limits of the child process (`limit`) end
 //! that. So this must never run in the app's own process.
 
+pub(super) mod draw;
 mod glyphs;
 mod line;
 mod lost;
@@ -24,11 +25,20 @@ use std::sync::Arc;
 /// The most that the drawing of one page may hold when unpacked. Its text takes a hundredth of it.
 const DRAWING: usize = 32 * 1024 * 1024;
 
-pub fn read(bytes: &[u8], limits: &Limits, out: &mut Out) -> Result<(), Status> {
-    let pdf = Pdf::new(bytes.to_vec()).map_err(|error| match error {
+fn open(bytes: Vec<u8>) -> Result<Pdf, Status> {
+    Pdf::new(bytes).map_err(|error| match error {
         LoadPdfError::Decryption(_) => Status::Locked,
         LoadPdfError::Invalid => Status::Broken,
-    })?;
+    })
+}
+
+/// Whether the drawing of a page unpacks to more than is looked at.
+fn too_large(page: &Page) -> bool {
+    page.page_stream().is_some_and(|drawing| drawing.len() > DRAWING)
+}
+
+pub fn read(bytes: &[u8], limits: &Limits, out: &mut Out) -> Result<(), Status> {
+    let pdf = open(bytes.to_vec())?;
     // Stands in for every font that is not in the file. Only the place and the meaning of a glyph are
     // wanted. Its glyph has no width, as hayro would stretch another one to the width in the file.
     let stand_in: FontData = Arc::new(include_bytes!("empty.ttf"));
@@ -81,7 +91,7 @@ pub fn read(bytes: &[u8], limits: &Limits, out: &mut Out) -> Result<(), Status> 
 
 /// The glyphs of a page, or those before the point where it became too much.
 fn units<'a>(page: &'a Page<'a>, mut context: Context<'a>, no_font: &AtomicBool, out: &mut Out) -> Vec<glyphs::Unit> {
-    if page.page_stream().is_some_and(|drawing| drawing.len() > DRAWING) {
+    if too_large(page) {
         out.cut();
         return Vec::new();
     }

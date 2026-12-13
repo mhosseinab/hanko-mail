@@ -96,6 +96,7 @@ html5ever = "0.40"
 quick-xml = "0.42"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 calamine = "0.40"
+hayro = "0.10.0"
 hayro-cmap = "0.1.2"
 hayro-interpret = { version = "0.10.0", default-features = false, features = ["embed-cmaps"] }
 hayro-syntax = "0.10.0"
@@ -110,8 +111,11 @@ tauri-plugin-updater = "2"
 # Told about sleep and network changes (network.rs). Already part of the Linux build through GTK.
 # zbus asks the desktop portal whether it offers a file chooser (check_file_dialog in lib.rs).
 # Already part of the Linux build through Tauri's plugins.
+# landlock and seccompiler lock up the process that reads an attached file (extract/limit.rs).
 [target.'cfg(target_os = "linux")'.dependencies]
 gio = "0.18"
+landlock = "0.4.8"
+seccompiler = "0.5.0"
 zbus = "5"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
@@ -125,6 +129,9 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Isolation",
+    "Win32_Storage_FileSystem",
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }

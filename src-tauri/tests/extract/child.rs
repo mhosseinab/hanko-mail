@@ -108,6 +108,59 @@ fn a_child_cannot_open_files_or_connections() {
     assert_eq!(bad("open", 5_000, b"x").0.parts[0].text, "refused refused");
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn the_kernel_refuses_a_child_files_connections_and_programs() {
+    let file = bad("break-out", 5_000, b"x").0;
+    assert_eq!(file.parts.first().map(|part| part.text.as_str()), Some("refused refused refused still here"));
+}
+
+#[test]
+fn a_child_reaches_neither_the_files_of_the_user_nor_the_network() {
+    let path = std::env::temp_dir().join(format!("hankomail-private-{}.txt", std::process::id()));
+    std::fs::write(&path, "private").unwrap();
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = server.local_addr().unwrap();
+    // What is refused to the child is open to everyone else.
+    assert!(std::fs::File::open(&path).is_ok() && std::net::TcpStream::connect(address).is_ok());
+
+    let file = bad("reach", 10_000, format!("{}\n{address}", path.display()).as_bytes()).0;
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(file.parts.first().map(|part| part.text.as_str()), Some("refused refused refused"));
+    assert!(!PathBuf::from(format!("{}.new", path.display())).exists());
+}
+
+/// The child sets these limits itself, from inside the container that the app started it in.
+#[cfg(windows)]
+#[test]
+fn a_child_in_its_container_still_has_its_limits() {
+    for how in ["try-memory", "start-program"] {
+        let file = bad(how, 10_000, b"x").0;
+        assert_eq!(file.parts.first().map(|part| part.text.as_str()), Some("refused"), "{how}");
+    }
+}
+
+/// Something a parser needs and the child may not do would make every file of that kind broken.
+#[test]
+fn a_child_reads_every_kind_of_file_as_the_app_would() {
+    let rows = format!("<row r=\"1\">{}</row>", cell("A1", "Rent"));
+    let table = r#"<table:table table:name="a"><table:table-row><table:table-cell office:value-type="string"><text:p>Rent</text:p></table:table-cell></table:table-row></table:table>"#;
+    for (name, bytes) in [
+        ("a.pdf", fixture("chromium.pdf")),
+        ("a.docx", docx(&paragraph("Rent"), &[])),
+        ("a.xlsx", xlsx(&[("Costs", &rows)])),
+        ("a.xls", xls("Costs", &[(0, 0, "Rent")], &[(1, 0, 12.5)])),
+        ("a.ods", ods(table)),
+        ("a.html", b"<h1>Rent</h1><p>Due in May</p>".to_vec()),
+        ("a.csv", b"Rent;12\nPower;3".to_vec()),
+        ("a.txt", "Rent ".repeat(300_000).into_bytes()),
+    ] {
+        let file = read_in_child(Path::new(CHILD), &[ARGUMENT], name, "", &bytes, &Limits::default()).unwrap();
+        assert_eq!(file.status, Status::Read, "{name}");
+        assert!(file == hankomail_lib::extract::read(name, "", &bytes), "{name}");
+    }
+}
+
 /// The way for macOS, where the system does not keep a memory limit. It works on Linux as well.
 #[cfg(unix)]
 #[test]

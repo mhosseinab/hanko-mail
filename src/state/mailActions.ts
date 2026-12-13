@@ -14,6 +14,10 @@ export interface MailActions {
   markOpened: (m: MessageDetail, stillOpen: () => boolean) => Promise<void>;
   /** An earlier message of the open conversation, opened under the newest one: the message, or why it cannot be read. */
   readEarlier: (id: number, stillOpen: () => boolean) => Promise<MessageDetail | string>;
+  /** Open an attached file (by its position in the message) in the program the computer uses for it. */
+  openAttachment: (id: number, index: number, name: string) => Promise<void>;
+  /** Save an attached file where the reader chooses. */
+  saveAttachment: (id: number, index: number, name: string) => Promise<void>;
   moveMessages: (ids: number[], target: MoveTarget) => Promise<void>;
   deleteMessages: (ids: number[]) => Promise<void>;
   /** Mark many messages unread (or read) in one call, with Undo. */
@@ -98,6 +102,22 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
         return detail;
       } catch (e) {
         return errorText(e);
+      }
+    },
+
+    openAttachment: async (id, index, name) => {
+      try {
+        await backend.openAttachment(id, index, name);
+      } catch (e) {
+        get().showToast(errorText(e));
+      }
+    },
+
+    saveAttachment: async (id, index, name) => {
+      try {
+        if (await backend.saveAttachment(id, index, name)) get().showToast(`${name} was saved.`);
+      } catch (e) {
+        get().showToast(errorText(e));
       }
     },
 

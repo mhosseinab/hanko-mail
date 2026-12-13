@@ -60,7 +60,7 @@ HankoMail does not share, transfer, sell or disclose Google user data to anyone,
 - Your mail is stored only on your computer, in a database encrypted with SQLCipher (AES-256). The key of that database is kept in your system's password store (the Secret Service keyring on Linux, the Keychain on macOS, the Credential Manager on Windows).
 - Google refresh tokens are kept in the same system password store, never in HankoMail's own files. Access tokens and the identity response are kept in memory.
 - Connections to Google use TLS encryption. HankoMail never sees your Google password: you enter it in your browser, on Google's own page.
-- Attachments you open are written to a temporary folder readable by you only, which is emptied after 30 minutes and when HankoMail quits.
+- A PDF you look at in HankoMail is kept in memory only, and forgotten when you close it. Attachments you open in another app are written to a temporary folder readable by you only, which is emptied after 30 minutes and when HankoMail quits.
 
 ### How long Google user data is kept, and how to delete it
 
@@ -106,6 +106,7 @@ Email addresses, names, subjects, mail text, attachments, contacts, folder names
 
 - Mail, the text of attached files, search index, drafts, settings: an encrypted database in `~/.local/share/org.hankomail.app/`.
 - Passwords, Google and Microsoft tokens and the database key: the system keyring.
-- Attachments you open: a temporary folder, emptied after 30 minutes and when HankoMail quits.
+- A PDF you look at in HankoMail: in memory only, until you close it.
+- Attachments you open in another app: a temporary folder, emptied after 30 minutes and when HankoMail quits.
 
 Removing an account in Settings deletes its local mail and its saved password. Nothing changes on the server.
