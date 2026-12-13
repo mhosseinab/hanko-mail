@@ -16,9 +16,9 @@ use crate::state::AppState;
 const REPORT: i64 = 500;
 const LAST_YEAR: i64 = 400;
 const FIND: &str = "find the Q3 finance report";
-const REVENUE: &str = "what was revenue in the Q3 finance report";
+pub(super) const REVENUE: &str = "what was revenue in the Q3 finance report";
 
-fn mail(conn: &Connection, id: i64, day: &str, from: (&str, &str), subject: &str, body: &str) {
+pub(super) fn mail(conn: &Connection, id: i64, day: &str, from: (&str, &str), subject: &str, body: &str) {
     add(conn, Mail { id, thread: &format!("t{id}"), day, from, to: "Katy Reid", subject, body, folder: 10 });
 }
 
@@ -31,7 +31,7 @@ fn report(conn: &Connection, id: i64, name: &str, year: &str, revenue: &str) {
     attach(conn, id, name, Some(4), &format!("Results\nRevenue came to {revenue}."));
 }
 
-fn mailbox(files: bool) -> Connection {
+pub(super) fn mailbox(files: bool) -> Connection {
     let conn = empty();
     // Mail with one of the words, over and over, and newer than the report.
     for n in 0..40 {

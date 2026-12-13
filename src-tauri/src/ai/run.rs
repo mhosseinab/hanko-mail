@@ -28,9 +28,9 @@ pub(super) const BROKE_OFF: &str = "The model's list broke off, so something may
 /// The way to the user's model server for one call of the interface, which may take several requests.
 pub(super) struct Line<'a> {
     pub(super) state: &'a AppState,
-    stop: Stop<'a>,
-    config: Config,
-    key: Option<String>,
+    pub(super) stop: Stop<'a>,
+    pub(super) config: Config,
+    pub(super) key: Option<String>,
     sent: Mutex<Tally>,
 }
 
@@ -72,19 +72,36 @@ impl<'a> Line<'a> {
         look(&self.stop, &self.state.reader, read).await
     }
 
-    /// One request and its answer. It is listed before it leaves, so that a text that left stays
-    /// in the list when no answer arrives; the time it took is added when one does.
+    /// The same for what a model asks to see, which has a connection of its own: a query of a
+    /// model may take seconds, and the mail list must not wait for it.
+    pub(super) async fn look_for_model<T: Send + 'static>(&self, read: impl FnOnce(Turns) -> Result<T> + Send + 'static) -> Result<T> {
+        look(&self.stop, &self.state.asking, read).await
+    }
+
+    /// One request and its answer.
     pub(super) async fn send(&self, kind: &str, subject: &str, system: &str, user: &str) -> Result<String> {
+        self.send_with(kind, subject, user, talk(&self.config, self.key.as_deref(), system, user)).await
+    }
+
+    /// Runs one request, which sends `text`. It is listed before it leaves, so that a text that left
+    /// stays in the list when no answer arrives; the time it took is added when one does.
+    pub(super) async fn send_with<T>(
+        &self,
+        kind: &str,
+        subject: &str,
+        text: &str,
+        request: impl std::future::Future<Output = std::result::Result<T, Failed>>,
+    ) -> Result<T> {
         self.stop.or(async { Ok(()) }).await?; // one that was stopped is not listed
         let before = self.tally();
-        let request_id = self.list(kind, subject, user).await?;
+        let request_id = self.list(kind, subject, text).await?;
         *self.sent() = Tally { requests: before.requests + 1, request_id, ..before };
         let started = std::time::Instant::now();
         // It may be stopped while it waits to be listed: then nothing leaves.
         let mut began = false;
         let talking = async {
             began = true;
-            Ok(talk(&self.config, self.key.as_deref(), system, user).await)
+            Ok(request.await)
         };
         let failed = match self.stop.or(talking).await {
             Ok(Ok(answer)) => {

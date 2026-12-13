@@ -25,6 +25,7 @@ mod search;
 mod settings;
 mod signatures;
 mod turns;
+mod window;
 
 pub use accounts::{
     account_exists, account_identity, account_settings, set_delete_from_server, auth_server, default_account_name,
@@ -98,6 +99,7 @@ pub use signatures::{
 };
 
 pub use turns::Turns;
+pub use window::{Rows, Table, Window, FUNCTIONS};
 #[cfg(test)]
 pub(crate) use turns::turns_of_another;
 

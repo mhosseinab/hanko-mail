@@ -27,6 +27,7 @@ mod pop3_sync;
 pub mod rules;
 pub mod sample_data;
 pub mod search;
+mod server_search;
 pub mod sessions;
 pub mod settings;
 mod signin;

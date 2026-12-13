@@ -18,6 +18,8 @@ pub struct AppState {
     pub(crate) db: Db,
     /// A connection that only reads, so that nothing the user looks at waits for a write.
     pub(crate) reader: Db,
+    /// One more that only reads, for the queries of a model, so that nothing else waits for them.
+    pub(crate) asking: Db,
     /// One spare connection per account for things the user is waiting on
     /// (opening a message, changing a flag). Background sync has its own.
     pub(crate) interactive: tokio::sync::Mutex<HashMap<i64, Session>>,
@@ -69,6 +71,7 @@ impl AppState {
     fn over(db: Db, reader: Db) -> Self {
         Self {
             db,
+            asking: reader.clone(),
             reader,
             interactive: Default::default(),
             wakers: Default::default(),

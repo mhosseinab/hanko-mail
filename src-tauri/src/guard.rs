@@ -100,6 +100,16 @@ pub fn held_back(mail: &Mail, never: &[Never]) -> Option<String> {
     None
 }
 
+/// The same for a message filed in several folders: any of them may be on the never-send list.
+pub fn held_back_in(mut mail: Mail, folders: &[i64], never: &[Never]) -> Option<String> {
+    held_back(&mail, never).or_else(|| {
+        folders.iter().find_map(|&folder| {
+            mail.folder_id = folder;
+            held_back(&mail, never)
+        })
+    })
+}
+
 /// True when the account's own mail server (`server`) checked the sender and a check failed.
 /// Results written by another server count for nothing, as in `parse::sender_confirmed`.
 pub fn sender_check_failed(auth: &str, server: Option<&str>) -> bool {

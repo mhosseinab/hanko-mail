@@ -83,7 +83,7 @@ fn stands(code: &str, quote: &str, message: &str) -> bool {
 }
 
 /// A day as YYYY-MM-DD, with or without a time after it, or as DD.MM.YYYY.
-fn read_day(text: &str) -> Option<String> {
+pub(super) fn read_day(text: &str) -> Option<String> {
     let iso = text.split(['T', ' ']).next().unwrap_or_default();
     let day = NaiveDate::parse_from_str(iso, "%Y-%m-%d").or_else(|_| NaiveDate::parse_from_str(text, "%d.%m.%Y")).ok()?;
     Some(day.format("%Y-%m-%d").to_string()).filter(|day| day.len() == 10)

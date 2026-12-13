@@ -4,7 +4,7 @@ version = "0.6.1"
 description = "An open-source desktop mail client"
 license = "GPL-3.0-or-later"
 edition = "2021"
-rust-version = "1.94"
+rust-version = "1.97.1"
 
 [lib]
 name = "hankomail_lib"
@@ -19,6 +19,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.32", features = [
     "bundled-sqlcipher-vendored-openssl",
+    "functions",
+    "hooks",
 ] }
 tokio = { version = "1.53.3", features = [
     "rt-multi-thread",
@@ -77,6 +79,11 @@ reqwest = { version = "0.13.3", default-features = false, features = [
     "form",
     "json",
 ] }
+# The one way to the user's model server, and the loop of an agent (ai/agent.rs). Exact versions:
+# they change their interface between releases.
+rig-agent = { version = "=0.47.2", default-features = false }
+rig-core = { version = "=0.47.2", default-features = false }
+rig-reqwest = { version = "=0.47.2", default-features = false }
 # Search by meaning. rten runs the models: pure Rust, so there is nothing to ship beside the app and
 # nothing compiled from C.
 rten = "0.28.0"

@@ -10,6 +10,8 @@ use crate::state::AppState;
 
 pub(super) enum Says {
     Text(String),
+    /// A call of a tool, with its inputs.
+    Calls(&'static str, serde_json::Value),
     /// An error, as a server words one.
     Fails(&'static str),
     /// No answer until the other side closes the connection.
@@ -20,6 +22,8 @@ pub(super) enum Says {
 pub(super) struct Got {
     /// (instruction, text) of each request, in order.
     pub(super) requests: Arc<Mutex<Vec<(String, String)>>>,
+    /// The same requests whole.
+    pub(super) bodies: Arc<Mutex<Vec<serde_json::Value>>>,
     /// How many connections were closed while the model was still silent.
     pub(super) closed: Arc<Mutex<usize>>,
 }
@@ -55,10 +59,15 @@ pub(super) async fn model(says: impl Fn(usize, &str) -> Says + Send + Sync + 'st
             let number = {
                 let mut requests = kept.requests.lock().unwrap();
                 requests.push((text(0), text(1)));
+                kept.bodies.lock().unwrap().push(sent.clone());
                 requests.len() - 1
             };
             let (status, body) = match says(number, &text(1)) {
-                Says::Text(text) => ("200 OK", serde_json::json!({ "choices": [{ "message": { "content": text } }] })),
+                Says::Text(text) => ("200 OK", serde_json::json!({ "choices": [{ "message": { "content": text }, "finish_reason": "stop" }] })),
+                Says::Calls(name, inputs) => {
+                    let call = serde_json::json!({ "id": format!("call-{number}"), "type": "function", "function": { "name": name, "arguments": inputs.to_string() } });
+                    ("200 OK", serde_json::json!({ "choices": [{ "message": { "content": null, "tool_calls": [call] }, "finish_reason": "tool_calls" }] }))
+                }
                 Says::Fails(why) => ("500 Internal Server Error", serde_json::json!({ "error": { "message": why } })),
                 Says::Nothing => {
                     let ended = stream.read(&mut [0u8; 16]).await;

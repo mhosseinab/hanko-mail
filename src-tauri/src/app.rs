@@ -232,7 +232,10 @@ fn open_database(
     );
     let close_to_tray = settings::close_to_tray_on(&conn).unwrap_or(true);
     let tray_hint_shown = settings::tray_hint_shown(&conn).unwrap_or(false);
-    let state = AppState::with_reader(conn, store::open_reader(&database, &key)?);
+    let state = AppState {
+        asking: std::sync::Arc::new(std::sync::Mutex::new(store::open_reader(&database, &key)?)),
+        ..AppState::with_reader(conn, store::open_reader(&database, &key)?)
+    };
     state.close_to_tray.store(close_to_tray, Relaxed);
     state.tray_hint_shown.store(tray_hint_shown, Relaxed);
     Ok((state, accounts))

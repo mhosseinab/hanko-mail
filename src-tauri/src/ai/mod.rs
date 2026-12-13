@@ -8,6 +8,7 @@
 //! masked. Every request, sent or held back, is listed in `ai_requests` with the exact
 //! text that left, so the user can read it.
 
+mod agent;
 mod amount;
 mod answer;
 mod ask;
@@ -27,6 +28,7 @@ mod pages;
 mod nearness;
 mod period;
 mod prompts;
+mod question;
 mod rank;
 mod read_all;
 mod run;
@@ -35,6 +37,9 @@ mod source;
 mod service;
 mod stop;
 mod text;
+mod tools;
+#[cfg(test)]
+mod trial;
 mod write;
 
 // Every `ai::name` that callers had before the split keeps resolving.

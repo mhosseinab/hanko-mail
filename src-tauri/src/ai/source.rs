@@ -137,7 +137,7 @@ pub(crate) fn held_back(
         m.auth.as_deref().unwrap_or(""),
         db::auth_server(conn, m.account_id)?.as_deref(),
     );
-    let mut mail = guard::Mail {
+    let mail = guard::Mail {
         from_address: &m.from_address,
         account_id: m.account_id,
         folder_id: m.folder_id,
@@ -146,16 +146,7 @@ pub(crate) fn held_back(
         attachment_types: &source.attachment_types,
         warned,
     };
-    // A message may be filed in several folders, and any of them may be on the never-send list.
-    let mut held = guard::held_back(&mail, never);
-    for &folder in &source.folders {
-        if held.is_some() {
-            break;
-        }
-        mail.folder_id = folder;
-        held = guard::held_back(&mail, never);
-    }
-    Ok(held)
+    Ok(guard::held_back_in(mail, &source.folders, never))
 }
 
 #[cfg(test)]

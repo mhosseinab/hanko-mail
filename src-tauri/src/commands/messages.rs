@@ -10,7 +10,7 @@ use crate::events::Events;
 use crate::model::{MessageDetail, MessageSummary, SearchFilters};
 use crate::sessions::{return_session, take_session};
 use crate::state::AppState;
-use crate::{db, now, search, sync, unsubscribe};
+use crate::{db, now, search, server_search, sync, unsubscribe};
 
 /// Ask the user where to save a file. The dialog is shown by the engine, so the
 /// interface can never name a path on its own.
@@ -238,45 +238,11 @@ pub async fn search_server(
     account_id: Option<i64>,
 ) -> Result<u32> {
     let words = search::parse(&query).words;
-    if words.is_empty() {
-        return Ok(0);
+    let found = server_search::search(&state, &words, account_id, &Events::new(&app)).await?;
+    match found.failed.into_iter().next() {
+        Some(why) => Err(Error(why)),
+        None => Ok(found.fetched),
     }
-    if !words.iter().all(|w| w.is_ascii()) {
-        return Err(Error(
-            "Server search only supports plain English letters and digits for now.".into(),
-        ));
-    }
-    let criteria = words
-        .iter()
-        .map(|w| format!("TEXT \"{}\"", w.replace(['\\', '"'], "")))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let accounts: Vec<i64> = state.read(db::list_accounts).await?
-        .into_iter()
-        .filter(|a| account_id.is_none_or(|id| id == a.id))
-        // A POP3 server cannot search; all of its mail is downloaded already.
-        .filter(|a| a.kind != "pop3")
-        .map(|a| a.id)
-        .collect();
-    let mut fetched = 0;
-    for account in accounts {
-        let mut session = take_session(&state, account).await?;
-        let folders = state.read(move |conn| db::account_folders(conn, account)).await?;
-        for (folder_id, path) in folders {
-            if session.select(&path).await.is_err() {
-                continue;
-            }
-            let hits: Vec<u32> = session.uid_search(&criteria).await?.into_iter().collect();
-            let missing = state.read(move |conn| db::without_body(conn, folder_id, &hits)).await?;
-            for chunk in missing.chunks(20).take(10) {
-                sync::fetch_bodies(&state.db, &mut session, &path, chunk, &Events::new(&app)).await?;
-                fetched += chunk.len() as u32;
-            }
-        }
-        return_session(&state, account, session).await;
-        Events::new(&app).mail_changed(account);
-    }
-    Ok(fetched)
 }
 
 /// The complete message as it arrived, headers included, for technical inspection.
