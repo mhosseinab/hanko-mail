@@ -291,12 +291,13 @@ pub struct Mask {
 
 impl Mask {
     /// Hide these names too. Anything may be passed that holds names, such as a "Name <address>" list:
-    /// every word that starts with a capital letter and has three letters or more is taken.
+    /// every word of three letters or more is taken, unless it starts with a small letter.
     pub fn add_names<S: AsRef<str>>(&mut self, names: impl IntoIterator<Item = S>) {
         for name in names {
             for word in name.as_ref().split(|c: char| !c.is_alphabetic()) {
-                let capital = word.chars().next().is_some_and(char::is_uppercase);
-                if capital
+                // Persian, Hebrew or Chinese have no capitals: there every word of a name counts.
+                let small = word.chars().next().is_some_and(char::is_lowercase);
+                if !small
                     && word.chars().count() >= 3
                     && !NOT_NAMES.contains(&word)
                     && !self.names.iter().any(|known| known == word)
@@ -619,6 +620,23 @@ mod tests {
             "Hi Laurence,\n\nThanks.\n\nKaty"
         );
         assert_eq!(mask.hidden().len(), 5);
+    }
+
+    #[test]
+    fn names_in_a_script_without_capitals_are_hidden_too() {
+        let mut mask = Mask::default();
+        mask.add_names(["نیلوفر صادقیان", "بهروز کاظم‌پور", "רחל אברמוב", "jane of accounting"]);
+        for (text, sent) in [
+            ("فاکتور نیلوفر صادقیان رسید", "فاکتور [NAME_1] [NAME_2] رسید"),
+            ("Re: «بهروز کاظم‌پور»، نیلوفر", "Re: «[NAME_3] [NAME_4]\u{200c}[NAME_5]»، [NAME_1]"),
+            ("חשבונית של רחל אברמוב", "חשבונית של [NAME_6] [NAME_7]"),
+            // Part of a longer word is not the name, and a small letter still opens none.
+            ("نیلوفرانه accounting", "نیلوفرانه accounting"),
+        ] {
+            let hidden = mask.hide(text);
+            assert_eq!(hidden, sent);
+            assert_eq!(mask.show(&hidden), text);
+        }
     }
 
     #[test]
