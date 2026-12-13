@@ -13,12 +13,16 @@ use serde::de::DeserializeOwned;
 use crate::db;
 use crate::error::Result;
 
+pub const AI_ASK: &str = "ai_ask";
 pub const AI_CONSENT: &str = "ai_consent";
+pub const AI_FILES: &str = "ai_files";
 pub const AI_MEMORY: &str = "ai_memory";
 pub const AI_MEMORY_PENDING: &str = "ai_memory_pending";
 pub const AI_MEMORY_UNDO: &str = "ai_memory_undo";
 pub const AI_MODEL: &str = "ai_model";
 pub const AI_NEVER_SEND: &str = "ai_never_send";
+pub const AI_PREVIEW: &str = "ai_preview";
+pub const AI_READ_MORE: &str = "ai_read_more";
 pub const AI_SERVER: &str = "ai_server";
 pub const AI_THINKING: &str = "ai_thinking";
 /// The key of one account's sender-check server is `auth_server_{account_id}`.
@@ -26,6 +30,9 @@ pub const AUTH_SERVER_PREFIX: &str = "auth_server_";
 pub const BLOCKED_SENDERS: &str = "blocked_senders";
 pub const BODY_DAYS: &str = "body_days";
 pub const CLOSE_TO_TRAY: &str = "close_to_tray";
+pub const FILES_OLDER: &str = "files_older";
+pub const FILES_OLDER_FROM: &str = "files_older_from";
+pub const FILES_OLDER_TO: &str = "files_older_to";
 pub const FOCUS_OVERRIDES: &str = "focus_overrides";
 pub const FOCUSED_INBOX: &str = "focused_inbox";
 pub const GOOGLE_CLIENT_ID: &str = "google_client_id";
@@ -71,8 +78,18 @@ pub fn store(conn: &Connection, key: &str, value: &str) -> Result<()> {
     db::set_setting(conn, key, value)
 }
 
+/// Questions about the mail. On unless the user switched it off.
+pub fn ai_ask_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "ai_ask")?.as_deref() != Some("off"))
+}
+
 pub fn ai_consent(conn: &Connection) -> Result<String> {
     Ok(text(db::get_setting(conn, "ai_consent")?))
+}
+
+/// Whether a request may hold text of attached files: only when the user switched it on.
+pub fn ai_files_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "ai_files")?.as_deref() == Some("on"))
 }
 
 /// On unless the user switched it off.
@@ -86,6 +103,13 @@ pub fn ai_model(conn: &Connection) -> Result<String> {
 
 pub fn ai_never_send<T: DeserializeOwned>(conn: &Connection) -> Result<Vec<T>> {
     Ok(json_or_default(db::get_setting(conn, "ai_never_send")?))
+}
+
+/// Whether a question may read more than its first messages by itself: never while the user looks
+/// at every request before it goes, and not when they want to be asked.
+pub fn ai_reads_on(conn: &Connection) -> Result<bool> {
+    let unseen = db::get_setting(conn, "ai_preview")?.as_deref() == Some("off");
+    Ok(unseen && db::get_setting(conn, "ai_read_more")?.as_deref() != Some("off"))
 }
 
 pub fn ai_server(conn: &Connection) -> Result<String> {
@@ -114,6 +138,24 @@ pub fn body_days(conn: &Connection) -> Result<i64> {
 /// On unless the user switched it off.
 pub fn close_to_tray_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "close_to_tray")?.as_deref() != Some("off"))
+}
+
+/// The dates of older mail that may be downloaded again for its files, as Unix seconds: the
+/// first one and the first one after them. None unless the user switched it on, and also when a
+/// date cannot be read: never download more than was asked for.
+pub fn files_older(conn: &Connection) -> Result<Option<(i64, i64)>> {
+    if db::get_setting(conn, "files_older")?.as_deref() != Some("on") {
+        return Ok(None);
+    }
+    let from = match text(db::get_setting(conn, "files_older_from")?) {
+        day if day.is_empty() => Some(i64::MIN),
+        day => crate::ai::day_start(&day),
+    };
+    let until = match text(db::get_setting(conn, "files_older_to")?) {
+        day if day.is_empty() => Some(i64::MAX),
+        day => crate::ai::day_end(&day),
+    };
+    Ok(from.zip(until).filter(|(from, until)| from < until))
 }
 
 pub fn focus_overrides(conn: &Connection) -> Result<HashMap<String, bool>> {
@@ -201,17 +243,24 @@ mod tests {
     #[test]
     fn every_key_in_the_snapshot_has_a_constant() {
         let mut named = vec![
+            AI_ASK,
             AI_CONSENT,
+            AI_FILES,
             AI_MEMORY,
             AI_MEMORY_PENDING,
             AI_MEMORY_UNDO,
             AI_MODEL,
             AI_NEVER_SEND,
+            AI_PREVIEW,
+            AI_READ_MORE,
             AI_SERVER,
             AI_THINKING,
             BLOCKED_SENDERS,
             BODY_DAYS,
             CLOSE_TO_TRAY,
+            FILES_OLDER,
+            FILES_OLDER_FROM,
+            FILES_OLDER_TO,
             FOCUS_OVERRIDES,
             FOCUSED_INBOX,
             GOOGLE_CLIENT_ID,
@@ -233,6 +282,66 @@ mod tests {
         keys.sort_unstable();
         assert_eq!(named, keys);
         assert_eq!(AUTH_SERVER_PREFIX, "auth_server_");
+    }
+
+    #[test]
+    fn files_are_kept_from_the_ai_unless_the_user_switched_it_on() {
+        let conn = crate::store::open_in_memory().unwrap();
+        assert!(!ai_files_on(&conn).unwrap(), "absent is off");
+        for (value, on) in [("off", false), ("", false), ("yes", false), ("on", true)] {
+            store(&conn, AI_FILES, value).unwrap();
+            assert_eq!(ai_files_on(&conn).unwrap(), on, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn older_mail_is_downloaded_again_only_for_the_days_asked_for() {
+        use chrono::TimeZone;
+        let day = |d| chrono::Local.with_ymd_and_hms(2026, 3, d, 0, 0, 0).unwrap().timestamp();
+        let all = Some((i64::MIN, i64::MAX));
+        for (on, from, to, expected) in [
+            ("", "", "", None),
+            ("off", "", "", None),
+            ("yes", "", "", None),
+            ("on", "", "", all),
+            ("on", "2026-03-02", "", Some((day(2), i64::MAX))),
+            ("on", "", "2026-03-04", Some((i64::MIN, day(5)))),
+            ("on", "2026-03-02", "2026-03-04", Some((day(2), day(5)))),
+            ("on", "2026-03-02", "2026-03-02", Some((day(2), day(3)))),
+            ("on", "2026-03-04", "2026-03-02", None),
+            ("on", "2.3.2026", "", None),
+            ("on", "", "soon", None),
+            ("on", "2026-02-30", "", None),
+        ] {
+            let conn = crate::store::open_in_memory().unwrap();
+            assert_eq!(files_older(&conn).unwrap(), None, "absent is off");
+            store(&conn, FILES_OLDER, on).unwrap();
+            store(&conn, FILES_OLDER_FROM, from).unwrap();
+            store(&conn, FILES_OLDER_TO, to).unwrap();
+            assert_eq!(files_older(&conn).unwrap(), expected, "{on:?} {from:?} {to:?}");
+        }
+    }
+
+    #[test]
+    fn attached_files_are_read_only_when_that_was_switched_on() {
+        let conn = crate::store::open_in_memory().unwrap();
+        assert!(ai_ask_on(&conn).unwrap() && !ai_files_on(&conn).unwrap());
+        db::set_setting(&conn, AI_ASK, "off").unwrap();
+        db::set_setting(&conn, AI_FILES, "on").unwrap();
+        assert!(!ai_ask_on(&conn).unwrap() && ai_files_on(&conn).unwrap());
+    }
+
+    #[test]
+    fn more_mail_is_read_unasked_only_while_the_review_is_off() {
+        for (preview, more, on) in [(None, None, false), (Some("on"), Some("on"), false), (Some("off"), None, true), (Some("off"), Some("on"), true), (Some("off"), Some("off"), false)] {
+            let conn = crate::store::open_in_memory().unwrap();
+            for (key, value) in [(AI_PREVIEW, preview), (AI_READ_MORE, more)] {
+                if let Some(value) = value {
+                    store(&conn, key, value).unwrap();
+                }
+            }
+            assert_eq!(ai_reads_on(&conn).unwrap(), on, "{preview:?} {more:?}");
+        }
     }
 
     /// Every on-unless-off reader: absent is on, "off" is off, "on" and anything else is on.

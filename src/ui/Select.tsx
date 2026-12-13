@@ -35,7 +35,7 @@ export function Select<T extends string>({ label, value, options, onChange, disa
             autoFocus={autoFocus}
             onClick={() => setOpen(true)}
             onKeyDown={(e) => e.key === "ArrowDown" && (e.preventDefault(), setOpen(true))}
-            className={`flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ui outline-none disabled:cursor-default ${disabled ? "text-muted" : "text-primary"}`}
+            className={`flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 text-left text-ui outline-none disabled:cursor-default ${disabled ? "text-muted" : "text-primary"}`}
           >
             <span className="min-w-0 flex-1 truncate">{shown}</span>
             <Icon name="chevron-down" size={16} />

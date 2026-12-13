@@ -62,7 +62,7 @@ held: string | null,
 /**
  * The messages an answer is drawn from; "[1]" in the text is the first of them.
  */
-sources: Array<MessageSummary>, 
+sources: Array<AiSource>, 
 /**
  * What was added to the memory with this answer, so the user sees it and can take it back.
  */
@@ -74,8 +74,93 @@ forgotten: Array<AiRemembered>,
 /**
  * How long the model took to answer, in milliseconds. None when nothing was sent now.
  */
-tookMs: number | null, };
+tookMs: number | null, 
+/**
+ * The quotes given for the answer, each looked up in the message it cites.
+ */
+checks: Array<AiCheck>, 
+/**
+ * The table of an "extract" question, by due date; rows without one come last.
+ */
+rows: Array<AiRow>, 
+/**
+ * The sums of the confirmed rows, one for each currency.
+ */
+totals: Array<AiTotal>, 
+/**
+ * How many messages the answer rests on.
+ */
+read: number, 
+/**
+ * How many matching messages may be read: without those held back and those with no text here.
+ */
+matching: number, 
+/**
+ * How many requests were sent for it.
+ */
+requests: number, 
+/**
+ * Why the answer is not whole: "Stopped." or the error. None when it is.
+ */
+incomplete: string | null, };
 
+/**
+ * A quote the model gave for something it said.
+ */
+export type AiCheck = { 
+/**
+ * The number of the message it cites; 1 is the first of the sources.
+ */
+source: number, quote: string, 
+/**
+ * True when the quote stands in the text of that message as it was sent.
+ */
+confirmed: boolean, };
+
+/**
+ * What a question's search found on this computer. Nothing was sent for it.
+ */
+export type AiFound = { 
+/**
+ * The plan as it was used: a filter that let nothing through may have been dropped.
+ */
+plan: SearchPlan, 
+/**
+ * How many messages match, each counted once: also those held back and those with no text here. Not limited to the ones listed.
+ */
+total: number, 
+/**
+ * At most 50: newest first to list, count or find the latest, best match first otherwise.
+ */
+messages: Array<MessageSummary>, 
+/**
+ * Of the messages looked at for an answer, how many the rules keep back.
+ */
+heldBack: number, 
+/**
+ * Messages inside the filters whose text is not on this computer, so words cannot find them.
+ */
+withoutText: number, 
+/**
+ * Messages inside the filters with an attached file whose text is not here: not read yet, or it cannot be read.
+ */
+filesUnread: number, 
+/**
+ * The filters that were dropped because nothing matched, in this order.
+ */
+loosened: ("from" | "to" | "dates")[], 
+/**
+ * How many of `total` were found by meaning only. Meaning is used to answer and to list, so 0 for the rest.
+ */
+byMeaning: number, 
+/**
+ * Why meaning was not used although it is on; the words answered. A sentence without a full stop.
+ */
+meaningFailed: string | null, };
+
+/**
+ * What each placeholder in a text stands for. It never leaves this computer.
+ */
 export type AiHidden = { placeholder: string, value: string, };
 
 export type AiPreview = { host: string, 
@@ -97,6 +182,44 @@ hidden: Array<AiHidden>,
 held: string | null, };
 
 /**
+ * How far reading every matching message has come.
+ */
+export type AiProgress = { 
+/**
+ * The token the reading was started with.
+ */
+token: string, read: number, total: number, };
+
+/**
+ * What reading every matching message would send, for the user to agree to first.
+ */
+export type AiReadAll = { host: string, 
+/**
+ * The fixed instructions that go with the requests.
+ */
+instruction: string, 
+/**
+ * The messages that would be read, in the order they are numbered.
+ */
+ids: Array<number>, 
+/**
+ * How many requests it takes. Very many facts may need a few more, to shorten them.
+ */
+requests: number, 
+/**
+ * Matching messages the rules keep back.
+ */
+heldBack: number, 
+/**
+ * Matching messages that have no text on this computer to send.
+ */
+withoutText: number, 
+/**
+ * The text of every request that holds mail, in order.
+ */
+text: string, hidden: Array<AiHidden>, };
+
+/**
  * One note added to the memory: whom it is about (an address, or `ABOUT_YOU`) and what it says.
  */
 export type AiRemembered = { about: string, note: string, };
@@ -110,9 +233,9 @@ export type AiRequest = { id: number,
  */
 at: number, 
 /**
- * "summary", "reply", "draft", "rewrite" or "ask".
+ * "summary", "reply", "draft", "rewrite", "ask", "search" or "meaning".
  */
-kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search", 
+kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search" | "meaning", 
 /**
  * What it was about: a message's subject, or the question asked.
  */
@@ -130,7 +253,7 @@ result: "sent" | "held",
  */
 reason: string, 
 /**
- * How long the model took to answer, in milliseconds. None when nothing was sent.
+ * How long the model took to answer, in milliseconds. None when nothing was sent or no answer came.
  */
 tookMs: number | null, 
 /**
@@ -140,13 +263,72 @@ model: string, };
 
 export type AiRequests = { sent: number, held: number, list: Array<AiRequest>, };
 
+/**
+ * One line of a table drawn from mail.
+ */
+export type AiRow = { 
+/**
+ * The number of the message it comes from; 0 when the model named none that was sent.
+ */
+source: number, what: string, 
+/**
+ * A plain decimal number, such as "1234.50". None when it could not be read.
+ */
+amount: string | null, 
+/**
+ * A three-letter code, such as "CHF".
+ */
+currency: string | null, 
+/**
+ * A day as YYYY-MM-DD.
+ */
+due: string | null, quote: string, 
+/**
+ * True when the quote stands in that message as it was sent and holds the amount.
+ */
+confirmed: boolean, };
+
 export type AiSent = { request: AiRequest, text: string, };
+
+/**
+ * A message an answer is drawn from, and the page of a file attached to it when that was sent too.
+ */
+export type AiSource = { file: string | null, page: number | null, id: number, accountId: number, folderId: number, folderName: string, accountAddress: string, fromName: string, fromAddress: string, to: string, subject: string, preview: string, 
+/**
+ * Unix seconds, UTC.
+ */
+date: number, unread: boolean, flagged: boolean, pinned: boolean, focused: boolean, hasAttachment: boolean, 
+/**
+ * Colour categories, by name.
+ */
+categories: Array<string>, 
+/**
+ * Unix seconds; hidden from its folder until then.
+ */
+snoozedUntil: number | null, 
+/**
+ * The receiving server's sender checks, such as "spf=pass;dkim=pass;dmarc=fail". None when not read yet.
+ */
+auth: string | null, 
+/**
+ * The attached file a search found it by. None when the message itself has all the words, and outside of a search.
+ */
+matchedFile?: MatchedFile | null, };
 
 export type AiStatus = { 
 /**
  * True once a server and a model are entered.
  */
 configured: boolean, host: string, hasKey: boolean, };
+
+/**
+ * The sum of the confirmed rows in one currency.
+ */
+export type AiTotal = { 
+/**
+ * Empty for amounts whose currency is not known.
+ */
+currency: string, amount: string, };
 
 export type AppInfo = { version: string, schemaVersion: number, 
 /**
@@ -187,6 +369,15 @@ export type DraftContent = { to: string, cc: string, bcc: string, subject: strin
  * The quoted original of a reply or forward.
  */
 quote: string, inReplyTo: string | null, references: string | null, attachments: Array<string>, };
+
+/**
+ * How far the reading of attached files has come, for all accounts together.
+ */
+export type FilesProgress = { state: "idle" | "reading" | "paused", read: number, total: number, 
+/**
+ * Why it is paused.
+ */
+reason: string | null, };
 
 export type Folder = { id: number, accountId: number, name: string, role: "inbox" | "drafts" | "sent" | "trash" | "junk" | "archive" | "custom", favorite: boolean, unread: number, };
 
@@ -237,6 +428,78 @@ export type LocalDraft = { id: number, accountId: number,
  */
 content: string, updatedAt: number, };
 
+/**
+ * An attached file that holds what was searched for.
+ */
+export type MatchedFile = { name: string, 
+/**
+ * The page of a PDF. None for any other file, and when only its name was found.
+ */
+page: number | null, };
+
+/**
+ * The model to use from now on.
+ */
+export type MeaningChoice = { "kind": "local", id: "basic" | "standard" | "advanced", } | { "kind": "server", address: string, model: string, 
+/**
+ * Null to go on with the saved one.
+ */
+key: string | null, 
+/**
+ * The user agreed to send all mail to this address.
+ */
+agreed: boolean, };
+
+/**
+ * What the server would be sent.
+ */
+export type MeaningEstimate = { messages: number, tokens: number, };
+
+/**
+ * A model that runs on this computer.
+ */
+export type MeaningModel = { id: "basic" | "standard" | "advanced", bytes: number, languages: "english" | "many", licence: string, here: boolean, recommended: boolean, };
+
+/**
+ * The server that is asked instead. Its key is saved and never returned.
+ */
+export type MeaningSavedServer = { address: string, model: string, hasKey: boolean, };
+
+export type MeaningStatus = { state: "off" | "downloading" | "indexing" | "paused" | "ready" | "failed", 
+/**
+ * The model in use: its id in the list, or "server".
+ */
+model: string | null, modelHere: boolean, downloadBytes: number, downloaded: number, 
+/**
+ * Messages, as `total`: of the model being built, while there is one.
+ */
+indexed: number, total: number, diskBytes: number, 
+/**
+ * Why it is paused or failed, as a sentence to show.
+ */
+error: string | null, 
+/**
+ * The model being built while `model` is still in use.
+ */
+next: string | null, 
+/**
+ * The host of the server in use.
+ */
+server: string | null, slowProcessor: boolean, vectorsHere: boolean, 
+/**
+ * The user agreed that the server in use is also sent the text of attached files.
+ */
+filesAgreed: boolean, };
+
+/**
+ * What a server answered to a made-up sentence.
+ */
+export type MeaningTested = { 
+/**
+ * How long its vectors are.
+ */
+dimensions: number, };
+
 export type MessageDetail = { cc: string, 
 /**
  * Sanitised HTML, when the message has an HTML part.
@@ -273,7 +536,11 @@ snoozedUntil: number | null,
 /**
  * The receiving server's sender checks, such as "spf=pass;dkim=pass;dmarc=fail". None when not read yet.
  */
-auth: string | null, };
+auth: string | null, 
+/**
+ * The attached file a search found it by. None when the message itself has all the words, and outside of a search.
+ */
+matchedFile?: MatchedFile | null, };
 
 export type MessageSummary = { id: number, accountId: number, folderId: number, folderName: string, accountAddress: string, fromName: string, fromAddress: string, to: string, subject: string, preview: string, 
 /**
@@ -291,7 +558,11 @@ snoozedUntil: number | null,
 /**
  * The receiving server's sender checks, such as "spf=pass;dkim=pass;dmarc=fail". None when not read yet.
  */
-auth: string | null, };
+auth: string | null, 
+/**
+ * The attached file a search found it by. None when the message itself has all the words, and outside of a search.
+ */
+matchedFile?: MatchedFile | null, };
 
 /**
  * One entry of the user's never-send list (the "ai_never_send" setting).
@@ -395,7 +666,7 @@ after: number | null, before: number | null, };
 
 /**
  * How to search the mailbox for a question: the model's reading of the question, which
- * holds no mail. Everything in it is optional; the question's own words are always searched too.
+ * holds no mail. Everything in it is optional; `select` says when the question's own words are searched too.
  */
 export type SearchPlan = { 
 /**
@@ -409,7 +680,24 @@ from: string,
 /**
  * Days, as YYYY-MM-DD, when the question names a time.
  */
-after: string, before: string, };
+after: string, before: string, 
+/**
+ * What to do with the messages found. Only "answer" and "extract" send mail to the model.
+ */
+operation: "answer" | "list" | "count" | "latest" | "extract", 
+/**
+ * A recipient the question names.
+ */
+to: string, unread: boolean, flagged: boolean, hasAttachment: boolean, 
+/**
+ * Only the conversation of this message. Set by the interface, never by a model.
+ */
+messageId: number | null, 
+/**
+ * The user's earlier questions in this chat, newest last, at most four; never an answer.
+ * Set by the interface, never by a model.
+ */
+earlier: Array<string>, };
 
 export type Security = "tls" | "starttls" | "none";
 

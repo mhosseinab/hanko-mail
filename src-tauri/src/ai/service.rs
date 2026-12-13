@@ -3,13 +3,10 @@
 
 use rusqlite::Connection;
 
-use super::prompts::{plan_instruction, SearchPlan};
-use super::text::read_plan;
+use crate::db;
 use crate::error::{Error, Result};
-use crate::guard::Mask;
-use crate::model::AiRequest;
 use crate::state::AppState;
-use crate::{db, settings};
+use crate::settings;
 
 /// The keyring entry that holds the key of the user's model server.
 pub(super) const KEY_ENTRY: &str = "ai-api-key";
@@ -76,7 +73,7 @@ impl Config {
 
 /// The address requests go to. Plain http is accepted only for a server on this computer,
 /// since mail text and the key would otherwise cross the network unencrypted.
-pub(super) fn endpoint(server: &str) -> Result<reqwest::Url> {
+pub(crate) fn endpoint(server: &str) -> Result<reqwest::Url> {
     let wrong = || Error("Enter the server's address, such as https://api.example.com/v1.".into());
     let base = reqwest::Url::parse(server.trim()).map_err(|_| wrong())?;
     let local = matches!(base.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
@@ -99,6 +96,38 @@ pub(super) fn endpoint(server: &str) -> Result<reqwest::Url> {
 
 /// One request to the model server, and its answer.
 pub async fn chat(config: &Config, key: Option<&str>, system: &str, user: &str) -> Result<String> {
+    talk(config, key, system, user).await.map_err(|failed| failed.error)
+}
+
+/// A request that got no answer.
+pub(super) struct Failed {
+    pub(super) error: Error,
+    /// False when it is certain that nothing left this computer.
+    pub(super) left: bool,
+}
+
+/// The same, saying of a failed request whether its text may have left.
+pub(super) async fn talk(
+    config: &Config,
+    key: Option<&str>,
+    system: &str,
+    user: &str,
+) -> std::result::Result<String, Failed> {
+    let unsent = |error| Failed { error, left: false };
+    let request = request(config, key, system, user).map_err(unsent)?;
+    let response = request.send().await.map_err(|e| Failed {
+        left: !e.is_connect() && !e.is_builder(),
+        error: Error(format!("Could not reach the model server: {e}")),
+    })?;
+    read(response).await.map_err(|error| Failed { error, left: true })
+}
+
+fn request(
+    config: &Config,
+    key: Option<&str>,
+    system: &str,
+    user: &str,
+) -> Result<reqwest::RequestBuilder> {
     let url = endpoint(&config.server)?;
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(120))
@@ -116,10 +145,11 @@ pub async fn chat(config: &Config, key: Option<&str>, system: &str, user: &str) 
     if let Some(key) = key.filter(|key| !key.is_empty()) {
         request = request.bearer_auth(key);
     }
-    let response = request
-        .send()
-        .await
-        .map_err(|e| Error(format!("Could not reach the model server: {e}")))?;
+    Ok(request)
+}
+
+/// What the server answered: the model's text, or why there is none.
+async fn read(response: reqwest::Response) -> Result<String> {
     let status = response.status();
     let body = response.text().await?;
     let json: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
@@ -153,9 +183,9 @@ pub async fn chat(config: &Config, key: Option<&str>, system: &str, user: &str) 
 }
 
 /// A secret of the AI features from the system keyring, or None when it was never saved.
-pub(super) async fn secret(entry: &'static str) -> Result<Option<String>> {
+pub(crate) async fn secret(entry: impl AsRef<str> + Send + 'static) -> Result<Option<String>> {
     tokio::task::spawn_blocking(move || {
-        match keyring::Entry::new(crate::KEYRING_SERVICE, entry)
+        match keyring::Entry::new(crate::KEYRING_SERVICE, entry.as_ref())
             .and_then(|entry| entry.get_password())
         {
             Ok(key) => Ok(Some(key)),
@@ -169,9 +199,9 @@ pub(super) async fn secret(entry: &'static str) -> Result<Option<String>> {
 }
 
 /// Save a secret in the system keyring; an empty one removes it.
-pub(super) async fn keep_secret(entry: &'static str, value: String) -> Result<()> {
+pub(crate) async fn keep_secret(entry: impl AsRef<str> + Send + 'static, value: String) -> Result<()> {
     tokio::task::spawn_blocking(move || -> Result<()> {
-        let entry = keyring::Entry::new(crate::KEYRING_SERVICE, entry)?;
+        let entry = keyring::Entry::new(crate::KEYRING_SERVICE, entry.as_ref())?;
         match value.trim() {
             "" => match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -189,18 +219,9 @@ pub(super) async fn keep_secret(entry: &'static str, value: String) -> Result<()
     })
 }
 
-/// Runs a request to the model and says how long the answer took to arrive, in milliseconds.
-pub(super) async fn timed<T>(
-    work: impl std::future::Future<Output = Result<T>>,
-) -> Result<(T, i64)> {
-    let started = std::time::Instant::now();
-    let answer = work.await?;
-    Ok((answer, started.elapsed().as_millis() as i64))
-}
-
 /// Send one short question that holds no mail, to check the server, the key and the model.
 pub(super) async fn ping(state: &AppState) -> Result<String> {
-    let config = Config::load(&state.conn())?;
+    let config = Config::load(&db::lock(&state.reader))?;
     if let Some(missing) = config.missing() {
         return Err(Error(missing.into()));
     }
@@ -216,45 +237,4 @@ pub(super) async fn ping(state: &AppState) -> Result<String> {
         config.host(),
         config.model
     ))
-}
-
-/// Work out what to search for from a question alone: one request that holds the question
-/// and no mail. A model that answers something else gives an empty plan, and the question's
-/// own words are searched.
-pub(super) async fn plan(state: &AppState, question: String) -> Result<SearchPlan> {
-    let (config, mut mask) = {
-        let conn = state.conn();
-        let mut mask = Mask::default();
-        mask.add_names(db::known_names(&conn)?);
-        (Config::load(&conn)?, mask)
-    };
-    if !config.complete() {
-        return Err(Error(
-            "Switch the AI features on and choose a model in Settings, AI first.".into(),
-        ));
-    }
-    let system = plan_instruction();
-    let user = mask.hide(&format!(
-        "Today is {}.\nThe question: {}",
-        chrono::Local::now().format("%Y-%m-%d"),
-        question.trim()
-    ));
-    let (answer, took_ms) = timed(chat(
-        &config,
-        config.key().await?.as_deref(),
-        &system,
-        &user,
-    ))
-    .await?;
-    let listed = AiRequest {
-        kind: "search".into(),
-        subject: question.trim().chars().take(120).collect(),
-        host: config.host(),
-        result: "sent".into(),
-        took_ms: Some(took_ms),
-        model: config.listed_model(),
-        ..Default::default()
-    };
-    db::log_ai_request(&state.conn(), crate::now(), &listed, &user)?;
-    Ok(read_plan(&mask.show(&answer)))
 }

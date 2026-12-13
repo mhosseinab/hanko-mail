@@ -1,18 +1,18 @@
 //! Start-up, window events and the tray: everything that makes the program a desktop application.
 //! The command list stays in `lib.rs`; `builder` here holds the plugins, `setup` and the window handler.
 
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::Ordering::Relaxed;
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
-use tokio::sync::Notify;
 
 use crate::commands::messages::opened_attachments_dir;
+use crate::events::Events;
 use crate::model::Account;
 use crate::outbox::outbox_worker;
 use crate::state::AppState;
 use crate::sync_loop::spawn_account;
-use crate::{autostart, database_key, db, network, now, settings, store};
+use crate::{autostart, database_key, db, meaning, network, now, settings, store};
 
 static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
@@ -159,8 +159,9 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = prepare_data_dir(app)?;
-            let (conn, accounts) = open_database(app, &dir)?;
-            manage_state(app, conn);
+            let (state, accounts) = open_database(app, &dir)?;
+            state.meaning.open(&dir);
+            app.manage(state);
             show_tray_and_window(app);
             start_background_tasks(app, accounts);
             Ok(())
@@ -170,15 +171,16 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             let tauri::WindowEvent::CloseRequested { api, .. } = event else { return };
             let app = window.app_handle();
             let state = app.state::<AppState>();
-            let conn = state.conn();
-            let wanted = settings::close_to_tray_on(&conn).unwrap_or(true);
-            if !wanted || !state.tray.load(std::sync::atomic::Ordering::Relaxed) {
+            if !state.close_to_tray.load(Relaxed) || !state.tray.load(Relaxed) {
                 return;
             }
             api.prevent_close();
             let _ = window.hide();
-            if !settings::tray_hint_shown(&conn).unwrap_or(false) {
-                let _ = settings::set_tray_hint_shown(&conn);
+            if !state.tray_hint_shown.swap(true, Relaxed) {
+                let remembering = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = remembering.state::<AppState>().write(|conn| settings::set_tray_hint_shown(conn)).await;
+                });
                 let _ = app.notification().builder().title("HankoMail is still running").body("It stays in the tray to tell you about new mail. Use the tray icon to open it or quit.").show();
             }
         })
@@ -214,10 +216,12 @@ fn prepare_data_dir(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std:
 fn open_database(
     app: &tauri::App,
     dir: &std::path::Path,
-) -> Result<(rusqlite::Connection, Vec<Account>), Box<dyn std::error::Error>> {
+) -> Result<(AppState, Vec<Account>), Box<dyn std::error::Error>> {
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     let database = dir.join(DATABASE);
-    let conn = store::open(&database, &database_key(&database)?)?;
+    let key = database_key(&database)?;
+    let conn = store::open(&database, &key)?;
+    store::move_log_aside(&conn, &database, &key)?;
     // Paths of files once chosen for attaching are a history of the user's files: keep them only while needed.
     let _ = db::forget_old_picks(&conn, now());
     let accounts = db::list_accounts(&conn).map_err(|e| e.0)?;
@@ -226,24 +230,12 @@ fn open_database(
         app.handle(),
         settings::start_at_login_on(&conn).unwrap_or(true),
     );
-    Ok((conn, accounts))
-}
-
-fn manage_state(app: &tauri::App, conn: rusqlite::Connection) {
-    app.manage(AppState {
-        db: Arc::new(Mutex::new(conn)),
-        interactive: Default::default(),
-        wakers: Default::default(),
-        retries: Default::default(),
-        outbox_wake: Notify::new(),
-        tray: Default::default(),
-        update: Default::default(),
-        tokens: Default::default(),
-        graph_tokens: Default::default(),
-        sign_ins: Default::default(),
-        renewals: Default::default(),
-        credentials: Default::default(),
-    });
+    let close_to_tray = settings::close_to_tray_on(&conn).unwrap_or(true);
+    let tray_hint_shown = settings::tray_hint_shown(&conn).unwrap_or(false);
+    let state = AppState::with_reader(conn, store::open_reader(&database, &key)?);
+    state.close_to_tray.store(close_to_tray, Relaxed);
+    state.tray_hint_shown.store(tray_hint_shown, Relaxed);
+    Ok((state, accounts))
 }
 
 fn show_tray_and_window(app: &tauri::App) {
@@ -277,6 +269,19 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
             handle.state::<AppState>().interactive.lock().await.clear()
         });
     }));
+    let files = app.state::<AppState>().files.clone();
+    let db = app.state::<AppState>().db.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = files.classify(&db).await {
+            eprintln!("The attached files of older mail could not be looked at: {}", e.0);
+        }
+        files.run(db).await;
+    });
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let events = Events::new(&handle);
+        meaning::work(&handle.state::<AppState>(), |status| events.meaning_progress(status)).await;
+    });
     for account in accounts {
         spawn_account(app.handle().clone(), account.id);
     }

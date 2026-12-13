@@ -447,6 +447,20 @@ fn files<'a>(msg: &'a Message<'a>, html: Option<&str>) -> Vec<&'a MessagePart<'a
         .collect()
 }
 
+fn meta_of(part: &MessagePart) -> AttachmentMeta {
+    AttachmentMeta {
+        name: part.attachment_name().unwrap_or("attachment").to_string(),
+        mime_type: part
+            .content_type()
+            .map(|c| match &c.c_subtype {
+                Some(sub) => format!("{}/{}", c.c_type, sub),
+                None => c.c_type.to_string(),
+            })
+            .unwrap_or_else(|| "application/octet-stream".to_string()),
+        size: part.len() as i64,
+    }
+}
+
 pub fn parse_body(raw: &[u8]) -> Body {
     let Some(msg) = MessageParser::default().parse(raw) else {
         return Body::default();
@@ -454,17 +468,7 @@ pub fn parse_body(raw: &[u8]) -> Body {
     let mut html = shown_html(&msg);
     let attachments = files(&msg, html.as_deref())
         .into_iter()
-        .map(|part| AttachmentMeta {
-            name: part.attachment_name().unwrap_or("attachment").to_string(),
-            mime_type: part
-                .content_type()
-                .map(|c| match &c.c_subtype {
-                    Some(sub) => format!("{}/{}", c.c_type, sub),
-                    None => c.c_type.to_string(),
-                })
-                .unwrap_or_else(|| "application/octet-stream".to_string()),
-            size: part.len() as i64,
-        })
+        .map(meta_of)
         .collect();
     // Pictures that travel inside the message (logos, signature images) are put
     // into the HTML itself, so they show without any network request.
@@ -498,6 +502,19 @@ pub fn attachment_bytes(raw: &[u8], index: usize) -> Option<Vec<u8>> {
     let msg = MessageParser::default().parse(raw)?;
     let part = *files(&msg, shown_html(&msg).as_deref()).get(index)?;
     Some(part.contents().to_vec())
+}
+
+/// The decoded bytes of the files that `wanted` picks by their place and description.
+pub fn attached_files(raw: &[u8], wanted: impl Fn(usize, &AttachmentMeta) -> bool) -> Vec<(usize, Vec<u8>)> {
+    let Some(msg) = MessageParser::default().parse(raw) else {
+        return Vec::new();
+    };
+    files(&msg, shown_html(&msg).as_deref())
+        .into_iter()
+        .enumerate()
+        .filter(|(index, part)| wanted(*index, &meta_of(part)))
+        .map(|(index, part)| (index, part.contents().to_vec()))
+        .collect()
 }
 
 /// The `index`-th file of a message as (file name, content type, bytes), for sending it on.

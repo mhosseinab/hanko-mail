@@ -7,7 +7,7 @@ import { currentFolder, OUTBOX, useApp } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
 import { HeaderTools } from "./HeaderTools";
-import { entries, initialsOf, timeOf } from "./rows";
+import { entries, inFile, initialsOf, timeOf } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
@@ -51,6 +51,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
             time={timeOf(m, now)}
             subject={m.subject || "(no subject)"}
             snippet={m.preview}
+            file={inFile(m.matchedFile)}
             attachment={m.hasAttachment}
             flagged={m.flagged}
             state={m.unread ? "unread" : "read"}

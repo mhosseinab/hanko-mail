@@ -1,17 +1,20 @@
 // AI in the sample backend. There is no model: requests are answered with the
 // text the design draws (frames 02, 04, 05 and 09), so every AI screen can be seen.
-import { neverSendList } from "../../lib/ai";
 import type { Backend } from "../index";
-import type { AiAnswer, AiRequestInput, AiSent, MessageSummary } from "../../types";
+import type { AiAnswer, AiRequestInput, AiSource } from "../../types";
+import { previewAsk, runAsk, ask } from "./ask";
+import { plainAnswer } from "./askAnswer";
+import { neverSent } from "./askFind";
 import { messages } from "./data";
-import { find, named, settings } from "./state";
+import { sourceOf } from "./files";
+import { host, log, sent, think } from "./history";
+import { find, settings } from "./state";
 
 type AiApi = Pick<
   Backend,
-  | "aiStatus" | "aiSetKey" | "aiTest" | "aiPlan" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
+  | "aiStatus" | "aiSetKey" | "aiTest" | "aiPlan" | "aiSearch" | "aiStop" | "aiReadAllPreview" | "aiReadAll" | "onAiProgress" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
 >;
 
-const sent: AiSent[] = [];
 const summaries = new Map<number, AiAnswer>();
 const notes = new Map<string, string[]>([
   ["you", ["Keep replies concise and friendly. Use British English.", "I prefer to suggest a clear next step."]],
@@ -27,46 +30,25 @@ const change = (address: string, list: string[]) => {
   else notes.delete(address);
 };
 
-const host = () => {
-  try {
-    return new URL(settings.get("ai_server") ?? "").hostname;
-  } catch {
-    return "";
-  }
-};
-
 /** The design's answers. "[n]" marks a source. */
-const CANNED: Record<AiRequestInput["kind"], string> = {
+const CANNED: Record<Exclude<AiRequestInput["kind"], "ask">, string> = {
   summary: "Your sign-off is due Friday at 15:00. [1]\nTheo approved the release notes. [2]\nYou planned to review on Friday morning. [3]",
   reply: "Hi Lena,\n\nI’ll review the three open items on Friday morning and send my sign-off before 15:00.\n\nThanks,\nAlex",
   draft: "Subject: Launch checklist\n\nHi Lena,\n\nI’ll review the three open items on Friday morning.\n\nThanks,\nAlex",
   rewrite: "Hi Lena,\n\nI’ll review the three open items on Friday morning and send my sign-off before 15:00.\n\nThanks,\nAlex",
-  ask: "Your next steps\n\nReview the three open checklist items, then send Lena your sign-off by Friday at 15:00. [1]\n\nTheo has already approved the release notes. [2]",
 };
 
-/** The two messages the design's answer cites: Lena's checklist, then Theo's approval. */
-const askSources = (): MessageSummary[] =>
-  ["Launch checklist — final review", "Release notes are approved"].map((s) => named(messages.find((m) => m.subject === s)!));
-
-/** How long the sample model "thinks": none on the design screens that draw its answers (Ask Hanko, rewrite). */
-const WAIT = typeof location !== "undefined" && ["ask", "rewrite"].includes(new URLSearchParams(location.search).get("screen") ?? "") ? 0 : 600;
-
 /** Lena's conversation in the order a summary cites it: her message, Theo's reply, then Alex's. */
-const launchThread = (): MessageSummary[] =>
-  (["Lena Meyer", "Theo Grant", "Alex Morgan"] as const).map((who) => named(messages.find((m) => m.fromName === who && /launch checklist — final review/i.test(m.subject))!));
+const launchThread = (): AiSource[] =>
+  (["Lena Meyer", "Theo Grant", "Alex Morgan"] as const).map((who) => sourceOf(messages.find((m) => m.fromName === who && /launch checklist — final review/i.test(m.subject))!));
 
 /** The sample version of the engine's rules: the never-send list and the interface's warning. */
-function prepare(request: AiRequestInput): { subject: string; text: string; held: string | null; sources?: MessageSummary[] } {
+function prepare(request: Exclude<AiRequestInput, { kind: "ask" }>): { subject: string; text: string; held: string | null; sources?: AiSource[] } {
   if (request.kind === "draft") return { subject: request.note, text: `The writer's note: ${request.note}\nTo: ${request.to.replace(/[^\s<>]+@[^\s<>]+/g, "[EMAIL_1]")}`, held: null };
-  if (request.kind === "ask") return { subject: request.question, text: `The question: ${request.question}`, held: null, sources: askSources() };
   if (request.kind === "rewrite") return { subject: request.instruction, text: `The instruction: ${request.instruction}\n\nThe text:\n\n${request.text}`, held: null };
   const m = find(request.messageId);
   if (!m) return { subject: "", text: "", held: "This message is no longer here." };
-  const domain = m.fromAddress.split("@")[1] ?? "";
-  const listed = neverSendList(settings.get("ai_never_send")).find(
-    (n) => (n.kind === "sender" && n.value === m.fromAddress.toLowerCase()) || (n.kind === "domain" && (domain === n.value || domain.endsWith(`.${n.value}`))) || (n.kind === "folder" && n.value === m.folderId) || (n.kind === "account" && n.value === m.accountId),
-  );
-  const held = listed ? `${listed.kind === "sender" || listed.kind === "domain" ? listed.value : listed.kind === "folder" ? "This folder" : "This account"} is on your never-send list, so AI features are disabled.` : request.warned ? "This message carries a warning, so AI features are disabled." : null;
+  const held = neverSent(m) ?? (request.warned ? "This message carries a warning, so AI features are disabled." : null);
   // Lena's conversation, as the engine condenses a thread for a summary.
   if (request.kind === "summary" && m.subject === "Launch checklist — final review")
     return { subject: m.subject, text: "[Person 1]: Please review the three open items and send your sign-off by Friday at 15:00.\n\n[Person 2]: Release notes are approved.\n\n[You]: I can review the remaining items on Friday morning.", held, sources: launchThread() };
@@ -75,12 +57,6 @@ function prepare(request: AiRequestInput): { subject: string; text: string; held
   return { subject: m.subject, text: `${note}From: [Person 1]\nSubject: ${m.subject}\n\n${body}`, held };
 }
 
-const log = (kind: AiSent["request"]["kind"], subject: string, text: string, held: string | null) => {
-  const id = sent.length + 1;
-  sent.push({ request: { id, at: Math.floor(Date.now() / 1000), kind, subject, host: held ? "" : host(), result: held ? "held" : "sent", reason: held ?? "", tookMs: held ? null : 600, model: "" }, text: held ? "" : text });
-  return id;
-};
-
 export const ai: AiApi = {
   aiStatus: async () => ({ configured: !!settings.get("ai_server") && !!settings.get("ai_model"), host: host(), hasKey: settings.has("ai_key") }),
   aiSetKey: async (key) => {
@@ -88,11 +64,9 @@ export const ai: AiApi = {
     else settings.delete("ai_key");
   },
   aiTest: async () => `${host() || "The sample server"} answered with the model ${settings.get("ai_model") ?? ""}.`,
-  aiPlan: async (question) => {
-    log("search", question, `The question: ${question}`, null);
-    return { words: question.toLowerCase().split(/\W+/).filter((w) => w.length > 3), from: "", after: "", before: "" };
-  },
+  ...ask,
   aiPreview: async (request) => {
+    if (request.kind === "ask") return previewAsk(request.question, request.plan);
     const { text, held } = prepare(request);
     const hidden = [
       ...(text.includes("[Person 1]") ? [{ placeholder: "[Person 1]", value: "Lena Meyer" }] : []),
@@ -100,15 +74,16 @@ export const ai: AiApi = {
     ];
     return { host: host(), instruction: "Summarise the conversation for the reader.", text: held ? "" : text, hidden, held };
   },
-  aiRun: async (request, edited) => {
+  aiRun: async (request, edited, token) => {
+    if (request.kind === "ask") return runAsk(request.question, request.plan, edited, token);
     const { subject, text, held, sources = [] } = prepare(request);
-    const requestId = log(request.kind, subject, edited ?? text, held);
-    if (held) return { text: "", subject: null, requestId, held, sources: [], remembered: [], forgotten: [], tookMs: null };
-    await new Promise((done) => setTimeout(done, WAIT)); // long enough to see the waiting state
+    const requestId = log(request.kind, subject, edited ?? text, held, null);
+    if (held) return { ...plainAnswer("", requestId), held, tookMs: null, requests: 0 };
+    await think(requestId, token);
     const canned = CANNED[request.kind];
     const [first, ...rest] = canned.split("\n\n");
     const answer: AiAnswer =
-      request.kind === "draft" ? { text: rest.join("\n\n"), subject: first.replace("Subject: ", ""), requestId, held: null, sources: [], remembered: [], forgotten: [], tookMs: 600 } : { text: canned, subject: null, requestId, held: null, sources, remembered: [], forgotten: [], tookMs: 600 };
+      request.kind === "draft" ? { ...plainAnswer(rest.join("\n\n"), requestId), subject: first.replace("Subject: ", "") } : { ...plainAnswer(canned, requestId), sources, read: sources.length, matching: sources.length };
     if (request.kind === "summary") summaries.set(request.messageId, answer);
     return answer;
   },

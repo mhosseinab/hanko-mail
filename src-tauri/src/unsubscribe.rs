@@ -159,11 +159,11 @@ pub async fn by_link(url: String) -> Result<String> {
 }
 
 /// Queue the unsubscribe mail ("mailed").
-pub fn by_mail(state: &AppState, account_id: i64, mailto: String) -> Result<String> {
+pub async fn by_mail(state: &AppState, account_id: i64, mailto: String) -> Result<String> {
     let (to, subject, body) = unsubscribe_mail(&mailto).ok_or(Error(
         "The unsubscribe address in this message is not valid.".into(),
     ))?;
-    let (address, display_name, _) = db::account_identity(&state.conn(), account_id)?;
+    let (address, display_name, _) = state.read(move |conn| db::account_identity(conn, account_id)).await?;
     let built = smtp::build(&smtp::Outgoing {
         from_name: display_name,
         from_address: address,
@@ -172,16 +172,9 @@ pub fn by_mail(state: &AppState, account_id: i64, mailto: String) -> Result<Stri
         html: format!("<p>{}</p>", body.replace('&', "&amp;").replace('<', "&lt;")),
         ..Default::default()
     })?;
-    db::queue_outgoing(
-        &state.conn(),
-        account_id,
-        &built.raw,
-        &built.mail_from,
-        &built.recipients,
-        &to,
-        &subject,
-        now(),
-    )?;
+    state
+        .write(move |conn| db::queue_outgoing(conn, account_id, &built.raw, &built.mail_from, &built.recipients, &to, &subject, now()))
+        .await?;
     state.outbox_wake.notify_one();
     Ok("mailed".into())
 }

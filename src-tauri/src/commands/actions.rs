@@ -19,14 +19,27 @@ use crate::{actions, blocked, model, now, settings, sync};
 /// moves to Junk now, and new mail from them goes there as it arrives.
 /// Returns ids that `undo_moves` accepts for a few seconds (for the moves, not the block).
 #[tauri::command]
-pub fn block_sender(
+pub async fn block_sender(
     app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
     whole_domain: bool,
 ) -> Result<Vec<i64>> {
+    let (accounts, ops) = state.write_in_turns(move |db| block_and_move(db, id, whole_domain)).await?;
+    Events::new(&app).mail_changed(0);
+    wake_after_undo(&app, accounts);
+    Ok(ops)
+}
+
+/// When the moves can no longer be undone, the servers are told of them.
+fn wake_after_undo(app: &AppHandle, accounts: Vec<i64>) {
+    wake_later(app, accounts, Duration::from_secs(actions::UNDO_WINDOW as u64 + 1));
+}
+
+/// The accounts with mail of the sender, and what undoes each move.
+fn block_and_move(db: &Db, id: i64, whole_domain: bool) -> Result<(Vec<i64>, Vec<i64>)> {
     let ids = {
-        let conn = state.conn();
+        let conn = db::lock(db);
         let address: String = conn.query_row(
             "SELECT from_address FROM messages WHERE id = ?1",
             [id],
@@ -41,23 +54,17 @@ pub fn block_sender(
         }
         blocked::inbox_messages(&conn, &entry)?
     };
-    let accounts = accounts_of(&state.db, &ids);
+    let accounts = accounts_of(db, &ids);
     let mut ops = Vec::new();
     for id in &ids {
         // An account without a Junk folder keeps the message where it is.
         ops.extend(
-            actions::move_to_role(&state.db, *id, "junk", now())
+            actions::move_to_role(db, *id, "junk", now())
                 .ok()
                 .flatten(),
         );
     }
-    Events::new(&app).mail_changed(0);
-    wake_later(
-        &app,
-        accounts,
-        Duration::from_secs(actions::UNDO_WINDOW as u64 + 1),
-    );
-    Ok(ops)
+    Ok((accounts, ops))
 }
 
 /// Change read, flagged or pinned. Applied locally first, then sent to the server.
@@ -70,11 +77,12 @@ pub async fn set_flags(
     flagged: Option<bool>,
     pinned: Option<bool>,
 ) -> Result<()> {
-    let location = {
-        let conn = state.conn();
-        db::set_local_flags(&conn, id, unread, flagged, pinned)?;
-        db::location(&conn, id)?
-    };
+    let location = state
+        .write(move |conn| {
+            db::set_local_flags(conn, id, unread, flagged, pinned)?;
+            db::location(conn, id)
+        })
+        .await?;
     // A message that is still being moved has no server copy to update yet, but lists still need refreshing.
     let Some(location) = location else {
         Events::new(&app).mail_changed(0);
@@ -103,7 +111,7 @@ pub async fn set_flags(
         if !sent {
             session = None;
             let payload = serde_json::json!({ "srcPath": location.folder_path, "uid": location.uid, "flag": flag, "on": on });
-            db::enqueue_op(&state.conn(), location.account_id, "flag", &payload, 0)?;
+            state.write(move |conn| db::enqueue_op(conn, location.account_id, "flag", &payload, 0)).await?;
         }
     }
     if let Some(session) = session {
@@ -143,78 +151,83 @@ pub fn accounts_of(db: &Db, ids: &[i64]) -> Vec<i64> {
 /// Move messages to a folder (by id) or to a role such as "archive".
 /// Returns ids that `undo_moves` accepts for a few seconds.
 #[tauri::command]
-pub fn move_messages(
+pub async fn move_messages(
     app: AppHandle,
     state: State<'_, AppState>,
     ids: Vec<i64>,
     folder_id: Option<i64>,
     role: Option<String>,
 ) -> Result<Vec<i64>> {
-    let accounts = accounts_of(&state.db, &ids);
-    let mut ops = Vec::new();
-    for id in &ids {
-        let op = match (folder_id, &role) {
-            (Some(folder), _) => actions::move_to_folder(&state.db, *id, folder, now())?,
-            (None, Some(role)) => actions::move_to_role(&state.db, *id, role, now())?,
-            (None, None) => return Err(Error("No destination folder given.".into())),
-        };
-        ops.extend(op);
-    }
-    for account in &accounts {
-        Events::new(&app).mail_changed(*account);
-    }
-    wake_later(
-        &app,
-        accounts,
-        Duration::from_secs(actions::UNDO_WINDOW as u64 + 1),
-    );
+    let moved = state.write_in_turns(move |db| {
+        let accounts = accounts_of(db, &ids);
+        let mut ops = Vec::new();
+        for id in &ids {
+            let op = match (folder_id, &role) {
+                (Some(folder), _) => actions::move_to_folder(db, *id, folder, now())?,
+                (None, Some(role)) => actions::move_to_role(db, *id, role, now())?,
+                (None, None) => return Err(Error("No destination folder given.".into())),
+            };
+            ops.extend(op);
+        }
+        Ok((accounts, ops))
+    });
+    let (accounts, ops) = moved.await?;
+    report_moves(&app, accounts);
     Ok(ops)
+}
+
+fn report_moves(app: &AppHandle, accounts: Vec<i64>) {
+    for account in &accounts {
+        Events::new(app).mail_changed(*account);
+    }
+    wake_after_undo(app, accounts);
 }
 
 /// Delete messages: to Deleted items, or permanently when already there.
 #[tauri::command]
-pub fn delete_messages(
+pub async fn delete_messages(
     app: AppHandle,
     state: State<'_, AppState>,
     ids: Vec<i64>,
 ) -> Result<Vec<i64>> {
-    let accounts = accounts_of(&state.db, &ids);
-    let mut ops = Vec::new();
-    for id in &ids {
-        ops.extend(actions::delete(&state.db, *id, now())?);
-    }
-    for account in &accounts {
-        Events::new(&app).mail_changed(*account);
-    }
-    wake_later(
-        &app,
-        accounts,
-        Duration::from_secs(actions::UNDO_WINDOW as u64 + 1),
-    );
+    let deleted = state.write_in_turns(move |db| {
+        let accounts = accounts_of(db, &ids);
+        let mut ops = Vec::new();
+        for id in &ids {
+            ops.extend(actions::delete(db, *id, now())?);
+        }
+        Ok((accounts, ops))
+    });
+    let (accounts, ops) = deleted.await?;
+    report_moves(&app, accounts);
     Ok(ops)
 }
 
 /// Undo moves that have not been sent to the server yet. Returns how many were undone.
 #[tauri::command]
-pub fn undo_moves(app: AppHandle, state: State<'_, AppState>, ops: Vec<i64>) -> Result<u32> {
-    let mut undone = 0;
-    for op in ops {
-        if actions::undo(&state.db, op)? {
-            undone += 1;
+pub async fn undo_moves(app: AppHandle, state: State<'_, AppState>, ops: Vec<i64>) -> Result<u32> {
+    let undoing = state.write_in_turns(move |db| {
+        let mut undone = 0;
+        for op in ops {
+            if actions::undo(db, op)? {
+                undone += 1;
+            }
         }
-    }
+        Ok(undone)
+    });
+    let undone = undoing.await?;
     Events::new(&app).mail_changed(0);
     Ok(undone)
 }
 
 #[tauri::command]
-pub fn set_categories(
+pub async fn set_categories(
     app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
     categories: Vec<String>,
 ) -> Result<()> {
-    if let Some(account_id) = actions::set_categories(&state.db, id, &categories)? {
+    if let Some(account_id) = state.write_in_turns(move |db| actions::set_categories(db, id, &categories)).await? {
         wake_account(&state, account_id);
     }
     Events::new(&app).mail_changed(0);
@@ -222,30 +235,30 @@ pub fn set_categories(
 }
 
 #[tauri::command]
-pub fn list_labels(state: State<'_, AppState>) -> Result<Vec<model::Label>> {
-    db::list_labels(&state.conn())
+pub async fn list_labels(state: State<'_, AppState>) -> Result<Vec<model::Label>> {
+    state.read(db::list_labels).await
 }
 
 #[tauri::command]
-pub fn create_label(
+pub async fn create_label(
     app: AppHandle,
     state: State<'_, AppState>,
     name: String,
     colour: String,
 ) -> Result<model::Label> {
-    let label = db::create_label(&state.conn(), &name, &colour)?;
+    let label = state.write(move |conn| db::create_label(conn, &name, &colour)).await?;
     Events::new(&app).mail_changed(0);
     Ok(label)
 }
 
 #[tauri::command]
-pub fn rename_label(
+pub async fn rename_label(
     app: AppHandle,
     state: State<'_, AppState>,
     from: String,
     to: String,
 ) -> Result<()> {
-    for account_id in actions::rename_label(&state.db, &from, &to)? {
+    for account_id in state.write_in_turns(move |db| actions::rename_label(db, &from, &to)).await? {
         wake_account(&state, account_id);
     }
     Events::new(&app).mail_changed(0);
@@ -253,50 +266,52 @@ pub fn rename_label(
 }
 
 #[tauri::command]
-pub fn set_label_colour(
+pub async fn set_label_colour(
     app: AppHandle,
     state: State<'_, AppState>,
     name: String,
     colour: String,
 ) -> Result<()> {
-    db::set_label_colour(&state.conn(), &name, &colour)?;
+    state.write(move |conn| db::set_label_colour(conn, &name, &colour)).await?;
     Events::new(&app).mail_changed(0);
     Ok(())
 }
 
 /// Hide a message until `until` (Unix seconds); None brings it back now.
 #[tauri::command]
-pub fn snooze(
+pub async fn snooze(
     app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
     until: Option<i64>,
 ) -> Result<()> {
-    db::set_snooze(&state.conn(), id, until)?;
+    state.write(move |conn| db::set_snooze(conn, id, until)).await?;
     Events::new(&app).mail_changed(0);
     Ok(())
 }
 
 /// Delete every message from the same sender in the same folder. Returns undo ids.
 #[tauri::command]
-pub fn sweep(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Vec<i64>> {
-    let ids = db::same_sender_in_folder(&state.conn(), id)?;
-    delete_messages(app, state, ids)
+pub async fn sweep(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Vec<i64>> {
+    let ids = state.read(move |conn| db::same_sender_in_folder(conn, id)).await?;
+    delete_messages(app, state, ids).await
 }
 
 /// Always show this sender in Focused (or Other), now and for future mail.
 #[tauri::command]
-pub fn set_sender_focus(
+pub async fn set_sender_focus(
     app: AppHandle,
     state: State<'_, AppState>,
     id: i64,
     focused: bool,
 ) -> Result<()> {
-    let conn = state.conn();
-    let address = db::set_sender_focus(&conn, id, focused)?;
-    let mut overrides = settings::focus_overrides(&conn)?;
-    overrides.insert(address.to_lowercase(), focused);
-    settings::set_focus_overrides(&conn, &overrides)?;
+    let setting = state.write(move |conn| {
+        let address = db::set_sender_focus(conn, id, focused)?;
+        let mut overrides = settings::focus_overrides(conn)?;
+        overrides.insert(address.to_lowercase(), focused);
+        settings::set_focus_overrides(conn, &overrides)
+    });
+    setting.await?;
     Events::new(&app).mail_changed(0);
     Ok(())
 }

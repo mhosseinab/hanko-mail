@@ -1,10 +1,12 @@
 // Reading and moving mail in the sample backend.
+import { parseQuery } from "../../lib/query";
 import { searchMessages } from "../../lib/search";
 import type { Backend } from "../index";
 import type { FolderRole, Label, MessageDetail } from "../../types";
 import { UNIFIED, type ListOnly, type ListSort, type ListSortBy } from "../api";
 import { folderId, folders, messages } from "./data";
 import { sampleSeconds, SAMPLE_NOW } from "./clock";
+import { fileText, matchedFile } from "./files";
 import { changed, find, named, settings } from "./state";
 
 type MailApi = Pick<
@@ -91,7 +93,7 @@ export const mail: MailApi = {
   listMessages: async (id, focused, limit, offset, only, sort, by) => narrowed(inFolder(id, focused, sort, by), only).slice(offset, offset + limit),
   listMessageIds: async (id, focused, only) => narrowed(inFolder(id, focused), only).map((m) => m.id),
   listPinned: async (id, focused) => (id < UNIFIED.inbox ? [] : inFolder(id, focused).filter((m) => m.pinned)),
-  search: async (query, filters) => searchMessages(messages, query, filters, SAMPLE_NOW).map(named),
+  search: async (query, filters) => searchMessages(messages, query, filters, SAMPLE_NOW, fileText).map((m) => ({ ...named(m), matchedFile: matchedFile(m, parseQuery(query).words) })),
   searchServer: async () => 0,
   getMessage: async (id) => {
     const m = find(id);

@@ -2,6 +2,7 @@
 import { backend, errorText } from "../backend";
 import type { MessageDetail, MessageSummary } from "../types";
 import type { ListOnly, ListSort, ListSortBy } from "../backend";
+import { answeredBy } from "./ai";
 import { currentFolder } from "./accounts";
 import { load, opened, prefetch } from "./cache";
 import { noFilters } from "./search";
@@ -113,11 +114,8 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       const request = ++listRequest;
       const { query, filters, answer } = get();
       // An answered question lists the messages the answer came from.
-      if (answer?.result && answer.question === query.trim()) {
-        // Newest first, as any search; the answer keeps its own numbering.
-        set({ items: [...answer.result.sources].sort((x, y) => y.date - x.date), pinned: [], hasMore: false });
-        return;
-      }
+      const answered = answer?.question === query.trim() ? answeredBy(answer) : null;
+      if (answered) return set({ items: answered, pinned: [], hasMore: false });
       if (query.trim()) {
         const items = await backend.search(query, filters);
         if (request === listRequest) set({ items, pinned: [], hasMore: false });

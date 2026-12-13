@@ -10,6 +10,7 @@ import { SourceDialog } from "../features/reading/SourceDialog";
 import { RequestReview } from "../features/ai/RequestReview";
 import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
+import { WorkSign } from "../features/folders/WorkSign";
 import { ListKeys } from "./ListKeys";
 import { detectPlatform } from "./platform";
 import { WindowControls, type Platform } from "../ui/WindowControls";
@@ -130,6 +131,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
           onWindow={windowAction}
           searchRef={search}
           compact={compact}
+          work={!wide && <WorkSign size={40} />}
         />
         )
       }

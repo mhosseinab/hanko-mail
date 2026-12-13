@@ -1,5 +1,7 @@
 //! Credentials and connections: the keyring, OAuth tokens and the two kinds of IMAP session.
 
+use rusqlite::Connection;
+
 use crate::db;
 use crate::error::{Error, Result};
 use crate::imap::{self, Session};
@@ -77,14 +79,17 @@ fn built_in(value: Option<&'static str>) -> Option<String> {
 }
 
 /// What HankoMail signs in to a provider with: the client ID entered in Settings, or else the built-in one.
-pub(crate) fn oauth_config(state: &AppState, provider: Provider) -> Result<oauth::Config> {
-    let conn = state.conn();
+pub(crate) async fn oauth_config(state: &AppState, provider: Provider) -> Result<oauth::Config> {
+    state.read(move |conn| provider_config(conn, provider)).await
+}
+
+fn provider_config(conn: &Connection, provider: Provider) -> Result<oauth::Config> {
     match provider {
         Provider::Google => {
-            let (id, secret) = match crate::settings::google_client_id(&conn)? {
+            let (id, secret) = match crate::settings::google_client_id(conn)? {
                 Some(id) => (
                     id,
-                    crate::settings::google_client_secret(&conn)?.unwrap_or_default(),
+                    crate::settings::google_client_secret(conn)?.unwrap_or_default(),
                 ),
                 // Google refuses a desktop client's code exchange without its secret. A build
                 // that got the ID but not the secret (a pull request from a fork, say) has no
@@ -98,7 +103,7 @@ pub(crate) fn oauth_config(state: &AppState, provider: Provider) -> Result<oauth
             Ok(oauth::Config::google(id, secret))
         }
         Provider::Microsoft => {
-            let id = crate::settings::microsoft_client_id(&conn)?
+            let id = crate::settings::microsoft_client_id(conn)?
                 .or_else(|| built_in(option_env!("HANKOMAIL_MICROSOFT_CLIENT_ID")))
                 .ok_or(Error("This copy of HankoMail has no Microsoft client ID. Enter one in Settings, under Accounts, first.".into()))?;
             Ok(oauth::Config::microsoft(id))
@@ -112,7 +117,7 @@ pub(crate) async fn account_secret(
     state: &AppState,
     account_id: i64,
 ) -> Result<(String, AccountSettings, Secret)> {
-    let (address, settings) = db::account_settings(&state.conn(), account_id)?;
+    let (address, settings) = state.read(move |conn| db::account_settings(conn, account_id)).await?;
     let Some(provider) = settings.provider() else {
         let stored = load_password(address.clone()).await?;
         return Ok((address, settings, Secret::Password(stored)));
@@ -123,7 +128,7 @@ pub(crate) async fn account_secret(
 
 /// A Microsoft Graph token for an Outlook account's categories.
 pub(crate) async fn graph_secret(state: &AppState, account_id: i64) -> Result<String> {
-    let (address, _) = db::account_settings(&state.conn(), account_id)?;
+    let (address, _) = state.read(move |conn| db::account_settings(conn, account_id)).await?;
     renewed_token(state, account_id, &address, Provider::Microsoft, true).await
 }
 
@@ -166,7 +171,7 @@ async fn renewed_token(
     }
     let stored = load_password(address.to_string()).await?;
     // For these accounts the keyring holds the refresh token.
-    let config = oauth_config(state, provider)?;
+    let config = oauth_config(state, provider).await?;
     let tokens = if graph {
         oauth::graph_token(&config, &stored).await?
     } else {
@@ -176,7 +181,7 @@ async fn renewed_token(
         // The account may have been removed while the provider was answering. Its token
         // must not come back into the keyring then: removal waits for this lock too.
         let _saving = state.credentials.lock().await;
-        if !db::account_exists(&state.conn(), account_id)? {
+        if !state.read(move |conn| db::account_exists(conn, account_id)).await? {
             return Err(Error("This account was removed.".into()));
         }
         // Microsoft replaces the refresh token each time it is used. Keep the new one.

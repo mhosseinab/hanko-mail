@@ -2,7 +2,9 @@
 // frames (frame 01 inbox, the Lena Meyer thread, frame 26 outbox, frame 27
 // newsletter). Exactly what the design shows, so a screen can be laid over it.
 import type { Account, Folder, FolderRole, MessageDetail, OutboxItem } from "../../types";
+import { ASK_MAIL } from "./askMail";
 import { at, sampleSeconds } from "./clock";
+import { FILE_MAIL } from "./fileMail";
 import { NEWSLETTER_HTML } from "./newsletter";
 
 export const PERSONAL = 1;
@@ -27,7 +29,7 @@ export const folders: BareFolder[] = accounts.flatMap((a) => roles.map(([role, n
 
 export const folderId = (accountId: number, role: FolderRole) => folders.find((f) => f.accountId === accountId && f.role === role)!.id;
 
-interface Seed {
+export interface Seed {
   from: string;
   address: string;
   subject: string;
@@ -77,7 +79,7 @@ export function make(s: Seed): MessageDetail {
     toAddresses: "Alex Morgan <alex@northstar.example>",
     ccAddresses: "",
     hasAttachment: (s.files ?? []).length > 0,
-    attachments: (s.files ?? []).map(([name, size]) => ({ name, size, mimeType: "application/pdf" })),
+    attachments: (s.files ?? []).map(([name, size]) => ({ name, size, mimeType: name.endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf" })),
   };
 }
 
@@ -159,6 +161,9 @@ const many = Number(typeof location === "undefined" ? 0 : (new URLSearchParams(l
 for (let i = 0; i < many; i++) {
   messages.push(make({ from: `Sender ${i}`, address: `sender${i}@example.com`, subject: `Older message ${i}`, preview: "An older message.", body: ["An older message."], date: at(3, 9, 0) - i * 60, account: PERSONAL, unread: i % 3 === 0 }));
 }
+
+// Last, so the ids of the mail above stay as they are.
+messages.push(...[...ASK_MAIL, ...FILE_MAIL].map(make));
 
 /** The outbox: empty, as frame 01 draws no Outbox in the navigation. The outbox screen adds OUTBOX_FRAME. */
 export const outbox: OutboxItem[] = [];

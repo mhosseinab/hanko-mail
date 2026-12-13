@@ -8,11 +8,32 @@
 //! masked. Every request, sent or held back, is listed in `ai_requests` with the exact
 //! text that left, so the user can read it.
 
+mod amount;
+mod answer;
 mod ask;
+#[cfg(test)]
+mod benchmark;
+mod checks;
 mod commands;
+#[cfg(test)]
+mod evaluation;
+mod extract;
+mod facts;
+#[cfg(test)]
+mod fake_model;
 mod memory;
+mod pages;
+#[cfg(test)]
+mod nearness;
+mod period;
 mod prompts;
+mod rank;
+mod read_all;
+mod run;
+mod select;
+mod source;
 mod service;
+mod stop;
 mod text;
 mod write;
 
@@ -20,16 +41,18 @@ mod write;
 pub use commands::*;
 pub use memory::{keep_note, Remembered, ABOUT_YOU};
 pub use prompts::{prepare, Request, SearchPlan};
+pub(crate) use source::held_back;
 pub use service::{chat, Config};
+pub(crate) use service::{endpoint, keep_secret, secret};
+pub use stop::Calls;
+pub(crate) use text::{day_end, day_start};
 
 // What the tests below reach through `super::*`.
 #[cfg(test)]
 use {
     crate::db,
-    memory::{notes_on, remember},
-    prompts::Written,
+    memory::remember,
     rusqlite::Connection,
-    service::endpoint,
     text::{clip, keywords, passage, read_plan, read_rewrite, read_written, split_subject},
 };
 
@@ -505,7 +528,8 @@ mod tests {
                 words: vec!["payout".into(), "Auszahlung".into(), "transfer".into()],
                 from: "Stripe".into(),
                 after: "2026-11-01".into(),
-                before: String::new()
+                before: String::new(),
+                ..Default::default()
             }
         );
         assert_eq!(read_plan("Sure! Here is the search:\n```json\n{\"words\": [\"receipts\"]}\n```\nHope it helps.").words, ["receipts"]);

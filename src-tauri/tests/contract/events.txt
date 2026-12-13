@@ -1,4 +1,7 @@
+ai-progress
+files-progress
 mail-changed
+meaning-progress
 outbox-changed
 send-failed
 sent-copy-failed

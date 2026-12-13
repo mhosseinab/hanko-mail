@@ -11,14 +11,14 @@ use crate::state::AppState;
 use crate::sync_loop::wake_account;
 
 #[tauri::command]
-pub fn list_folders(state: State<'_, AppState>) -> Result<Vec<Folder>> {
-    db::list_folders(&state.conn())
+pub async fn list_folders(state: State<'_, AppState>) -> Result<Vec<Folder>> {
+    state.read(db::list_folders).await
 }
 
 /// Mark every message of a folder as read; -1 means the inboxes of all accounts.
 #[tauri::command]
-pub fn mark_folder_read(app: AppHandle, state: State<'_, AppState>, folder_id: i64) -> Result<()> {
-    let accounts = db::mark_folder_read(&state.conn(), folder_id)?;
+pub async fn mark_folder_read(app: AppHandle, state: State<'_, AppState>, folder_id: i64) -> Result<()> {
+    let accounts = state.write(move |conn| db::mark_folder_read(conn, folder_id)).await?;
     for account in accounts {
         wake_account(&state, account);
     }
@@ -28,13 +28,13 @@ pub fn mark_folder_read(app: AppHandle, state: State<'_, AppState>, folder_id: i
 
 /// Show a folder under Favorites, or stop showing it there.
 #[tauri::command]
-pub fn set_favorite(
+pub async fn set_favorite(
     app: AppHandle,
     state: State<'_, AppState>,
     folder_id: i64,
     favorite: bool,
 ) -> Result<()> {
-    db::set_favorite(&state.conn(), folder_id, favorite)?;
+    state.write(move |conn| db::set_favorite(conn, folder_id, favorite)).await?;
     Events::new(&app).mail_changed(0);
     Ok(())
 }

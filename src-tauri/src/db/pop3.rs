@@ -7,9 +7,9 @@ use std::io::{Read, Write};
 use flate2::{read::ZlibDecoder, write::ZlibEncoder, Compression};
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::{insert_message, upsert_folder, write_body, NewMessage};
+use super::{insert_message, upsert_folder, write_body, NewMessage, Turns};
 use crate::error::Result;
-use crate::parse::{parse_body, parse_header, Header};
+use crate::parse::{parse_body, parse_header, Body, Header};
 
 /// A POP3 server has one mailbox and no folders: the account's folders live here only.
 pub fn add_pop3_folders(conn: &Connection, account_id: i64) -> Result<()> {
@@ -36,8 +36,8 @@ pub fn known_pop3_uids(conn: &Connection, account_id: i64) -> Result<HashSet<Str
 
 /// Store one downloaded message in a folder: header, text and original, all or nothing.
 /// `header` is the one parsed from `raw`, with the Focused choice already applied.
-pub fn store_pop3_download(
-    conn: &mut Connection,
+pub fn store_pop3_download<'a>(
+    db: impl Into<Turns<'a>>,
     account_id: i64,
     folder_id: i64,
     uid: &str,
@@ -46,12 +46,12 @@ pub fn store_pop3_download(
     received: i64,
 ) -> Result<i64> {
     let kept = Kept { account_id, folder_id, uid: Some(uid), unread: true, on_server: true };
-    store_original(conn, &kept, raw, header, received)
+    store_original(db.into(), &kept, raw, header, received)
 }
 
 /// File a sent message in this account's own Sent folder: POP3 has no server folders.
-pub fn store_sent_copy(
-    conn: &mut Connection,
+pub fn store_sent_copy<'a>(
+    db: impl Into<Turns<'a>>,
     account_id: i64,
     folder_id: i64,
     raw: &[u8],
@@ -59,7 +59,7 @@ pub fn store_sent_copy(
 ) -> Result<i64> {
     // Kept under an id the server never lists, so never downloaded or deleted there.
     let kept = Kept { account_id, folder_id, uid: None, unread: false, on_server: false };
-    store_original(conn, &kept, raw, &parse_header(raw), sent)
+    store_original(db.into(), &kept, raw, &parse_header(raw), sent)
 }
 
 struct Kept<'a> {
@@ -71,9 +71,17 @@ struct Kept<'a> {
     on_server: bool,
 }
 
-fn store_original(conn: &mut Connection, k: &Kept, raw: &[u8], header: &Header, date: i64) -> Result<i64> {
+/// The message is parsed and packed before the database is taken: a large one takes a while.
+fn store_original(db: Turns, k: &Kept, raw: &[u8], header: &Header, date: i64) -> Result<i64> {
     let body = parse_body(raw);
-    let tx = conn.transaction()?;
+    let mut packed = ZlibEncoder::new(Vec::new(), Compression::default());
+    packed.write_all(raw)?;
+    let packed = packed.finish()?;
+    db.turn(|conn| write_original(conn, k, (&packed, raw.len()), &body, header, date))
+}
+
+fn write_original(conn: &Connection, k: &Kept, (packed, size): (&[u8], usize), body: &Body, header: &Header, date: i64) -> Result<i64> {
+    let tx = conn.unchecked_transaction()?;
     let id = insert_message(
         &tx,
         &NewMessage {
@@ -82,31 +90,26 @@ fn store_original(conn: &mut Connection, k: &Kept, raw: &[u8], header: &Header, 
             uid: None,
             header,
             fallback_date: date,
-            size: raw.len() as u32,
+            size: size as u32,
             unread: k.unread,
             flagged: false,
         },
     )?;
-    write_body(&tx, id, &body)?;
-    let mut packed = ZlibEncoder::new(Vec::new(), Compression::default());
-    packed.write_all(raw)?;
+    write_body(&tx, id, body)?;
     tx.execute(
         "INSERT INTO pop3_messages (account_id, uid, message_id, raw, on_server) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![k.account_id, k.uid.map_or(format!("sent:{id}"), str::to_string), id, packed.finish()?, k.on_server],
+        params![k.account_id, k.uid.map_or(format!("sent:{id}"), str::to_string), id, packed, k.on_server],
     )?;
     tx.commit()?;
     Ok(id)
 }
 
 /// The original of a downloaded message, as the server sent it.
-pub fn pop3_original(conn: &Connection, message_id: i64) -> Result<Option<Vec<u8>>> {
-    let packed: Option<Vec<u8>> = conn
-        .query_row(
-            "SELECT raw FROM pop3_messages WHERE message_id = ?1 AND raw IS NOT NULL",
-            [message_id],
-            |r| r.get(0),
-        )
-        .optional()?;
+pub fn pop3_original<'a>(db: impl Into<Turns<'a>>, message_id: i64) -> Result<Option<Vec<u8>>> {
+    let packed: Option<Vec<u8>> = db.into().turn(|conn| {
+        let sql = "SELECT raw FROM pop3_messages WHERE message_id = ?1 AND raw IS NOT NULL";
+        Ok(conn.query_row(sql, [message_id], |r| r.get(0)).optional()?)
+    })?;
     let Some(packed) = packed else { return Ok(None) };
     let mut raw = Vec::new();
     ZlibDecoder::new(&packed[..]).read_to_end(&mut raw)?;
@@ -154,17 +157,18 @@ pub fn mark_first_round_done(conn: &Connection, account_id: i64) -> Result<()> {
 /// Record that the server no longer has these messages (deleted, or no longer listed).
 /// Rows for messages gone from here too are dropped; they will not come back.
 pub fn mark_off_server(conn: &Connection, account_id: i64, uids: &[String]) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
     for uid in uids {
-        conn.execute(
+        tx.execute(
             "UPDATE pop3_messages SET on_server = 0 WHERE account_id = ?1 AND uid = ?2",
             params![account_id, uid],
         )?;
     }
-    conn.execute(
+    tx.execute(
         "DELETE FROM pop3_messages WHERE account_id = ?1 AND on_server = 0 AND message_id IS NULL",
         [account_id],
     )?;
-    Ok(())
+    Ok(tx.commit()?)
 }
 
 #[cfg(test)]
@@ -299,5 +303,17 @@ mod tests {
         mark_first_round_done(&conn, 1).unwrap();
         mark_first_round_done(&conn, 1).unwrap();
         assert!(first_round_done(&conn, 1).unwrap());
+    }
+
+    /// Packing and unpacking a large message takes a while: the database is free meanwhile.
+    #[test]
+    fn a_large_original_is_packed_and_unpacked_without_holding_the_database() {
+        let db: crate::db::Db = std::sync::Arc::new(std::sync::Mutex::new(setup()));
+        let mut big = RAW.to_vec();
+        let mut random = crate::sample_data::Rng::new(1);
+        big.extend((0..2_000_000).map(|_| b"abcdefghijklmnop"[random.below(16)]));
+        let packed = crate::db::turns_of_another(&db, || store_pop3_download(&db, 1, 1, "u1", &big, &parse_header(&big), 5));
+        assert!(packed.1 >= 5, "{}", packed.1);
+        assert_eq!(pop3_original(&db, packed.0.unwrap()).unwrap().unwrap(), big);
     }
 }

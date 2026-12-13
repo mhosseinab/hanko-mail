@@ -12,6 +12,7 @@ use crate::events::Events;
 use crate::model::*;
 use crate::state::AppState;
 use crate::sync_loop::{wake_account, wake_later};
+use crate::store::durable;
 use crate::{now, parse, smtp};
 
 /// How long after the last change a draft is uploaded to the server.
@@ -20,7 +21,7 @@ const DRAFT_UPLOAD_AFTER: i64 = 5;
 /// Save a draft here at once, and on the server shortly after.
 /// `message_id` is given when the draft continues one that is already on the server.
 #[tauri::command]
-pub fn save_draft(
+pub async fn save_draft(
     app: AppHandle,
     state: State<'_, AppState>,
     id: Option<i64>,
@@ -28,23 +29,16 @@ pub fn save_draft(
     content: String,
     message_id: Option<String>,
 ) -> Result<i64> {
-    let conn = state.conn();
-    let message_id = match message_id.filter(|m| !m.trim().is_empty()) {
-        Some(existing) => existing.trim_matches(['<', '>']).to_string(),
-        None => {
-            let (address, _, _) = db::account_identity(&conn, account_id)?;
-            let mut bytes = [0u8; 16];
-            getrandom::fill(&mut bytes)
-                .map_err(|e| Error(format!("No random numbers available: {e}")))?;
-            format!(
-                "{}@{}",
-                bytes.iter().map(|b| format!("{b:02x}")).collect::<String>(),
-                address.rsplit('@').next().unwrap_or("hankomail.local")
-            )
-        }
-    };
-    let saved = db::save_draft(&conn, id, account_id, &content, &message_id, now())?;
-    db::queue_draft_upload(&conn, account_id, saved, now() + DRAFT_UPLOAD_AFTER)?;
+    let saving = state.write(move |conn| {
+        let message_id = match message_id.filter(|m| !m.trim().is_empty()) {
+            Some(existing) => existing.trim_matches(['<', '>']).to_string(),
+            None => new_message_id(&db::account_identity(conn, account_id)?.0)?,
+        };
+        let saved = durable(conn, |conn| db::save_draft(conn, id, account_id, &content, &message_id, now()))?;
+        db::queue_draft_upload(conn, account_id, saved, now() + DRAFT_UPLOAD_AFTER)?;
+        Ok(saved)
+    });
+    let saved = saving.await?;
     wake_later(
         &app,
         vec![account_id],
@@ -53,15 +47,25 @@ pub fn save_draft(
     Ok(saved)
 }
 
+fn new_message_id(address: &str) -> Result<String> {
+    let mut bytes = [0u8; 16];
+    getrandom::fill(&mut bytes).map_err(|e| Error(format!("No random numbers available: {e}")))?;
+    Ok(format!(
+        "{}@{}",
+        bytes.iter().map(|b| format!("{b:02x}")).collect::<String>(),
+        address.rsplit('@').next().unwrap_or("hankomail.local")
+    ))
+}
+
 #[tauri::command]
-pub fn list_drafts(state: State<'_, AppState>) -> Result<Vec<LocalDraft>> {
-    db::list_drafts(&state.conn())
+pub async fn list_drafts(state: State<'_, AppState>) -> Result<Vec<LocalDraft>> {
+    state.read(db::list_drafts).await
 }
 
 /// Delete a draft here and on the server (when it is sent or discarded).
 #[tauri::command]
-pub fn delete_draft(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<()> {
-    if let Some(account_id) = db::delete_draft(&state.conn(), id)? {
+pub async fn delete_draft(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<()> {
+    if let Some(account_id) = state.write(move |conn| db::delete_draft(conn, id)).await? {
         wake_account(&state, account_id);
         Events::new(&app).mail_changed(account_id);
     }
@@ -91,10 +95,12 @@ pub(crate) fn decode_image(data_url: &str) -> Result<(String, Vec<u8>)> {
 /// which is a few seconds ahead for "undo send" or later for "send later".
 #[tauri::command]
 pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft) -> Result<i64> {
-    let (address, display_name, _) = db::account_identity(&state.conn(), draft.account_id)?;
+    let account_id = draft.account_id;
+    let (address, display_name, _) = state.read(move |conn| db::account_identity(conn, account_id)).await?;
     let mut files = Vec::new();
     for path in &draft.attachments {
-        if !db::was_picked(&state.conn(), path)? {
+        let chosen = path.clone();
+        if !state.read(move |conn| db::was_picked(conn, &chosen)).await? {
             return Err(Error(format!(
                 "{path} was not chosen with \"Attach\". Remove it and attach it again."
             )));
@@ -152,30 +158,24 @@ pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft) -> R
         inline,
         ..Default::default()
     })?;
-    let id = db::queue_outgoing(
-        &state.conn(),
-        draft.account_id,
-        &built.raw,
-        &built.mail_from,
-        &built.recipients,
-        &draft.to,
-        &draft.subject,
-        draft.send_at,
-    )?;
+    let queueing = state.write(move |conn| {
+        db::queue_outgoing(conn, account_id, &built.raw, &built.mail_from, &built.recipients, &draft.to, &draft.subject, draft.send_at)
+    });
+    let id = queueing.await?;
     state.outbox_wake.notify_one();
     Ok(id)
 }
 
 /// Take a message back out of the outbox. False when it has already been sent.
 #[tauri::command]
-pub fn cancel_send(state: State<'_, AppState>, id: i64) -> Result<bool> {
-    db::remove_outgoing(&state.conn(), id)
+pub async fn cancel_send(state: State<'_, AppState>, id: i64) -> Result<bool> {
+    state.write(move |conn| db::remove_outgoing(conn, id)).await
 }
 
 /// Send a queued or failed message now (E9). False when it has already left.
 #[tauri::command]
-pub fn send_now(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<bool> {
-    let queued = db::send_outgoing_now(&state.conn(), id, now())?;
+pub async fn send_now(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<bool> {
+    let queued = state.write(move |conn| db::send_outgoing_now(conn, id, now())).await?;
     if queued {
         state.outbox_wake.notify_one();
         Events::new(&app).outbox_changed(id);
@@ -184,8 +184,8 @@ pub fn send_now(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<b
 }
 
 #[tauri::command]
-pub fn list_outbox(state: State<'_, AppState>) -> Result<Vec<OutboxItem>> {
-    db::list_outbox(&state.conn())
+pub async fn list_outbox(state: State<'_, AppState>) -> Result<Vec<OutboxItem>> {
+    state.read(db::list_outbox).await
 }
 
 #[cfg(test)]

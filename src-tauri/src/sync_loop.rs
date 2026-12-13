@@ -8,6 +8,7 @@ use tokio::sync::Notify;
 
 use crate::error::Result;
 use crate::events::Events;
+use crate::extract::backfill;
 use crate::imap::Session;
 use crate::model::*;
 use crate::sessions::{account_secret, connect_account};
@@ -63,11 +64,11 @@ async fn sync_loop(
         sync::run_ops(&state.db, &mut session, account_id).await?;
         sync::sync_headers(&state.db, &mut session, account_id, &notifier).await?;
         // Which server's sender checks to believe is learned from the mailbox as a whole.
-        if db::learn_auth_server(&state.conn(), account_id)? {
+        if state.write_in_turns(move |db| db::learn_auth_server(db, account_id)).await? {
             sync::Notifier::changed(&notifier, account_id);
         }
         // "Keep message text for": 0 means everything, otherwise a number of days.
-        let days = settings::body_days(&state.conn())?;
+        let days = state.read(settings::body_days).await?;
         let not_older_than = if days > 0 {
             crate::now() - days * 86_400
         } else {
@@ -89,6 +90,10 @@ async fn sync_loop(
         // Once per pass that reaches the end, not on every round of message text.
         sync_categories(&state, account_id, &notifier).await;
         idle(&notifier, account_id);
+        // Older mail is downloaded again for its files, if the user asked for that.
+        if backfill::fetch_older(&state.db, &mut session, account_id, &state.files, &notifier).await? {
+            continue;
+        }
         session = wait_for_news(session, wake).await?;
     }
 }
@@ -109,12 +114,18 @@ async fn pop3_loop(
         };
         let pop = crate::pop3_sync::connect(server, password).await?;
         crate::pop3_sync::sync_round(&state.db, pop, account_id, settings.delete_from_server, &notifier).await?;
-        if db::learn_auth_server(&state.conn(), account_id)? {
+        if state.write_in_turns(move |db| db::learn_auth_server(db, account_id)).await? {
             sync::Notifier::changed(&notifier, account_id);
         }
         *failures = 0;
         idle(&notifier, account_id);
-        tokio::select! { _ = tokio::time::sleep(POLL_EVERY) => {}, _ = wake.notified() => {} }
+        let files = async {
+            if let Err(e) = state.files.read_kept(&state.db, account_id).await {
+                eprintln!("The attached files of kept mail were not read: {}", e.0);
+            }
+            std::future::pending::<()>().await
+        };
+        tokio::select! { _ = tokio::time::sleep(POLL_EVERY) => {}, _ = wake.notified() => {}, _ = files => {} }
     }
 }
 
@@ -135,7 +146,9 @@ fn idle(notifier: &Events, account_id: i64) {
 /// on syncing when that fails, as it does for an account added before HankoMail asked for
 /// Graph, until its user signs in again.
 async fn sync_categories(state: &AppState, account_id: i64, notifier: &Events) {
-    let outlook = db::account_settings(&state.conn(), account_id)
+    let outlook = state
+        .read(move |conn| db::account_settings(conn, account_id))
+        .await
         .is_ok_and(|(_, s)| s.provider() == Some(Provider::Microsoft));
     if !outlook {
         return;
@@ -178,11 +191,14 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
     tauri::async_runtime::spawn(async move {
         let mut failures = 0u32;
         loop {
-            if !db::account_exists(&app.state::<AppState>().conn(), account_id).unwrap_or(false) {
+            let state = app.state::<AppState>();
+            if !state.read(move |conn| db::account_exists(conn, account_id)).await.unwrap_or(false) {
                 return; // the account was removed
             }
             let opened = network::generation();
-            let pop3 = db::account_settings(&app.state::<AppState>().conn(), account_id)
+            let pop3 = state
+                .read(move |conn| db::account_settings(conn, account_id))
+                .await
                 .is_ok_and(|(_, s)| s.pop3.is_some());
             let ended = if pop3 {
                 pop3_loop(&app, account_id, &wake, &mut failures).await
@@ -190,6 +206,8 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
                 sync_loop(&app, account_id, &wake, &mut failures).await
             };
             if let Err(e) = ended {
+                let state = app.state::<AppState>();
+                backfill::fetching(&state.db, &state.files, &Events::new(&app), account_id, false);
                 // The network changed under this connection: connect again at once.
                 if network::generation() != opened {
                     failures = 0;

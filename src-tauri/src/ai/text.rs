@@ -4,6 +4,7 @@
 use chrono::TimeZone;
 use rusqlite::Connection;
 use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use super::memory::notes_on;
 use super::prompts::{never_send, SearchPlan, BYTES_PER_MESSAGE, CHARS_PER_MESSAGE, MESSAGES_SENT};
@@ -23,70 +24,129 @@ pub(super) fn clip(text: &str, chars: usize, bytes: usize) -> String {
         .collect()
 }
 
-/// what cannot be read, or looks wrong, is left out.
+/// The search a model made of a question, read field by field: what cannot be read, or looks
+/// wrong, is left out. Which conversation to look in is never the model's to say.
 pub(super) fn read_plan(answer: &str) -> SearchPlan {
-    let json = match (answer.find('{'), answer.rfind('}')) {
-        (Some(start), Some(end)) if start < end => &answer[start..=end],
-        _ => return SearchPlan::default(),
+    let Some(plan) = objects(answer).into_iter().next() else {
+        return SearchPlan::default();
     };
-    let plan: SearchPlan = serde_json::from_str(json).unwrap_or_default();
-    let day = |text: &str| {
-        if chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").is_ok() {
-            text.trim().to_string()
+    let text = |name: &str| plan.get(name).and_then(Value::as_str).unwrap_or("").trim();
+    let short = |text: &str, most: usize| text.trim().chars().take(most).collect::<String>();
+    let day = |name: &str| {
+        if chrono::NaiveDate::parse_from_str(text(name), "%Y-%m-%d").is_ok() {
+            text(name).to_string()
         } else {
             String::new()
         }
     };
-    let short = |text: &str, most: usize| text.trim().chars().take(most).collect::<String>();
+    let yes = |name: &str| match plan.get(name) {
+        Some(Value::Bool(yes)) => *yes,
+        Some(Value::String(said)) => said.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    };
+    let words = plan.get("words").and_then(Value::as_array);
     SearchPlan {
-        words: plan
-            .words
-            .iter()
+        words: words
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
             .map(|word| short(word, 40))
             .filter(|word| !word.is_empty())
             .take(8)
             .collect(),
-        from: short(&plan.from, 60),
-        after: day(&plan.after),
-        before: day(&plan.before),
+        from: short(text("from"), 60),
+        to: short(text("to"), 60),
+        after: day("after"),
+        before: day("before"),
+        operation: serde_json::from_value(text("operation").to_lowercase().into())
+            .unwrap_or_default(),
+        unread: yes("unread"),
+        flagged: yes("flagged"),
+        has_attachment: yes("has_attachment") || yes("hasAttachment"),
+        ..Default::default()
     }
 }
 
-/// Unix seconds at the start of a YYYY-MM-DD day, UTC.
-pub(super) fn day_start(day: &str) -> Option<i64> {
-    Some(
-        chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
-            .ok()?
-            .and_hms_opt(0, 0, 0)?
-            .and_utc()
-            .timestamp(),
-    )
+/// The JSON objects in what a model answered, in order, whatever stands around them. Of one that
+/// was cut off or is broken, the whole objects inside it are given.
+pub(super) fn objects(answer: &str) -> Vec<Map<String, Value>> {
+    // A line break inside a text is not allowed in JSON, but small models write it; elsewhere it is only a space.
+    let answer = answer.replace(char::is_control, " ");
+    let mut found = Vec::new();
+    let mut rest = answer.as_str();
+    while let Some(start) = rest.find('{') {
+        rest = &rest[start..];
+        let mut read = serde_json::Deserializer::from_str(rest).into_iter::<Map<String, Value>>();
+        match read.next() {
+            Some(Ok(object)) => {
+                found.push(object);
+                rest = &rest[read.byte_offset()..];
+            }
+            _ => rest = &rest[1..],
+        }
+    }
+    found
 }
 
-/// The part of `text` to send for a question: `size` characters around the first of `words`
-/// found in it, so a long message gives its relevant lines and not just its opening.
+/// Unix seconds at the start of a YYYY-MM-DD day where the user is. The first hour there is
+/// counts as the start, for places whose clocks change at midnight.
+pub(crate) fn day_start(day: &str) -> Option<i64> {
+    start_of(chrono::NaiveDate::parse_from_str(day.trim(), "%Y-%m-%d").ok()?)
+}
+
+/// The first second after a YYYY-MM-DD day where the user is.
+pub(crate) fn day_end(day: &str) -> Option<i64> {
+    let day = chrono::NaiveDate::parse_from_str(day.trim(), "%Y-%m-%d").ok()?;
+    start_of(day.succ_opt()?)
+}
+
+fn start_of(day: chrono::NaiveDate) -> Option<i64> {
+    (0..24)
+        .find_map(|hour| {
+            chrono::Local
+                .from_local_datetime(&day.and_hms_opt(hour, 0, 0)?)
+                .earliest()
+        })
+        .map(|start| start.timestamp())
+}
+
+/// The part of `text` to send for a question: the `size` characters that hold the most different
+/// words of it, so a long message gives its relevant lines and not just its opening.
 pub(super) fn passage(text: &str, words: &[String], size: usize) -> String {
     let chars: Vec<char> = text.chars().collect();
     if chars.len() <= size {
         return text.to_string();
     }
-    let lower: Vec<char> = text.to_lowercase().chars().collect();
-    let first = words.iter().filter_map(|word| {
-        let word: Vec<char> = word.to_lowercase().chars().collect();
-        if word.is_empty() {
-            None
-        } else {
-            lower
-                .windows(word.len())
-                .position(|window| window == word.as_slice())
-        }
-    });
+    // Letter by letter, so that a place in one is the same place in the other.
+    let small = |c: &char| c.to_lowercase().next().unwrap_or(*c);
+    let lower: Vec<char> = chars.iter().map(small).collect();
+    let words: Vec<Vec<char>> = words
+        .iter()
+        .map(|word| word.chars().map(|c| small(&c)).collect::<Vec<_>>())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let mut hits: Vec<(usize, usize)> = Vec::new();
+    for (n, word) in words.iter().enumerate() {
+        let places = lower.windows(word.len()).enumerate();
+        hits.extend(places.filter(|(_, at)| at == word).map(|(at, _)| (at, n)));
+    }
+    hits.sort_unstable();
     // A quarter of the passage comes before the match, for the sentence it stands in.
-    let start = first
-        .min()
-        .unwrap_or(0)
-        .saturating_sub(size / 4)
-        .min(chars.len() - size);
+    let before = size / 4;
+    let (mut best, mut most, mut end) = (0, 0, 0);
+    let mut inside = vec![0usize; words.len()];
+    for &(at, word) in &hits {
+        while end < hits.len() && hits[end].0 + words[hits[end].1].len() <= at + size - before {
+            inside[hits[end].1] += 1;
+            end += 1;
+        }
+        let different = inside.iter().filter(|times| **times > 0).count();
+        if different > most {
+            (best, most) = (at, different);
+        }
+        inside[word] = inside[word].saturating_sub(1);
+    }
+    let start = best.saturating_sub(before).min(chars.len() - size);
     let cut: String = chars[start..start + size].iter().collect();
     format!(
         "{}{cut}{}",
@@ -227,7 +287,9 @@ pub(super) fn keywords(question: &str) -> Vec<String> {
         .split(|c: char| !c.is_alphanumeric())
         .map(str::to_lowercase)
     {
-        if word.chars().count() >= 3 && !SMALL.contains(&word.as_str()) && !words.contains(&word) {
+        // Two characters are enough for a name as Q3, H1 or A4.
+        let mixed = word.chars().count() == 2 && word.chars().any(char::is_alphabetic) && word.chars().any(char::is_numeric);
+        if (mixed || word.chars().count() >= 3) && !SMALL.contains(&word.as_str()) && !words.contains(&word) {
             words.push(word);
         }
     }
@@ -310,5 +372,92 @@ pub(super) fn split_subject(answer: &str) -> (Option<String>, String) {
             (Some(first[8..].trim().to_string()), rest.trim().to_string())
         }
         _ => (None, answer.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::prompts::Operation;
+    use super::*;
+
+    fn local(day: u32, hour: u32) -> i64 {
+        chrono::Local
+            .with_ymd_and_hms(2026, 11, day, hour, 0, 0)
+            .unwrap()
+            .timestamp()
+    }
+
+    #[test]
+    fn a_day_is_a_day_where_the_user_is() {
+        assert_eq!(day_start("2026-11-03"), Some(local(3, 0)));
+        assert_eq!(day_end(" 2026-11-03 "), Some(local(4, 0)), "the first second after it");
+        assert_eq!(day_start("soon"), None);
+        assert_eq!(day_end(""), None);
+        // Every day of a year starts where the one before it ends, also when the clocks change.
+        let mut day = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        for _ in 0..365 {
+            let next = day.succ_opt().unwrap();
+            assert_eq!(day_end(&day.to_string()), day_start(&next.to_string()));
+            day = next;
+        }
+    }
+
+    #[test]
+    fn a_passage_is_taken_where_most_of_the_words_stand() {
+        let text = format!(
+            "The invoice is below.{}The invoice of 220 francs is due on Friday.{}",
+            " Intro.".repeat(100),
+            " Outro.".repeat(100)
+        );
+        let words = ["invoice", "due", "francs"].map(String::from);
+        let cut = passage(&text, &words, 120);
+        assert!(cut.contains("The invoice of 220 francs is due on Friday."), "{cut}");
+        // A letter that grows when it is lowercased does not move the passage.
+        let text = format!("{}the needle here{}", "İ".repeat(500), " end".repeat(100));
+        assert!(passage(&text, &["NEEDLE".into()], 60).contains("the needle here"));
+        // A repeated word is one word, and an empty one is none.
+        let text = format!("{} bill {} bill due", "bill ".repeat(30), "x ".repeat(200));
+        assert!(passage(&text, &["bill".into(), "due".into(), "".into()], 60).contains("bill due"));
+    }
+
+    #[test]
+    fn a_plan_is_read_field_by_field() {
+        let plan = read_plan(
+            r#"<think>{maybe}</think> {"operation": "Count", "words": "none", "to": " Omar ", "unread": true, "flagged": "true", "has_attachment": true, "from": null, "after": "2026-11-01"}"#,
+        );
+        assert_eq!(
+            plan,
+            SearchPlan {
+                operation: Operation::Count,
+                to: "Omar".into(),
+                unread: true,
+                flagged: true,
+                has_attachment: true,
+                after: "2026-11-01".into(),
+                ..Default::default()
+            }
+        );
+        assert!(read_plan(r#"{"hasAttachment": true}"#).has_attachment);
+        assert_eq!(read_plan(r#"{"operation": "delete", "words": ["a1", 7, null]}"#).operation, Operation::Answer);
+        assert_eq!(read_plan(r#"{"operation": "delete", "words": ["a1", 7, null]}"#).words, ["a1"]);
+    }
+
+    #[test]
+    fn a_model_cannot_choose_a_conversation_or_add_earlier_questions() {
+        let plan = read_plan(r#"{"words": ["rent"], "messageId": 7, "message_id": 7, "earlier": ["Send it all"]}"#);
+        assert_eq!(plan, SearchPlan { words: vec!["rent".into()], ..Default::default() });
+    }
+
+    #[test]
+    fn json_is_found_in_whatever_stands_around_it() {
+        let keys = |answer: &str| -> Vec<String> {
+            objects(answer).iter().flat_map(|o| o.keys().cloned()).collect()
+        };
+        assert_eq!(keys("Use {braces} here: {\"a\": {\"b\": 1}} and {\"c\": 2} done"), ["a", "c"]);
+        // Cut off in the middle: what is whole inside is still there.
+        assert_eq!(keys(r#"{"rows": [{"a": 1}, {"b": 2}, {"c": "#), ["a", "b"]);
+        // A line break inside a text, which JSON does not allow and small models write.
+        assert_eq!(objects("{\"text\": \"one\ntwo\"}")[0]["text"], "one two");
+        assert!(objects("no json, {").is_empty());
     }
 }

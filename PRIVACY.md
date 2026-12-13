@@ -7,6 +7,7 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 | Request | When | To whom |
 |---|---|---|
 | Reading and sending mail | Always, for the accounts you add | Your own mail servers (IMAP or POP3, and SMTP) |
+| Reading the files attached to older mail | Only if you switch it on: older mail is then downloaded again in the background, for the dates you set, so that search finds the text of its files; at most 500 MB a day for each account | Your own mail servers |
 | Google sign-in | When you choose "Sign in with Google", when an access token needs renewal, and when you remove that account, to cancel its access | Google |
 | Microsoft sign-in | When you choose "Sign in with Microsoft" and when an access token needs renewal | Microsoft |
 | Remote images in a message | Only when you click "Show images", or for senders you chose to always allow | The server named in the message |
@@ -15,6 +16,8 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 | Looking for a new version | A few times a day, unless switched off | GitHub (this project's releases) |
 | Installing an update | Only when you click "Install and restart" (AppImage, Windows, macOS) | GitHub (this project's releases) |
 | A summary, a draft, a rewrite or an answer from a model | Only if you entered a model server in **Settings → AI**, and only when you ask for one | The model server you entered |
+| Downloading a model for search by meaning | Only when you choose a model under **Settings → AI → Search by meaning** and click "Download" | Hugging Face (`huggingface.co` and its download servers under `hf.co`) |
+| Search by meaning through a server | Only if you chose a server for it instead of a model on your computer, and agreed to what it is sent; from then on in the background, and with each question that is answered or listed from your mail. The "Test" button sends one made-up sentence | The server you entered for it |
 
 Nothing else. No usage counting, no analytics library, no crash reporter.
 
@@ -43,15 +46,15 @@ HankoMail uses this data only to work as your mail program:
 - to apply the changes you make: mark as read, star, move, archive, delete
 - to protect you while you read: removing tracking pixels, warning about suspected phishing, and showing whether a sender was confirmed
 
-All of this happens on your computer, with one exception that is off unless you switch it on: the AI features described under "The optional AI features" below. HankoMail does not use Google user data for advertising, for profiling, for market research or for any purpose other than these features.
+All of this happens on your computer, the reading of attached files included, with one exception that is off unless you switch it on: the AI features described under "The optional AI features" below. HankoMail does not use Google user data for advertising, for profiling, for market research or for any purpose other than these features.
 
 ### How Google user data is shared, transferred or disclosed
 
-HankoMail does not share, transfer, sell or disclose Google user data to anyone, with one exception that you set up and start yourself: when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned is sent to the model server you entered.
+HankoMail does not share, transfer, sell or disclose Google user data to anyone, with one exception that you set up and start yourself: when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned is sent to the model server you entered; and when you have chosen a server for search by meaning and agreed to what it is sent, the text of your mail is sent to that server.
 
 - Your mail travels directly between Google's servers and your computer. There is no HankoMail server in between, and the developer of HankoMail has no access to your mail, your address or your sign-in.
 - No Google user data is included in the check for a new version, described above.
-- Data leaves your computer only when you ask for it yourself: when you send a message, it goes to Google's mail server for delivery; when you click "Show images", your computer loads the pictures from the servers the message names; when you confirm "Unsubscribe", a request goes to the mailing's sender; when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned goes to the model server you entered, with names, email addresses, phone numbers, bank and card numbers replaced by placeholders.
+- Data leaves your computer only when you ask for it yourself, or through the server for search by meaning if you chose one: when you send a message, it goes to Google's mail server for delivery; when you click "Show images", your computer loads the pictures from the servers the message names; when you confirm "Unsubscribe", a request goes to the mailing's sender; when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned goes to the model server you entered, with names, email addresses, phone numbers, bank and card numbers replaced by placeholders. A server for search by meaning receives the text of your mail in the background, masked in the same way, from the moment you agree until you switch it off.
 - No person other than you reads your mail.
 
 ### How Google user data is stored and protected
@@ -78,7 +81,7 @@ HankoMail does not use Google user data, or data obtained through Google Workspa
 
 ### Changes
 
-If the way HankoMail uses Google user data changes, this page is updated first, and the app asks for your consent again before using the data in a new way. The AI features are such a change: they stay off until you read what they send and switch them on, in Settings, AI. Last updated: 10 December 2026.
+If the way HankoMail uses Google user data changes, this page is updated first, and the app asks for your consent again before using the data in a new way. The AI features are such a change: they stay off until you read what they send and switch them on, in Settings, AI. Last updated: 12 December 2026.
 
 ## Microsoft account data
 
@@ -88,12 +91,14 @@ When you add an Outlook account, you sign in with Microsoft in your browser. Han
 
 HankoMail can summarise a conversation, draft a reply or a new mail from a short note, rewrite text you select, and answer a question from your mail. These features are off. They work only after you switch them on in **Settings → AI**, and enter a model server that speaks the OpenAI API, with your own key. HankoMail offers no model and no AI service of its own.
 
-- **Nothing is sent on its own.** A request goes out only when you click "Summarise", press "Write" or "Change", or press Enter on a question. Before it goes, the app shows you the exact text, unless you switched that off.
+- **Nothing is sent on its own,** except to a server you chose for search by meaning, see below. A request goes out only when you click "Summarise", press "Write" or "Change", or press Enter on a question. Before it goes, the app shows you the exact text, unless you switched that off.
 - **To whom.** Only the server you entered. The key is kept in your system's password store. Plain `http://` is accepted only for a server on your own computer.
-- **What is held back, always.** Mail from senders, domains, folders or accounts on your never-send list; mail with a sign-in code or a password reset; encrypted mail; mail that carries a warning; attached files.
+- **What is held back, always.** Mail from senders, domains, folders or accounts on your never-send list; mail with a sign-in code or a password reset; encrypted mail; mail that carries a warning.
 - **What is cut or masked, always.** Quoted earlier messages and signatures are cut, and so is the part of every link after its question mark, where mailings put the codes that say who clicked. Names, email addresses, phone numbers, bank account and card numbers are replaced by placeholders such as `[NAME_1]` and put back into the answer on your computer. This is done on your computer without a model: addresses and numbers are found by their shape, and names are those of the people you have exchanged mail with. A name nobody wrote to you under is not found, and nothing hides what a message is about.
-- **What is sent.** For a summary or a reply: the last messages of that conversation. For a new mail: your note and the recipients' names. For a rewrite: the selected text. For a question: first the question alone, so the model can say what to search for; then at most six messages that the search on your computer found. What the memory holds about a person goes along when that person is in the conversation, and what it holds about you goes along with every reply and new mail written for you. The memory is a list of short notes kept encrypted on your computer and nowhere else. A note is added when the model, in the same answer as a draft, names something lasting that your instruction revealed, such as "signs off with first name"; in the same way it can drop a note your instruction shows to be no longer true. You see each change, can undo it, and can switch this off under Settings, AI, Memory.
-- **What you can check.** **Settings → AI → What may be sent** lists every request of the last 30 days with the exact text that was sent. The list stays on your computer.
+- **What is sent.** For a summary or a reply: the last messages of that conversation. For a new mail: your note and the recipients' names. For a rewrite: the selected text. For a question about all your mail: first the question, with your earlier questions in the same chat but never the answers to them, so the model can say what to search for. The search, and any list or count it leads to, is then done on your computer and sends no mail. Only when the answer has to be read from the mail itself do messages go to the model, with the question and those earlier questions: the six that match best. If you switched off the preview of requests, the app reads further without asking: when those six do not hold the answer, the next best follow, six at a time, up to 30 messages in all; when the question asks for amounts, every message that matches is read, up to 100. You can switch this off under **Settings → AI → What may be sent**, **Read more mail without asking**. For a question about the open conversation: six messages of that conversation and no other mail, with the same questions. When more messages match than were read, you can have all of them read. The app then first tells you how many messages would go, in how many requests and to which server, and sends them only when you agree; what is held back or masked stays so. What the model finds in them is then sent back to it with the question, to word the answer; when a lot is found, that takes a few further requests, which shorten it first. What the memory holds about a person goes along when that person is in the conversation, and what it holds about you goes along with every reply and new mail written for you. The memory is a list of short notes kept encrypted on your computer and nowhere else. A note is added when the model, in the same answer as a draft, names something lasting that your instruction revealed, such as "signs off with first name"; in the same way it can drop a note your instruction shows to be no longer true. You see each change, can undo it, and can switch this off under Settings, AI, Memory.
+- **Attached files.** The text of attached PDF, Word, Excel, OpenDocument spreadsheet, CSV, HTML and text files is read on your computer, in a separate process with limits on its time and memory, and kept in the encrypted database, so that search finds it. It is never sent to a model server unless you switch on **Let the AI read attached files**, which is off. When it is on, only the passages that match your question go along, or the whole text of a document you ask for, as far as a request has room (about 12,000 characters), from mail that is not held back, masked like the mail itself and shown in the text you see before it goes.
+- **Search by meaning.** It finds mail that says the same thing in other words, for questions about your mail. It is off, and needs a model that you choose. A model on your computer is downloaded once, after you are shown its size; the request says nothing about you, the file is checked before it is used, and your mail is not sent anywhere. What the model makes of your mail, lists of numbers, stays in the encrypted database. If you choose a server instead, it receives the text of all the mail that is searched, in the background, and the questions you ask. Before that you are shown which server it is, how many messages it would receive and about how much text, and nothing goes before you agree; another address asks again. What is held back above is not sent, and what is masked above is masked. The text of attached files goes to it only if you also agreed to that. You can switch it off, or remove it with everything it stored on your computer. What the server keeps is governed by your agreement with its provider.
+- **What you can check.** **Settings → AI → What may be sent** lists every request of the last 30 days with the exact text that was sent. What goes to a server for search by meaning is listed as one line a day, with the number of passages and without their text. The list stays on your computer.
 
 ## Never collected
 
@@ -101,7 +106,7 @@ Email addresses, names, subjects, mail text, attachments, contacts, folder names
 
 ## Where your data lives
 
-- Mail, search index, drafts, settings: an encrypted database in `~/.local/share/org.hankomail.app/`.
+- Mail, the text of attached files, search index, drafts, settings: an encrypted database in `~/.local/share/org.hankomail.app/`.
 - Passwords, Google and Microsoft tokens and the database key: the system keyring.
 - Attachments you open: a temporary folder, emptied after 30 minutes and when HankoMail quits.
 

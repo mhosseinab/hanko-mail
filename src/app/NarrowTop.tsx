@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { WorkSign } from "../features/folders/WorkSign";
 import { currentFolder, useApp } from "../state";
 import { Avatar } from "../ui/Avatar";
 import { IconButton } from "../ui/IconButton";
@@ -18,6 +19,7 @@ export function NarrowTop({ typed, onTyped, onSubmit, onEscape, onFolders, initi
         <h1 className="m-0 flex min-w-0 flex-1">
           <Text variant="subject" truncate>{title}</Text>
         </h1>
+        <WorkSign />
         <Avatar initials={initials} size={32} label="Account" onClick={() => setDialog("settings", "accounts")} />
       </div>
       <div className="flex h-16 flex-col px-4 pb-3 pt-2">

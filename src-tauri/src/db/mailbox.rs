@@ -4,10 +4,15 @@ use std::collections::HashSet;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::{auth_server, remember_contact};
+use super::turns::PART;
+use super::{auth_server, remember_contact, server_categories, update_flags, Turns};
 use crate::error::Result;
+use crate::extract::first_status;
 use crate::model::*;
 use crate::parse::{Body, Header};
+
+/// How many messages one turn looks at for a missing body.
+const LOOKED_AT: i64 = if cfg!(test) { 10 } else { 1_000 };
 
 // ---------- messages: writing ----------
 
@@ -66,14 +71,49 @@ pub fn insert_message(conn: &Connection, m: &NewMessage) -> Result<i64> {
     Ok(id)
 }
 
-pub fn delete_uids(conn: &Connection, folder_id: i64, uids: &[u32]) -> Result<()> {
-    let mut stmt = conn.prepare(
-        "DELETE FROM messages WHERE id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1 AND uid = ?2)",
-    )?;
-    for uid in uids {
-        stmt.execute(params![folder_id, uid])?;
+pub fn delete_uids<'a>(db: impl Into<Turns<'a>>, folder_id: i64, uids: &[u32]) -> Result<()> {
+    let db = db.into();
+    for part in uids.chunks(PART) {
+        db.turn(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            for uid in part {
+                tx.prepare_cached(
+                    "DELETE FROM messages WHERE id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1 AND uid = ?2)",
+                )?
+                .execute(params![folder_id, uid])?;
+            }
+            Ok(tx.commit()?)
+        })?;
     }
     Ok(())
+}
+
+/// What the server says of a message stored here.
+pub struct ServerFlags {
+    pub uid: u32,
+    pub unread: bool,
+    pub flagged: bool,
+    /// Gmail's labels; None for other servers.
+    pub categories: Option<Vec<String>>,
+}
+
+/// Apply the flags of a folder's messages, a part at a time. True when something changed.
+pub fn store_server_flags<'a>(db: impl Into<Turns<'a>>, folder_id: i64, flags: &[ServerFlags]) -> Result<bool> {
+    let db = db.into();
+    let mut changed = false;
+    for part in flags.chunks(PART) {
+        db.turn(|conn| {
+            let tx = conn.unchecked_transaction()?;
+            for f in part {
+                changed |= update_flags(&tx, folder_id, f.uid, f.unread, f.flagged)?;
+                if let Some(names) = &f.categories {
+                    changed |= server_categories(&tx, folder_id, f.uid, names)?;
+                }
+            }
+            Ok(tx.commit()?)
+        })?;
+    }
+    Ok(changed)
 }
 
 pub fn has_body(conn: &Connection, id: i64) -> Result<bool> {
@@ -101,8 +141,8 @@ pub fn write_body(tx: &Connection, id: i64, body: &Body) -> Result<()> {
     tx.execute("DELETE FROM attachments WHERE message_id = ?1", [id])?;
     for a in &body.attachments {
         tx.execute(
-            "INSERT INTO attachments (message_id, name, mime_type, size) VALUES (?1, ?2, ?3, ?4)",
-            params![id, a.name, a.mime_type, a.size],
+            "INSERT INTO attachments (message_id, name, mime_type, size, text_status) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, a.name, a.mime_type, a.size, first_status(&a.name, &a.mime_type, a.size)],
         )?;
     }
     tx.execute(
@@ -142,34 +182,51 @@ pub fn location(conn: &Connection, id: i64) -> Result<Option<Location>> {
 }
 
 /// Newest messages whose body is not downloaded yet: (message id, folder path, uid).
-pub fn missing_bodies(
-    conn: &Connection,
+pub fn missing_bodies<'a>(
+    db: impl Into<Turns<'a>>,
     account_id: i64,
     limit: u32,
     not_older_than: i64,
 ) -> Result<Vec<(i64, String, u32)>> {
-    let mut stmt = conn.prepare(
-        "SELECT m.id, f.path, mf.uid FROM messages m
-           JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id
-          WHERE m.account_id = ?1 AND mf.uid IS NOT NULL
-            AND m.date >= ?3
-            AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = m.id)
-          ORDER BY m.date DESC LIMIT ?2",
-    )?;
-    let rows = stmt.query_map(params![account_id, limit, not_older_than], |r| {
-        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    const PAGE: &str = "SELECT id, date FROM messages
+         WHERE account_id = ?1 AND date >= ?2 AND date <= ?3 AND (date < ?3 OR id > ?4)
+         ORDER BY date DESC, id LIMIT ?5";
+    let (db, mut missing, mut after) = (db.into(), Vec::new(), Some((i64::MAX, 0)));
+    while let (Some((date, id)), true) = (after, missing.len() < limit as usize) {
+        after = db.turn(|conn| {
+            let page = params![account_id, not_older_than, date, id, LOOKED_AT];
+            let mut stmt = conn.prepare_cached(&format!(
+                "WITH page AS ({PAGE}) SELECT p.id, f.path, mf.uid FROM page p
+                   JOIN message_folders mf ON mf.message_id = p.id JOIN folders f ON f.id = mf.folder_id
+                  WHERE mf.uid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = p.id)
+                  ORDER BY p.date DESC, p.id"
+            ))?;
+            for row in stmt.query_map(page, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
+                missing.push(row?);
+            }
+            // Where the next part starts; nothing when this was the last.
+            let mut stmt = conn.prepare_cached(&format!("SELECT date, id FROM ({PAGE}) LIMIT 1 OFFSET ?5 - 1"))?;
+            Ok(stmt.query_row(page, |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+        })?;
+    }
+    missing.truncate(limit as usize);
+    Ok(missing)
 }
 
 /// (messages with a body, all messages) for one account.
-pub fn body_counts(conn: &Connection, account_id: i64) -> Result<(u32, u32)> {
-    Ok(conn.query_row(
-        "SELECT (SELECT count(*) FROM bodies b JOIN messages m ON m.id = b.message_id WHERE m.account_id = ?1),
-                (SELECT count(*) FROM messages WHERE account_id = ?1)",
-        [account_id],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?)
+pub fn body_counts<'a>(db: impl Into<Turns<'a>>, account_id: i64) -> Result<(u32, u32)> {
+    let (mut have, mut all) = (0, 0);
+    db.into().ranges(|conn, (first, last)| {
+        let (some, more): (u32, u32) = conn.query_row(
+            "SELECT count(b.message_id), count(*) FROM messages m LEFT JOIN bodies b ON b.message_id = m.id
+              WHERE m.id BETWEEN ?2 AND ?3 AND m.account_id = ?1",
+            [account_id, first, last],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )?;
+        (have, all) = (have + some, all + more);
+        Ok(())
+    })?;
+    Ok((have, all))
 }
 
 /// The account and unsubscribe options of a message, and whether its sender is confirmed.
@@ -234,4 +291,73 @@ pub fn without_body(conn: &Connection, folder_id: i64, uids: &[u32]) -> Result<V
         }
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::*;
+    use crate::db::{insert_account, lock, turns_of_another, upsert_folder, Db};
+
+    /// A folder of 100 messages whose UIDs are 1 to 100.
+    fn shared() -> (Db, i64) {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        let account = insert_account(&conn, "a@example.com", "A", "imap", &AccountSettings::default()).unwrap();
+        let folder = upsert_folder(&conn, account, "INBOX", "Inbox", "inbox").unwrap();
+        crate::sample_data::fill(&mut conn, account, folder, 100, 1_700_000_000).unwrap();
+        conn.execute_batch("UPDATE message_folders SET uid = message_id; UPDATE messages SET unread = 1, flagged = 0;").unwrap();
+        (Arc::new(Mutex::new(conn)), folder)
+    }
+
+    #[test]
+    fn messages_gone_from_the_server_go_in_parts() {
+        let (db, folder) = shared();
+        let gone: Vec<u32> = (1..=90).collect();
+        let (done, others) = turns_of_another(&db, || delete_uids(&db, folder, &gone));
+        done.unwrap();
+        assert!(others >= 5, "{others}");
+        let left = local_uids(&lock(&db), folder).unwrap();
+        assert_eq!(left, (91..=100).collect());
+    }
+
+    #[test]
+    fn the_flags_of_a_large_folder_are_stored_in_parts() {
+        let (db, folder) = shared();
+        let flags: Vec<ServerFlags> = (1..=100)
+            .map(|uid| ServerFlags { uid, unread: uid % 2 == 0, flagged: uid == 7, categories: (uid == 9).then(|| vec!["Work".to_string()]) })
+            .collect();
+        let (changed, others) = turns_of_another(&db, || store_server_flags(&db, folder, &flags));
+        assert!(changed.unwrap());
+        assert!(others >= 5, "{others}");
+        assert!(!store_server_flags(&db, folder, &flags).unwrap(), "nothing is left to change");
+        let conn = lock(&db);
+        let count = |condition: &str| conn.query_row(&format!("SELECT count(*) FROM messages WHERE {condition}"), [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((count("unread"), count("flagged"), count("categories = '[\"Work\"]'")), (50, 1, 1));
+    }
+
+    #[test]
+    fn bodies_are_counted_in_parts() {
+        let (db, _) = shared();
+        lock(&db).execute("DELETE FROM bodies WHERE message_id > 60", []).unwrap();
+        let (counts, others) = turns_of_another(&db, || body_counts(&db, 1));
+        assert_eq!(counts.unwrap(), (60, 100));
+        assert!(others >= 2, "{others}");
+        assert_eq!(body_counts(&db, 2).unwrap(), (0, 0));
+    }
+
+    #[test]
+    fn missing_bodies_are_looked_for_in_parts_newest_first() {
+        let (db, _) = shared();
+        // Two in three have the same time, so that a part ends among equal times too.
+        lock(&db).execute_batch("UPDATE messages SET date = 1000 + id / 3; DELETE FROM bodies WHERE message_id IN (3, 4, 50, 51, 98);").unwrap();
+        let uids = |limit, not_older_than| missing_bodies(&db, 1, limit, not_older_than).unwrap().into_iter().map(|m| (m.0, m.2)).collect::<Vec<_>>();
+        let (found, others) = turns_of_another(&db, || missing_bodies(&db, 1, 500, 0).unwrap());
+        assert_eq!(found.iter().map(|m| m.0).collect::<Vec<_>>(), [98, 51, 50, 3, 4]);
+        assert!(found.iter().all(|m| m.1 == "INBOX"));
+        assert!(others >= 5, "{others}");
+        assert_eq!(uids(2, 0), [(98, 98), (51, 51)]);
+        assert_eq!(uids(500, 1016), [(98, 98), (51, 51), (50, 50)]);
+        assert_eq!(missing_bodies(&db, 2, 500, 0).unwrap(), []);
+    }
 }

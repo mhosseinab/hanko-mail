@@ -107,8 +107,12 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => void get().refresh(), REFRESH_DELAY_MS);
     });
+    backend.onSaving((saving) => set({ saving }));
     backend.onProgress((p) => get().setProgress(p));
     backend.onUpdate((update) => set({ update }));
+    backend.onFilesProgress((filesProgress) => set({ filesProgress }));
+    backend.onMeaningProgress((meaning) => set({ meaning }));
+    void backend.meaningStatus().then((meaning) => get().meaning || set({ meaning })).catch(() => {});
     backend.onSendFailed((f) => {
       void get().loadOutbox();
       get().showToast(`Couldn’t send “${f.subject || "(no subject)"}”. It is kept in Outbox.`, { label: "Open Outbox", run: () => get().selectFolder(-8) });
@@ -124,6 +128,7 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     window.addEventListener("online", () => (set({ online: true }), get().syncNow()));
     window.addEventListener("offline", () => set({ online: false }));
     void backend.updateStatus().then((update) => set({ update })).catch(() => {});
+    void get().loadFilesProgress();
     const info = backend.appInfo().catch((e) => (console.error("app_info failed", e), null));
     void info.then((i) => i && set({ systemFont: { family: i.systemFont, light: i.systemFontLight } }));
     await Promise.all([get().refresh(), get().loadPreferences()]);

@@ -82,6 +82,7 @@ pub(super) fn reply(
                 summary_of: None,
                 sources: Vec::new(),
                 written: Some(Written { learns, recipient: Some(recipient.trim().to_lowercase()).filter(|address| address.contains('@')) }),
+                asked: None,
             }
             }
         },
@@ -134,6 +135,7 @@ pub(super) fn draft(
         summary_of: None,
         sources: Vec::new(),
         written: Some(Written { learns, recipient }),
+        asked: None,
     })
 }
 
@@ -182,5 +184,6 @@ pub(super) fn rewrite(
         summary_of: None,
         sources: Vec::new(),
         written: None,
+        asked: None,
     })
 }

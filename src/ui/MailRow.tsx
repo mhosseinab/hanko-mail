@@ -3,6 +3,7 @@ import { Avatar } from "./Avatar";
 import { FOCUS } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { IconButton } from "./IconButton";
+import { IconText } from "./IconText";
 
 // A message in a list ("Mail row": Read, Unread, Selected with a 3 px brand edge,
 // Hover with quick actions). One component at 340, 300, 390 and 1148 wide.
@@ -19,6 +20,8 @@ interface MailRowProps {
   time: string;
   subject: string;
   snippet: string;
+  /** The attached file it was found in, instead of the snippet. */
+  file?: string;
   threadCount?: number;
   attachment?: boolean;
   flagged?: boolean;
@@ -72,7 +75,7 @@ export function MailRow(p: MailRowProps) {
           {p.quick && <span className={`w-[102px] shrink-0 ${p.hover ? "block" : "hidden group-hover:block"}`} aria-hidden />}
         </span>
         <span className={`truncate text-primary ${text}`}>{p.subject}</span>
-        {p.density !== "compact" && <span className="truncate text-small text-secondary">{p.snippet}</span>}
+        {p.density !== "compact" && (p.file ? <IconText icon="paperclip" text={p.file} truncate /> : <span className="truncate text-small text-secondary">{p.snippet}</span>)}
       </button>
       {p.quick && (
         <span className={`absolute right-4 top-3 z-10 gap-0.5 ${p.hover ? "flex" : "hidden group-hover:flex group-focus-within:flex"}`}>

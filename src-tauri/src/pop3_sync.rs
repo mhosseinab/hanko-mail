@@ -115,8 +115,9 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         };
         let header = run.with_focus_override(crate::parse::parse_header(&raw));
         let received = chrono::Utc::now().timestamp();
-        let id = db::store_pop3_download(&mut db::lock(db), account_id, inbox, &l.uid, &raw, &header, received)?;
+        let id = db::store_pop3_download(db, account_id, inbox, &l.uid, &raw, &header, received)?;
         run.note(id, header, true);
+        notifier.downloaded(id, &raw);
         notifier.changed(account_id);
     }
     if !refused {

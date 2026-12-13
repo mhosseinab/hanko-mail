@@ -15,7 +15,7 @@ import type { AiRequest } from "../../../types";
 
 type Show = "all" | "sent" | "held";
 type Kind = "any" | AiRequest["kind"];
-const KINDS: [AiRequest["kind"], string, IconName][] = [["summary", "Summary", "sparkles"], ["reply", "Reply", "send"], ["draft", "Draft", "pencil"], ["rewrite", "Rewrite", "wand"], ["ask", "Ask", "info-circle"], ["search", "Search", "search"]];
+const KINDS: [AiRequest["kind"], string, IconName][] = [["summary", "Summary", "sparkles"], ["reply", "Reply", "send"], ["draft", "Draft", "pencil"], ["rewrite", "Rewrite", "wand"], ["ask", "Ask", "info-circle"], ["search", "Search", "search"], ["meaning", "Search by meaning", "database"]];
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k) ?? [k, k, "sparkles" as IconName];
 
 function dayName(at: number) {
@@ -75,13 +75,15 @@ export function AiHistory() {
 }
 
 function Row({ r, open }: { r: AiRequest; open: () => void }) {
+  const { narrow } = useApp();
   const [, label, icon] = kindOf(r.kind);
+  const kind = <Text variant="small" tone="secondary">{label}</Text>;
   const body = (
     <>
       <Icon name={icon} size={16} />
-      <span className="min-w-0 flex-1"><Text truncate>{r.subject || label}</Text></span>
+      <span className={`min-w-0 flex-1 ${narrow ? "flex flex-col" : ""}`}><Text truncate>{r.subject || label}</Text>{narrow && kind}</span>
       {r.result === "held" && <Tag tone="warning">{`Held back · ${r.reason}`}</Tag>}
-      <span className="w-16 shrink-0"><Text variant="small" tone="secondary">{label}</Text></span>
+      {!narrow && <span className="w-[116px] shrink-0">{kind}</span>}
       <span className="flex w-[72px] shrink-0 justify-end whitespace-nowrap"><Text variant="small" tone="secondary">{time(r.at)}</Text></span>
       <span className={`flex w-4 shrink-0 ${r.result === "held" ? "invisible" : ""}`}><Icon name="chevron-right" size={16} /></span>
     </>

@@ -167,34 +167,34 @@ async fn push(
 pub(crate) async fn sync_account(state: &AppState, account_id: i64) -> Result<bool> {
     let token = graph_secret(state, account_id).await?;
     let client = http()?;
-    let ops = db::due_ops(&state.conn(), account_id, crate::now())?;
+    let ops = state.read(move |conn| db::due_ops(conn, account_id, crate::now())).await?;
     for op in ops.into_iter().filter(|op| op.kind == db::GRAPH_CATEGORIES) {
         let id = op.payload["id"].as_i64().unwrap_or(0);
-        let (header, categories) = {
-            let conn = state.conn();
-            (
-                db::message_header(&conn, id).ok().flatten(),
-                db::categories_of(&conn, id).unwrap_or_default(),
-            )
-        };
+        let (header, categories) = state
+            .read(move |conn| {
+                let header = db::message_header(conn, id).ok().flatten();
+                Ok((header, db::categories_of(conn, id).unwrap_or_default()))
+            })
+            .await?;
         let result = match header {
             Some(header) => push(&client, &token, &header, &categories).await,
             None => Ok(()), // gone, or never had a Message-ID: nothing to match it by
         };
-        let conn = state.conn();
-        match result {
-            Err(e) if op.attempts < 5 => db::fail_op(&conn, op.id, &e.0)?,
-            _ => {
-                db::remove_op(&conn, op.id)?;
-            }
-        }
+        state
+            .write(move |conn| match result {
+                Err(e) if op.attempts < 5 => db::fail_op(conn, op.id, &e.0),
+                _ => db::remove_op(conn, op.id).map(|_| ()),
+            })
+            .await?;
     }
-    let local: Vec<String> = db::list_labels(&state.conn())?
+    let local: Vec<String> = state
+        .read(db::list_labels)
+        .await?
         .into_iter()
         .map(|label| label.name)
         .collect();
     match pull(&client, &token, &local).await? {
-        Some(by_header) => db::reconcile_categories(&state.conn(), account_id, &by_header),
+        Some(by_header) => state.write_in_turns(move |db| db::reconcile_categories(db, account_id, &by_header)).await,
         None => Ok(false),
     }
 }

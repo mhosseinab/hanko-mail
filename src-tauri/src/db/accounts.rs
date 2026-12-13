@@ -1,8 +1,10 @@
 //! Accounts: adding, editing, ordering, removing, and the mail server whose sender checks they trust.
 
-use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::HashMap;
 
-use super::{get_setting, set_setting};
+use rusqlite::{params, Connection};
+
+use super::{get_setting, set_setting, Turns};
 use crate::error::Result;
 use crate::model::*;
 
@@ -168,39 +170,48 @@ pub fn known_auth_server(settings: &AccountSettings) -> Option<&'static str> {
 /// Decide whose sender checks to believe for an account: the provider's known server,
 /// or, for other providers, the server named in nearly all of its mail. Returns true
 /// when the choice changed.
-pub fn learn_auth_server(conn: &Connection, account_id: i64) -> Result<bool> {
-    let (_, settings) = account_settings(conn, account_id)?;
+pub fn learn_auth_server<'a>(db: impl Into<Turns<'a>>, account_id: i64) -> Result<bool> {
+    let db = db.into();
+    let (_, settings) = db.turn(|conn| account_settings(conn, account_id))?;
     let learned = match known_auth_server(&settings) {
         Some(server) => Some(server.to_string()),
-        None => {
-            let read: i64 = conn.query_row(
-                "SELECT count(*) FROM messages WHERE account_id = ?1 AND auth IS NOT NULL",
-                [account_id],
-                |r| r.get(0),
-            )?;
-            let top: Option<(String, i64)> = conn
-                .query_row(
-                    "SELECT substr(auth, 4, instr(auth || ';', ';') - 4) AS server, count(*) AS n FROM messages
-                      WHERE account_id = ?1 AND auth LIKE 'id=%' GROUP BY server ORDER BY n DESC LIMIT 1",
-                    [account_id],
-                    |r| Ok((r.get(0)?, r.get(1)?)),
-                )
-                .optional()?;
-            top.filter(|(_, n)| *n >= LEARN_AT_LEAST && *n * 100 >= read * LEARN_SHARE_PERCENT)
-                .map(|(server, _)| server)
-        }
+        None => most_named_server(db, account_id)?,
     };
-    if learned == auth_server(conn, account_id)? {
-        return Ok(false);
-    }
-    let key = format!("auth_server_{account_id}");
-    match learned {
-        Some(server) => set_setting(conn, &key, &server)?,
-        None => {
-            conn.execute("DELETE FROM settings WHERE key = ?1", [key])?;
+    db.turn(|conn| {
+        if learned == auth_server(conn, account_id)? {
+            return Ok(false);
         }
-    }
-    Ok(true)
+        let key = format!("auth_server_{account_id}");
+        match learned {
+            Some(server) => set_setting(conn, &key, &server)?,
+            None => {
+                conn.execute("DELETE FROM settings WHERE key = ?1", [key])?;
+            }
+        }
+        Ok(true)
+    })
+}
+
+/// The server named in nearly all of an account's sender checks, when there are enough of them.
+fn most_named_server(db: Turns, account_id: i64) -> Result<Option<String>> {
+    let (mut checked, mut named) = (0, HashMap::<String, i64>::new());
+    db.ranges(|conn, (first, last)| {
+        let mut stmt = conn.prepare_cached(
+            "SELECT CASE WHEN auth LIKE 'id=%' THEN substr(auth, 4, instr(auth || ';', ';') - 4) END AS server, count(*)
+               FROM messages WHERE id BETWEEN ?2 AND ?3 AND account_id = ?1 AND auth IS NOT NULL GROUP BY server",
+        )?;
+        let rows = stmt.query_map([account_id, first, last], |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, i64>(1)?)))?;
+        for row in rows {
+            let (server, count) = row?;
+            checked += count;
+            if let Some(server) = server {
+                *named.entry(server).or_default() += count;
+            }
+        }
+        Ok(())
+    })?;
+    let top = named.into_iter().max_by_key(|(_, n)| *n);
+    Ok(top.filter(|(_, n)| *n >= LEARN_AT_LEAST && *n * 100 >= checked * LEARN_SHARE_PERCENT).map(|(server, _)| server))
 }
 
 /// The account's address and server settings.
@@ -310,6 +321,19 @@ mod tests {
             None,
             "60 of 90 is less than 80%"
         );
+    }
+
+    #[test]
+    fn the_trusted_server_is_learned_in_parts() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let account = insert_account(&conn, "ann@small.example", "Ann", "imap", &AccountSettings::default()).unwrap();
+        add_mail_checked_by(&conn, account, "mx.small.example", 190);
+        add_mail_checked_by(&conn, account, "mx.other.example", 10);
+        let db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        let (learned, others) = crate::db::turns_of_another(&db, || learn_auth_server(&db, account));
+        assert!(learned.unwrap());
+        assert!(others >= 4, "{others}");
+        assert_eq!(auth_server(&crate::db::lock(&db), account).unwrap().as_deref(), Some("mx.small.example"));
     }
 
     #[test]

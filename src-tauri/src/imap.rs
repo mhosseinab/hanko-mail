@@ -299,6 +299,42 @@ pub async fn fetch(session: &mut Session, uids: &str, query: &str) -> Result<Vec
     Ok(session.uid_fetch(uids, query).await?.try_collect().await?)
 }
 
+/// What the server answered when asked for one message.
+pub enum Fetched {
+    Message(Vec<u8>),
+    /// It has no such message.
+    Gone,
+    /// It said no, with these words.
+    Refused(String),
+}
+
+/// One whole message of the selected folder, left as unread as it is. `fetch` does not tell a
+/// refusal from a message that is gone; a server that asks to be left alone must be heard here.
+pub async fn fetch_message(session: &mut Session, uid: u32) -> Result<Fetched> {
+    use async_imap::imap_proto::{AttributeValue, Response, Status};
+    let tag = session.run_command(format!("UID FETCH {uid} (UID BODY.PEEK[])")).await?;
+    let mut message = None;
+    while let Some(response) = session.read_response().await? {
+        match response.parsed() {
+            Response::Fetch(_, values) if values.contains(&AttributeValue::Uid(uid)) => {
+                message = values.iter().find_map(|value| match value {
+                    AttributeValue::BodySection { data: Some(data), .. } => Some(data.to_vec()),
+                    _ => None,
+                }).or(message);
+            }
+            Response::Done { tag: done, status, code, information } if *done == tag => {
+                return Ok(match (status, message) {
+                    (Status::Ok, Some(message)) => Fetched::Message(message),
+                    (Status::Ok, None) => Fetched::Gone,
+                    _ => Fetched::Refused(format!("{code:?} {}", information.as_deref().unwrap_or_default())),
+                });
+            }
+            _ => {}
+        }
+    }
+    Err("The connection to the mail server was lost.".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,7 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::model::Progress;
+use crate::model::{FilesProgress, Progress};
 use crate::state::AppState;
 use crate::{db, sync, updates};
 
@@ -18,6 +18,16 @@ pub struct SendFailed {
     pub id: i64,
     pub subject: String,
     pub error: String,
+}
+
+/// How far reading every matching message has come.
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+pub struct AiProgress {
+    /// The token the reading was started with.
+    pub token: String,
+    pub read: i64,
+    pub total: i64,
 }
 
 pub struct Events(AppHandle);
@@ -36,6 +46,10 @@ impl Events {
         let _ = self.0.emit("mail-changed", account_id);
     }
 
+    pub fn meaning_progress(&self, status: crate::meaning::Status) {
+        let _ = self.0.emit("meaning-progress", status);
+    }
+
     pub fn outbox_changed(&self, id: i64) {
         let _ = self.0.emit("outbox-changed", id);
     }
@@ -46,6 +60,14 @@ impl Events {
 
     pub fn sent_copy_failed(&self, failed: SendFailed) {
         let _ = self.0.emit("sent-copy-failed", failed);
+    }
+
+    pub fn ai_progress(&self, progress: AiProgress) {
+        let _ = self.0.emit("ai-progress", progress);
+    }
+
+    pub fn files_progress(&self, progress: FilesProgress) {
+        let _ = self.0.emit("files-progress", progress);
     }
 
     pub fn update_available(&self, found: &Option<updates::Available>) {
@@ -60,9 +82,18 @@ impl sync::Notifier for Events {
     fn changed(&self, account_id: i64) {
         self.mail_changed(account_id);
     }
+    fn downloaded(&self, message_id: i64, raw: &[u8]) {
+        let state = self.0.state::<AppState>();
+        // Files that could not be handed over stay unread; the mail itself is stored.
+        let _ = state.files.offer(&state.db, message_id, raw);
+    }
+    fn files(&self, progress: FilesProgress) {
+        self.files_progress(progress);
+    }
     fn new_mail(&self, account_id: i64, mail: &[(String, String)]) {
         let state = self.0.state::<AppState>();
-        let conn = state.conn();
+        // Two or three rows of the connection that reads, which is never held for long.
+        let conn = db::lock(&state.reader);
         let name = db::list_accounts(&conn)
             .ok()
             .and_then(|list| list.into_iter().find(|a| a.id == account_id))

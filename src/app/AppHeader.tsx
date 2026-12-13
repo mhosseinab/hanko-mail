@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Avatar } from "../ui/Avatar";
 import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/Button";
@@ -26,6 +26,8 @@ interface AppHeaderProps {
   searchRef?: Ref<HTMLInputElement>;
   /** Below 700 px: the mark without the name, Ask Hanko as an icon (until the narrow header of). */
   compact?: boolean;
+  /** Background work, where the folders that show it are not on screen. */
+  work?: ReactNode;
 }
 
 export function AppHeader(p: AppHeaderProps) {
@@ -47,6 +49,7 @@ export function AppHeader(p: AppHeaderProps) {
         <SearchField ref={p.searchRef} value={p.query} onChange={p.onQuery} onSubmit={p.onSubmit} onEscape={p.onEscape} placeholder="Search mail or ask a question" />
       </div>
       <span data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
+      {p.work}
       {p.compact ? (
         <IconButton icon="sparkles" label="Ask Hanko" onClick={p.onAskHanko} />
       ) : (

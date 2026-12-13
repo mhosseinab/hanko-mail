@@ -20,6 +20,7 @@ import { TextButton } from "../../ui/TextButton";
 import { detailsOf } from "./details";
 import { Notices } from "./Notices";
 import { SummarizeButton, SummaryBar } from "./SummaryBar";
+import { WorkSign } from "../folders/WorkSign";
 import { MessageActions } from "../actions/MessageActions";
 import { useWarnings } from "./warnings";
 import type { MessageDetail } from "../../types";
@@ -67,6 +68,7 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
     <div className="flex size-full flex-col">
       {narrow ? (
         <PaneToolbar onBack={s.closeMessage}>
+          <WorkSign />
           <MessageActions m={m} narrow />
         </PaneToolbar>
       ) : (

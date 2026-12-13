@@ -1,10 +1,15 @@
 // The interface to the mail engine: the only door the interface has to it.
 // Backend is the sum of small interfaces, so a slice depends only on the part it uses.
+import type { ChangesApi } from "./changes";
+import type { FilesApi, MeaningApi } from "./meaning";
 import type {
   Account,
   AccountUpdate,
   AiAnswer,
+  AiFound,
   AiPreview,
+  AiProgress,
+  AiReadAll,
   AiRequestInput,
   AiRequests,
   AiSent,
@@ -181,11 +186,20 @@ export interface AiApi {
   /** Sends one short question that holds no mail, to check the server, the key and the model. */
   aiTest(): Promise<string>;
   /** Sends a question alone, without any mail, and returns what to search the mailbox for. */
-  aiPlan(question: string): Promise<SearchPlan>;
+  aiPlan(question: string, earlier?: string[], token?: string): Promise<SearchPlan>;
+  /** Searches the mail on this computer for a plan. Sends nothing. */
+  aiSearch(question: string, plan: SearchPlan): Promise<AiFound>;
   /** What a request would send. Sends nothing. */
   aiPreview(request: AiRequestInput): Promise<AiPreview>;
   /** Sends a request to the model and lists it. `edited` is the text as changed in the preview. */
-  aiRun(request: AiRequestInput, edited?: string): Promise<AiAnswer>;
+  aiRun(request: AiRequestInput, edited?: string, token?: string): Promise<AiAnswer>;
+  /** Ends the request with this token, if it still runs; it then rejects with "Stopped.". */
+  aiStop(token: string): Promise<void>;
+  /** What reading every matching message would send. Sends nothing. */
+  aiReadAllPreview(question: string, plan: SearchPlan): Promise<AiReadAll>;
+  /** Reads exactly these messages, some at a time. Stopped or failed on the way, it returns what was read. */
+  aiReadAll(question: string, plan: SearchPlan, ids: number[], token: string): Promise<AiAnswer>;
+  onAiProgress(listener: (progress: AiProgress) => void): Unsubscribe;
   /** The summary already made for a message, if any. */
   aiSummary(messageId: number): Promise<AiAnswer | null>;
   aiRequests(limit: number): Promise<AiRequests>;
@@ -233,4 +247,4 @@ export interface SystemApi {
 }
 
 /** Everything the interface asks of the mail engine. */
-export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, SystemApi {}
+export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, FilesApi, MeaningApi, ChangesApi, SystemApi {}

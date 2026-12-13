@@ -2,6 +2,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // One attached file, read in a process of its own: nothing else of the app may start here.
+    if std::env::args_os().nth(1).is_some_and(|argument| argument == hankomail_lib::extract::child::ARGUMENT) {
+        std::process::exit(hankomail_lib::extract::child::run());
+    }
     // `hankomail --version` answers without opening a window, so a package can be checked on a server.
     if std::env::args().any(|arg| arg == "--version" || arg == "-V") {
         println!("hankomail {}", env!("CARGO_PKG_VERSION"));

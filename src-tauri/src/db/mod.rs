@@ -6,11 +6,16 @@ use rusqlite::Connection;
 
 mod accounts;
 mod ai;
+mod ask;
 mod categories;
+mod concepts;
 mod contacts;
 mod drafts;
+mod file_search;
+mod files;
 mod folders;
 mod mailbox;
+mod meaning;
 mod messages;
 mod ops;
 mod outbox;
@@ -19,6 +24,7 @@ mod rows;
 mod search;
 mod settings;
 mod signatures;
+mod turns;
 
 pub use accounts::{
     account_exists, account_identity, account_settings, set_delete_from_server, auth_server, default_account_name,
@@ -26,16 +32,27 @@ pub use accounts::{
     list_accounts, rename_account, reorder_accounts, set_sender_name, update_account,
 };
 pub use ai::{
-    ai_request_counts, ai_request_text, ai_requests, ai_summary, contact_notes,
+    ai_request_answered, ai_request_counts, ai_request_text, ai_requests, ai_summary, contact_notes,
     contacts_with_notes, known_names, log_ai_request, recent_subjects_from, save_ai_summary,
-    set_contact_notes,
+    set_contact_notes, unlist_ai_request,
+};
+pub use ask::{
+    ask_files, ask_files_unread, ask_newest, ask_ranked, ask_source, ask_summary, ask_without_text, AskFilter,
+    AskSource,
 };
 pub use categories::{
     carrying_category, categories_of, message_header, reconcile_categories, server_categories,
     GMAIL_LABELS, GRAPH_CATEGORIES,
 };
 pub use contacts::{remember_contact, suggest_contacts};
+pub use concepts::{ask_held, ask_titles, file_pages, Held, Titles};
+pub use file_search::{best_pages, file_page, FilePage};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
+pub use files::{
+    classify_files, count_try, file_budget, files_progress, files_to_fetch, forget_try, give_up_files, kept_files_to_read,
+    save_file_text, spend, stop_for_day, stopped_on, waiting_files, AttachedFile, FileRange, Remote, LIMIT_REACHED,
+    LONGEST_MESSAGE, SERVER_REFUSED,
+};
 pub use folders::{
     account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
     folder_path, folder_uid_validity, keep_only_folders, list_folders, list_labels,
@@ -43,8 +60,15 @@ pub use folders::{
     upsert_folder,
 };
 pub use mailbox::{
-    adopt_placeholder, body_counts, delete_uids, drop_stale_placeholders, has_body, insert_message,
+    adopt_placeholder, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, without_body, NewMessage,
+};
+pub use meaning::{
+    add_meaning_index, add_meaning_vector, complete_meaning_index, count_meaning_sent, delete_meaning_index,
+    meaning_any, meaning_asked, meaning_done, meaning_file_texts, meaning_indexes, meaning_messages, meaning_near, meaning_on,
+    meaning_place, meaning_progress, meaning_size, meaning_stored, meaning_vectors, meaning_waiting, meaning_waits,
+    recheck_held_meaning, set_meaning_asked, set_meaning_download, set_meaning_files_agreed, set_meaning_on, sweep_meaning,
+    MeaningIndex, MeaningVector,
 };
 pub use messages::{
     delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
@@ -64,7 +88,7 @@ pub use pop3::{
     add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,
 };
-pub use search::{search, search_ranked};
+pub use search::search;
 pub use settings::{
     announcement, forget_old_picks, get_setting, remember_picked, set_setting, setting_allowed,
     was_picked,
@@ -72,6 +96,10 @@ pub use settings::{
 pub use signatures::{
     delete_signature, list_signatures, save_signature, set_signature_defaults, signature_defaults,
 };
+
+pub use turns::Turns;
+#[cfg(test)]
+pub(crate) use turns::turns_of_another;
 
 /// The one database connection. Lock it briefly; never hold it across an `.await`.
 pub type Db = Arc<Mutex<Connection>>;

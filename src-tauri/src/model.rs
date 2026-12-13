@@ -344,6 +344,30 @@ pub struct MessageSummary {
     pub snoozed_until: Option<i64>,
     /// The receiving server's sender checks, such as "spf=pass;dkim=pass;dmarc=fail". None when not read yet.
     pub auth: Option<String>,
+    /// The attached file a search found it by. None when the message itself has all the words, and outside of a search.
+    #[cfg_attr(test, ts(optional = nullable))]
+    pub matched_file: Option<MatchedFile>,
+}
+
+/// An attached file that holds what was searched for.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+pub struct MatchedFile {
+    pub name: String,
+    /// The page of a PDF. None for any other file, and when only its name was found.
+    pub page: Option<u32>,
+}
+
+/// How far the reading of attached files has come, for all accounts together.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+pub struct FilesProgress {
+    #[cfg_attr(test, ts(type = "\"idle\" | \"reading\" | \"paused\""))]
+    pub state: &'static str,
+    pub read: i64,
+    pub total: i64,
+    /// Why it is paused.
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -424,10 +448,10 @@ pub struct AiRequest {
     pub id: i64,
     /// Unix seconds, UTC.
     pub at: i64,
-    /// "summary", "reply", "draft", "rewrite" or "ask".
+    /// "summary", "reply", "draft", "rewrite", "ask", "search" or "meaning".
     #[cfg_attr(
         test,
-        ts(type = "\"summary\" | \"reply\" | \"draft\" | \"rewrite\" | \"ask\" | \"search\"")
+        ts(type = "\"summary\" | \"reply\" | \"draft\" | \"rewrite\" | \"ask\" | \"search\" | \"meaning\"")
     )]
     pub kind: String,
     /// What it was about: a message's subject, or the question asked.
@@ -439,7 +463,7 @@ pub struct AiRequest {
     pub result: String,
     /// Why it was held back.
     pub reason: String,
-    /// How long the model took to answer, in milliseconds. None when nothing was sent.
+    /// How long the model took to answer, in milliseconds. None when nothing was sent or no answer came.
     pub took_ms: Option<i64>,
     /// The model that answered. Empty in rows logged by a version that offered a paid service, where it chose the model.
     pub model: String,

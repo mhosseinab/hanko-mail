@@ -2,13 +2,14 @@
 import type { Backend } from "../index";
 import type { Rule } from "../../types";
 import { accounts } from "./data";
+import { filesSettingChanged } from "./files";
 import { desktopOnly, onChanged, outboxListeners, sendFailedListeners, settings } from "./state";
 
 type SystemApi = Pick<
   Backend,
   | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "serverCertificate" | "updateAccount" | "retryAccount" | "pop3Settings" | "setDeleteFromServer" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
   | "reorderAccounts" | "renameAccount" | "setSenderName" | "syncNow" | "listRules" | "saveRule" | "deleteRule" | "updateStatus" | "checkUpdate" | "installUpdate" | "onUpdate" | "markReady"
-  | "getSetting" | "setSetting" | "openLink" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed"
+  | "getSetting" | "setSetting" | "openLink" | "onSaving" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed"
 >;
 
 let nextRule = 10;
@@ -46,7 +47,9 @@ export const system: SystemApi = {
   oauthCancelSignIn: async () => {},
   // The preview offers both, as the design draws them; signing in still needs the desktop app.
   signInProviders: async () => ["google", "microsoft"],
+  // Add ?removing to see an account being removed, which then does not end.
   removeAccount: async () => {
+    if (query().includes("removing")) return new Promise(() => {});
     throw desktopOnly("Removing accounts");
   },
   reorderAccounts: async (ids) => {
@@ -85,13 +88,20 @@ export const system: SystemApi = {
   getSetting: async (key) => settings.get(key) ?? null,
   setSetting: async (key, value) => {
     settings.set(key, value);
+    if (key === "files_older") filesSettingChanged();
   },
   openLink: async (url) => {
     window.open(url, "_blank", "noopener");
   },
+  // Add ?saving to see a change that takes long to be stored.
+  onSaving: (listener) => {
+    if (query().includes("saving")) listener(true);
+    return () => {};
+  },
   onChanged,
-  // The preview has no sync. Add ?syncerror to see one account fail.
+  // The preview has no sync. Add ?syncing to see one under way, ?syncerror to see one account fail.
   onProgress: (listener) => {
+    if (query().includes("syncing")) listener({ accountId: 1, phase: "bodies", done: 1240, total: 5000, message: "" });
     if (query().includes("syncerror")) {
       listener({ accountId: 1, phase: "idle", done: 0, total: 0, message: "" });
       listener({ accountId: 2, phase: "error", done: 0, total: 0, message: "Work needs you to sign in again." });

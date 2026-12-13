@@ -188,11 +188,11 @@ export function Composer() {
         <span className="flex items-center gap-3">
         <span ref={presetAnchor} className="flex min-w-0 flex-1">
           <AiPrompt
-            key={`${s.composeSeq}-${s.rewrite.state === "none" ? "" : s.rewrite.instruction}-${promptFocus}`}
+            key={`${s.composeSeq}-${s.rewrite.state === "none" ? s.aiNote : s.rewrite.instruction}-${promptFocus}`}
             autoFocus={promptFocus > 0}
             placeholder="Describe your change…"
             preset="Polish"
-            value={s.rewrite.state === "none" || s.rewrite.instruction === "Polish" ? "" : s.rewrite.instruction}
+            value={s.rewrite.state === "none" ? s.aiNote : s.rewrite.instruction === "Polish" ? "" : s.rewrite.instruction}
             radius={10}
             disabled={s.rewrite.state === "running"}
             onSubmit={(instruction) => void s.startRewrite(instruction, presetOf(instruction))}

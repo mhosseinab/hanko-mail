@@ -9,7 +9,9 @@ import { Tag } from "../../../ui/Tag";
 import { Text } from "../../../ui/Text";
 import { Well } from "../../../ui/Well";
 import type { NeverSend } from "../../../types";
+import { FilesSwitch } from "./FilesSwitch";
 import { NeverSendAdd } from "./NeverSendAdd";
+import { ReadMoreSwitch } from "./ReadMoreSwitch";
 
 // What may be sent: preview before sharing, what is always left out
 // (guard.rs), the never-send list (setting ai_never_send), and a sample preview.
@@ -32,7 +34,7 @@ export function AiPrivacy() {
   return (
     <>
       <Well tone="ai">
-      <div className="flex h-[104px] items-center gap-4 px-6">
+      <div className="flex min-h-[104px] items-center gap-4 px-6 py-4">
         <Icon name="shield-check" size={20} tone="ai" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <Text variant="strong">Preview before sharing</Text>
@@ -42,10 +44,12 @@ export function AiPrivacy() {
         <span className="w-[18px] shrink-0" />
       </div>
       </Well>
+      <ReadMoreSwitch />
+      <FilesSwitch />
       <div className="flex flex-col gap-3">
         <Text variant="heading" as="h2">Excluded by default</Text>
         <div className="flex h-[30px] items-center gap-2">
-          {["Attachments", "Sign-in codes", "Encrypted mail", "Warned mail"].map((t) => <Tag key={t}>{t}</Tag>)}
+          {[...(s.settings.ai_files === "on" ? [] : ["Attachments"]), "Sign-in codes", "Encrypted mail", "Warned mail"].map((t) => <Tag key={t}>{t}</Tag>)}
         </div>
       </div>
       <Card form>

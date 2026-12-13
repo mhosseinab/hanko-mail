@@ -7,6 +7,7 @@ import type { EditorCommands, Marks } from "../../ui/RichEditor";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
 import type { Draft } from "../../types";
+import { WorkSign } from "../folders/WorkSign";
 import { LinkDialog } from "./LinkDialog";
 
 // The composer in a narrow window: back, the title and Send on top; Aa, attach,
@@ -18,6 +19,7 @@ export function NarrowComposeBar({ title, onBack }: { title: string; onBack: () 
     <div className="flex h-16 shrink-0 items-center gap-2 px-2 py-2.5">
       <IconButton icon="arrow-left" size={44} label="Back" onClick={onBack} />
       <h2 className="m-0 flex min-w-0 flex-1"><Text variant="heading" truncate>{title}</Text></h2>
+      <WorkSign />
       <span className="flex pr-2">
         <Button variant="primary" size={44} width={100} iconStart="send" onClick={() => void send()}>Send</Button>
       </span>

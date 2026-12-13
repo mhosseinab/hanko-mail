@@ -42,11 +42,11 @@ const SEARCH_QUESTION = "When does Lena need my sign-off?";
 export function searchState() {
   const pick = (subject: string, from: string) => named(messages.find((m) => m.subject === subject && m.fromName === from)!);
   // The answer cites Lena's message [1] and Alex's reply [2]; Theo's approval is found but not cited.
-  const sources = [pick("Launch checklist — final review", "Lena Meyer"), pick("Re: Launch checklist — final review", "Alex Morgan"), pick("Release notes are approved", "Theo Grant")];
+  const sources = [pick("Launch checklist — final review", "Lena Meyer"), pick("Re: Launch checklist — final review", "Alex Morgan"), pick("Release notes are approved", "Theo Grant")].map((m) => ({ ...m, file: null, page: null }));
   useApp.setState({
     folderId: -1,
     query: SEARCH_QUESTION,
-    answer: { question: SEARCH_QUESTION, busy: false, result: { text: "Lena needs your sign-off by Friday at 15:00.  [1]\n\nYou planned to review the open items on Friday morning.  [2]", subject: null, requestId: 0, held: null, sources, remembered: [], forgotten: [], tookMs: null } },
+    answer: { question: SEARCH_QUESTION, busy: false, result: { text: "Lena needs your sign-off by Friday at 15:00.  [1]\n\nYou planned to review the open items on Friday morning.  [2]", subject: null, requestId: 0, held: null, sources, remembered: [], forgotten: [], tookMs: null, checks: [], rows: [], totals: [], read: 3, matching: 3, requests: 1, incomplete: null } },
   });
   void useApp.getState().reloadList(false);
 }

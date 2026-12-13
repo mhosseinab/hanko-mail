@@ -8,6 +8,7 @@ import { Switch } from "../../../ui/Switch";
 import { Text } from "../../../ui/Text";
 import { TextButton } from "../../../ui/TextButton";
 import { Well } from "../../../ui/Well";
+import { MeaningSection } from "./MeaningSection";
 
 // Model & features: the user's model, the three features, a way to privacy.
 // The design's choice of a paid HankoMail AI was removed: only your own model remains.
@@ -32,15 +33,16 @@ export function AiFeatures() {
           <Switch label="Questions about your mail" checked={on("ai_ask")} onChange={flip("ai_ask")} />
         </SettingRow>
       </Card>
+      <MeaningSection />
       <Well tone="subtle">
-        <div className="flex h-[60px] items-center gap-4">
+        <div className={s.narrow ? "flex flex-col gap-3" : "flex h-[60px] items-center gap-4"}>
           <Icon name="shield-check" size={20} tone="success" />
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <Text variant="strong">You choose what Hanko can use</Text>
             <Text tone="secondary">Preview requests and keep specific accounts, folders or senders out.</Text>
           </span>
-          <Button width={186} onClick={() => s.setAiTab("privacy")}>Review privacy</Button>
-          <span className="w-14 shrink-0" />
+          <Button {...(s.narrow ? { size: 44, wide: true } : { width: 186 })} onClick={() => s.setAiTab("privacy")}>Review privacy</Button>
+          {!s.narrow && <span className="w-14 shrink-0" />}
         </div>
       </Well>
       <Text variant="small" tone="secondary">AI is optional. Turning it off keeps all regular mail features available.</Text>

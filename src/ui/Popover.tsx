@@ -93,7 +93,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       ref={panel}
       role={role}
       aria-label={label}
-      className={`${inline ? "relative" : "fixed z-50 [transform:translateZ(0)]"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}
+      className={`${inline ? "relative" : "fixed z-50 max-w-[calc(100vw-16px)] [transform:translateZ(0)]"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}
       style={inline ? { width } : { width, left: 0, top: 0 }}
     >
       {children}

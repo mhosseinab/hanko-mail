@@ -2,7 +2,8 @@
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::enqueue_op;
+use super::turns::PART;
+use super::{enqueue_op, Turns};
 use crate::error::Result;
 use crate::model::*;
 
@@ -26,14 +27,16 @@ pub fn upsert_folder(
 }
 
 /// Drop local folders that no longer exist on the server.
-pub fn keep_only_folders(conn: &Connection, account_id: i64, keep: &[i64]) -> Result<()> {
-    let mut stmt = conn.prepare("SELECT id FROM folders WHERE account_id = ?1")?;
-    let local: Vec<i64> = stmt
-        .query_map([account_id], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
+pub fn keep_only_folders<'a>(db: impl Into<Turns<'a>>, account_id: i64, keep: &[i64]) -> Result<()> {
+    let db = db.into();
+    let local: Vec<i64> = db.turn(|conn| {
+        let mut stmt = conn.prepare("SELECT id FROM folders WHERE account_id = ?1")?;
+        let rows = stmt.query_map([account_id], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    })?;
     for id in local.into_iter().filter(|id| !keep.contains(id)) {
-        delete_folder_messages(conn, id)?;
-        conn.execute("DELETE FROM folders WHERE id = ?1", [id])?;
+        delete_folder_messages(db, id)?;
+        db.turn(|conn| Ok(conn.execute("DELETE FROM folders WHERE id = ?1", [id])?))?;
     }
     Ok(())
 }
@@ -118,8 +121,16 @@ pub fn set_folder_uid_validity(
     Ok(())
 }
 
-pub fn delete_folder_messages(conn: &Connection, folder_id: i64) -> Result<()> {
-    conn.execute("DELETE FROM messages WHERE id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1)", [folder_id])?;
+/// Delete every message of a folder, a part at a time. Cut short, it is done by the next call.
+pub fn delete_folder_messages<'a>(db: impl Into<Turns<'a>>, folder_id: i64) -> Result<()> {
+    let db = db.into();
+    let part = |conn: &Connection| {
+        Ok(conn.execute(
+            "DELETE FROM messages WHERE id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1 LIMIT ?2)",
+            params![folder_id, PART as i64],
+        )?)
+    };
+    while db.turn(part)? > 0 {}
     Ok(())
 }
 
@@ -302,7 +313,10 @@ pub fn set_label_colour(conn: &Connection, name: &str, colour: &str) -> Result<(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
     use super::*;
+    use crate::db::{insert_account, lock, turns_of_another, Db};
 
     fn plan(conn: &Connection, sql: &str) -> String {
         let mut stmt = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
@@ -411,5 +425,39 @@ mod tests {
                 ("Travel".into(), "danger".into(), false)
             ]
         );
+    }
+
+    /// A mailbox with two folders of mail, for work that gives the database away between parts.
+    fn shared() -> (Db, i64, i64) {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        let account = insert_account(&conn, "a@example.com", "A", "imap", &AccountSettings::default()).unwrap();
+        let inbox = upsert_folder(&conn, account, "INBOX", "Inbox", "inbox").unwrap();
+        let old = upsert_folder(&conn, account, "Old", "Old", "custom").unwrap();
+        for folder in [inbox, old] {
+            crate::sample_data::fill(&mut conn, account, folder, 100, 1_700_000_000).unwrap();
+        }
+        (Arc::new(Mutex::new(conn)), inbox, old)
+    }
+
+    #[test]
+    fn emptying_a_large_folder_gives_the_database_away_between_parts() {
+        let (db, inbox, old) = shared();
+        let (done, others) = turns_of_another(&db, || delete_folder_messages(&db, old));
+        done.unwrap();
+        assert!(others >= 5, "{others}");
+        let conn = lock(&db);
+        let left = |folder: i64| conn.query_row("SELECT count(*) FROM message_folders WHERE folder_id = ?1", [folder], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!((left(inbox), left(old)), (100, 0));
+    }
+
+    #[test]
+    fn a_folder_gone_from_the_server_goes_in_parts_too() {
+        let (db, inbox, _) = shared();
+        let (done, others) = turns_of_another(&db, || keep_only_folders(&db, 1, &[inbox]));
+        done.unwrap();
+        assert!(others >= 5, "{others}");
+        let conn = lock(&db);
+        assert_eq!(conn.query_row("SELECT count(*) FROM folders", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
+        assert_eq!(conn.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap(), 100);
     }
 }

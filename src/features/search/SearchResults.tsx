@@ -10,7 +10,8 @@ import { Menu, MenuItem } from "../../ui/Menu";
 import { Surface } from "../../ui/Surface";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
-import { initialsOf, timeOf } from "../mail-list/rows";
+import { inFile, initialsOf, timeOf } from "../mail-list/rows";
+import { WorkCorner } from "../folders/WorkSign";
 import { AnswerCard } from "../ai/AnswerCard";
 import { DATES, narrow, senders, type Order } from "./filters";
 
@@ -71,8 +72,9 @@ export function SearchResults({ reading }: { reading: ReactNode }) {
   };
 
   return (
+    <WorkCorner>
     <Surface tone="surface" scroll>
-    <div className="flex flex-col px-9 pb-6 pt-7" onKeyDown={onKey}>
+    <div className={`flex flex-col pb-6 pl-9 pt-7 ${s.narrow ? "pr-10" : "pr-9"}`} onKeyDown={onKey}>
       <div className="flex flex-col gap-6">
         <div className="flex h-9 items-center justify-between">
           <Text variant="title" as="h1">Search results</Text>
@@ -135,6 +137,7 @@ export function SearchResults({ reading }: { reading: ReactNode }) {
                   time={timeOf(m, now)}
                   subject={m.subject || "(no subject)"}
                   snippet={m.preview}
+                  file={inFile(m.matchedFile)}
                   attachment={m.hasAttachment}
                   flagged={m.flagged}
                   state={m.unread ? "unread" : "read"}
@@ -160,6 +163,7 @@ export function SearchResults({ reading }: { reading: ReactNode }) {
       </div>}
     </div>
     </Surface>
+    </WorkCorner>
   );
 }
 

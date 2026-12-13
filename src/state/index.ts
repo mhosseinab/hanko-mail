@@ -6,8 +6,11 @@ import { createAi } from "./ai";
 import { createCompose } from "./compose";
 import { createOutbox } from "./outbox";
 import { createAssistant } from "./assistant";
+import { createReadAll } from "./readAll";
 import { createRewrite } from "./rewrite";
 import { createAiConnection } from "./aiConnection";
+import { createFiles } from "./files";
+import { createMeaning } from "./meaning";
 import { createMemory } from "./memory";
 import { createSetup } from "./setup";
 import { createMail } from "./mail";
@@ -17,6 +20,7 @@ import { createSelection } from "./selection";
 import { createSettings } from "./settings";
 import type { AppState } from "./types";
 import { createUi } from "./ui";
+import { createWork } from "./work";
 
 /** A fresh store; the app uses one, tests make their own. */
 export const createAppStore = () =>
@@ -28,14 +32,18 @@ export const createAppStore = () =>
     ...createCompose(...a),
     ...createOutbox(...a),
     ...createAssistant(...a),
+    ...createReadAll(...a),
     ...createRewrite(...a),
     ...createAiConnection(...a),
+    ...createFiles(...a),
+    ...createMeaning(...a),
     ...createMemory(...a),
     ...createSetup(...a),
     ...createSearch(...a),
     ...createAi(...a),
     ...createSettings(...a),
     ...createUi(...a),
+    ...createWork(...a),
   }));
 
 export const useApp = createAppStore();
@@ -51,4 +59,5 @@ export { selectAnswer, selectSendPreview } from "./ai";
 export { selectSetting, selectSettings } from "./settings";
 export { MARK_READ_DELAY_MS } from "./mail";
 export { REFRESH_DELAY_MS, selectDialog, selectToast } from "./ui";
+export { useBackgroundWork, type Work } from "./work";
 export { replyDraft, replyRecipients } from "./quote";

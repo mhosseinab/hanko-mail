@@ -25,10 +25,11 @@ export interface AiConnectionSlice {
 export const createAiConnection: Slice<AiConnectionSlice> = (set, get) => {
   const fail = (e: unknown) => (get().showToast(errorText(e)), false);
   const save = async (server: string, model: string, key: string) => {
-    await get().setSetting("ai_server", server.trim());
-    await get().setSetting("ai_model", model.trim());
+    // The key goes only with the address it was typed for.
+    if (!(await get().setSetting("ai_server", server.trim())) || !(await get().setSetting("ai_model", model.trim()))) return false;
     if (key) await backend.aiSetKey(key).catch(fail);
     await get().loadAi();
+    return true;
   };
   return {
     aiTab: "features",
@@ -39,8 +40,7 @@ export const createAiConnection: Slice<AiConnectionSlice> = (set, get) => {
       set({ aiStatus: await backend.aiStatus().catch(() => null) });
     },
     aiSaveOwn: async (server, model, key) => {
-      await save(server, model, key);
-      get().showToast("Your model is saved.");
+      if (await save(server, model, key)) get().showToast("Your model is saved.");
     },
     aiHistory: null,
     loadAiHistory: async () => set({ aiHistory: await backend.aiRequests(500).catch(() => null) }),
@@ -57,7 +57,7 @@ export const createAiConnection: Slice<AiConnectionSlice> = (set, get) => {
       }
     },
     aiTest: async ({ server, model, key }) => {
-      await save(server, model, key);
+      if (!(await save(server, model, key))) return;
       const t0 = performance.now();
       try {
         const text = await backend.aiTest();

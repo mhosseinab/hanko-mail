@@ -4,7 +4,7 @@ version = "0.6.1"
 description = "An open-source desktop mail client"
 license = "GPL-3.0-or-later"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.94"
 
 [lib]
 name = "hankomail_lib"
@@ -77,12 +77,30 @@ reqwest = { version = "0.13.3", default-features = false, features = [
     "form",
     "json",
 ] }
+# Search by meaning. rten runs the models: pure Rust, so there is nothing to ship beside the app and
+# nothing compiled from C.
+rten = "0.28.0"
+rten-tensor = "0.28.0"
+# Splits text the way the models were trained. Its default features compile C and C++.
+tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 # What is masked before text goes to a model (guard.rs): patterns, a check that a phone
 # number is a real one, and a fast search for the names the mailbox already knows.
 regex = "1.13.1"
 phonenumber = "0.3.10"
 aho-corasick = "1.1.5"
 tauri-plugin-notification = "2.4.0"
+# Reading attached files (extract/): text encodings, web pages, Word and OpenDocument files, sheets and PDF.
+encoding_rs = "0.8"
+html5ever = "0.40"
+quick-xml = "0.42"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+calamine = "0.40"
+hayro-cmap = "0.1.2"
+hayro-interpret = { version = "0.10.0", default-features = false, features = ["embed-cmaps"] }
+hayro-syntax = "0.10.0"
+kurbo = "0.13"
+unicode-bidi = { version = "0.3", default-features = false, features = ["hardcoded-data"] }
+unicode-normalization = "0.1"
 tauri-plugin-single-instance = "2.4.5"
 # Installs signed updates where the system has no package manager for it (AppImage, Windows, macOS).
 tauri-plugin-updater = "2"
@@ -97,6 +115,18 @@ zbus = "5"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 tauri-plugin-autostart = "2"
+
+# What the process that reads an attached file may use at most (extract/limit.rs).
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
 
 [dev-dependencies]
 # Writes the TypeScript types of the command boundary (src/backend/generated.ts) during `cargo test`.
