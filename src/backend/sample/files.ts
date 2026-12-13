@@ -75,5 +75,10 @@ export const filesApi: FilesApi = {
     if (read === "locked") throw "This PDF needs a password. Open it in another app to enter it.";
     return { pages: Array.isArray(read) ? read.length : 1, picture: BLANK_PAGE };
   },
+  attachmentText: async (id, index) => {
+    const read = FILE_TEXT[find(id)?.attachments[index]?.name ?? ""];
+    const pieces = Array.isArray(read) ? read.map((p) => p.text.split("\n").map((line) => `<p>${line}</p>`).join("")) : [];
+    return { webPage: false, pieces, note: pieces.length > 0 ? "" : "This file could not be shown.", openable: true };
+  },
   closeAttachment: async () => {},
 };

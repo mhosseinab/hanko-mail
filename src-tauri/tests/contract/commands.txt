@@ -16,6 +16,7 @@ ai_test
 ai_undo_memory
 app_info
 attachment_page
+attachment_text
 block_sender
 cancel_send
 check_update

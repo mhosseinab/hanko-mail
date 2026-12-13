@@ -16,7 +16,7 @@
 - **All your mail in one place.** Gmail, Outlook and any IMAP or POP3 account, with a unified inbox.
 - **Stays on your machine.** Encrypted local database, passwords in the system keyring, no HankoMail server.
 - **Blocks tracking and flags phishing.** Tracking pixels and link trackers are stripped; spoofed senders and misleading links get a warning.
-- **Opens PDFs in a sandbox.** A separate, locked-down process draws the pages. The window only ever gets pictures.
+- **Opens attached files in a sandbox.** A separate, locked-down process reads PDF, Word, Excel and web pages. The window only ever gets pictures and cleaned text.
 - **Fast.** 16 MB installer, opens in under half a second, searches 200,000 messages in milliseconds.
 - **Optional AI with any model you choose.** Ollama, LM Studio, OpenAI, OpenRouter, or any OpenAI-compatible endpoint. Off by default.
 - **Free and open source.** GPL-3.0-or-later.
@@ -60,9 +60,11 @@ Ask Hanko answers questions from your whole mailbox. The model looks for the ans
   <img src="docs/assets/ask-hanko.svg" width="900" alt="A question goes from you, through masking, to your model, which uses tools on your computer until it can answer">
 </p>
 
-## PDFs, opened in a sandbox
+## Attached files, opened in a sandbox
 
 An attached PDF is a stranger's file. Click one and HankoMail opens it itself, without trusting it: a process of its own draws each page and hands back a picture. Scripts in the file never run and its links lead nowhere. The viewer writes nothing to disk, and forgets the file when you close it.
+
+Other files open the same way. A Word file or a sheet shows its text and tables, not its exact layout, and macros never run. A web page is cleaned and shown in the same locked frame as your mail: no scripts and no remote requests.
 
 <p align="center">
   <img src="docs/assets/pdf-sandbox.svg" width="900" alt="An attached PDF goes to a separate, locked-down process that draws a page and hands back a picture; its way to your files, the internet and other programs is closed">
@@ -71,10 +73,10 @@ An attached PDF is a stranger's file. Click one and HankoMail opens it itself, w
 | System | What holds the process |
 | --- | --- |
 | Linux | The kernel (Landlock and seccomp) refuses it every file, every connection and every other program |
-| macOS | Capped memory and time, no writing to files, no spare handle to open a file or a connection with |
-| Windows | Capped memory and time, no other programs; not yet cut off from files and the network |
+| macOS | The kernel (Seatbelt) refuses it every file, every connection and every other program |
+| Windows | An AppContainer without any permission: it cannot reach your files or the network, and can start no other program |
 
-Prefer your own PDF app? "Open in another app" and "Save" are in the viewer.
+Prefer your own app? "Open in another app" and "Save" are in the viewer. A web page can only be saved.
 
 ## Privacy
 

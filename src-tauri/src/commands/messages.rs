@@ -149,6 +149,12 @@ pub async fn attachment_page(
     attachments::page(&state, id, index, page, width).await
 }
 
+/// Read an attached web page, Word file or sheet for the viewer in the window.
+#[tauri::command]
+pub async fn attachment_text(state: State<'_, AppState>, id: i64, index: usize) -> Result<attachments::AttachmentText> {
+    attachments::text(&state, id, index).await
+}
+
 /// Forget the attachment that was shown in the viewer.
 #[tauri::command]
 pub fn close_attachment(state: State<'_, AppState>, id: i64, index: usize) {

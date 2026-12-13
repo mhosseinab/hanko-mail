@@ -9,7 +9,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, watch, OwnedSemaphorePermit, Semaphore};
 
 use super::child::{self, Drawn};
-use super::{FileText, Limits, Status};
+use super::{is_web_page, FileText, Limits, Status};
 use crate::db::{self, AttachedFile, Db};
 use crate::error::Result;
 use crate::parse;
@@ -120,6 +120,17 @@ impl Reader {
         let (program, args) = (self.program.clone(), self.args);
         let draw = move || child::draw_in_child(&program, args, &bytes, page, width, &Limits::default());
         Ok(tokio::task::spawn_blocking(draw).await??)
+    }
+
+    /// What a file says, for the viewer: the HTML of a web page, the text of any other file. Like
+    /// `draw`, it does not wait for the queue.
+    pub async fn show(&self, name: String, mime: String, bytes: Vec<u8>) -> Result<FileText> {
+        let (program, args) = (self.program.clone(), self.args);
+        let show = move || match is_web_page(&name, &mime) {
+            true => child::clean_in_child(&program, args, &bytes, &Limits::default()),
+            false => child::read_in_child(&program, args, &name, &mime, &bytes, &Limits::default()),
+        };
+        Ok(tokio::task::spawn_blocking(show).await??)
     }
 
     /// The messages whose files are in the queue or being read.

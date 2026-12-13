@@ -42,13 +42,13 @@ One background worker per account: push queued local changes → pull folders, h
 
 HTML mail is sanitised in Rust and shown in a sandboxed frame with scripts off and remote requests blocked until you click "Show images".
 
-Attached files are read, and PDF pages drawn, in a process of their own (`extract/`), which HankoMail starts for one file and ends after it. The window gets only text and pictures. That process limits itself before it looks at the file (`extract/limit.rs`):
+Attached files are read, web pages cleaned and PDF pages drawn in a process of their own (`extract/`), which HankoMail starts for one file and ends after it. The window gets only text, cleaned HTML and pictures. That process limits itself before it looks at the file (`extract/limit.rs`); on Windows it also starts in a container (`extract/container.rs`):
 
 | System | Limits |
 | --- | --- |
 | Linux | Memory, time, no files, no connections, no new processes; Landlock and a list of allowed system calls hold it to that |
-| macOS | Memory, time, no writing to files, no descriptor to spare for a file or a connection. Code that took the process over could close a pipe and use its place: only a kernel lock would stop that |
-| Windows | Memory, time, no new processes |
+| macOS | Memory, time, no files, no connections, no new processes; `sandbox_init` with a profile that denies everything holds it to that |
+| Windows | Memory, time, no new processes; an AppContainer without capabilities keeps it from the user's files and the network. It can still read system folders and HankoMail's own program. Without a container no file is read |
 
 ```
 src/                 UI (React, TypeScript); layers import strictly downward

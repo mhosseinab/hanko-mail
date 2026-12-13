@@ -276,6 +276,23 @@ pages: number,
  */
 picture: string, };
 
+/**
+ * What an attached file says, for the viewer.
+ */
+export type AttachmentText = { 
+/**
+ * `pieces` is one cleaned web page. Otherwise it is simple HTML made from the text of the file.
+ */
+webPage: boolean, pieces: Array<string>, 
+/**
+ * Why not all of the file is here, or empty.
+ */
+note: string, 
+/**
+ * Whether HankoMail hands this kind of file to another program.
+ */
+openable: boolean, };
+
 export type Contact = { name: string, address: string, };
 
 /**

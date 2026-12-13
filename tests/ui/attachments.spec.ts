@@ -1,9 +1,9 @@
 // An attached file opens when its card is clicked, and can be saved from the button beside its name.
-// A PDF opens inside HankoMail: pdfviewer.spec.ts.
+// PDF, Word, Excel and web pages open inside HankoMail: pdfviewer.spec.ts and docviewer.spec.ts.
 import { test, expect, type Page } from "@playwright/test";
 
-const FILE = "budget-2027.xlsx";
-type Detail = { id: number; fromName: string };
+const FILE = "budget-2027.csv";
+type Detail = { id: number; fromName: string; attachments: { name: string }[] };
 type Backend = {
   getMessage: (id: number) => Promise<Detail>;
   openAttachment: (id: number, index: number, name: string) => Promise<void>;
@@ -18,6 +18,15 @@ const save = (page: Page) => pane(page).getByRole("button", { name: `Save ${FILE
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/?screen=inbox&theme=light");
+  // The sample mail has a sheet, which would open inside HankoMail.
+  await page.evaluate((name) => {
+    const { backend } = (window as unknown as Win).hankomail;
+    const read = backend.getMessage;
+    backend.getMessage = async (id) => {
+      const m = await read(id);
+      return { ...m, attachments: m.attachments.map((file) => (file.name === "budget-2027.xlsx" ? { ...file, name } : file)) };
+    };
+  }, FILE);
   const field = page.getByRole("searchbox", { name: "Search mail or ask a question" });
   await field.fill("Budget for 2027");
   await field.press("Enter");

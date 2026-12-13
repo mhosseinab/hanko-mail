@@ -46,6 +46,11 @@ pub fn of(name: &str, mime: &str, bytes: &[u8], limits: &Limits) -> Result<Kind,
     }
 }
 
+/// Whether a file is shown as a web page.
+pub fn is_web_page(name: &str, mime: &str) -> bool {
+    claim(name, mime) == "html"
+}
+
 /// What the name says the file is, or the mime type when the name says nothing.
 fn claim(name: &str, mime: &str) -> &'static str {
     match extension(name).as_str() {

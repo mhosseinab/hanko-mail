@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1064" height="456" viewBox="0 0 1064 456" role="img" aria-labelledby="t"><title id="t">How an attached PDF is shown. The PDF goes from memory to a separate, locked-down process that draws a page and hands back a picture, which is what you see. The way from that process to your files, the internet and other programs is closed: by the kernel on Linux, with lighter limits on macOS and Windows.</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1064" height="456" viewBox="0 0 1064 456" role="img" aria-labelledby="t"><title id="t">How an attached PDF is shown. The PDF goes from memory to a separate, locked-down process that draws a page and hands back a picture, which is what you see. The way from that process to your files, the internet and other programs is closed: by the kernel on Linux and macOS, by a container on Windows.</title>
 <style>
 text{font-family:ui-monospace,'JetBrains Mono','SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace}
 .t{font-size:14px;font-weight:600;fill:#fff}.s{font-size:12px;fill:#A8C4EC}.l{font-size:12px;fill:#8FB0DE;paint-order:stroke;stroke:#171a28;stroke-width:7px;stroke-linejoin:round}.n{font-size:12px;font-weight:600;fill:#fff}
@@ -22,5 +22,5 @@ text{font-family:ui-monospace,'JetBrains Mono','SF Mono',Menlo,Consolas,'DejaVu 
 <rect class="back" x="36" y="318" width="308" height="74" rx="6"/><rect class="b plan" x="36" y="318" width="308" height="74" rx="6"/><text class="t" x="50" y="344">Your files</text><text class="s" x="50" y="368">nothing to read, nothing to change</text>
 <rect class="back" x="378" y="318" width="308" height="74" rx="6"/><rect class="b plan" x="378" y="318" width="308" height="74" rx="6"/><text class="t" x="392" y="344">The internet</text><text class="s" x="392" y="368">no way for the file to call home</text>
 <rect class="back" x="720" y="318" width="308" height="74" rx="6"/><rect class="b plan" x="720" y="318" width="308" height="74" rx="6"/><text class="t" x="734" y="344">Other programs</text><text class="s" x="734" y="368">nothing can be started</text>
-<path class="x" d="M28 421L38 431M38 421L28 431"/><text class="l" x="52" y="431">closed by the kernel on Linux; macOS and Windows have lighter limits</text>
+<path class="x" d="M28 421L38 431M38 421L28 431"/><text class="l" x="52" y="431">closed by the kernel on Linux and macOS, and by a container on Windows</text>
 </svg>

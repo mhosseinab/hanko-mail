@@ -1,6 +1,7 @@
 import { useApp } from "../../state";
 import type { MessageDetail } from "../../types";
 import { AttachmentCard, type FileKind } from "../../ui/AttachmentCard";
+import { shownHere } from "./FileViewer";
 import { useFileActions } from "./useFileActions";
 
 const kindOf = (name: string): FileKind => (/\.pdf$/i.test(name) ? "pdf" : /\.(png|jpe?g|gif|webp|heic)$/i.test(name) ? "image" : /\.(docx?|odt|pages|txt|md)$/i.test(name) ? "document" : "other");
@@ -18,11 +19,10 @@ export function Attachment({ messageId, index, file }: AttachmentProps) {
   const attached = { messageId, index, name: file.name };
   const view = useApp((s) => s.viewFile);
   const { doing, open, save } = useFileActions(attached);
-  const kind = kindOf(file.name);
   return (
     <AttachmentCard
-      filename={file.name} detail={doing ?? sizeOf(file.size)} kind={kind} busy={doing !== null}
-      onOpen={kind === "pdf" ? () => view(attached) : open} onSave={save}
+      filename={file.name} detail={doing ?? sizeOf(file.size)} kind={kindOf(file.name)} busy={doing !== null}
+      onOpen={shownHere(file.name) ? () => view(attached) : open} onSave={save}
     />
   );
 }

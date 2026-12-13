@@ -8,3 +8,4 @@ mod formats;
 mod hostile;
 mod pdf;
 mod reader;
+mod viewer;

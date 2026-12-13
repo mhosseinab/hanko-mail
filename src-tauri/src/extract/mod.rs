@@ -17,7 +17,8 @@ pub mod reader;
 mod sheet;
 mod text;
 
-pub use kind::first_status;
+pub use kind::{first_status, is_web_page};
+pub(crate) use markdown::to_html;
 use kind::Kind;
 use out::Out;
 use serde::{Deserialize, Serialize};
@@ -102,6 +103,13 @@ impl Default for Limits {
 /// Reads a file in this process. A parser may crash or hang on a hostile file: see `child`.
 pub fn read(name: &str, mime: &str, bytes: &[u8]) -> FileText {
     read_within(name, mime, bytes, &Limits::default())
+}
+
+/// The HTML of a web page, cleaned as that of a mail. In this process, as `read`.
+pub fn clean(bytes: &[u8]) -> FileText {
+    let mut out = Out::new(&Limits::default());
+    let cleaned = html::clean(bytes, &mut out);
+    out.finish(cleaned)
 }
 
 pub fn read_within(name: &str, mime: &str, bytes: &[u8], limits: &Limits) -> FileText {

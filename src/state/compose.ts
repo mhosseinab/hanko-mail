@@ -95,6 +95,8 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
       .join("");
     // Write from the account the link arrived in.
     const accountId = get().detail?.accountId;
+    // The link may be one in an attached file: the composer would open behind it.
+    get().closeFile();
     get().compose({ to: mail.to, cc: mail.cc, subject: mail.subject, html, ...(accountId === undefined ? {} : { accountId }) });
   },
 

@@ -32,6 +32,15 @@ pub fn read(bytes: &[u8], out: &mut Out) -> Result<(), Status> {
     Ok(())
 }
 
+/// The page itself, without all that a mail may not have either.
+pub fn clean(bytes: &[u8], out: &mut Out) -> Result<(), Status> {
+    if text::is_binary(bytes) {
+        return Err(Status::Broken);
+    }
+    out.add(None, &crate::parse::sanitize_html(&text::decode(bytes, declared_encoding(bytes))));
+    Ok(())
+}
+
 /// From `<meta charset="...">` or `content="text/html; charset=..."`.
 fn declared_encoding(bytes: &[u8]) -> Option<&'static Encoding> {
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]).to_ascii_lowercase();

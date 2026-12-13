@@ -1,6 +1,6 @@
 // Attached files: how far their reading is, whether the AI may be sent their text, and the one in the viewer.
 import { backend, errorText } from "../backend";
-import type { AttachmentPage, FilesProgress } from "../types";
+import type { AttachmentPage, AttachmentText, FilesProgress } from "../types";
 import type { Slice } from "./types";
 
 /** An attached file, by its message and its position in it. */
@@ -20,11 +20,13 @@ export interface FilesSlice {
   agreeReadFiles: () => Promise<void>;
   declineReadFiles: () => void;
   stopReadFiles: () => Promise<void>;
-  /** The PDF shown in the viewer. */
+  /** The file shown in the viewer. */
   viewed: AttachedFile | null;
   viewFile: (file: AttachedFile) => void;
   /** A page of the PDF in the viewer, or why it cannot be shown. */
   drawPage: (file: AttachedFile, page: number, width: number) => Promise<AttachmentPage | string>;
+  /** What the file in the viewer says, or why it cannot be shown. */
+  readFile: (file: AttachedFile) => Promise<AttachmentText | string>;
   closeFile: () => void;
 }
 
@@ -58,6 +60,7 @@ export const createFiles: Slice<FilesSlice> = (set, get) => {
       drawing = drawn;
       return drawn;
     },
+    readFile: (file) => backend.attachmentText(file.messageId, file.index).catch(errorText),
     closeFile: () => {
       const file = get().viewed;
       set({ viewed: null });

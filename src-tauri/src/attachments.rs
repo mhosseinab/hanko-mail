@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::db;
 use crate::error::{Error, Result};
-use crate::extract::Status;
+use crate::extract::{is_web_page, to_html, FileText, Status};
 use crate::imap;
 use crate::now;
 use crate::parse;
@@ -78,6 +78,10 @@ const OPENABLE: &[&str] = &[
     "mp3", "wav", "ogg", "oga", "flac", "m4a", "opus", "mp4", "m4v", "mkv", "webm", "mov", "avi",
     "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar",
 ];
+
+fn openable(name: &str) -> bool {
+    name.rsplit_once('.').is_some_and(|(_, ending)| OPENABLE.contains(&ending.to_ascii_lowercase().as_str()))
+}
 
 /// Write `data` to `path` readable by this user only, from the first byte: the folders
 /// are created private and the file is created private, not changed afterwards. The
@@ -193,6 +197,45 @@ pub fn close(state: &AppState, id: i64, index: usize) {
     state.viewing.lock().unwrap().remove(&(id, index));
 }
 
+/// What an attached file says, for the viewer.
+#[derive(Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentText {
+    /// `pieces` is one cleaned web page. Otherwise it is simple HTML made from the text of the file.
+    pub web_page: bool,
+    pub pieces: Vec<String>,
+    /// Why not all of the file is here, or empty.
+    pub note: String,
+    /// Whether HankoMail hands this kind of file to another program.
+    pub openable: bool,
+}
+
+/// Reads a web page, a Word file or a sheet. Nothing of it is kept or written to disk.
+pub async fn text(state: &AppState, id: i64, index: usize) -> Result<AttachmentText> {
+    let raw = fetch_raw(state, id).await?;
+    let (name, mime, bytes) =
+        parse::attachment_part(&raw, index).ok_or(Error("That attachment could not be read.".into()))?;
+    let read = state.files.show(name.clone(), mime.clone(), bytes).await;
+    let read = read.map_err(|_| Error("Attached files cannot be read on this computer at the moment.".into()))?;
+    Ok(shown(&name, &mime, read))
+}
+
+fn shown(name: &str, mime: &str, read: FileText) -> AttachmentText {
+    let web_page = is_web_page(name, mime);
+    let texts = read.parts.into_iter().map(|part| part.text);
+    let pieces: Vec<String> = if web_page { texts.collect() } else { texts.flat_map(|text| to_html(&text)).collect() };
+    let note = match read.status {
+        Status::Read if pieces.is_empty() => "There is no text in this file.",
+        Status::Read => "",
+        Status::Partial => "Only the first part of this file is shown.",
+        Status::Locked => "This file needs a password, so it cannot be shown here.",
+        Status::TooLarge => "This file is too large to show here.",
+        Status::Scan | Status::Unsupported | Status::Broken => "This file could not be shown.",
+    };
+    AttachmentText { web_page, pieces, note: note.into(), openable: openable(name) }
+}
+
 /// Write an attachment where the user chose to save it.
 pub async fn write_attachment(
     state: &AppState,
@@ -229,11 +272,7 @@ pub async fn write_opened(
         .and_then(|n| n.to_str())
         .unwrap_or("attachment")
         .to_string();
-    let extension = name
-        .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    if !OPENABLE.contains(&extension.as_str()) {
+    if !openable(&name) {
         return Err(Error(format!("For your safety HankoMail does not open this kind of file from mail. Save {name} first if you trust the sender.")));
     }
     let data = read_attachment(state, id, index).await?;
@@ -249,6 +288,7 @@ pub async fn write_opened(
 #[cfg(test)]
 mod tests {
     use super::{write_private, OPENABLE};
+    use crate::extract::Status;
 
     /// A folder of its own under the system's temporary one, empty and removed by the caller.
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -427,5 +467,44 @@ Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain
         assert!(kept(0).is_none() && kept(1).is_some());
         super::close(&state, id, 1);
         assert!(kept(1).is_none());
+    }
+
+    #[test]
+    fn the_viewer_gets_the_text_in_pieces_and_a_note_when_something_is_missing() {
+        let part = |text: &str| crate::extract::Part { page: None, text: text.into() };
+        let file = |status, parts| crate::extract::FileText { status, parts };
+        let shown = |name: &str, read| super::shown(name, "", read);
+
+        let page = shown("a.html", file(Status::Read, vec![part("<b>x</b>")]));
+        assert!(page.web_page && !page.openable && page.note.is_empty());
+        assert_eq!(page.pieces, ["<b>x</b>"]);
+
+        let sheets = shown("a.XLSX", file(Status::Partial, vec![part("## A\n| 1 |"), part("## B\n| <2> |")]));
+        assert!(!sheets.web_page && sheets.openable);
+        assert_eq!(sheets.pieces, ["<h2>A</h2><table><tr><td>1</td></tr></table>", "<h2>B</h2><table><tr><td>&lt;2&gt;</td></tr></table>"]);
+        assert_eq!(sheets.note, "Only the first part of this file is shown.");
+
+        for (status, note) in [
+            (Status::Read, "There is no text in this file."),
+            (Status::Locked, "This file needs a password, so it cannot be shown here."),
+            (Status::TooLarge, "This file is too large to show here."),
+            (Status::Broken, "This file could not be shown."),
+            (Status::Unsupported, "This file could not be shown."),
+        ] {
+            assert_eq!(shown("a.docm", file(status, vec![])).note, note);
+        }
+    }
+
+    /// The program of this test is no reader of files.
+    #[tokio::test]
+    async fn a_file_that_cannot_be_read_says_so_and_is_not_kept() {
+        let (mut state, id) = two_files();
+        let text = super::text(&state, id, 1).await.unwrap();
+        assert_eq!((text.note.as_str(), text.pieces.len(), text.openable), ("This file could not be shown.", 0, true));
+        assert_eq!(super::text(&state, id, 9).await.err().unwrap().0, "That attachment could not be read.");
+        state.files = std::sync::Arc::new(crate::extract::reader::Reader::new("/no/such/program".into(), &[]));
+        let error = super::text(&state, id, 1).await.err().unwrap();
+        assert_eq!(error.0, "Attached files cannot be read on this computer at the moment.");
+        assert!(state.viewing.lock().unwrap().is_empty());
     }
 }

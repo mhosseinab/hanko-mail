@@ -6,7 +6,7 @@ import { AppHeader } from "./AppHeader";
 import { NarrowTop } from "./NarrowTop";
 import { Button } from "../ui/Button";
 import { isMac, KEYMAP, useKeymap } from "./keymap";
-import { PdfViewer } from "../features/reading/PdfViewer";
+import { FileViewer } from "../features/reading/FileViewer";
 import { SourceDialog } from "../features/reading/SourceDialog";
 import { RequestReview } from "../features/ai/RequestReview";
 import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
@@ -105,7 +105,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <WhatsNewDialog />
     <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={KEYMAP} mac={isMac()} />
     {/* A dialog covers the window, so the notices about the file are shown in it. */}
-    {viewed ? <PdfViewer key={`${viewed.messageId} ${viewed.index}`} file={viewed} notices={notices} /> : notices}
+    {viewed ? <FileViewer key={`${viewed.messageId} ${viewed.index}`} file={viewed} notices={notices} /> : notices}
     {setupOpen && panes.setup ? (
       <div className="relative flex h-screen w-full">
         {panes.setup}

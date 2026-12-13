@@ -5,12 +5,13 @@
 //! (JSON with the name and the mime type), and the bytes of the file up to the end of the input. It
 //! answers with a `FileText` as JSON on its output. When the header asks for a page of a PDF, the
 //! answer is the number of pages (4 bytes, little endian; 0 when the file needs a password) and the
-//! picture of the page as PNG, or nothing more when it cannot be drawn.
+//! picture of the page as PNG, or nothing more when it cannot be drawn. When it asks for a clean web
+//! page, the text of the `FileText` is HTML.
 
 #[cfg(windows)]
 use super::container::{start, Child};
 use super::pdf::draw;
-use super::{limit, read, FileText, Limits, Status};
+use super::{clean, limit, read, FileText, Limits, Status};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 use std::path::Path;
@@ -31,6 +32,8 @@ struct Header {
     mime: String,
     /// The page to draw, and how wide. Without it the text of the file is read.
     draw: Option<(u32, u32)>,
+    /// The file is a web page to show, not to read.
+    clean: bool,
 }
 
 /// A page of a PDF as a picture.
@@ -78,6 +81,8 @@ fn answer(limits: &Limits) -> io::Result<()> {
         };
         output.write_all(&drawn.pages.to_le_bytes())?;
         output.write_all(&drawn.png)?;
+    } else if header.clean {
+        serde_json::to_writer(&mut output, &clean(&bytes))?;
     } else {
         serde_json::to_writer(&mut output, &read(&header.name, &header.mime, &bytes))?;
     }
@@ -95,13 +100,23 @@ pub fn read_in_child(
     bytes: &[u8],
     limits: &Limits,
 ) -> io::Result<FileText> {
+    let header = Header { name: name.to_string(), mime: mime.to_string(), draw: None, clean: false };
+    text_from_child(program, args, &header, bytes, limits)
+}
+
+/// Like `read_in_child`, for a web page that is to be shown: its HTML, cleaned as that of a mail.
+pub fn clean_in_child(program: &Path, args: &[&str], bytes: &[u8], limits: &Limits) -> io::Result<FileText> {
+    let header = Header { name: String::new(), mime: String::new(), draw: None, clean: true };
+    text_from_child(program, args, &header, bytes, limits)
+}
+
+fn text_from_child(program: &Path, args: &[&str], header: &Header, bytes: &[u8], limits: &Limits) -> io::Result<FileText> {
     if bytes.len() > limits.file_bytes {
         return Ok(FileText::empty(Status::TooLarge));
     }
-    let header = Header { name: name.to_string(), mime: mime.to_string(), draw: None };
     // In JSON a character may take two bytes, and each part has a few more around it.
     let most = limits.text_bytes * 2 + 1024 * 1024;
-    let answer = ask(program, args, &header, bytes, most, limits.time)?;
+    let answer = ask(program, args, header, bytes, most, limits.time)?;
     let file = answer.and_then(|answer| serde_json::from_slice::<FileText>(&answer).ok()).filter(|file| {
         let size: usize = file.parts.iter().map(|part| part.text.len()).sum();
         size <= limits.text_bytes
@@ -121,7 +136,7 @@ pub fn draw_in_child(
     if bytes.len() > limits.file_bytes {
         return Ok(Err(Status::TooLarge));
     }
-    let header = Header { name: String::new(), mime: String::new(), draw: Some((page, width)) };
+    let header = Header { name: String::new(), mime: String::new(), draw: Some((page, width)), clean: false };
     let answer = ask(program, args, &header, bytes, draw::MOST_BYTES, limits.time)?.unwrap_or_default();
     Ok(match answer.split_first_chunk() {
         Some((&[0, 0, 0, 0], _)) => Err(Status::Locked),

@@ -1,7 +1,7 @@
 // Types that cross the command boundary are generated from the engine (src/backend/generated.ts,
 // written by `pnpm gen:types`). They are re-exported here, with the few shapes of the interface's own.
 export type { AppInfo, ListSort, ListSortBy } from "./backend/api";
-export type { Account, AccountUpdate, AiAnswer, AiRemembered, AiEarlier, AiHidden, AiPreview, AiRequest, AiRequests, AiReview, AiSent, AiSource, AiStatus, AiStep, Attachment, AttachmentPage, Contact, ContactNotes, FilesProgress, Folder, Label, LocalDraft, MatchedFile, MessageDetail, MessageSummary, NeverSend, NewAccount, OutboxItem, Outgoing, Pop3Settings, Progress, Provider, Rule, SavedSignature, SearchFilters, Security, SendFailed, ServerCertificate, ServerSettings, SignatureDefaults } from "./backend/generated";
+export type { Account, AccountUpdate, AiAnswer, AiRemembered, AiEarlier, AiHidden, AiPreview, AiRequest, AiRequests, AiReview, AiSent, AiSource, AiStatus, AiStep, Attachment, AttachmentPage, AttachmentText, Contact, ContactNotes, FilesProgress, Folder, Label, LocalDraft, MatchedFile, MessageDetail, MessageSummary, NeverSend, NewAccount, OutboxItem, Outgoing, Pop3Settings, Progress, Provider, Rule, SavedSignature, SearchFilters, Security, SendFailed, ServerCertificate, ServerSettings, SignatureDefaults } from "./backend/generated";
 
 /** Shapes shared with the Rust core (src-tauri/src/model.rs). */
 

@@ -312,6 +312,7 @@ pub fn run() {
             commands::messages::open_picked_file,
             commands::messages::open_attachment,
             commands::messages::attachment_page,
+            commands::messages::attachment_text,
             commands::messages::close_attachment,
             commands::messages::save_message,
             ai::ai_status,
