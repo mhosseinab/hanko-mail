@@ -53,7 +53,7 @@ export { selectOutbox } from "./outbox";
 export { noFilters, selectFilters, selectQuery } from "./search";
 export { selectAnswer, selectSendPreview } from "./ai";
 export { selectSetting, selectSettings } from "./settings";
-export { MARK_READ_DELAY_MS } from "./mail";
+export { MARK_READ_DELAY_MS } from "./mailActions";
 export { REFRESH_DELAY_MS, selectDialog, selectToast } from "./ui";
 export { useBackgroundWork, type Work } from "./work";
 export { replyDraft, replyRecipients } from "./quote";

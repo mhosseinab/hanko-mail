@@ -1,11 +1,19 @@
 // Acting on mail: flags, moves with undo, labels, snooze, senders. Optimistic: the list
 // changes at once, and a refresh puts it back when the engine refuses.
 import { backend, errorText } from "../backend";
-import type { Flags, MessageSummary, MoveTarget } from "../types";
+import type { Flags, MessageDetail, MessageSummary, MoveTarget } from "../types";
+import { load } from "./cache";
 import { plural, type Slice } from "./types";
+
+/** With "After a few seconds", how long a message stays open before it counts as read. */
+export const MARK_READ_DELAY_MS = 3000;
 
 export interface MailActions {
   setFlags: (id: number, flags: Flags) => Promise<void>;
+  /** Mark a message that was opened as read, when the setting says so; after the delay only if it is still open. */
+  markOpened: (m: MessageDetail, stillOpen: () => boolean) => Promise<void>;
+  /** An earlier message of the open conversation, opened under the newest one: the message, or why it cannot be read. */
+  readEarlier: (id: number, stillOpen: () => boolean) => Promise<MessageDetail | string>;
   moveMessages: (ids: number[], target: MoveTarget) => Promise<void>;
   deleteMessages: (ids: number[]) => Promise<void>;
   /** Mark many messages unread (or read) in one call, with Undo. */
@@ -72,6 +80,24 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
       } catch (e) {
         console.error("set_flags failed", e);
         await get().refresh();
+      }
+    },
+
+    markOpened: async (m, stillOpen) => {
+      if (!m.unread) return;
+      const read = () => get().setFlags(m.id, { unread: false });
+      const when = get().settings.mark_read ?? "open";
+      if (when === "open") await read();
+      if (when === "delay") setTimeout(() => void (stillOpen() && read()), MARK_READ_DELAY_MS);
+    },
+
+    readEarlier: async (id, stillOpen) => {
+      try {
+        const { detail } = await load(id);
+        if (stillOpen()) void get().markOpened(detail, stillOpen);
+        return detail;
+      } catch (e) {
+        return errorText(e);
       }
     },
 
