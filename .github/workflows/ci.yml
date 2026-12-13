@@ -2,8 +2,7 @@ name: CI
 on:
   push:
     # ui-refactor: the redesign's branch (R6-6), until it is merged.
-    # feature/pdf-viewer: the attachment viewer, until it is merged.
-    branches: [main, ui-refactor, feature/pdf-viewer]
+    branches: [main, ui-refactor]
   pull_request:
 
 permissions:
