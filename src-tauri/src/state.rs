@@ -53,7 +53,6 @@ pub struct AppState {
     pub(crate) ai_calls: crate::ai::Calls,
     /// Reads the attached files of mail.
     pub(crate) files: Arc<Reader>,
-    pub(crate) meaning: Arc<crate::meaning::Meaning>,
 }
 
 impl AppState {
@@ -89,7 +88,6 @@ impl AppState {
             ai_calls: Default::default(),
             // Without a path every start fails, and the files stay unread.
             files: Arc::new(Reader::new(std::env::current_exe().unwrap_or_default(), &[ARGUMENT])),
-            meaning: Default::default(),
         }
     }
 

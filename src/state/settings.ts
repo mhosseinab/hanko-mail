@@ -15,7 +15,7 @@ export interface SettingsSlice {
   /** A newer version of HankoMail, when the daily check found one. */
   update: UpdateAvailable | null;
   loadPreferences: () => Promise<void>;
-  /** Resolves with whether it was stored; if not, the old value is back and a toast says why. Refuses what needs the user's agreement first: see `askReadFiles` and `askMeaning`. */
+  /** Resolves with whether it was stored; if not, the old value is back and a toast says why. Refuses what needs the user's agreement first: see `askReadFiles`. */
   setSetting: (key: string, value: string) => Promise<boolean>;
   /** Which signature an account uses for new mail and for replies. */
   setSignatureDefaults: (d: SignatureDefaults) => Promise<void>;
@@ -85,7 +85,7 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
     await backend.setSignatureDefaults(d);
   },
   setSetting: async (key, value) => {
-    if (key === "ai_files" || key.startsWith("meaning_")) throw new Error(`${key} is changed only after the user was asked.`);
+    if (key === "ai_files") throw new Error(`${key} is changed only after the user was asked.`);
     const { [key]: before } = get().settings;
     set((s) => ({ settings: { ...s.settings, [key]: value } }));
     try {

@@ -53,7 +53,7 @@ Before anything is sent, the names of people who write to you, email addresses, 
   <img src="design/figma/rewrite.png" width="720" alt="Composer showing an AI-suggested rewrite">
 </p>
 
-From the next release, Ask Hanko answers questions from your whole mailbox. The model looks for the answer with tools that run on your computer, and gets only what they found, with email addresses, phone numbers and the names of people who write to you hidden. [How the AI works](https://mhosseinab.github.io/hanko-mail/how-ai-works.html) explains each part.
+Ask Hanko answers questions from your whole mailbox. The model looks for the answer with tools that run on your computer, and gets only what they found, with email addresses, phone numbers and the names of people who write to you hidden. [How the AI works](https://mhosseinab.github.io/hanko-mail/how-ai-works.html) explains each part.
 
 <p align="center">
   <img src="docs/assets/ask-hanko.svg" width="900" alt="A question goes from you, through masking, to your model, which uses tools on your computer until it can answer">

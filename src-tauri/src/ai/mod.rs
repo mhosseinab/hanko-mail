@@ -40,7 +40,6 @@ pub use commands::*;
 pub use memory::{keep_note, Remembered, ABOUT_YOU};
 pub use prompts::{prepare, Request};
 pub use service::Config;
-pub(crate) use service::{endpoint, keep_secret, secret};
 pub use stop::Calls;
 pub(crate) use text::{day_end, day_start};
 
@@ -51,6 +50,7 @@ use {
     crate::db,
     memory::remember,
     rusqlite::Connection,
+    service::endpoint,
     text::{clip, read_rewrite, read_written, split_subject},
 };
 

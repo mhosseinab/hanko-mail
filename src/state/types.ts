@@ -8,7 +8,6 @@ import type { AssistantSlice } from "./assistant";
 import type { RewriteSlice } from "./rewrite";
 import type { AiConnectionSlice } from "./aiConnection";
 import type { FilesSlice } from "./files";
-import type { MeaningSlice } from "./meaning";
 import type { MemorySlice } from "./memory";
 import type { SetupSlice } from "./setup";
 import type { MailActions } from "./mailActions";
@@ -19,7 +18,7 @@ import type { SettingsSlice } from "./settings";
 import type { UiSlice } from "./ui";
 import type { WorkSlice } from "./work";
 
-export type AppState = AccountsSlice & MailSlice & MailActions & SelectionSlice & ComposeSlice & OutboxSlice & AssistantSlice & RewriteSlice & AiConnectionSlice & FilesSlice & MeaningSlice & MemorySlice & SetupSlice & SearchSlice & AiSlice & SettingsSlice & UiSlice & WorkSlice;
+export type AppState = AccountsSlice & MailSlice & MailActions & SelectionSlice & ComposeSlice & OutboxSlice & AssistantSlice & RewriteSlice & AiConnectionSlice & FilesSlice & MemorySlice & SetupSlice & SearchSlice & AiSlice & SettingsSlice & UiSlice & WorkSlice;
 
 /** One slice: its own state and actions, with the whole store to call other slices' actions. */
 export type Slice<T> = StateCreator<AppState, [], [], T>;

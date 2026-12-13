@@ -14,7 +14,6 @@ mod file_search;
 mod files;
 mod folders;
 mod mailbox;
-mod meaning;
 mod messages;
 mod ops;
 mod outbox;
@@ -58,13 +57,6 @@ pub use folders::{
 pub use mailbox::{
     adopt_placeholder, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, without_body, NewMessage,
-};
-pub use meaning::{
-    add_meaning_index, add_meaning_vector, complete_meaning_index, count_meaning_sent, delete_meaning_index,
-    meaning_any, meaning_asked, meaning_done, meaning_file_texts, meaning_indexes, meaning_messages, meaning_near, meaning_on,
-    meaning_place, meaning_progress, meaning_size, meaning_stored, meaning_vectors, meaning_waiting, meaning_waits,
-    recheck_held_meaning, set_meaning_asked, set_meaning_download, set_meaning_files_agreed, set_meaning_on, sweep_meaning,
-    MeaningIndex, MeaningVector,
 };
 pub use messages::{
     delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,

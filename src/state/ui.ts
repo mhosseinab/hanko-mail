@@ -111,8 +111,6 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     backend.onProgress((p) => get().setProgress(p));
     backend.onUpdate((update) => set({ update }));
     backend.onFilesProgress((filesProgress) => set({ filesProgress }));
-    backend.onMeaningProgress((meaning) => set({ meaning }));
-    void backend.meaningStatus().then((meaning) => get().meaning || set({ meaning })).catch(() => {});
     backend.onSendFailed((f) => {
       void get().loadOutbox();
       get().showToast(`Couldn’t send “${f.subject || "(no subject)"}”. It is kept in Outbox.`, { label: "Open Outbox", run: () => get().selectFolder(-8) });

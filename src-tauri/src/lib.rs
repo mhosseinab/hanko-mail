@@ -16,7 +16,6 @@ mod graph;
 pub mod guard;
 pub mod imap;
 pub mod labels;
-pub mod meaning;
 pub mod model;
 pub mod network;
 pub mod oauth;
@@ -329,19 +328,7 @@ pub fn run() {
             ai::ai_pending_notes,
             ai::ai_keep_note,
             ai::ai_dismiss_note,
-            ai::ai_undo_memory,
-            commands::meaning::meaning_status,
-            commands::meaning::meaning_models,
-            commands::meaning::meaning_server,
-            commands::meaning::meaning_test_server,
-            commands::meaning::meaning_server_estimate,
-            commands::meaning::meaning_choose,
-            commands::meaning::meaning_on,
-            commands::meaning::meaning_off,
-            commands::meaning::meaning_reset,
-            commands::meaning::meaning_remove,
-            commands::meaning::meaning_cancel_download,
-            commands::meaning::meaning_files_agreed
+            ai::ai_undo_memory
         ])
         .build(tauri::generate_context!())
         .expect("error while starting HankoMail")

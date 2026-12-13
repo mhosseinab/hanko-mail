@@ -18,7 +18,9 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0004_pop3.sql"),
     include_str!("../migrations/0005_pop3_keep.sql"),
     include_str!("../migrations/0006_files.sql"),
-    include_str!("../migrations/0007_meaning.sql"),
+    // 7 was search by meaning, which was never released.
+    "",
+    include_str!("../migrations/0008_remove_meaning.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -148,6 +150,28 @@ mod tests {
         let mut conn = memory();
         migrate(&mut conn).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len() as i64);
+    }
+
+    /// Builds that were never released had search by meaning as migration 7.
+    #[test]
+    fn what_search_by_meaning_stored_is_removed() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..6] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "CREATE TABLE meaning (one INTEGER);
+             CREATE TABLE meaning_done (message_id INTEGER);
+             CREATE INDEX bodies_by_message ON bodies (message_id);
+             CREATE TRIGGER meaning_body_gone AFTER DELETE ON bodies BEGIN DELETE FROM meaning_done; END;
+             INSERT INTO ai_requests (at, kind, result) VALUES (1, 'meaning', 'sent'), (2, 'ask', 'sent');
+             PRAGMA user_version = 7;",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name LIKE 'meaning%' OR name = 'bodies_by_message'"), 0);
+        assert_eq!((count("SELECT count(*) FROM ai_requests"), count("SELECT count(*) FROM ai_requests WHERE kind = 'ask'")), (1, 1));
     }
 
     #[test]

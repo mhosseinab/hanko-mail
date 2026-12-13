@@ -1,6 +1,6 @@
 // The text of attached files in the sample backend: what a search finds in it, and how far its reading is.
 import type { AiSource, FilesProgress, MatchedFile, MessageDetail } from "../../types";
-import type { FilesApi } from "../meaning";
+import type { FilesApi } from "../files";
 import { holds } from "./askWords";
 import { FILE_TEXT, type FilePage } from "./fileMail";
 import { find, named, settings } from "./state";

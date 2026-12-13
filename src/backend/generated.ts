@@ -142,9 +142,9 @@ export type AiRequest = { id: number,
  */
 at: number, 
 /**
- * "summary", "reply", "draft", "rewrite", "ask", "search" or "meaning".
+ * "summary", "reply", "draft", "rewrite", "ask" or "search".
  */
-kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search" | "meaning", 
+kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search", 
 /**
  * What it was about: a message's subject, or the question asked.
  */
@@ -345,69 +345,6 @@ export type MatchedFile = { name: string,
  * The page of a PDF. None for any other file, and when only its name was found.
  */
 page: number | null, };
-
-/**
- * The model to use from now on.
- */
-export type MeaningChoice = { "kind": "local", id: "basic" | "standard" | "advanced", } | { "kind": "server", address: string, model: string, 
-/**
- * Null to go on with the saved one.
- */
-key: string | null, 
-/**
- * The user agreed to send all mail to this address.
- */
-agreed: boolean, };
-
-/**
- * What the server would be sent.
- */
-export type MeaningEstimate = { messages: number, tokens: number, };
-
-/**
- * A model that runs on this computer.
- */
-export type MeaningModel = { id: "basic" | "standard" | "advanced", bytes: number, languages: "english" | "many", licence: string, here: boolean, recommended: boolean, };
-
-/**
- * The server that is asked instead. Its key is saved and never returned.
- */
-export type MeaningSavedServer = { address: string, model: string, hasKey: boolean, };
-
-export type MeaningStatus = { state: "off" | "downloading" | "indexing" | "paused" | "ready" | "failed", 
-/**
- * The model in use: its id in the list, or "server".
- */
-model: string | null, modelHere: boolean, downloadBytes: number, downloaded: number, 
-/**
- * Messages, as `total`: of the model being built, while there is one.
- */
-indexed: number, total: number, diskBytes: number, 
-/**
- * Why it is paused or failed, as a sentence to show.
- */
-error: string | null, 
-/**
- * The model being built while `model` is still in use.
- */
-next: string | null, 
-/**
- * The host of the server in use.
- */
-server: string | null, slowProcessor: boolean, vectorsHere: boolean, 
-/**
- * The user agreed that the server in use is also sent the text of attached files.
- */
-filesAgreed: boolean, };
-
-/**
- * What a server answered to a made-up sentence.
- */
-export type MeaningTested = { 
-/**
- * How long its vectors are.
- */
-dimensions: number, };
 
 export type MessageDetail = { cc: string, 
 /**

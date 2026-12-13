@@ -1,4 +1,4 @@
-// Mail with attached files, and what stands in them, for the search in files and the search by meaning.
+// Mail with attached files, and what stands in them, for the search in files.
 // All of it is in Archive, read, and older than what the design shows.
 import { at } from "./clock";
 import type { Seed } from "./data";

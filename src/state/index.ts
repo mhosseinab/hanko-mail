@@ -9,7 +9,6 @@ import { createAssistant } from "./assistant";
 import { createRewrite } from "./rewrite";
 import { createAiConnection } from "./aiConnection";
 import { createFiles } from "./files";
-import { createMeaning } from "./meaning";
 import { createMemory } from "./memory";
 import { createSetup } from "./setup";
 import { createMail } from "./mail";
@@ -34,7 +33,6 @@ export const createAppStore = () =>
     ...createRewrite(...a),
     ...createAiConnection(...a),
     ...createFiles(...a),
-    ...createMeaning(...a),
     ...createMemory(...a),
     ...createSetup(...a),
     ...createSearch(...a),

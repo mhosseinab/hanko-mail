@@ -1,19 +1,27 @@
 import { useEffect } from "react";
-import { FactsDialog } from "../../../patterns/FactsDialog";
+import { FactsDialog, type Fact } from "../../../patterns/FactsDialog";
 import { useApp } from "../../../state";
-import { filesForServer, readFiles } from "./meaningWords";
 
-// May the text of attached files be sent? One question covers both who would get it: the AI that
-// answers, and the server that searches by meaning, which is named. "Not now" turns on neither.
+// May the text of attached files be sent to the AI that answers?
 export function ReadFilesDialog() {
   const s = useApp();
-  const { readFilesAsked: ai, meaningFilesAsked: server } = s;
-  const no = () => (s.declineReadFiles(), s.declineMeaningFiles());
-  useEffect(() => no, []);
-  if (!ai && !server) return null;
-  const yes = () => {
-    if (ai) void s.agreeReadFiles();
-    if (server) void s.agreeMeaningFiles();
-  };
-  return <FactsDialog open {...(ai ? readFiles(s.aiStatus?.host || "the AI you connect", server) : filesForServer(server!))} cancel="Not now" narrow={s.narrow} onConfirm={yes} onClose={no} />;
+  useEffect(() => s.declineReadFiles, []);
+  const facts: Fact[] = [
+    { icon: "paperclip", text: `Only the parts of a file that fit your question go to ${s.aiStatus?.host || "the AI you connect"}. A document you ask for can go whole.` },
+    { icon: "shield-check", text: "Personal details are masked first. Files of mail you hold back are never sent." },
+    { icon: "search", text: "You see these parts in the preview and in History." },
+  ];
+  return (
+    <FactsDialog
+      open={s.readFilesAsked}
+      title="Let the AI read attached files?"
+      intro="So far, attached files are found here but never sent. With this on, Ask Hanko can also answer from them."
+      facts={facts}
+      confirm="Turn on"
+      cancel="Not now"
+      narrow={s.narrow}
+      onConfirm={() => void s.agreeReadFiles()}
+      onClose={s.declineReadFiles}
+    />
+  );
 }

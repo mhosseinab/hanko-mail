@@ -3,7 +3,6 @@ pub mod accounts;
 pub mod actions;
 pub mod compose;
 pub mod folders;
-pub mod meaning;
 pub mod messages;
 pub mod rules;
 pub mod settings;

@@ -37,10 +37,6 @@ impl Events {
         let _ = self.0.emit("mail-changed", account_id);
     }
 
-    pub fn meaning_progress(&self, status: crate::meaning::Status) {
-        let _ = self.0.emit("meaning-progress", status);
-    }
-
     pub fn outbox_changed(&self, id: i64) {
         let _ = self.0.emit("outbox-changed", id);
     }

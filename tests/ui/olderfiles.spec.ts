@@ -1,6 +1,6 @@
 // Downloading older mail again for its attached files: off until it is switched on, and never for more days than were given.
 import { test, expect, type Page } from "@playwright/test";
-import { calls, open, settings, state, unchanged, type Win } from "./meaningpage";
+import { calls, open, settings, state, unchanged, type Win } from "./settingspage";
 
 const title = "Read files attached to older mail";
 const toggle = (page: Page) => settings(page).getByRole("switch", { name: title });
@@ -9,7 +9,7 @@ const days = async (page: Page) => {
   const s = (await state(page, "settings"))!;
   return [s.files_older_from ?? "", s.files_older_to ?? ""];
 };
-const storage = async (page: Page, o: Parameters<typeof open>[2] = {}) => open(page, "off", { tab: "settings-storage", ...o });
+const storage = async (page: Page, o: Parameters<typeof open>[1] = {}) => open(page, { tab: "settings-storage", ...o });
 /** Longer than a date waits before it is stored. */
 const settle = (page: Page) => page.waitForTimeout(900);
 

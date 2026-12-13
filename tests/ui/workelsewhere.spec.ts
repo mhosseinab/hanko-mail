@@ -5,7 +5,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 type State = Record<string, (...a: unknown[]) => unknown> & { items: { id: number }[] };
 type Win = { hankomail: { store: { getState: () => State; setState: (s: object) => void } } };
 
-const KINDS = /^(Syncing|Saving|Removing|Reading attached|Downloading|Preparing|Changing)/;
+const KINDS = /^(Syncing|Saving|Removing|Reading attached)/;
 const list = (page: Page) => page.getByRole("dialog", { name: "In the background" });
 const sign = (page: Page) => page.getByRole("button", { name: KINDS });
 const settingsNav = (page: Page) => page.getByRole("navigation", { name: "Settings" });
@@ -212,11 +212,11 @@ test("focus: a confirmed removal leaves it on the account's row, then on the pag
 test("the list: a long title and its amount are both whole", async ({ page }) => {
   for (const width of [1440, 320]) {
     await open(page, width === 320 ? "shell" : "inbox", width);
-    await patch(page, { meaning: { state: "downloading", indexed: 0, total: 0, downloaded: 210e6, downloadBytes: 470e6 } });
+    await patch(page, { filesProgress: { state: "reading", read: 140000, total: 620000, reason: null } });
     await sign(page).click();
-    const title = list(page).getByText("Downloading the model");
+    const title = list(page).getByText("Reading attached files");
     expect(await title.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
-    const [t, c] = [(await title.boundingBox())!, (await list(page).getByText("210 MB of 470 MB").boundingBox())!];
+    const [t, c] = [(await title.boundingBox())!, (await list(page).getByText("140,000 of 620,000").boundingBox())!];
     expect(c.y).toBeGreaterThanOrEqual(t.y + t.height);
   }
 });

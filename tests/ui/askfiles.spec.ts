@@ -1,13 +1,12 @@
-// Attached files: the AI reads them only after the user agreed, and the server that searches by meaning gets them only after its name was shown.
-import { test, expect, type Page } from "@playwright/test";
-import { called, calls, dialog, filesSetting, filesSwitch, open, patch, section, settings, state, unchanged } from "./meaningpage";
+// Attached files: the AI reads them only after the user agreed.
+import { test, expect } from "@playwright/test";
+import { calls, dialog, filesSwitch, open, settings, unchanged } from "./settingspage";
 import { ask, show, type Win } from "./askpage";
 
-const agreed = async (page: Page) => (await state(page, "meaning"))?.filesAgreed;
 const plain = "Let the AI read attached files?";
 
 test("files: switching on asks, and Not now leaves everything as it was", async ({ page }) => {
-  await open(page, "off", { tab: "settings-ai-privacy" });
+  await open(page, { tab: "settings-ai-privacy" });
   await expect(settings(page).getByText("Attached files are found here on this computer. Their text is never sent.")).toBeVisible();
   await filesSwitch(page).click();
   const d = dialog(page, plain);
@@ -24,7 +23,7 @@ test("files: switching on asks, and Not now leaves everything as it was", async 
 });
 
 test("files: Turn on stores it, the list of what is left out follows, and off needs no question", async ({ page }) => {
-  await open(page, "ready", { tab: "settings-ai-privacy" });
+  await open(page, { tab: "settings-ai-privacy" });
   await expect(settings(page).getByText("Attachments", { exact: true })).toBeVisible();
   await filesSwitch(page).click();
   await dialog(page, plain).getByRole("button", { name: "Turn on" }).click();
@@ -36,82 +35,15 @@ test("files: Turn on stores it, the list of what is left out follows, and off ne
   expect(await calls(page)).toEqual([["setSetting", ["ai_files", "on"]], ["setSetting", ["ai_files", "off"]]]);
 });
 
-test("files: while a server searches by meaning it is named, and one answer covers both", async ({ page }) => {
-  await open(page, "server", { tab: "settings-ai-privacy" });
-  await filesSwitch(page).click();
-  const d = dialog(page, plain);
-  await expect(d).toContainText("You search by meaning with vectors.example: the text of all your files that can be read is sent there too, and it may charge for that.");
-  await d.getByRole("button", { name: "Not now" }).click();
-  await unchanged(page);
-  expect([await filesSetting(page), await agreed(page)]).toEqual(["off", false]);
-  expect([await state(page, "readFilesAsked"), await state(page, "meaningFilesAsked")]).toEqual([false, null]);
-  await filesSwitch(page).click();
-  await d.getByRole("button", { name: "Turn on" }).click();
-  await expect.poll(() => called(page).then((c) => c.sort())).toEqual(["meaningFilesAgreed", "setSetting"]);
-  expect([await filesSetting(page), await agreed(page)]).toEqual(["on", true]);
-});
-
-test("files: the server is named also when the switch is used before its name has come", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 960 });
-  await page.goto("/?screen=inbox&theme=light&meaning=server");
-  await page.waitForFunction(() => !!(window as unknown as Win).hankomail?.store.getState().detail);
-  await page.evaluate(() => {
-    const w = window as unknown as Win;
-    const backend = w.hankomail.backend as Record<string, (...a: unknown[]) => Promise<unknown>>;
-    const real = backend.meaningStatus;
-    backend.meaningStatus = async () => (await new Promise((done) => setTimeout(done, 800)), real());
-    w.hankomail.store.getState().setAiTab("privacy");
-    w.hankomail.store.getState().setDialog("settings", "ai");
-  });
-  await filesSwitch(page).click();
-  await expect(dialog(page, plain)).toContainText("vectors.example");
-});
-
-test("files: a server on this computer is named without a word of a charge", async ({ page }) => {
-  await open(page, "server", { tab: "settings-ai-privacy" });
-  await page.evaluate(() => {
-    const w = window as unknown as Win;
-    const backend = w.hankomail.backend as Record<string, () => Promise<object>>;
-    const real = backend.meaningStatus;
-    backend.meaningStatus = async () => ({ ...(await real()), server: "localhost" });
-  });
-  await filesSwitch(page).click();
-  await expect(dialog(page, plain)).toContainText("localhost");
-  await expect(dialog(page, plain)).not.toContainText(/token|charge/i);
-});
-
-test("files: already on for the AI, the section offers them for the server, and asks", async ({ page }) => {
-  await open(page, "server", { files: "on" });
-  await expect(section(page)).toContainText("Attached files are not sent to vectors.example");
-  await section(page).getByRole("button", { name: "Include attached files" }).click();
-  const d = dialog(page, "Send the text of attached files to vectors.example?");
-  await expect(d).toContainText("this server was agreed to for the text of your mail only");
-  await d.getByRole("button", { name: "Not now" }).click();
-  await unchanged(page);
-  await section(page).getByRole("button", { name: "Include attached files" }).click();
-  await d.getByRole("button", { name: "Turn on" }).click();
-  await expect.poll(() => called(page)).toEqual(["meaningFilesAgreed"]);
-  await expect(section(page).getByRole("button", { name: "Include attached files" })).toHaveCount(0);
-});
-
-test("files: nothing is offered for a model on this computer, or once agreed", async ({ page }) => {
-  await open(page, "ready", { files: "on" });
-  await expect(section(page).getByRole("button", { name: "Build again" })).toBeVisible();
-  await expect(section(page).getByRole("button", { name: "Include attached files" })).toHaveCount(0);
-  await open(page, "server", { files: "on" });
-  await patch(page, { filesAgreed: true });
-  await expect(section(page).getByRole("button", { name: "Include attached files" })).toHaveCount(0);
-});
-
 test("files: Storage and sync says how far the reading is, only while there is something to read", async ({ page }) => {
-  await open(page, "off", { tab: "settings-storage", files: "reading" });
+  await open(page, { tab: "settings-storage", files: "reading" });
   await expect(settings(page).getByRole("progressbar", { name: "Reading attached files" })).toBeVisible();
   await expect(settings(page).getByText("140 of 620 messages. When it is finished, mail is found by the text of its files too.")).toBeVisible();
   await expect(settings(page).getByText("Reading", { exact: true })).toBeVisible();
-  await open(page, "off", { tab: "settings-storage", files: "paused" });
+  await open(page, { tab: "settings-storage", files: "paused" });
   await expect(settings(page).getByText("410 of 620 messages. The limit for today is reached. Reading goes on tomorrow.")).toBeVisible();
   await expect(settings(page).getByText("Paused", { exact: true })).toBeVisible();
-  await open(page, "off", { tab: "settings-storage", files: "idle" });
+  await open(page, { tab: "settings-storage", files: "idle" });
   await expect(settings(page).getByText("Mail database")).toBeVisible();
   await expect(settings(page).getByText("Reading attached files")).toHaveCount(0);
 });

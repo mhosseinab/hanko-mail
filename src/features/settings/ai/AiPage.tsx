@@ -19,7 +19,7 @@ export function AiPage() {
   const [asking, setAsking] = useState(false);
   const on = s.settings.ai_consent === "yes";
   const tab = s.aiTab === "connection" ? "features" : s.aiTab;
-  useEffect(() => (void s.loadAi(), void s.loadMeaning()), []);
+  useEffect(() => void s.loadAi(), []);
   return (
     <SettingsPage
       title="AI & privacy"

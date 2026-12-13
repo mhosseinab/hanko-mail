@@ -2,7 +2,6 @@ ai-review
 ai-step
 files-progress
 mail-changed
-meaning-progress
 outbox-changed
 send-failed
 sent-copy-failed

@@ -84,12 +84,6 @@ reqwest = { version = "0.13.3", default-features = false, features = [
 rig-agent = { version = "=0.47.2", default-features = false }
 rig-core = { version = "=0.47.2", default-features = false }
 rig-reqwest = { version = "=0.47.2", default-features = false }
-# Search by meaning. rten runs the models: pure Rust, so there is nothing to ship beside the app and
-# nothing compiled from C.
-rten = "0.28.0"
-rten-tensor = "0.28.0"
-# Splits text the way the models were trained. Its default features compile C and C++.
-tokenizers = { version = "0.23.2", default-features = false, features = ["fancy-regex"] }
 # What is masked before text goes to a model (guard.rs): patterns, a check that a phone
 # number is a real one, and a fast search for the names the mailbox already knows.
 regex = "1.13.1"

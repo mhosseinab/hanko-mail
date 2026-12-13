@@ -73,7 +73,7 @@ impl Config {
 
 /// The address requests go to. Plain http is accepted only for a server on this computer,
 /// since mail text and the key would otherwise cross the network unencrypted.
-pub(crate) fn endpoint(server: &str) -> Result<reqwest::Url> {
+pub(super) fn endpoint(server: &str) -> Result<reqwest::Url> {
     let wrong = || Error("Enter the server's address, such as https://api.example.com/v1.".into());
     let base = reqwest::Url::parse(server.trim()).map_err(|_| wrong())?;
     let local = matches!(base.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
@@ -102,9 +102,9 @@ pub(super) struct Failed {
 }
 
 /// A secret of the AI features from the system keyring, or None when it was never saved.
-pub(crate) async fn secret(entry: impl AsRef<str> + Send + 'static) -> Result<Option<String>> {
+pub(super) async fn secret(entry: &'static str) -> Result<Option<String>> {
     tokio::task::spawn_blocking(move || {
-        match keyring::Entry::new(crate::KEYRING_SERVICE, entry.as_ref())
+        match keyring::Entry::new(crate::KEYRING_SERVICE, entry)
             .and_then(|entry| entry.get_password())
         {
             Ok(key) => Ok(Some(key)),
@@ -118,9 +118,9 @@ pub(crate) async fn secret(entry: impl AsRef<str> + Send + 'static) -> Result<Op
 }
 
 /// Save a secret in the system keyring; an empty one removes it.
-pub(crate) async fn keep_secret(entry: impl AsRef<str> + Send + 'static, value: String) -> Result<()> {
+pub(super) async fn keep_secret(entry: &'static str, value: String) -> Result<()> {
     tokio::task::spawn_blocking(move || -> Result<()> {
-        let entry = keyring::Entry::new(crate::KEYRING_SERVICE, entry.as_ref())?;
+        let entry = keyring::Entry::new(crate::KEYRING_SERVICE, entry)?;
         match value.trim() {
             "" => match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),

@@ -1,7 +1,7 @@
 // The interface to the mail engine: the only door the interface has to it.
 // Backend is the sum of small interfaces, so a slice depends only on the part it uses.
 import type { ChangesApi } from "./changes";
-import type { FilesApi, MeaningApi } from "./meaning";
+import type { FilesApi } from "./files";
 import type {
   Account,
   AccountUpdate,
@@ -247,4 +247,4 @@ export interface SystemApi {
 }
 
 /** Everything the interface asks of the mail engine. */
-export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, FilesApi, MeaningApi, ChangesApi, SystemApi {}
+export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, FilesApi, ChangesApi, SystemApi {}

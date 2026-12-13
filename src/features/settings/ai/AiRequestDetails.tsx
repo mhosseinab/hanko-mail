@@ -17,7 +17,6 @@ const when = (at: number) => new Date(at * 1000).toLocaleString(undefined, { wee
 export function AiRequestDetails({ sent, label, icon }: { sent: AiSent; label: string; icon: IconName }) {
   const s = useApp();
   const r = sent.request;
-  const passages = r.kind === "meaning"; // a day of passages for search by meaning: only their number is kept
   const copy = () => void navigator.clipboard.writeText(sent.text).then(() => s.showToast("Copied"), () => s.showToast("Could not copy. Select the text and copy it."));
   const kept = new Date((r.at + 30 * DAY) * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" });
   const facts: [string, string][] = [["When", when(r.at)], ["Sent to", r.host], ["Model", r.model], ["Took", r.tookMs == null ? "—" : tookText(r.tookMs)]];
@@ -29,11 +28,11 @@ export function AiRequestDetails({ sent, label, icon }: { sent: AiSent; label: s
         <Text variant="heading" as="h2">{r.subject || label}</Text>
       </div>
       <Facts facts={facts} />
-      {passages ? <Text tone="secondary">{sent.text}</Text> : <Panel bar={<><Text variant="strong">Exactly what was sent</Text><Button size={32} iconStart="copy" onClick={copy}>Copy</Button></>}>
+      <Panel bar={<><Text variant="strong">Exactly what was sent</Text><Button size={32} iconStart="copy" onClick={copy}>Copy</Button></>}>
         <MaskedText text={sent.text} label="Exactly what was sent" />
-      </Panel>}
+      </Panel>
       <div className="flex flex-col gap-1">
-        {!passages && <Text variant="small" tone="secondary">Underlined placeholders were masked on this computer: the AI never saw what is behind them.</Text>}
+        <Text variant="small" tone="secondary">Underlined placeholders were masked on this computer: the AI never saw what is behind them.</Text>
         <Text variant="small" tone="secondary">{`Kept until ${kept}, then deleted with the rest of the history.`}</Text>
       </div>
     </section>

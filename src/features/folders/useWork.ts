@@ -1,7 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, type FocusEvent } from "react";
 import { useApp, useBackgroundWork, type Work } from "../../state";
 import { focusBefore, stillFocused } from "../../ui/focus";
-import { count, megabytes } from "../settings/ai/meaningWords";
 import { pageOf } from "../settings/pages";
 
 export const IDLE = "All accounts up to date";
@@ -10,16 +9,14 @@ const titleOf = ({ kind, account }: Work) =>
   ({
     saving: "Saving your change",
     removing: `Removing ${account}`,
-    meaning: "Changing search by meaning",
     syncing: `Syncing ${account}`,
     reading: "Reading attached files",
-    downloading: "Downloading the model",
-    indexing: "Preparing your mail",
   })[kind];
 
+const count = (n: number) => n.toLocaleString("en-US");
+
 function item(w: Work) {
-  const amount = w.kind === "downloading" ? megabytes : count;
-  return { title: titleOf(w), count: w.total ? `${amount(w.done)} of ${amount(w.total)}` : undefined, value: w.done, max: w.total };
+  return { title: titleOf(w), count: w.total ? `${count(w.done)} of ${count(w.total)}` : undefined, value: w.done, max: w.total };
 }
 
 /** What goes on in the background, in words, and its list, for each place that shows it. `box` holds the control that opens the list: give it `anchor` and `focus`. */

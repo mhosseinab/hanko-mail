@@ -7,12 +7,11 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::messages::opened_attachments_dir;
-use crate::events::Events;
 use crate::model::Account;
 use crate::outbox::outbox_worker;
 use crate::state::AppState;
 use crate::sync_loop::spawn_account;
-use crate::{autostart, database_key, db, meaning, network, now, settings, store};
+use crate::{autostart, database_key, db, network, now, settings, store};
 
 static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
@@ -160,7 +159,6 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .setup(|app| {
             let dir = prepare_data_dir(app)?;
             let (state, accounts) = open_database(app, &dir)?;
-            state.meaning.open(&dir);
             app.manage(state);
             show_tray_and_window(app);
             start_background_tasks(app, accounts);
@@ -279,11 +277,6 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
             eprintln!("The attached files of older mail could not be looked at: {}", e.0);
         }
         files.run(db).await;
-    });
-    let handle = app.handle().clone();
-    tauri::async_runtime::spawn(async move {
-        let events = Events::new(&handle);
-        meaning::work(&handle.state::<AppState>(), |status| events.meaning_progress(status)).await;
     });
     for account in accounts {
         spawn_account(app.handle().clone(), account.id);

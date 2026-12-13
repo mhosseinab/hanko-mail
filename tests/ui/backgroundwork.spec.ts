@@ -7,7 +7,7 @@ type Win = { hankomail: { store: Store } };
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Folders" });
 const status = (page: Page) => nav(page).getByRole("status");
-const line = (page: Page) => nav(page).getByRole("button", { name: /^(Syncing|Saving|Removing|Reading|Downloading|Preparing|Changing)/ });
+const line = (page: Page) => nav(page).getByRole("button", { name: /^(Syncing|Saving|Removing|Reading)/ });
 const list = (page: Page) => page.getByRole("dialog", { name: "In the background" });
 const patch = (page: Page, s: object) => page.evaluate((x) => (window as unknown as Win).hankomail.store.setState(x), s);
 const sync = (accountId: number, done = 0, total = 0, phase = "bodies") => ({ accountId, phase, done, total, message: "" });
@@ -34,19 +34,15 @@ test("background work: nothing turns when the computer asks for less motion", as
 test("background work: each kind has its words", async ({ page }) => {
   await open(page);
   await expect(status(page)).toHaveText("All accounts up to date");
-  const meaning = { indexed: 0, total: 0, downloaded: 210e6, downloadBytes: 470e6 };
   for (const [s, words] of [
     [{ saving: true }, /^Saving your change/],
     [{ saving: false, removing: [2] }, /^Removing Work/],
-    [{ removing: [], meaningChanging: true }, /^Changing search by meaning/],
-    [{ meaningChanging: false, filesProgress: { state: "reading", read: 140, total: 620, reason: null } }, /^Reading attached files, 140 of 620/],
-    [{ filesProgress: null, meaning: { ...meaning, state: "downloading" } }, /^Downloading the model, 210 MB of 470 MB/],
-    [{ meaning: { ...meaning, state: "indexing", indexed: 1200, total: 2000 } }, /^Preparing your mail, 1,200 of 2,000/],
+    [{ removing: [], filesProgress: { state: "reading", read: 140, total: 620, reason: null } }, /^Reading attached files, 140 of 620/],
   ] as const) {
     await patch(page, s);
     await expect(nav(page).getByRole("button", { name: words })).toBeVisible();
   }
-  await patch(page, { meaning: null });
+  await patch(page, { filesProgress: null });
   await expect(line(page)).toHaveCount(0);
   await expect(status(page)).toHaveText("All accounts up to date");
 });
