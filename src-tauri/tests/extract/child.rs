@@ -12,8 +12,7 @@ pub const CHILD: &str = env!("CARGO_BIN_EXE_hankomail");
 /// The program in `examples/bad_child.rs`. It is an example and not one of the programs of this
 /// package, since the installers hold all of those.
 pub fn bad_child() -> PathBuf {
-    let tests = std::env::current_exe().unwrap();
-    let path = tests.parent().unwrap().parent().unwrap().join("examples").join(format!("bad_child{}", std::env::consts::EXE_SUFFIX));
+    let path = Path::new(CHILD).parent().unwrap().join("examples").join(format!("bad_child{}", std::env::consts::EXE_SUFFIX));
     assert!(path.exists(), "build it first: cargo build --example bad_child");
     path
 }
