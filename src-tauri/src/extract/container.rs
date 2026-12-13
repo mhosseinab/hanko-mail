@@ -9,10 +9,11 @@ use std::os::windows::process::ExitStatusExt;
 use std::path::Path;
 use std::process::ExitStatus;
 use std::ptr::{null, null_mut};
+use std::sync::Mutex;
 use windows_sys::core::{w, BOOL};
-use windows_sys::Win32::Foundation::{LocalFree, SetHandleInformation, HANDLE, HANDLE_FLAG_INHERIT, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{LocalFree, SetHandleInformation, ERROR_ALREADY_EXISTS, HANDLE, HANDLE_FLAG_INHERIT, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows_sys::Win32::Security::Authorization::*;
-use windows_sys::Win32::Security::Isolation::DeriveAppContainerSidFromAppContainerName;
+use windows_sys::Win32::Security::Isolation::{CreateAppContainerProfile, DeriveAppContainerSidFromAppContainerName};
 use windows_sys::Win32::Security::{FreeSid, DACL_SECURITY_INFORMATION, NO_INHERITANCE, PSID, SECURITY_CAPABILITIES};
 use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_EXECUTE, FILE_GENERIC_READ};
 use windows_sys::Win32::System::Threading::*;
@@ -49,13 +50,19 @@ impl Child {
     }
 }
 
-/// The name of the container as Windows knows it. Nothing is stored under it.
+/// The container as Windows knows it. Windows starts nothing in one that was not made before: it
+/// keeps an empty folder of its own for each, and the app makes this one the first time.
 struct Container(PSID);
 
 impl Container {
     fn new() -> io::Result<Self> {
-        let mut sid = null_mut();
-        match unsafe { DeriveAppContainerSidFromAppContainerName(w!("HankoMail.AttachedFile"), &mut sid) } {
+        const MADE_BEFORE: i32 = (0x8007_0000 | ERROR_ALREADY_EXISTS) as i32;
+        static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+        let _turn = ONE_AT_A_TIME.lock();
+        let (name, mut sid) = (w!("HankoMail.AttachedFile"), null_mut());
+        let made = unsafe { CreateAppContainerProfile(name, w!("HankoMail"), w!("Reads attached files"), null(), 0, &mut sid) };
+        let known = if made == MADE_BEFORE { unsafe { DeriveAppContainerSidFromAppContainerName(name, &mut sid) } } else { made };
+        match known {
             0 => Ok(Container(sid)),
             error => Err(io::Error::from_raw_os_error(error)),
         }
