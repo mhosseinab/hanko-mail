@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.0
+
+- Attached files open when clicked. PDF, Word, Excel and web page files open inside HankoMail, read by a separate process that the system cuts off from your files and the network. Scripts in them do not run and remote pictures stay hidden.
+- Save is in the viewer too, and so is "Open in another app" for the file types that are safe to hand over; a web page can only be saved.
+- A reply written by the AI can look facts up in your mail, if you switch that on; it is off. The AI can only read, your never-send list still holds, and you see the reply before it is sent.
+- With the preview of AI requests on, pressing Enter on an instruction no longer closes the review window at once.
+
 ## 0.7.1
 
 - Earlier messages of a conversation open when clicked, with their whole text and attached files. Each shows its own warnings, and its images stay hidden until you ask for them.
