@@ -5,7 +5,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::super::agent::Tool;
-use super::super::ask::one_line;
+use super::super::question::one_line;
 use super::super::text::clip;
 use super::{find, hide, read, text, MOST};
 use crate::db::Window;
@@ -95,6 +95,14 @@ fn one_part(window: &Window, mask: &mut Mask, message: i64, part: i64) -> Result
     let found = find(window, mask, &format!("SELECT name, page, text FROM files WHERE message = {message} AND part = {part}"), 1)?;
     let row = found.rows.first().ok_or_else(|| Error(format!("Message {message} has no part {part} that can be read.")))?;
     Ok(mask.hide(&format!("{} (message {message})\n\n{}", title(&text(&row[0]), &text(&row[1])), text(&row[2]))))
+}
+
+/// What was opened, read from the text it gave: the subject of a message, or the name of a file.
+pub(super) fn title_of(opened: &str, part: bool) -> &str {
+    match part {
+        true => opened.lines().next().and_then(|line| line.rsplit_once(" (message ")).map_or("", |(title, _)| title),
+        false => opened.lines().take_while(|line| !line.is_empty()).find_map(|line| line.strip_prefix("Subject: ")).unwrap_or(""),
+    }
 }
 
 fn title(name: &str, page: &str) -> String {

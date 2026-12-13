@@ -1,42 +1,11 @@
-//! What the assistant's commands return: what a search found, an answer with its quotes checked,
-//! and what reading every matching message would send.
+//! What the assistant's commands return and its events tell: an answer, the steps on the way to it,
+//! and a request the user is to look at first.
 
 use serde::Serialize;
 
 use super::memory::Remembered;
-use super::prompts::SearchPlan;
 use crate::guard::Mask;
 use crate::model::MessageSummary;
-
-/// What a question's search found on this computer. Nothing was sent for it.
-#[derive(Debug, Serialize)]
-#[cfg_attr(
-    test,
-    derive(ts_rs::TS),
-    ts(export, export_to = "generated.ts", rename = "AiFound")
-)]
-#[serde(rename_all = "camelCase")]
-pub struct Found {
-    /// The plan as it was used: a filter that let nothing through may have been dropped.
-    pub plan: SearchPlan,
-    /// How many messages match, each counted once: also those held back and those with no text here. Not limited to the ones listed.
-    pub total: i64,
-    /// At most 50: newest first to list, count or find the latest, best match first otherwise.
-    pub messages: Vec<MessageSummary>,
-    /// Of the messages looked at for an answer, how many the rules keep back.
-    pub held_back: i64,
-    /// Messages inside the filters whose text is not on this computer, so words cannot find them.
-    pub without_text: i64,
-    /// Messages inside the filters with an attached file whose text is not here: not read yet, or it cannot be read.
-    pub files_unread: i64,
-    /// The filters that were dropped because nothing matched, in this order.
-    #[cfg_attr(test, ts(type = "(\"from\" | \"to\" | \"dates\")[]"))]
-    pub loosened: Vec<&'static str>,
-    /// How many of `total` were found by meaning only. Meaning is used to answer and to list, so 0 for the rest.
-    pub by_meaning: i64,
-    /// Why meaning was not used although it is on; the words answered. A sentence without a full stop.
-    pub meaning_failed: Option<String>,
-}
 
 /// A message an answer is drawn from, and the page of a file attached to it when that was sent too.
 #[derive(Debug, Serialize)]
@@ -60,54 +29,42 @@ impl std::ops::Deref for Cited {
     }
 }
 
-/// A quote the model gave for something it said.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(
-    test,
-    derive(ts_rs::TS),
-    ts(export, export_to = "generated.ts", rename = "AiCheck")
-)]
-pub struct Check {
-    /// The number of the message it cites; 1 is the first of the sources.
-    pub source: usize,
-    pub quote: String,
-    /// True when the quote stands in the text of that message as it was sent.
-    pub confirmed: bool,
+/// One thing the model does for a question, told when it begins, while it goes on and when it ends.
+#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiStep"))]
+pub struct Step {
+    /// The token of the question.
+    pub token: String,
+    /// 1 is the first step of the question.
+    pub n: i64,
+    #[cfg_attr(test, ts(type = "\"sql\" | \"open\" | \"remote_search\" | \"collect\""))]
+    pub tool: String,
+    /// The words it looks for, or the subject of what it opened. Empty when there are none.
+    pub about: String,
+    /// Of `total` messages, how many were read so far. Only for "collect".
+    pub read: i64,
+    pub total: i64,
+    pub done: bool,
 }
 
-/// One line of a table drawn from mail.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(
-    test,
-    derive(ts_rs::TS),
-    ts(export, export_to = "generated.ts", rename = "AiRow")
-)]
-pub struct Row {
-    /// The number of the message it comes from; 0 when the model named none that was sent.
-    pub source: usize,
-    pub what: String,
-    /// A plain decimal number, such as "1234.50". None when it could not be read.
-    pub amount: Option<String>,
-    /// A three-letter code, such as "CHF".
-    pub currency: Option<String>,
-    /// A day as YYYY-MM-DD.
-    pub due: Option<String>,
-    pub quote: String,
-    /// True when the quote stands in that message as it was sent and holds the amount.
-    pub confirmed: bool,
+/// A request that waits until the user has looked at it.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiReview"))]
+pub struct Review {
+    /// The token of the question.
+    pub token: String,
+    /// 1 is the first request of the question.
+    pub number: i64,
+    pub host: String,
+    pub instruction: String,
+    pub text: String,
+    pub hidden: Vec<Hidden>,
 }
 
-/// The sum of the confirmed rows in one currency.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[cfg_attr(
-    test,
-    derive(ts_rs::TS),
-    ts(export, export_to = "generated.ts", rename = "AiTotal")
-)]
-pub struct Total {
-    /// Empty for amounts whose currency is not known.
-    pub currency: String,
-    pub amount: String,
+/// What the interface is told while a question is answered.
+pub(super) enum Told {
+    Step(Step),
+    Review(Review),
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -119,6 +76,8 @@ pub struct Total {
 #[serde(rename_all = "camelCase")]
 pub struct Answer {
     pub text: String,
+    /// The same with its paragraphs, lists and tables, when the model gave it some: no attributes, links or pictures.
+    pub html: Option<String>,
     /// The subject of a new mail.
     pub subject: Option<String>,
     /// The entry in the list of requests.
@@ -133,24 +92,20 @@ pub struct Answer {
     pub forgotten: Vec<Remembered>,
     /// How long the model took to answer, in milliseconds. None when nothing was sent now.
     pub took_ms: Option<i64>,
-    /// The quotes given for the answer, each looked up in the message it cites.
-    pub checks: Vec<Check>,
-    /// The table of an "extract" question, by due date; rows without one come last.
-    pub rows: Vec<Row>,
-    /// The sums of the confirmed rows, one for each currency.
-    pub totals: Vec<Total>,
-    /// How many messages the answer rests on.
-    pub read: i64,
-    /// How many matching messages may be read: without those held back and those with no text here.
-    pub matching: i64,
     /// How many requests were sent for it.
     pub requests: i64,
+    /// How many messages a question came across that may not be sent, so the answer is without them.
+    pub left_out: i64,
     /// Why the answer is not whole: "Stopped." or the error. None when it is.
     pub incomplete: Option<String>,
+    /// The model had no request left to look further: the question can go on.
+    pub cut: bool,
+    /// The figures of an answer that stand in nothing the model read.
+    pub unproven: Vec<String>,
 }
 
 /// What each placeholder in a text stands for. It never leaves this computer.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[cfg_attr(
     test,
     derive(ts_rs::TS),
@@ -171,29 +126,4 @@ impl Hidden {
             })
             .collect()
     }
-}
-
-/// What reading every matching message would send, for the user to agree to first.
-#[derive(Debug, Serialize)]
-#[cfg_attr(
-    test,
-    derive(ts_rs::TS),
-    ts(export, export_to = "generated.ts", rename = "AiReadAll")
-)]
-#[serde(rename_all = "camelCase")]
-pub struct ReadAll {
-    pub host: String,
-    /// The fixed instructions that go with the requests.
-    pub instruction: String,
-    /// The messages that would be read, in the order they are numbered.
-    pub ids: Vec<i64>,
-    /// How many requests it takes. Very many facts may need a few more, to shorten them.
-    pub requests: i64,
-    /// Matching messages the rules keep back.
-    pub held_back: i64,
-    /// Matching messages that have no text on this computer to send.
-    pub without_text: i64,
-    /// The text of every request that holds mail, in order.
-    pub text: String,
-    pub hidden: Vec<Hidden>,
 }

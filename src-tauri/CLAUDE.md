@@ -25,6 +25,7 @@ Commands in `commands/<domain>.rs` plus one line in the handler list in `lib.rs`
 
 - Events are sent only through `events.rs`.
 - The database is reached only through `state.rs` (and `db/` itself).
+- Requests to a chat model go only through `ai/agent.rs`, the only file that knows Rig.
 - Settings are read only through `settings.rs`; summary rows only through `db/rows.rs`.
 - A command body is at most 25 lines: inputs, one call, report the change.
 - No file over 400 lines before its tests; no function over 60 lines.

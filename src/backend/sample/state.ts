@@ -27,7 +27,6 @@ export const settings = new Map<string, string>([
   ["ai_write", "on"],
   ["ai_ask", "on"],
   ["ai_preview", "on"],
-  ["ai_read_more", "off"],
   ["ai_never_send", JSON.stringify([{ kind: "account", value: 1 }, { kind: "folder", value: 15 }, { kind: "sender", value: "payroll@northstar.example" }])],
   ["theme", "system"],
   ["font", "inter"],

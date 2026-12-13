@@ -85,7 +85,7 @@ test("states: AI off — an AI surface without consent", async ({ page }) => {
 
 test("states: AI working — a question being answered", async ({ page }) => {
   await open(page);
-  await run(page, `s.setSetting("ai_consent", "yes"); s.setSetting("ai_preview", "off"); b.aiRun = () => new Promise(() => {}); s.toggleAsk(); s.askHanko("What is due?");`);
+  await run(page, `s.setSetting("ai_consent", "yes"); s.setSetting("ai_preview", "off"); b.aiAsk = () => new Promise(() => {}); s.toggleAsk(); s.askHanko("What is due?");`);
   await heading(page, "Reading your mail…");
   await page.getByRole("region", { name: "Ask Hanko" }).getByRole("button", { name: "Stop" }).click();
   await expect(page.getByRole("heading", { name: "Reading your mail…" })).toHaveCount(0);
@@ -93,12 +93,12 @@ test("states: AI working — a question being answered", async ({ page }) => {
 
 test("states: AI unavailable — the model cannot be reached", async ({ page }) => {
   await open(page);
-  await run(page, `s.setSetting("ai_consent", "yes"); s.setSetting("ai_preview", "off"); b.aiRun = () => Promise.reject("The AI service could not be reached."); s.toggleAsk(); s.askHanko("What is due?");`);
+  await run(page, `s.setSetting("ai_consent", "yes"); s.setSetting("ai_preview", "off"); b.aiAsk = () => Promise.reject("The AI service could not be reached."); s.toggleAsk(); s.askHanko("What is due?");`);
   await heading(page, "Couldn’t reach your model");
 });
 
 test("states: No grounded answer — an answer with no sources", async ({ page }) => {
   await open(page);
-  await run(page, `s.setSetting("ai_consent", "yes"); s.setSetting("ai_preview", "off"); b.aiRun = async () => ({ text: "Nothing.", sources: [], held: null, tookMs: 5 }); s.toggleAsk(); s.askHanko("What is due?");`);
+  await run(page, `s.setSetting("ai_consent", "yes"); s.setSetting("ai_preview", "off"); b.aiAsk = async () => ({ text: "", sources: [], held: null, tookMs: 5, leftOut: 0, incomplete: null }); s.toggleAsk(); s.askHanko("What is due?");`);
   await heading(page, "No answer in these messages");
 });

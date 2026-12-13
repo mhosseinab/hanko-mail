@@ -3,6 +3,7 @@
 //! which lists it and can stop it.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 use std::time::Duration;
 
 use rig_agent::run::{AgentRun, AgentRunStep, InvalidToolCallAction, ModelTurn, ModelTurnOutcome, PendingToolCall, PromptError, TurnPolicy};
@@ -15,6 +16,7 @@ use rig_core::tool::{ToolErrorKind, ToolExecutionError, ToolOutput, ToolResult};
 use rig_reqwest::reqwest;
 use serde_json::{json, Value};
 
+use super::answer::Hidden;
 use super::run::Line;
 use super::service::{endpoint, Config, Failed};
 use crate::error::{Error, Result};
@@ -43,6 +45,19 @@ pub(super) struct Task<'t> {
     pub(super) instruction: &'t str,
     pub(super) question: &'t str,
     pub(super) tools: Vec<Tool>,
+    /// Given when the user looks at every request before it leaves: what is hidden in it.
+    pub(super) review: Option<Hiding<'t>>,
+}
+
+/// Tells what the placeholders of a question stand for so far.
+pub(super) type Hiding<'t> = &'t (dyn Fn() -> Vec<Hidden> + Sync);
+
+/// What a model answered.
+#[derive(Debug, PartialEq)]
+pub(super) struct Worked {
+    pub(super) text: String,
+    /// It had to answer, because it had no request left to look further.
+    pub(super) cut: bool,
 }
 
 /// Lets the model work until it answers. `call` runs a tool by its name; its error goes back to
@@ -50,62 +65,110 @@ pub(super) struct Task<'t> {
 pub(super) async fn work<F: std::future::Future<Output = Result<String>>>(
     line: &Line<'_>,
     task: Task<'_>,
-    mut call: impl FnMut(String, Value) -> F,
+    call: impl FnMut(String, Value) -> F,
 ) -> Result<String> {
-    let tools = task.tools.into_iter().map(definition).collect::<Result<Vec<_>>>()?;
-    let names: BTreeSet<String> = tools.iter().map(|tool| tool.name.to_string()).collect();
-    let mut run = AgentRun::new(task.question).max_turns(STEPS);
-    let mut step = 0;
-    loop {
-        match run.next_step().map_err(unfinished)? {
-            AgentRunStep::CallModel { prompt, history, .. } => {
-                let mut sent = history.iter().chain([&prompt]).map(|message| said(message)).collect::<Vec<_>>().join("\n\n");
-                step += 1;
-                let request = if step == STEPS && !tools.is_empty() {
-                    sent = format!("{sent}\n\n{LAST}");
-                    CompletionRequest::new(sent.clone())
-                } else {
-                    CompletionRequest::new(prompt).messages(history).tools(tools.clone())
-                };
-                let request = request.preamble(task.instruction.to_string());
-                let response = line.send_with(task.kind, task.subject, &sent, complete(&line.config, line.key.as_deref(), request)).await?;
-                let policy = TurnPolicy::new(names.clone(), None, None).map_err(|error| unusable(&error))?;
-                let turn = ModelTurn::new(response.head(), response.choice.clone(), response.usage, policy, response.raw.clone());
-                let mut outcome = run.model_response(turn).map_err(unfinished)?;
-                while let ModelTurnOutcome::NeedsResolution(wrong) = outcome {
-                    let answer = InvalidToolCallAction::skip(format!("There is no tool {}.", wrong.tool_name));
-                    outcome = run.resolve_invalid_tool_call(answer).map_err(unfinished)?;
+    Ok(work_checked(line, task, |_| None, call).await?.text)
+}
+
+/// Like `work`, and gives an answer back once when `check` objects to it. The first answer holds
+/// when the model has no second one.
+pub(super) async fn work_checked<F: std::future::Future<Output = Result<String>>>(
+    line: &Line<'_>,
+    mut task: Task<'_>,
+    check: impl Fn(&str) -> Option<String>,
+    mut call: impl FnMut(String, Value) -> F,
+) -> Result<Worked> {
+    let tools = std::mem::take(&mut task.tools).into_iter().map(definition).collect::<Result<Vec<_>>>()?;
+    let mut asking = Asking { line, task, tools, step: 0 };
+    let (text, said) = asking.until_answered(AgentRun::new(asking.task.question), &mut call).await?;
+    let Some(objection) = check(&text).filter(|_| asking.step < STEPS) else {
+        return Ok(Worked { text, cut: asking.step == STEPS });
+    };
+    let second = asking.until_answered(AgentRun::new(objection).with_history(said), &mut call).await;
+    let cut = asking.step == STEPS;
+    match second {
+        Ok((text, _)) => Ok(Worked { text, cut }),
+        // Unless the user stopped it.
+        Err(_) => line.stop.or(std::future::ready(Ok(Worked { text, cut }))).await,
+    }
+}
+
+/// A question on its way, with the requests it took so far.
+struct Asking<'a, 't> {
+    line: &'a Line<'a>,
+    task: Task<'t>,
+    tools: Vec<ToolDefinition>,
+    step: usize,
+}
+
+impl Asking<'_, '_> {
+    /// The answer, and all that was said up to it.
+    async fn until_answered<F: std::future::Future<Output = Result<String>>>(
+        &mut self,
+        run: AgentRun,
+        call: &mut impl FnMut(String, Value) -> F,
+    ) -> Result<(String, Vec<Message>)> {
+        let mut run = run.max_turns(STEPS - self.step);
+        loop {
+            match run.next_step().map_err(unfinished)? {
+                AgentRunStep::CallModel { prompt, history, .. } => {
+                    let turn = self.ask(prompt, history).await?;
+                    let mut outcome = run.model_response(turn).map_err(unfinished)?;
+                    while let ModelTurnOutcome::NeedsResolution(wrong) = outcome {
+                        let answer = InvalidToolCallAction::skip(format!("There is no tool {}.", wrong.tool_name));
+                        outcome = run.resolve_invalid_tool_call(answer).map_err(unfinished)?;
+                    }
                 }
-            }
-            AgentRunStep::CallTools { calls } => {
-                for wanted in calls {
-                    let answer = match wanted {
-                        PendingToolCall::Execute(wanted) => {
-                            let done = match call(wanted.name().to_string(), wanted.arguments()).await {
-                                Ok(text) => ToolResult::success(ToolOutput::text(text)),
-                                Err(error) => ToolResult::failed(ToolExecutionError::new(ToolErrorKind::Other, error.0)),
-                            };
-                            wanted.answer(done)
-                        }
-                        PendingToolCall::Malformed(wanted) => wanted.answer(None),
-                        _ => return Err(Error(UNREADABLE.into())),
-                    };
-                    run.answer(answer).map_err(unfinished)?;
+                AgentRunStep::CallTools { calls } => {
+                    for wanted in calls {
+                        let answer = match wanted {
+                            PendingToolCall::Execute(wanted) => {
+                                let done = match call(wanted.name().to_string(), wanted.arguments()).await {
+                                    Ok(text) => ToolResult::success(ToolOutput::text(text)),
+                                    Err(error) => ToolResult::failed(ToolExecutionError::new(ToolErrorKind::Other, error.0)),
+                                };
+                                wanted.answer(done)
+                            }
+                            PendingToolCall::Malformed(wanted) => wanted.answer(None),
+                            _ => return Err(Error(UNREADABLE.into())),
+                        };
+                        run.answer(answer).map_err(unfinished)?;
+                    }
                 }
-            }
-            AgentRunStep::Done(response) => {
-                return match response.output().trim() {
-                    "" => Err(Error(UNREADABLE.into())),
-                    text => Ok(text.to_string()),
+                AgentRunStep::Done(response) => {
+                    return match response.output().trim() {
+                        "" => Err(Error(UNREADABLE.into())),
+                        text => Ok((text.to_string(), response.messages().to_vec())),
+                    }
                 }
             }
         }
     }
+
+    /// One request of the loop.
+    async fn ask(&mut self, prompt: Arc<Message>, history: Vec<Arc<Message>>) -> Result<ModelTurn> {
+        let Asking { line, task, tools, step } = self;
+        let mut sent = history.iter().chain([&prompt]).map(|message| said(message)).collect::<Vec<_>>().join("\n\n");
+        *step += 1;
+        let request = if *step == STEPS && !tools.is_empty() {
+            sent = format!("{sent}\n\n{LAST}");
+            CompletionRequest::new(sent.clone())
+        } else {
+            CompletionRequest::new(prompt).messages(history).tools(tools.clone())
+        };
+        let request = request.preamble(task.instruction.to_string());
+        if let Some(hidden) = task.review {
+            line.review(task.instruction, &sent, hidden()).await?;
+        }
+        let response = line.send(task.kind, task.subject, &sent, complete(&line.config, line.key.as_deref(), request)).await?;
+        let names: BTreeSet<String> = tools.iter().map(|tool| tool.name.to_string()).collect();
+        let policy = TurnPolicy::new(names, None, None).map_err(|error| unusable(&error))?;
+        Ok(ModelTurn::new(response.head(), response.choice.clone(), response.usage, policy, response.raw.clone()))
+    }
 }
 
 /// One request without tools.
-pub(super) async fn ask_once(line: &Line<'_>, kind: &str, subject: &str, instruction: &str, question: &str) -> Result<String> {
-    let task = Task { kind, subject, instruction, question, tools: Vec::new() };
+pub(super) async fn ask_once(line: &Line<'_>, task: Task<'_>) -> Result<String> {
     work(line, task, |_, _| std::future::ready(Err(Error(UNREADABLE.into())))).await
 }
 
@@ -146,6 +209,17 @@ fn unfinished(error: PromptError) -> Error {
 
 fn unusable(error: &dyn std::fmt::Display) -> Error {
     Error(format!("The model server's answer could not be used: {error}"))
+}
+
+/// One request that holds no mail, so it is not listed, and its answer.
+pub(super) async fn chat(config: &Config, key: Option<&str>, system: &str, user: &str) -> Result<String> {
+    let request = CompletionRequest::new(user).preamble(system.to_string());
+    let response = complete(config, key, request).await.map_err(|failed| failed.error)?;
+    let text: String = response.choice.iter().filter_map(AssistantContent::as_text).collect();
+    match text.trim() {
+        "" => Err(Error(UNREADABLE.into())),
+        text => Ok(text.to_string()),
+    }
 }
 
 /// One request and its answer.
@@ -226,7 +300,7 @@ mod tests {
         let (server, got) = model(says).await;
         let mut called = Vec::new();
         let tool = Tool { name: "look", about: "Looks.".into(), inputs: json!({ "type": "object", "properties": { "at": { "type": "string" } } }) };
-        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool] };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None };
         let done = work(&line(state, &server, "t"), task, |name, inputs| {
             called.push(format!("{name} {inputs}"));
             async move {
@@ -307,7 +381,8 @@ mod tests {
     async fn a_single_request_has_no_tools() {
         let state = state();
         let (server, got) = model(|_, _| Says::Text(" Two. ".into())).await;
-        let done = ask_once(&line(&state, &server, "t"), "ask", "the subject", "the instruction", "the text").await;
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the text", tools: Vec::new(), review: None };
+        let done = ask_once(&line(&state, &server, "t"), task).await;
         assert_eq!(done.unwrap(), "Two.");
         let body = &got.bodies.lock().unwrap()[0];
         assert_eq!(body["messages"], json!([{ "role": "system", "content": "the instruction" }, { "role": "user", "content": "the text" }]));
@@ -327,6 +402,64 @@ mod tests {
         let (done, ..) = worked(&state, |_, _| Says::Fails("too\nbusy")).await;
         assert_eq!(done.unwrap_err().0, "The model server answered 500 Internal Server Error. It said: toobusy");
         assert_eq!(listed(&state).len(), 1); // it did leave
+    }
+
+    async fn checked(state: &AppState, says: impl Fn(usize, &str) -> Says + Send + Sync + 'static) -> (Result<Worked>, Got) {
+        let (server, got) = model(says).await;
+        let tool = Tool { name: "look", about: "Looks.".into(), inputs: json!({ "type": "object", "properties": {} }) };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None };
+        let check = |text: &str| text.contains("Four").then(|| "Four is wrong.".to_string());
+        let done = work_checked(&line(state, &server, "t"), task, check, |_, _| async { Ok("three rows".into()) }).await;
+        (done, got)
+    }
+
+    fn worked_out(text: &str, cut: bool) -> Worked {
+        Worked { text: text.into(), cut }
+    }
+
+    #[tokio::test]
+    async fn an_answer_with_an_objection_goes_back_once_with_all_that_was_said() {
+        let (done, got) = checked(&state(), |n, _| match n {
+            0 | 2 => Says::Calls("look", json!({})),
+            1 => Says::Text("Four.".into()),
+            _ => Says::Text("Three.".into()),
+        })
+        .await;
+        assert_eq!(done.unwrap(), worked_out("Three.", false));
+        let bodies = got.bodies.lock().unwrap();
+        let again = bodies[2]["messages"].to_string();
+        assert!(again.contains("the question") && again.contains("three rows") && again.contains("Four.") && again.contains("Four is wrong."), "{again}");
+        assert_eq!((bodies.len(), bodies[2]["tools"][0]["function"]["name"].as_str()), (4, Some("look")));
+        drop(bodies);
+        // It is not asked a third time.
+        let (done, got) = checked(&state(), |_, _| Says::Text("Four.".into())).await;
+        assert_eq!((done.unwrap(), got.texts().len()), (worked_out("Four.", false), 2));
+    }
+
+    #[tokio::test]
+    async fn the_first_answer_holds_when_there_is_no_second() {
+        let (done, _) = checked(&state(), |n, _| if n == 0 { Says::Text("Four.".into()) } else { Says::Fails("busy") }).await;
+        assert_eq!(done.unwrap(), worked_out("Four.", false));
+        let state = std::sync::Arc::new(state());
+        let stopping = state.clone();
+        let (done, _) = checked(&state, move |n, _| {
+            if n == 1 {
+                stopping.ai_calls.stop("t");
+            }
+            Says::Text("Four.".into())
+        })
+        .await;
+        assert_eq!(done.unwrap_err().0, "Stopped.");
+    }
+
+    #[tokio::test]
+    async fn an_answer_at_the_last_step_is_cut_and_does_not_go_back() {
+        let (done, got) = checked(&state(), |n, _| if n < 11 { Says::Calls("look", json!({})) } else { Says::Text("Four.".into()) }).await;
+        assert_eq!((done.unwrap(), got.texts().len()), (worked_out("Four.", true), 12));
+        // The second answer has only the steps that are left.
+        let (done, got) = checked(&state(), |n, _| if n == 5 || n == 11 { Says::Text("Four.".into()) } else { Says::Calls("look", json!({})) }).await;
+        assert_eq!((done.unwrap(), got.texts().len()), (worked_out("Four.", true), 12));
+        assert!(got.bodies.lock().unwrap()[11].to_string().contains("This is the last request"));
     }
 
     fn request() -> CompletionRequest {

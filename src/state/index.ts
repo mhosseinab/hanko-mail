@@ -6,7 +6,6 @@ import { createAi } from "./ai";
 import { createCompose } from "./compose";
 import { createOutbox } from "./outbox";
 import { createAssistant } from "./assistant";
-import { createReadAll } from "./readAll";
 import { createRewrite } from "./rewrite";
 import { createAiConnection } from "./aiConnection";
 import { createFiles } from "./files";
@@ -32,7 +31,6 @@ export const createAppStore = () =>
     ...createCompose(...a),
     ...createOutbox(...a),
     ...createAssistant(...a),
-    ...createReadAll(...a),
     ...createRewrite(...a),
     ...createAiConnection(...a),
     ...createFiles(...a),

@@ -1,15 +1,13 @@
 add_account
+ai_allow
+ai_ask
 ai_dismiss_note
 ai_keep_note
 ai_pending_notes
-ai_plan
 ai_preview
-ai_read_all
-ai_read_all_preview
 ai_request
 ai_requests
 ai_run
-ai_search
 ai_set_key
 ai_status
 ai_stop

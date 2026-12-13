@@ -4,18 +4,17 @@
 use serde::Serialize;
 use tauri::State;
 
-use super::answer::{Answer, Found, Hidden, ReadAll};
+use super::answer::{Answer, Hidden, Told};
 use super::memory::{
     change_notes, dismiss_note, keep_note, pending_notes, undo_memory, Remembered, ABOUT_YOU,
 };
-use super::prompts::{prepare, Request, SearchPlan};
-use super::read_all;
+use super::prompts::{prepare, Request};
+use super::question::{self, Earlier, Question};
 use super::run::{self, Line};
-use super::select::{look_up, search};
 use super::service::{self, keep_secret, secret, Config, KEY_ENTRY};
 use crate::db;
 use crate::error::{Error, Result};
-use crate::events::{AiProgress, Events};
+use crate::events::Events;
 use crate::model::{AiRequest, ContactNotes};
 use crate::state::AppState;
 
@@ -73,51 +72,30 @@ pub struct Preview {
     held: Option<String>,
 }
 
+/// Ask a question about the mail, which the model answers with the tools. What it does is told by
+/// the events "ai-step" and "ai-review"; a request that is to be looked at waits for `ai_allow`.
 #[tauri::command]
-pub async fn ai_plan(
-    state: State<'_, AppState>,
-    question: String,
-    earlier: Option<Vec<String>>,
-    token: Option<String>,
-) -> Result<SearchPlan> {
-    let line = Line::open(&state, state.ai_calls.start(token)).await?;
-    run::plan(&line, &question, &earlier.unwrap_or_default()).await
-}
-
-/// Look for what a plan describes, on this computer. Nothing is sent, except the question to the server
-/// the user chose for search by meaning.
-#[tauri::command]
-pub async fn ai_search(state: State<'_, AppState>, question: String, plan: SearchPlan) -> Result<Found> {
-    look_up(&state, &question, &plan, true).await?;
-    state.read_in_turns(move |db| search(db, &question, &plan)).await
-}
-
-/// What reading every matching message would send, without sending or listing it.
-#[tauri::command]
-pub async fn ai_read_all_preview(
-    state: State<'_, AppState>,
-    question: String,
-    plan: SearchPlan,
-) -> Result<ReadAll> {
-    look_up(&state, &question, &plan, true).await?;
-    state.read_in_turns(move |db| read_all::preview(db, &question, &plan)).await
-}
-
-/// Read exactly the messages `ids`, a few in each request, and answer from all of them.
-#[tauri::command]
-pub async fn ai_read_all(
+pub async fn ai_ask(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     question: String,
-    plan: SearchPlan,
-    ids: Vec<i64>,
+    message_id: Option<i64>,
+    earlier: Vec<Earlier>,
     token: String,
 ) -> Result<Answer> {
-    let line = Line::open(&state, state.ai_calls.start(Some(token.clone()))).await?;
-    look_up(&state, &question, &plan, false).await?;
     let events = Events::new(&app);
-    let progress = |read, total| events.ai_progress(AiProgress { token: token.clone(), read, total });
-    read_all::read_all(&line, &question, &plan, &ids, &progress).await
+    let tell = |told| match told {
+        Told::Step(step) => events.ai_step(step),
+        Told::Review(review) => events.ai_review(review),
+    };
+    let line = Line::open(&state, state.ai_calls.start(Some(token))).await?.telling(&tell);
+    question::answer(&line, Question { question, message_id, earlier }, &events).await
+}
+
+/// Let the requests of a question go, up to the one with this number; without one, all of them.
+#[tauri::command]
+pub fn ai_allow(state: State<'_, AppState>, token: String, up_to: Option<i64>) {
+    state.ai_calls.allow(&token, up_to);
 }
 
 /// End the request that was started with this token. One that has already ended is left alone.
@@ -126,24 +104,11 @@ pub fn ai_stop(state: State<'_, AppState>, token: String) {
     state.ai_calls.stop(&token);
 }
 
-/// `look_up` for a request that asks a question.
-async fn look_up_asked(state: &AppState, request: &Request, again: bool) -> Result<()> {
-    match request {
-        Request::Ask { question, plan } => look_up(state, question, plan, again).await,
-        _ => Ok(()),
-    }
-}
-
 /// What a request would send, without sending or listing it.
 #[tauri::command]
 pub async fn ai_preview(state: State<'_, AppState>, request: Request) -> Result<Preview> {
-    look_up_asked(&state, &request, true).await?;
     let host = state.read(Config::load).await?.host();
-    let preparing = state.read_in_turns(move |db| match &request {
-        Request::Ask { question, plan } => Ok(run::first(db.into(), question, plan)?.0),
-        _ => prepare(&db::lock(db), &request),
-    });
-    let prepared = preparing.await?;
+    let prepared = state.read(move |conn| prepare(conn, &request)).await?;
     Ok(Preview {
         host,
         instruction: prepared.system,
@@ -182,7 +147,6 @@ pub async fn ai_run(
     edited: Option<String>,
     token: Option<String>,
 ) -> Result<Answer> {
-    look_up_asked(&state, &request, false).await?;
     run::run(&state, &request, edited.as_deref(), token).await
 }
 

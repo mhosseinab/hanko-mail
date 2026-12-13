@@ -3,12 +3,11 @@ import { AiSurface } from "../../patterns/AiSurface";
 import { EmptyState } from "../../patterns/EmptyState";
 import { card, STATES } from "../states/states";
 import { useApp } from "../../state";
-import { isLocal } from "../../state/question";
 import { IconButton } from "../../ui/IconButton";
 import { Menu, MenuItem } from "../../ui/Menu";
 import { Text } from "../../ui/Text";
 import { AnswerBody } from "./AnswerBody";
-import { answerText, coverage, dropped, isEmpty, leftOut, sourcesOf, unsearched } from "./found";
+import { cutLine, isEmpty, leftOutLine, sourcesOf } from "./found";
 
 // The answer over the search results: shown only for a question with "Ask in
 // search" on; it appears when ready and never holds back the results under it.
@@ -33,27 +32,16 @@ export function AnswerCard() {
         <EmptyState {...card(STATES.aiUnavailable(`No answer this time: ${a.failed}`), () => void s.ask(a.question))} />
       </div>
     );
-  const { result: r, found } = a;
-  const tried = found ? [dropped(found), unsearched(found.withoutText)].filter(Boolean).join(" ") : "";
-  // A search alone answers it: how many there are, and the messages are the results below.
-  if (!r)
-    return found && a.plan && isLocal(a.plan) ? (
-      <div className="mt-6 flex flex-col gap-1">
-        <span className="flex items-baseline gap-2">
-          <Text variant="title">{found.total.toLocaleString("en-US")}</Text>
-          <Text variant="body">{found.total === 1 ? "message matches" : "messages match"}</Text>
-        </span>
-        {tried && <Text variant="small" tone="secondary" as="p">{tried}</Text>}
-      </div>
-    ) : null;
-  if (r.held || isEmpty(r))
+  const r = a.result;
+  if (!r) return null;
+  if (isEmpty(r))
     return (
       <div className="mt-6 flex justify-center">
-        <EmptyState {...card(STATES.noAnswer([r.held, tried].filter(Boolean).join(" ") || undefined))} />
+        <EmptyState {...card(STATES.noAnswer(r.incomplete ?? undefined))} />
       </div>
     );
   const sources = sourcesOf(r).length;
-  const rest = leftOut(r, found ?? null);
+  const notes = [r.incomplete, cutLine(r), leftOutLine(r)].filter(Boolean).join(" ");
   return (
     <div className="mt-6">
       <AiSurface
@@ -71,11 +59,11 @@ export function AnswerCard() {
         }
       >
         <AnswerBody result={r} lead>
-          {r.matching > 0 && <Text variant="small" tone="secondary" as="p">{[`${coverage(r)}.`, rest && `${rest}.`, tried].filter(Boolean).join(" ")}</Text>}
+          {notes && <Text variant="small" tone="secondary" as="p">{notes}</Text>}
         </AnswerBody>
       </AiSurface>
       <Menu anchor={dots} open={menu} onClose={() => setMenu(false)} label="Answer actions" width={240}>
-        <MenuItem icon="copy" label="Copy the answer" onSelect={() => (setMenu(false), void navigator.clipboard.writeText(answerText(r)).then(() => s.showToast("Copied")))} />
+        <MenuItem icon="copy" label="Copy the answer" onSelect={() => (setMenu(false), void navigator.clipboard.writeText(r.text.trim()).then(() => s.showToast("Copied")))} />
         <MenuItem icon="x" label="Hide the answer" onSelect={() => (setMenu(false), s.closeAnswer())} />
       </Menu>
     </div>

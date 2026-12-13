@@ -1,6 +1,6 @@
 // Search by meaning in the sample backend: no model and no network. Downloading and indexing take a few ticks.
 import { isOnThisComputer } from "../../lib/servers";
-import type { MeaningModel, MeaningServer, MeaningStatus, MessageDetail } from "../../types";
+import type { MeaningModel, MeaningServer, MeaningStatus } from "../../types";
 import type { MeaningApi } from "../meaning";
 import { messages } from "./data";
 import { settings } from "./state";
@@ -181,19 +181,3 @@ export const meaningApi: MeaningApi = {
     return () => void listeners.delete(listener);
   },
 };
-
-/** What lies near a question in meaning though it shares no word with it, by subject. */
-const NEAR: [RegExp, string[]][] = [[/\btenancy\b/i, ["Office lease papers", "The page you signed", "Keys for the new place"]]];
-/** A question the model fails on, so that the words can be seen to answer alone. */
-const FAILS = /\bparking\b/i;
-
-/** The messages a question is near to, or why that could not be told. Nothing while off or before the first part is indexed. */
-export function near(question: string): { is: (m: MessageDetail) => boolean; failed: string | null } {
-  const none = (failed: string | null) => ({ is: () => false, failed });
-  if (now.state === "off" || !asksMail()) return none(null);
-  if (now.state === "failed") return none(now.error && now.error.replace(/\.$/, ""));
-  if (!now.built && !now.indexed) return none(null);
-  if (FAILS.test(question)) return none("The model for search by meaning gave no answer");
-  const subjects = NEAR.filter(([asks]) => asks.test(question)).flatMap(([, s]) => s);
-  return { is: (m) => subjects.includes(m.subject), failed: null };
-}

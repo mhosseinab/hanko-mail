@@ -1,11 +1,9 @@
-//! A small made-up mailbox with questions whose right answer is known: what each one finds, how
-//! many there are, and what of it may be sent. The other tests of a question use it too.
+//! A small made-up mailbox, with mail that may be sent and mail that is held back, for the tests of
+//! what the assistant finds and sends.
 
 use chrono::TimeZone;
 use rusqlite::{params, Connection};
 
-use super::prompts::{prepare, Operation, Prepared, Request, SearchPlan};
-use super::select::search;
 use crate::db;
 
 pub(super) struct Mail<'a> {
@@ -54,6 +52,8 @@ pub(super) fn empty() -> Connection {
     for (id, role) in [(10, "inbox"), (11, "archive"), (12, "trash"), (13, "junk"), (14, "drafts"), (15, "sent"), (16, "custom")] {
         conn.execute("INSERT INTO folders (id, account_id, path, name, role) VALUES (?1, 1, 'f' || ?1, 'f' || ?1, ?2)", params![id, role]).unwrap();
     }
+    // Nobody looks at the requests of a test.
+    crate::db::set_setting(&conn, "ai_preview", "off").unwrap();
     conn
 }
 
@@ -84,128 +84,4 @@ pub(super) fn mailbox() -> Connection {
     conn.execute("UPDATE messages SET unread = (id IN (8, 10, 13)), flagged = (id = 13), has_attachment = (id IN (5, 10))", []).unwrap();
     db::set_setting(&conn, "ai_never_send", r#"[{"kind":"folder","value":16}]"#).unwrap();
     conn
-}
-
-pub(super) fn words(list: &[&str]) -> Vec<String> {
-    list.iter().map(|word| word.to_string()).collect()
-}
-
-pub(super) fn ask(conn: &Connection, question: &str, plan: &SearchPlan) -> Prepared {
-    let request = Request::Ask { question: question.into(), plan: plan.clone() };
-    prepare(conn, &request).unwrap()
-}
-
-/// Checks what a question finds and what of it would be sent, both in their order.
-fn check(question: &str, plan: SearchPlan, found: &[i64], loosened: &[&str], sent: &[i64]) {
-    let conn = mailbox();
-    let result = search(&conn, question, &plan).unwrap();
-    let ids: Vec<i64> = result.messages.iter().map(|m| m.id).collect();
-    assert_eq!(ids, found, "found for {question}");
-    assert_eq!(result.total, found.len() as i64, "{question}");
-    assert_eq!(result.loosened, loosened, "{question}");
-    if !result.plan.operation.is_local() {
-        let asked = ask(&conn, question, &result.plan);
-        let ids: Vec<i64> = asked.sources.iter().map(|m| m.id).collect();
-        assert_eq!(ids, sent, "sent for {question}");
-        assert_eq!(asked.held.is_some(), sent.is_empty(), "{question}");
-    }
-}
-
-fn plan(operation: Operation) -> SearchPlan {
-    SearchPlan { operation, ..Default::default() }
-}
-
-#[test]
-fn a_question_about_a_conversation_stays_in_it() {
-    // "price", "pay" and "boat" also stand in message 6, of another conversation.
-    let about = |id| SearchPlan { message_id: Some(id), words: words(&["price"]), ..Default::default() };
-    check("What is the price of the boat?", about(3), &[3, 2, 1], &[], &[1, 2, 3]);
-    check("What is the price of the boat?", about(1), &[3, 2, 1], &[], &[1, 2, 3]);
-    check("Who mentioned the weather?", about(4), &[4], &[], &[4]);
-    // Nothing in it matches a filter: the rest of the mailbox is still not looked at.
-    check("What is the price?", SearchPlan { from: "Zed".into(), ..about(3) }, &[3, 2, 1], &["from"], &[1, 2, 3]);
-    check("What is unread?", SearchPlan { unread: true, ..about(3) }, &[], &[], &[]);
-    // The opened message is held back: nothing of the conversation is sent.
-    check("What does it say?", about(9), &[9], &[], &[]);
-}
-
-#[test]
-fn dates_and_other_filters_select_by_themselves() {
-    let days = |after: &str, before: &str| SearchPlan { after: after.into(), before: before.into(), ..Default::default() };
-    check("What came in?", SearchPlan { operation: Operation::List, ..days("2026-11-04", "2026-11-05") }, &[6, 3], &[], &[]);
-    check("What came in?", days("2026-11-04", "2026-11-05"), &[6, 3], &[], &[6, 3]);
-    check("Which mail is unread?", SearchPlan { unread: true, ..plan(Operation::List) }, &[13, 10, 8], &[], &[]);
-    check("What is flagged?", SearchPlan { flagged: true, ..plan(Operation::Latest) }, &[13], &[], &[]);
-    check("Which files did Omar send?", SearchPlan { has_attachment: true, from: "Omar".into(), ..plan(Operation::List) }, &[10], &[], &[]);
-    check("What did I write to Omar?", SearchPlan { to: "Omar".into(), ..Default::default() }, &[2], &[], &[2]);
-}
-
-#[test]
-fn counts_are_of_the_words_of_the_plan() {
-    // Deleted mail and drafts do not count, and the question's own "mails" and "mention" are no words of the plan.
-    check("How many mails mention a boat?", SearchPlan { words: words(&["boat"]), ..plan(Operation::Count) }, &[6, 3, 2, 1], &[], &[]);
-    check("boat", plan(Operation::Count), &[6, 3, 2, 1], &[], &[]);
-    check("How many?", plan(Operation::Count), &[], &[], &[]);
-    check("the", plan(Operation::Answer), &[], &[], &[]);
-}
-
-#[test]
-fn synonyms_and_other_languages_are_found() {
-    let with = |list: &[&str]| SearchPlan { words: words(list), ..plan(Operation::List) };
-    check("When does my lease end?", with(&["lease", "tenancy", "Mietvertrag"]), &[5, 4], &[], &[]);
-    check("Когда встреча?", SearchPlan::default(), &[7], &[], &[7]);
-    check("How much is the bill?", with(&["bill", "ΤΙΜΟΛΌΓΙΟ"]), &[8], &[], &[]);
-}
-
-#[test]
-fn held_back_mail_is_found_and_counted_but_never_sent() {
-    let conn = mailbox();
-    for (question, id) in [("What is my salary?", 14), ("What is the verification code?", 9)] {
-        let found = search(&conn, question, &SearchPlan::default()).unwrap();
-        assert_eq!((found.total, found.held_back, found.messages[0].id), (1, 1, id));
-        check(question, SearchPlan::default(), &[id], &[], &[]);
-    }
-    // A list is made here and sends nothing, so nothing is held back.
-    let listed = SearchPlan { words: words(&["salary"]), ..plan(Operation::List) };
-    assert_eq!(search(&conn, "", &listed).unwrap().held_back, 0);
-}
-
-#[test]
-fn a_filter_that_lets_nothing_through_is_dropped_in_a_fixed_order() {
-    let made_up = SearchPlan { from: "Nobody".into(), to: "Noone".into(), words: words(&["tenancy"]), ..Default::default() };
-    check("When does the tenancy end?", made_up.clone(), &[4], &["from", "to"], &[4]);
-    let dated = SearchPlan { after: "2026-12-01".into(), ..made_up.clone() };
-    check("When does the tenancy end?", dated, &[4], &["from", "to", "dates"], &[4]);
-    // Dropping them does not help: the plan stays as it was asked.
-    let conn = mailbox();
-    let nothing = SearchPlan { words: words(&["zeppelin"]), ..made_up };
-    let found = search(&conn, "zeppelin", &nothing).unwrap();
-    assert_eq!((found.total, &found.plan), (0, &nothing));
-    assert!(found.loosened.is_empty());
-    // What the user can only have meant is never dropped.
-    let unread = SearchPlan { unread: true, from: "Zed".into(), words: words(&["price"]), ..Default::default() };
-    check("Which price is unread?", unread, &[], &[], &[]);
-}
-
-#[test]
-fn a_count_and_the_latest_keep_every_filter() {
-    // Nobody wrote about it: the count is zero, and the latest is not somebody else's mail.
-    let nobody = |operation| SearchPlan { from: "Nobody".into(), words: words(&["boat"]), ..plan(operation) };
-    check("How many mails from Nobody mention a boat?", nobody(Operation::Count), &[], &[], &[]);
-    check("What was the last mail from Nobody about a boat?", nobody(Operation::Latest), &[], &[], &[]);
-    check("Which mails from Nobody mention a boat?", nobody(Operation::List), &[6, 3, 2, 1], &["from"], &[]);
-    let later = SearchPlan { after: "2027-01-01".into(), ..plan(Operation::Count) };
-    check("How many mails came in 2027?", later, &[], &[], &[]);
-}
-
-#[test]
-fn messages_without_their_text_are_told_apart() {
-    let conn = mailbox();
-    let from_lena = SearchPlan { from: "Lena".into(), ..Default::default() };
-    let found = search(&conn, "What does she want?", &from_lena).unwrap();
-    // 4 and 5 can be read, 13 has no text here and 14 is in a private folder.
-    assert_eq!((found.total, found.held_back, found.without_text), (4, 1, 1));
-    let asked = ask(&conn, "What does she want?", &from_lena);
-    assert_eq!(asked.sources.len(), 2);
-    assert_eq!(asked.asked.unwrap().matching, 2, "the messages that may be read, not all that match");
 }

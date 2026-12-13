@@ -13,7 +13,7 @@ export function AskStart({ here, count }: { here: boolean; count: number }) {
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-1">
         <Text variant="heading" as="h3">{here ? "Ask about this conversation" : "Ask about your mail"}</Text>
-        <Text tone="secondary" as="p">{!here ? "Hanko searches on this computer, then reads the best matches. Each answer has its source." : count === 1 ? "Answers come from its message, with the words they rest on." : `Answers come from its ${messages(count)}, each with its source.`}</Text>
+        <Text tone="secondary" as="p">{!here ? "Hanko looks through your mail until it finds the answer, and names its sources." : count === 1 ? "Answers come from its message, with the message they rest on." : `Answers come from its ${messages(count)}, each with its source.`}</Text>
       </div>
       <div className="flex flex-col gap-2">
         {(here ? HERE : ALL).map((q) => <PromptRow key={q} text={q} onClick={() => void ask(q)} />)}

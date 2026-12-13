@@ -1,10 +1,9 @@
 import { FOCUS } from "./Button";
-import { Icon } from "./Icon";
 import { IconText } from "./IconText";
 import { Tag } from "./Tag";
 
 // Messages in one outlined group ("Ask/Message row"), each opening its own. A message an answer
-// cites has its number, and the words quoted from it with whether they are really there.
+// cites has its number.
 export interface SourceItem {
   id: number;
   index?: number;
@@ -13,7 +12,6 @@ export interface SourceItem {
   metadata: string;
   /** The attached file it was read in. */
   file?: string;
-  quotes?: { text: string; confirmed: boolean }[];
   onOpen: () => void;
 }
 
@@ -28,12 +26,6 @@ export function SourceList({ label, items }: { label: string; items: SourceItem[
               <span className="break-words text-label text-primary">{m.title}</span>
               <span className="truncate text-small text-secondary">{m.metadata}</span>
               {m.file && <IconText icon="paperclip" text={m.file} />}
-              {m.quotes?.map((q, i) => (
-                <span key={i} className={`mt-1 flex items-start gap-1.5 text-small ${q.confirmed ? "text-primary" : "text-warning"}`}>
-                  <span className="mt-0.5 flex"><Icon name={q.confirmed ? "check" : "alert-triangle"} size={14} tone={q.confirmed ? "success" : "warning"} /></span>
-                  <span className="min-w-0 break-words">{q.confirmed ? `“${q.text}”` : "The quoted words are not in this message"}</span>
-                </span>
-              ))}
             </span>
           </button>
         </li>

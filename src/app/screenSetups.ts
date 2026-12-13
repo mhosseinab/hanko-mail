@@ -46,7 +46,7 @@ export function searchState() {
   useApp.setState({
     folderId: -1,
     query: SEARCH_QUESTION,
-    answer: { question: SEARCH_QUESTION, busy: false, result: { text: "Lena needs your sign-off by Friday at 15:00.  [1]\n\nYou planned to review the open items on Friday morning.  [2]", subject: null, requestId: 0, held: null, sources, remembered: [], forgotten: [], tookMs: null, checks: [], rows: [], totals: [], read: 3, matching: 3, requests: 1, incomplete: null } },
+    answer: { question: SEARCH_QUESTION, busy: false, steps: [], failed: null, result: { text: "Lena needs your sign-off by Friday at 15:00.  [1]\n\nYou planned to review the open items on Friday morning.  [2]", subject: null, requestId: 0, held: null, sources, remembered: [], forgotten: [], tookMs: null, requests: 1, incomplete: null, html: null, cut: false, unproven: [], leftOut: 0 } },
   });
   void useApp.getState().reloadList(false);
 }

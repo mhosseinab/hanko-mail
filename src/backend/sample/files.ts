@@ -1,7 +1,7 @@
 // The text of attached files in the sample backend: what a search finds in it, and how far its reading is.
 import type { AiSource, FilesProgress, MatchedFile, MessageDetail } from "../../types";
 import type { FilesApi } from "../meaning";
-import { holds } from "./askPlan";
+import { holds } from "./askWords";
 import { FILE_TEXT, type FilePage } from "./fileMail";
 import { find, named, settings } from "./state";
 
@@ -13,7 +13,6 @@ const pages = (m: MessageDetail): (FilePage & { name: string })[] =>
 
 /** All that could be read of a message's files. */
 export const fileText = (m: MessageDetail) => pages(m).map((p) => p.text).join("\n");
-export const hasUnreadFile = (m: MessageDetail) => m.attachments.some((a) => !Array.isArray(FILE_TEXT[a.name]));
 
 /** The page with the most of the words that the message itself does not have. */
 function bestPage(m: MessageDetail, words: string[]) {

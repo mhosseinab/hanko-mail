@@ -92,6 +92,8 @@ pub struct Window<'c> {
     /// reads by a name that a query can give itself: so nobody must be able to guess it.
     secret: String,
     files: bool,
+    /// The only messages that may be seen. None for all of them.
+    within: Option<Vec<i64>>,
     tables: Vec<String>,
     running: Arc<AtomicBool>,
     refused: Arc<Mutex<Option<String>>>,
@@ -99,11 +101,12 @@ pub struct Window<'c> {
 }
 
 impl<'c> Window<'c> {
-    /// `files`: whether the text of attached files may be seen too.
-    pub fn open(conn: &'c Connection, never: Vec<Never>, files: bool, tables: &[Table]) -> Result<Self> {
+    /// `files`: whether the text of attached files may be seen too. `within`: the only messages
+    /// that may be seen, in whatever folder they are; None for all mail.
+    pub fn open(conn: &'c Connection, never: Vec<Never>, files: bool, within: Option<Vec<i64>>, tables: &[Table]) -> Result<Self> {
         let secret: String = conn.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))?;
         let names = tables.iter().map(|table| table.name.clone()).collect();
-        let window = Self { conn, secret, files, tables: names, running: Default::default(), refused: Default::default(), met: Default::default() };
+        let window = Self { conn, secret, files, within, tables: names, running: Default::default(), refused: Default::default(), met: Default::default() };
         window.add_functions(never)?;
         window.add_views(tables)?;
         window.watch()?;
@@ -142,9 +145,13 @@ impl<'c> Window<'c> {
 
     /// Adds the views, and the tables that stand beside them.
     fn add_views(&self, tables: &[Table]) -> Result<()> {
+        let seen = match &self.within {
+            Some(ids) => format!("m.id IN ({})", ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ")),
+            None => SEEN.to_string(),
+        };
         self.write(|| {
             for (name, sql) in self.views() {
-                let sql = sql.replace("{seen}", SEEN).replace("{facts}", FACTS);
+                let sql = sql.replace("{seen}", &seen).replace("{facts}", FACTS);
                 let behind = format!("{name}_{}", self.secret);
                 self.conn.execute_batch(&format!("CREATE TEMP VIEW {behind} AS {sql}; CREATE TEMP VIEW {name} AS SELECT * FROM {behind};"))?;
             }
@@ -342,9 +349,17 @@ mod tests {
     }
 
     #[test]
+    fn a_query_can_be_kept_within_some_messages() {
+        let conn = reader("within");
+        let window = Window::open(&conn, vec![Never::Folder(16)], true, Some(vec![2, 3]), &[]).unwrap();
+        assert_eq!(ids(&window, "SELECT id FROM mail"), [2]); // the rules hold for them too
+        assert_eq!(ids(&window, "SELECT count(*) FROM files WHERE message <> 2"), [0]);
+    }
+
+    #[test]
     fn a_query_sees_only_mail_that_may_be_sent() {
         let conn = reader("sees");
-        let window = Window::open(&conn, vec![Never::Folder(16)], true, &[]).unwrap();
+        let window = Window::open(&conn, vec![Never::Folder(16)], true, None, &[]).unwrap();
         assert_eq!(ids(&window, "SELECT id FROM mail ORDER BY id"), [1, 2]);
         assert_eq!(ids(&window, "SELECT count(*) FROM mail"), [2]);
         assert_eq!(window.met().held, HashSet::from([3, 4]), "what matched and stays here is known, without the deleted one");
@@ -354,7 +369,7 @@ mod tests {
     #[test]
     fn a_query_finds_by_words_by_fields_and_in_files() {
         let conn = reader("finds");
-        let window = Window::open(&conn, vec![], true, &[]).unwrap();
+        let window = Window::open(&conn, vec![], true, None, &[]).unwrap();
         assert_eq!(ids(&window, "SELECT id FROM mail WHERE words MATCH 'invoice' ORDER BY date DESC"), [3, 1]);
         assert_eq!(ids(&window, "SELECT count(*) FROM mail WHERE words MATCH 'invoice' AND text LIKE '%50 francs%'"), [1]);
         assert_eq!(ids(&window, "SELECT count(DISTINCT m.id) FROM mail m JOIN files f ON f.message = m.id WHERE f.words MATCH 'boats'"), [1]);
@@ -370,7 +385,7 @@ mod tests {
     #[test]
     fn files_are_out_of_sight_until_the_user_lets_them_go() {
         let conn = reader("files");
-        let window = Window::open(&conn, vec![], false, &[]).unwrap();
+        let window = Window::open(&conn, vec![], false, None, &[]).unwrap();
         assert!(window.select("SELECT * FROM files", 50).is_err());
     }
 
@@ -380,7 +395,7 @@ mod tests {
         let rows = vec![vec![Value::Integer(1), Value::Real(40.5)], vec![Value::Integer(2), Value::Null], vec![Value::Integer(4), Value::Integer(7)]];
         let table = Table { name: "collected_1".into(), columns: vec!["message".into(), "order".into()], rows };
         for _ in 0..2 {
-            let window = Window::open(&conn, vec![], true, std::slice::from_ref(&table)).unwrap();
+            let window = Window::open(&conn, vec![], true, None, std::slice::from_ref(&table)).unwrap();
             assert_eq!(ids(&window, "SELECT count(*) FROM collected_1"), [3]);
             assert_eq!(ids(&window, "SELECT m.id FROM mail m JOIN collected_1 c ON c.message = m.id WHERE c.\"order\" > 40"), [1]);
             assert_eq!(ids(&window, "WITH c AS (SELECT * FROM collected_1) SELECT count(*) FROM mail WHERE id IN (SELECT message FROM c)"), [2], "not the one with a code");
@@ -394,7 +409,7 @@ mod tests {
     #[test]
     fn nothing_else_can_be_read_or_changed() {
         let conn = reader("gate");
-        let window = Window::open(&conn, vec![Never::Folder(16)], true, &[]).unwrap();
+        let window = Window::open(&conn, vec![Never::Folder(16)], true, None, &[]).unwrap();
         let secret = window.secret.clone();
         for sql in [
             "SELECT subject FROM messages",
@@ -454,7 +469,7 @@ mod tests {
     #[test]
     fn a_query_that_never_ends_is_ended() {
         let conn = reader("ends");
-        let window = Window::open(&conn, vec![], true, &[]).unwrap();
+        let window = Window::open(&conn, vec![], true, None, &[]).unwrap();
         let error = window.select("WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT count(*) FROM n", 50).unwrap_err();
         assert!(error.0.starts_with("The query took too long."), "{}", error.0);
         assert_eq!(ids(&window, "SELECT count(*) FROM mail"), [3]);
@@ -464,7 +479,7 @@ mod tests {
     fn a_closed_window_leaves_the_connection_as_it_was() {
         let conn = reader("closed");
         for _ in 0..2 {
-            drop(Window::open(&conn, vec![], true, &[]).unwrap());
+            drop(Window::open(&conn, vec![], true, None, &[]).unwrap());
         }
         assert_eq!(conn.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap(), 5);
         assert_eq!(conn.query_row("SELECT count(*) FROM temp.sqlite_master", [], |r| r.get::<_, i64>(0)).unwrap(), 0);

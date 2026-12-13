@@ -14,19 +14,16 @@ import { messages } from "../ai/found";
 import { card, STATES } from "../states/states";
 import { AskStart } from "./AskStart";
 import { TurnView } from "./TurnView";
-import { stepsOf } from "./TurnWork";
+import { nowText } from "./TurnWork";
 
-// Ask Hanko: questions about the open conversation or about all allowed mail, each with what was
-// searched, how much of it was read, and the messages the answer rests on.
+// Ask Hanko: questions about the open conversation or about all allowed mail, each with what is
+// being looked up, and then the messages the answer rests on.
 
 /** Said aloud as a question goes on; what is drawn says it in its own place. */
 function progress(turn: Turn | undefined): string {
   if (!turn) return "";
-  if (turn.busy) {
-    const { texts, now } = stepsOf(turn);
-    return texts[now];
-  }
-  return turn.failed ? "No answer this time" : turn.reading ? "Reading every message" : turn.outdated ? "The filters changed" : "Finished";
+  if (turn.busy) return nowText(turn);
+  return turn.failed ? "No answer this time" : "Finished";
 }
 
 export function AskPanel() {

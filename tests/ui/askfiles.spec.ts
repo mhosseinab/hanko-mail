@@ -1,7 +1,7 @@
 // Attached files: the AI reads them only after the user agreed, and the server that searches by meaning gets them only after its name was shown.
 import { test, expect, type Page } from "@playwright/test";
 import { called, calls, dialog, filesSetting, filesSwitch, open, patch, section, settings, state, unchanged } from "./meaningpage";
-import { ask, open as openAsk, show, type Win } from "./askpage";
+import { ask, show, type Win } from "./askpage";
 
 const agreed = async (page: Page) => (await state(page, "meaning"))?.filesAgreed;
 const plain = "Let the AI read attached files?";
@@ -129,25 +129,6 @@ test("files: a search result found in a file says in which, and on what page", a
   await field.press("Enter");
   const results = page.getByRole("region", { name: "Search" }).getByRole("list", { name: "Results" });
   await expect(results.getByText(/^in office-lease\.pdf, page \d$/).first()).toBeVisible();
-});
-
-const turnWith = (page: Page, patch: { found?: object; result?: object; plan?: object }) =>
-  page.evaluate((p) => {
-    const { store } = (window as unknown as Win).hankomail;
-    const chat = store.getState().chat as unknown as { found: object; result: object; plan: object }[];
-    store.setState({ chat: chat.map((t) => ({ ...t, found: { ...t.found, ...p.found }, result: p.result ? { ...t.result, ...p.result } : t.result, plan: { ...t.plan, ...p.plan } })) });
-  }, patch);
-
-test("ask: how many were found by meaning, why meaning was not used, and files not read are said", async ({ page }) => {
-  await show(page, ["answer"]);
-  await turnWith(page, { found: { total: 12, heldBack: 1, byMeaning: 5 } });
-  await expect(ask(page).getByText("12 found, 5 of them by meaning · 1 held back")).toBeVisible();
-  await turnWith(page, { found: { byMeaning: 0, meaningFailed: "vectors.example refused the key", filesUnread: 2 } });
-  await expect(ask(page).getByText("12 messages match · 1 held back")).toBeVisible();
-  await expect(ask(page).getByText("Search by meaning was not available, so only words were searched: vectors.example refused the key.")).toBeVisible();
-  await expect(ask(page).getByText("2 messages have attached files that are not read yet or cannot be read.")).toBeVisible();
-  await turnWith(page, { found: { filesUnread: 1 } });
-  await expect(ask(page).getByText("1 message has attached files that are not read yet or cannot be read.")).toBeVisible();
 });
 
 test("ask: a source that is a file names it and its page", async ({ page }) => {

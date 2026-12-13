@@ -22,7 +22,6 @@ pub const AI_MEMORY_UNDO: &str = "ai_memory_undo";
 pub const AI_MODEL: &str = "ai_model";
 pub const AI_NEVER_SEND: &str = "ai_never_send";
 pub const AI_PREVIEW: &str = "ai_preview";
-pub const AI_READ_MORE: &str = "ai_read_more";
 pub const AI_SERVER: &str = "ai_server";
 pub const AI_THINKING: &str = "ai_thinking";
 /// The key of one account's sender-check server is `auth_server_{account_id}`.
@@ -105,11 +104,9 @@ pub fn ai_never_send<T: DeserializeOwned>(conn: &Connection) -> Result<Vec<T>> {
     Ok(json_or_default(db::get_setting(conn, "ai_never_send")?))
 }
 
-/// Whether a question may read more than its first messages by itself: never while the user looks
-/// at every request before it goes, and not when they want to be asked.
-pub fn ai_reads_on(conn: &Connection) -> Result<bool> {
-    let unseen = db::get_setting(conn, "ai_preview")?.as_deref() == Some("off");
-    Ok(unseen && db::get_setting(conn, "ai_read_more")?.as_deref() != Some("off"))
+/// Whether the user looks at every request before it leaves: yes, unless they switched it off.
+pub fn ai_review_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "ai_preview")?.as_deref() != Some("off"))
 }
 
 pub fn ai_server(conn: &Connection) -> Result<String> {
@@ -252,7 +249,6 @@ mod tests {
             AI_MODEL,
             AI_NEVER_SEND,
             AI_PREVIEW,
-            AI_READ_MORE,
             AI_SERVER,
             AI_THINKING,
             BLOCKED_SENDERS,
@@ -329,19 +325,6 @@ mod tests {
         db::set_setting(&conn, AI_ASK, "off").unwrap();
         db::set_setting(&conn, AI_FILES, "on").unwrap();
         assert!(!ai_ask_on(&conn).unwrap() && ai_files_on(&conn).unwrap());
-    }
-
-    #[test]
-    fn more_mail_is_read_unasked_only_while_the_review_is_off() {
-        for (preview, more, on) in [(None, None, false), (Some("on"), Some("on"), false), (Some("off"), None, true), (Some("off"), Some("on"), true), (Some("off"), Some("off"), false)] {
-            let conn = crate::store::open_in_memory().unwrap();
-            for (key, value) in [(AI_PREVIEW, preview), (AI_READ_MORE, more)] {
-                if let Some(value) = value {
-                    store(&conn, key, value).unwrap();
-                }
-            }
-            assert_eq!(ai_reads_on(&conn).unwrap(), on, "{preview:?} {more:?}");
-        }
     }
 
     /// Every on-unless-off reader: absent is on, "off" is off, "on" and anything else is on.

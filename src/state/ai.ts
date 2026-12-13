@@ -1,22 +1,25 @@
 // AI: requests with an optional preview, the request history, and questions asked of the mail.
 import { backend, errorText } from "../backend";
-import { tookText } from "../lib/ai";
 import type { AiAnswer, AiPreview, AiRequestInput, AiSent, MessageSummary } from "../types";
-import { NOT_STARTED, isLocal, newRun, runQuestion, stopRun, type Progressing, type Run } from "./question";
+import { NOT_STARTED, newRun, runQuestion, stopRun, tellTook, type Progressing, type Run } from "./question";
 import type { Slice } from "./types";
 
+/** A request under review. Only a question has a token, and can be let go on without further reviews. */
+type Review = AiPreview & { kind: AiRequestInput["kind"] | "ask"; scope: string; token?: string; allowRest?: () => void; answer: (text: string | null) => void };
+
 export interface AiSlice {
-  /** The text about to go to a model, shown until the user sends it or cancels. */
-  /** A request waiting for the reader to review it: its text, what it is for and how much mail it holds. */
-  sendPreview: (AiPreview & { kind: AiRequestInput["kind"]; scope: string; /** The question it belongs to, if any. */ token?: string; answer: (text: string | null) => void }) | null;
+  /** A request waiting for the user to review it: its text, what it is for and how much mail it holds. */
+  sendPreview: Review | null;
   /** A past request with the text that was sent, while it is being read. */
   sentShown: AiSent | null;
   /** Messages that carry a warning but which the user let the AI features work on, until the app is closed. */
   aiAllowed: number[];
   /** A question asked of the mailbox, with its answer once that has arrived. The list shows its sources. */
-  answer: ({ question: string; busy: boolean; result: AiAnswer | null; failed?: string | null } & Partial<Pick<Progressing, "step" | "plan" | "found">>) | null;
-  /** Asks a model, after showing the text when that is switched on. Null when the user cancelled, or `run` was stopped. */
-  runAi: (request: AiRequestInput, run?: Run) => Promise<AiAnswer | null>;
+  answer: ({ question: string } & Progressing) | null;
+  /** Shows a request, after any other under review, and returns its text as the user lets it go. Null: cancelled, or its question was stopped. */
+  showPreview: (preview: Omit<Review, "token" | "answer">, run?: Run) => Promise<string | null>;
+  /** Asks a model, after showing the text when that is switched on. Null when the user cancelled. */
+  runAi: (request: AiRequestInput) => Promise<AiAnswer | null>;
   showSent: (requestId: number) => Promise<void>;
   closeSent: () => void;
   allowAi: (messageId: number) => void;
@@ -31,12 +34,8 @@ export interface AiSlice {
 export const selectAnswer = (s: AiSlice) => s.answer;
 export const selectSendPreview = (s: AiSlice) => s.sendPreview;
 
-/** The messages that answer the question: an answer's sources, or the ones a search alone found. Null while there is no answer. */
-export function answeredBy(answer: AiSlice["answer"]): MessageSummary[] | null {
-  // Newest first, as any search; the answer keeps its own numbering.
-  if (answer?.result) return [...answer.result.sources].sort((x, y) => y.date - x.date);
-  return answer && !answer.busy && answer.found && answer.plan && isLocal(answer.plan) ? answer.found.messages : null;
-}
+/** The messages an answer is drawn from, newest first as in any search; the answer keeps its own numbering. Null while there is none. */
+export const answeredBy = (answer: AiSlice["answer"]): MessageSummary[] | null => (answer?.result ? [...answer.result.sources].sort((x, y) => y.date - x.date) : null);
 
 export const createAi: Slice<AiSlice> = (set, get) => {
   /** "3 messages": how much mail a request carries, for the review's first tag. */
@@ -46,37 +45,42 @@ export const createAi: Slice<AiSlice> = (set, get) => {
       return n === 1 ? "1 message" : `${n} messages`;
     }
     if (r.kind === "rewrite") return r.messageId === undefined ? "Your draft" : "Your draft and the conversation";
-    if (r.kind === "draft") return "Your note";
-    return "Your question";
+    return "Your note";
   };
   /** The search box's question while it runs. */
   let asking: Run | null = null;
+  /** The last review that was shown or waits for its turn. */
+  let reviews: Promise<unknown> = Promise.resolve();
   return {
   sendPreview: null,
   sentShown: null,
   aiAllowed: [],
   answer: null,
 
-  runAi: async (request, run) => {
-    /** Sends the request, after showing its text first when the user wants that. */
-    const send = async () => {
-      if (get().settings.ai_preview !== "off") {
-        const preview = await backend.aiPreview(request);
-        if (run?.stopped) return null;
-        // A held-back request has nothing to show; the engine lists it and says why.
-        if (!preview.held) {
-          let shown: AiSlice["sendPreview"] = null;
-          const text = await new Promise<string | null>((answer) => set({ sendPreview: (shown = { ...preview, kind: request.kind, scope: scopeOf(request), token: run?.token, answer }) }));
-          if (get().sendPreview === shown) set({ sendPreview: null });
-          if (text === null || run?.stopped) return null;
-          return backend.aiRun(request, text === preview.text ? undefined : text, run?.token);
-        }
+  showPreview: (preview, run) => {
+    const review = reviews.then(async () => {
+      if (run?.stopped) return null;
+      const text = await new Promise<string | null>((answer) => set({ sendPreview: { ...preview, token: run?.token, answer } }));
+      set({ sendPreview: null });
+      return text;
+    });
+    reviews = review;
+    return review;
+  },
+
+  runAi: async (request) => {
+    let edited: string | undefined;
+    if (get().settings.ai_preview !== "off") {
+      const preview = await backend.aiPreview(request);
+      // A held-back request has nothing to show; the engine lists it and says why.
+      if (!preview.held) {
+        const text = await get().showPreview({ ...preview, kind: request.kind, scope: scopeOf(request) });
+        if (text === null) return null;
+        if (text !== preview.text) edited = text;
       }
-      return backend.aiRun(request, undefined, run?.token);
-    };
-    const answer = await send();
-    // For comparing models: how long this answer took.
-    if (answer?.tookMs != null && get().settings.ai_timing === "on") get().showToast(`The model answered in ${tookText(answer.tookMs)}.`);
+    }
+    const answer = await backend.aiRun(request, edited);
+    tellTook(get, answer);
     return answer;
   },
 
@@ -104,7 +108,7 @@ export const createAi: Slice<AiSlice> = (set, get) => {
     set({ query: asked, answer: { ...NOT_STARTED, question: asked } });
     // The results come at once from this computer; the answer joins them when it is ready.
     void get().reloadList(false);
-    const shown = await runQuestion(get, run, { question: asked, plan: null, earlier: [] }, (patch) => current() && set((s) => ({ answer: s.answer && { ...s.answer, ...patch } })));
+    const shown = await runQuestion(get, run, { question: asked, messageId: null, earlier: [] }, (patch) => current() && set((s) => ({ answer: s.answer && { ...s.answer, ...patch } })));
     if (!current()) return;
     asking = null;
     if (!shown) return get().closeAnswer();

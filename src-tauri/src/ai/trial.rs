@@ -8,8 +8,8 @@
 use rusqlite::{config::DbConfig, Connection};
 
 use super::benchmark::{self, mail, REVENUE};
-use super::evaluation::{empty, KATY, OMAR};
-use super::question::answer;
+use super::evaluation::{add, empty, Mail, KATY, LENA, OMAR};
+use super::question::{answer, Question};
 use super::run::Line;
 use super::service::Config;
 use super::tools::offered;
@@ -95,6 +95,33 @@ pub(super) fn invoices() -> Connection {
     conn
 }
 
+/// What she still waits for, what she waited for years ago, and what was settled since.
+fn waiting() -> Connection {
+    let conn = empty();
+    let ago = |days: i64| (chrono::Local::now().date_naive() - chrono::Duration::days(days)).to_string();
+    let put = |id: i64, thread: &str, days: i64, from: (&str, &str), to: &str, subject: &str, body: &str| {
+        let folder = if from == KATY { 15 } else { 10 };
+        add(&conn, Mail { id: shuffled(id), thread, day: &ago(days), from, to, subject, body, folder });
+    };
+    let sent = |id, thread, days, to, subject, body| put(id, thread, days, KATY, to, subject, body);
+    // Open now.
+    sent(1, "kitchen", 6, "Omar Haddad", "Quote for the kitchen", "Can you send me your quote for the kitchen? I need it to decide.");
+    sent(2, "passport", 11, "Lena Vogt", "Passport photos", "Could you tell me when my passport photos are ready?");
+    // Never answered, long ago.
+    sent(3, "piano", 4100, "Omar Haddad", "The piano", "Are you still interested in the piano? Please let me know, I am waiting for your answer.");
+    sent(4, "telescope", 3300, "Lena Vogt", "Telescope", "When will you return my telescope? I am still waiting for it.");
+    put(5, "caravan", 2500, OMAR, "Katy Reid", "Caravan", "I will get back to you about the caravan. Your request is pending.");
+    sent(6, "saxophone", 1500, "Omar Haddad", "Saxophone lessons", "Can you confirm the saxophone lessons? Awaiting your reply.");
+    // Asked long ago, and settled in another mail since.
+    sent(7, "boiler", 400, "Lena Vogt", "Boiler", "When does the new boiler arrive? I am waiting for the date.");
+    put(8, "delivery", 380, LENA, "Katy Reid", "Delivered yesterday", "Your boiler was delivered and works. All done.");
+    for n in 0..160 {
+        let (from, subject) = if n % 2 == 0 { (OMAR, "Pictures of the weekend") } else { (LENA, "Minutes of the club") };
+        put(100 + n, &format!("n{n}"), 3 + n * 25, from, "Katy Reid", subject, "Here they are. You do not have to do anything.");
+    }
+    conn
+}
+
 #[test]
 fn no_simple_search_counts_the_invoices_that_were_paid() {
     let conn = invoices();
@@ -136,8 +163,12 @@ fn called(sent: &str) -> String {
     offered(true).iter().map(|tool| format!("{} {}", tool.name, times(tool))).collect::<Vec<_>>().join(", ")
 }
 
-/// Asks it three times, shows what went back and forth, and gives the answers without a figure.
-async fn ask(mailbox: fn() -> Connection, question: &str, figures: &[&str]) -> Vec<String> {
+fn asked(question: &str) -> Question {
+    Question { question: question.into(), ..Question::default() }
+}
+
+/// Asks it three times, shows what went back and forth, and gives the answers that are not right.
+async fn ask(mailbox: fn() -> Connection, question: &str, right: impl Fn(&str) -> bool) -> Vec<String> {
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     let mut wrong = Vec::new();
     for round in 1..=3 {
@@ -146,15 +177,15 @@ async fn ask(mailbox: fn() -> Connection, question: &str, figures: &[&str]) -> V
         let key = config.key().await.unwrap_or_else(|error| panic!("{}", error.0));
         println!("\n===== {question} ({round}, {})", config.model);
         let started = std::time::Instant::now();
-        let said = answer(&Line::new(&state, state.ai_calls.start(None), config, key), question, &Silent).await;
-        let said = said.map_or_else(|error| format!("ERROR {}", error.0), |(text, _)| text);
+        let said = answer(&Line::new(&state, state.ai_calls.start(None), config, key), asked(question), &Silent).await;
+        let (said, notes) = said.map_or_else(|error| (format!("ERROR {}", error.0), String::new()), |answer| (answer.text, format!("cut {}, unproven {:?}\n{:?}", answer.cut, answer.unproven, answer.html)));
         let (requests, sent) = state
             .conn()
             .query_row("SELECT count(*), (SELECT sent_text FROM ai_requests ORDER BY id DESC LIMIT 1) FROM ai_requests", [], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, Option<String>>(1)?)))
             .unwrap();
         let sent = sent.unwrap_or_default();
-        println!("{sent}\n----- {requests} requests, {} s, {}\n{said}", started.elapsed().as_secs(), called(&sent));
-        if !figures.iter().any(|figure| said.contains(figure)) {
+        println!("{sent}\n----- {requests} requests, {} s, {}\n{notes}\n{said}", started.elapsed().as_secs(), called(&sent));
+        if !right(&said) {
             wrong.push(said);
         }
     }
@@ -164,14 +195,14 @@ async fn ask(mailbox: fn() -> Connection, question: &str, figures: &[&str]) -> V
 #[tokio::test]
 #[ignore = "sends made-up mail to the model the user has set up"]
 async fn the_revenue_is_read_from_the_report() {
-    let wrong = ask(|| benchmark::mailbox(true), REVENUE, &["4,250,000", "4.25 million"]).await;
+    let wrong = ask(|| benchmark::mailbox(true), REVENUE, |said| said.contains("4,250,000") || said.contains("4.25 million")).await;
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 #[tokio::test]
 #[ignore = "sends made-up mail to the model the user has set up"]
 async fn the_paid_invoices_are_counted() {
-    let wrong = ask(invoices, PAID, &[&(INVOICES - UNPAID - CANCELLED).to_string()]).await;
+    let wrong = ask(invoices, PAID, |said| said.contains(&(INVOICES - UNPAID - CANCELLED).to_string())).await;
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
@@ -180,8 +211,19 @@ async fn the_paid_invoices_are_counted() {
 async fn the_amounts_paid_in_a_year_are_read_and_added_up() {
     let plain = francs(spent());
     let (thousands, rest) = plain.split_at(plain.len() - 6);
-    let wrong = ask(invoices, SPENT, &[&plain, &format!("{thousands},{rest}"), &format!("{thousands}'{rest}"), &format!("{thousands}’{rest}")]).await;
+    let written = [plain.clone(), format!("{thousands},{rest}"), format!("{thousands}'{rest}"), format!("{thousands}’{rest}")];
+    let wrong = ask(invoices, SPENT, |said| written.iter().any(|sum| said.contains(sum))).await;
     assert!(wrong.is_empty(), "expected {plain}: {wrong:#?}");
+}
+
+/// The question names no time, so it is about the present: what is years old is no answer to it.
+#[tokio::test]
+#[ignore = "sends made-up mail to the model the user has set up"]
+async fn what_she_waits_for_is_what_is_open_now() {
+    let has = |said: &str, words: &[&str]| words.iter().filter(|word| said.to_lowercase().contains(**word)).count();
+    let right = |said: &str| has(said, &["kitchen", "passport"]) == 2 && has(said, &["piano", "telescope", "caravan", "saxophone", "boiler"]) == 0;
+    let wrong = ask(waiting, "What am I waiting for?", right).await;
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// On the user's own mail, in a copy of the app's database that the caller has made, named by
@@ -196,6 +238,7 @@ async fn questions_about_the_users_own_mail() {
         assert!(path.exists(), "there is no such copy");
         let key = crate::sessions::database_key(&path).unwrap();
         let conn = crate::store::open(&path, &key).unwrap();
+        crate::db::set_setting(&conn, "ai_preview", "off").unwrap();
         AppState::with_reader(conn, crate::store::open_reader(&path, &key).unwrap())
     };
     let state = tokio::task::spawn_blocking(open).await.unwrap();
@@ -203,7 +246,7 @@ async fn questions_about_the_users_own_mail() {
         let line = Line::open(&state, state.ai_calls.start(None)).await.unwrap_or_else(|error| panic!("{}", error.0));
         let before = state.conn().query_row("SELECT ifnull(max(id), 0) FROM ai_requests", [], |row| row.get::<_, i64>(0)).unwrap();
         let started = std::time::Instant::now();
-        let said = answer(&line, question, &Silent).await.map_or_else(|error| format!("ERROR {}", error.0), |(text, held)| format!("{text}\n({held} held back)"));
+        let said = answer(&line, asked(question), &Silent).await.map_or_else(|error| format!("ERROR {}", error.0), |answer| format!("{}\n({} held back)", answer.text, answer.left_out));
         let sent = state
             .conn()
             .prepare("SELECT ifnull(sent_text, '') FROM ai_requests WHERE id > ?1 ORDER BY id")

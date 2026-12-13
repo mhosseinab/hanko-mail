@@ -1,8 +1,8 @@
-//! The HTTP side of the AI features: the user's model server, one request to a model and the
-//! system keyring.
+//! The user's model server as the settings name it, its address, and the key in the system keyring.
 
 use rusqlite::Connection;
 
+use super::agent::chat;
 use crate::db;
 use crate::error::{Error, Result};
 use crate::state::AppState;
@@ -94,92 +94,11 @@ pub(crate) fn endpoint(server: &str) -> Result<reqwest::Url> {
     .map_err(|_| wrong())
 }
 
-/// One request to the model server, and its answer.
-pub async fn chat(config: &Config, key: Option<&str>, system: &str, user: &str) -> Result<String> {
-    talk(config, key, system, user).await.map_err(|failed| failed.error)
-}
-
 /// A request that got no answer.
 pub(super) struct Failed {
     pub(super) error: Error,
     /// False when it is certain that nothing left this computer.
     pub(super) left: bool,
-}
-
-/// The same, saying of a failed request whether its text may have left.
-pub(super) async fn talk(
-    config: &Config,
-    key: Option<&str>,
-    system: &str,
-    user: &str,
-) -> std::result::Result<String, Failed> {
-    let unsent = |error| Failed { error, left: false };
-    let request = request(config, key, system, user).map_err(unsent)?;
-    let response = request.send().await.map_err(|e| Failed {
-        left: !e.is_connect() && !e.is_builder(),
-        error: Error(format!("Could not reach the model server: {e}")),
-    })?;
-    read(response).await.map_err(|error| Failed { error, left: true })
-}
-
-fn request(
-    config: &Config,
-    key: Option<&str>,
-    system: &str,
-    user: &str,
-) -> Result<reqwest::RequestBuilder> {
-    let url = endpoint(&config.server)?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .user_agent("HankoMail")
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?;
-    let mut body = serde_json::json!({
-        "model": config.model,
-        "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user }],
-    });
-    if config.no_thinking {
-        body["reasoning"] = serde_json::json!({ "enabled": false });
-    }
-    let mut request = client.post(url).json(&body);
-    if let Some(key) = key.filter(|key| !key.is_empty()) {
-        request = request.bearer_auth(key);
-    }
-    Ok(request)
-}
-
-/// What the server answered: the model's text, or why there is none.
-async fn read(response: reqwest::Response) -> Result<String> {
-    let status = response.status();
-    let body = response.text().await?;
-    let json: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-    if !status.is_success() {
-        // The server's own words say more than a status number, such as which model it does not know.
-        let said: String = json["error"]["message"]
-            .as_str()
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(200)
-            .collect();
-        let what = match status.as_u16() {
-            401 | 403 => "The model server refused the key.".to_string(),
-            404 => "The model server does not know this address or this model.".to_string(),
-            _ => format!("The model server answered {status}."),
-        };
-        return Err(Error(if said.is_empty() {
-            what
-        } else {
-            format!("{what} It said: {said}")
-        }));
-    }
-    match json["choices"][0]["message"]["content"]
-        .as_str()
-        .map(str::trim)
-    {
-        Some(text) if !text.is_empty() => Ok(text.to_string()),
-        _ => Err(Error("The model server's answer could not be read.".into())),
-    }
 }
 
 /// A secret of the AI features from the system keyring, or None when it was never saved.

@@ -1,5 +1,5 @@
 //! The optional AI features: a summary of a conversation, a draft from a short note,
-//! a rewrite of selected text.
+//! a rewrite of selected text, and questions about the mail, which the model answers with tools.
 //!
 //! They are off until the user enters a server that speaks the OpenAI API, and nothing
 //! is sent until the user asks for a result. One request is one HTTP call. What goes
@@ -11,29 +11,21 @@
 mod agent;
 mod amount;
 mod answer;
-mod ask;
 #[cfg(test)]
 mod benchmark;
 mod checks;
+mod cite;
 mod commands;
 #[cfg(test)]
 mod evaluation;
-mod extract;
-mod facts;
 #[cfg(test)]
 mod fake_model;
+mod figures;
+mod html;
 mod memory;
-mod pages;
-#[cfg(test)]
-mod nearness;
-mod period;
 mod prompts;
 mod question;
-mod rank;
-mod read_all;
 mod run;
-mod select;
-mod source;
 mod service;
 mod stop;
 mod text;
@@ -43,11 +35,11 @@ mod trial;
 mod write;
 
 // Every `ai::name` that callers had before the split keeps resolving.
+pub use answer::{Review, Step};
 pub use commands::*;
 pub use memory::{keep_note, Remembered, ABOUT_YOU};
-pub use prompts::{prepare, Request, SearchPlan};
-pub(crate) use source::held_back;
-pub use service::{chat, Config};
+pub use prompts::{prepare, Request};
+pub use service::Config;
 pub(crate) use service::{endpoint, keep_secret, secret};
 pub use stop::Calls;
 pub(crate) use text::{day_end, day_start};
@@ -55,10 +47,11 @@ pub(crate) use text::{day_end, day_start};
 // What the tests below reach through `super::*`.
 #[cfg(test)]
 use {
+    agent::chat,
     crate::db,
     memory::remember,
     rusqlite::Connection,
-    text::{clip, keywords, passage, read_plan, read_rewrite, read_written, split_subject},
+    text::{clip, read_rewrite, read_written, split_subject},
 };
 
 #[cfg(test)]
@@ -410,166 +403,6 @@ mod tests {
             prepared.system.contains("without a name"),
             "a signature follows, so no name at the end"
         );
-    }
-
-    #[test]
-    fn a_question_is_answered_from_the_mail_that_matches_and_may_be_sent() {
-        let (conn, _) = mailbox();
-        for id in [1, 2] {
-            let (subject, plain): (String, String) = conn.query_row("SELECT m.subject, b.plain FROM messages m JOIN bodies b ON b.message_id = m.id WHERE m.id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
-            conn.execute("INSERT INTO search_index (rowid, subject, sender, recipients, body) VALUES (?1, ?2, 'Laurence', '', ?3)", params![id, subject, plain]).unwrap();
-        }
-        assert_eq!(
-            keywords("When are the expense reports due?"),
-            ["expense", "reports", "due"]
-        );
-        let ask = |question: &str, plan: SearchPlan| Request::Ask {
-            question: question.into(),
-            plan,
-        };
-        // The question's words find nothing; the plan's words do.
-        assert!(prepare(
-            &conn,
-            &ask("Whom do I ring about it?", SearchPlan::default())
-        )
-        .unwrap()
-        .held
-        .is_some());
-        let planned = prepare(
-            &conn,
-            &ask(
-                "Whom do I ring about it?",
-                SearchPlan {
-                    words: vec!["Call".into(), "unclear".into()],
-                    ..Default::default()
-                },
-            ),
-        )
-        .unwrap();
-        assert_eq!(
-            planned.sources.iter().map(|m| m.id).collect::<Vec<_>>(),
-            [2]
-        );
-        // A sender that matches narrows; one that matches nobody is dropped; a time outside the mail finds nothing.
-        let from = |from: &str| SearchPlan {
-            from: from.into(),
-            ..Default::default()
-        };
-        assert_eq!(
-            prepare(&conn, &ask("expense reports", from("Laurence")))
-                .unwrap()
-                .sources
-                .len(),
-            2
-        );
-        assert_eq!(
-            prepare(&conn, &ask("expense reports", from("Nobody")))
-                .unwrap()
-                .sources
-                .len(),
-            2
-        );
-        assert!(prepare(
-            &conn,
-            &ask(
-                "expense reports",
-                SearchPlan {
-                    after: "2020-01-01".into(),
-                    ..Default::default()
-                }
-            )
-        )
-        .unwrap()
-        .held
-        .is_some());
-        let prepared = prepare(
-            &conn,
-            &ask(
-                "Where do I send the expense reports?",
-                SearchPlan::default(),
-            ),
-        )
-        .unwrap();
-        assert!(prepared.held.is_none());
-        assert_eq!(prepared.sources.len(), 2);
-        assert!(prepared
-            .user
-            .starts_with("The question: Where do I send the expense reports?"));
-        assert!(
-            prepared.user.contains("[1] From: [NAME_1]")
-                && prepared.user.contains("[2] From: [NAME_1]")
-        );
-        assert!(prepared.user.contains("[EMAIL_1]") && !prepared.user.contains("contoso.example"));
-
-        db::set_setting(&conn, "ai_never_send", r#"[{"kind":"account","value":1}]"#).unwrap();
-        let prepared = prepare(
-            &conn,
-            &ask(
-                "Where do I send the expense reports?",
-                SearchPlan::default(),
-            ),
-        )
-        .unwrap();
-        assert!(prepared
-            .held
-            .unwrap()
-            .starts_with("No mail on this computer that may be sent"));
-        assert!(
-            prepare(&conn, &ask("what about the weather", SearchPlan::default()))
-                .unwrap()
-                .held
-                .is_some()
-        );
-    }
-
-    #[test]
-    fn a_search_plan_is_read_from_what_a_model_answers() {
-        let plan = read_plan(
-            r#"{"words": ["payout", "Auszahlung", " transfer "], "from": "Stripe", "after": "2026-11-01", "before": "next week"}"#,
-        );
-        assert_eq!(
-            plan,
-            SearchPlan {
-                words: vec!["payout".into(), "Auszahlung".into(), "transfer".into()],
-                from: "Stripe".into(),
-                after: "2026-11-01".into(),
-                before: String::new(),
-                ..Default::default()
-            }
-        );
-        assert_eq!(read_plan("Sure! Here is the search:\n```json\n{\"words\": [\"receipts\"]}\n```\nHope it helps.").words, ["receipts"]);
-        assert_eq!(read_plan("I cannot help with that."), SearchPlan::default());
-        assert_eq!(
-            read_plan(r#"{"words": "not a list"}"#),
-            SearchPlan::default()
-        );
-        assert_eq!(
-            read_plan(&format!(
-                r#"{{"words": [{}]}}"#,
-                vec![r#""w""#; 20].join(",")
-            ))
-            .words
-            .len(),
-            8
-        );
-    }
-
-    #[test]
-    fn a_long_message_gives_the_lines_around_the_match() {
-        let text = format!(
-            "{}The payout arrives on Thursday.{}",
-            "Intro. ".repeat(100),
-            " Outro.".repeat(100)
-        );
-        let cut = passage(&text, &["PAYOUT".into()], 80);
-        assert!(
-            cut.starts_with("… ")
-                && cut.ends_with(" …")
-                && cut.contains("The payout arrives on Thursday."),
-            "{cut}"
-        );
-        assert_eq!(passage("Short.", &["payout".into()], 80), "Short.");
-        assert!(passage(&text, &["absent".into()], 80).starts_with("Intro. Intro."));
     }
 
     #[test]

@@ -107,14 +107,20 @@ export const tauriBackend: Backend = {
   aiStatus: () => invoke("ai_status"),
   aiSetKey: (key) => invoke("ai_set_key", { key }),
   aiTest: () => invoke("ai_test"),
-  aiPlan: (question, earlier, token) => invoke("ai_plan", { question, earlier: earlier ?? null, token: token ?? null }),
-  aiSearch: (question, plan) => invoke("ai_search", { question, plan }),
+  aiAsk: async (question, messageId, earlier, token, hear) => {
+    const mine = <T extends { token: string }>(told: (payload: T) => void) => (e: { payload: T }) => e.payload.token === token && told(e.payload);
+    // Both listen before the question goes: one that missed a review would wait for ever.
+    const off = await Promise.all([listen("ai-step", mine(hear.step)), listen("ai-review", mine(hear.review))]);
+    try {
+      return await invoke("ai_ask", { question, messageId, earlier, token });
+    } finally {
+      off.forEach((stop) => stop());
+    }
+  },
+  aiAllow: (token, upTo) => invoke("ai_allow", { token, upTo: upTo ?? null }),
   aiPreview: (request) => invoke("ai_preview", { request }),
   aiRun: (request, edited, token) => invoke("ai_run", { request, edited: edited ?? null, token: token ?? null }),
   aiStop: (token) => invoke("ai_stop", { token }),
-  aiReadAllPreview: (question, plan) => invoke("ai_read_all_preview", { question, plan }),
-  aiReadAll: (question, plan, ids, token) => invoke("ai_read_all", { question, plan, ids, token }),
-  onAiProgress: (listener) => subscribe("ai-progress", listener),
   aiSummary: (messageId) => invoke("ai_summary", { messageId }),
   aiRequests: (limit) => invoke("ai_requests", { limit }),
   aiRequest: (id) => invoke("ai_request", { id }),

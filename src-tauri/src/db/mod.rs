@@ -8,7 +8,6 @@ mod accounts;
 mod ai;
 mod ask;
 mod categories;
-mod concepts;
 mod contacts;
 mod drafts;
 mod file_search;
@@ -37,17 +36,13 @@ pub use ai::{
     contacts_with_notes, known_names, log_ai_request, recent_subjects_from, save_ai_summary,
     set_contact_notes, unlist_ai_request,
 };
-pub use ask::{
-    ask_files, ask_files_unread, ask_newest, ask_ranked, ask_source, ask_summary, ask_without_text, AskFilter,
-    AskSource,
-};
+pub use ask::{ask_newest, ask_source, ask_summary, AskFilter, AskSource};
 pub use categories::{
     carrying_category, categories_of, message_header, reconcile_categories, server_categories,
     GMAIL_LABELS, GRAPH_CATEGORIES,
 };
 pub use contacts::{remember_contact, suggest_contacts};
-pub use concepts::{ask_held, ask_titles, file_pages, Held, Titles};
-pub use file_search::{best_pages, file_page, FilePage};
+pub use file_search::{file_page, FilePage};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
 pub use files::{
     classify_files, count_try, file_budget, files_progress, files_to_fetch, forget_try, give_up_files, kept_files_to_read,

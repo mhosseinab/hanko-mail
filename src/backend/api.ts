@@ -6,17 +6,16 @@ import type {
   Account,
   AccountUpdate,
   AiAnswer,
-  AiFound,
+  AiEarlier,
   AiPreview,
-  AiProgress,
-  AiReadAll,
   AiRequestInput,
   AiRequests,
   AiSent,
+  AiReview,
   AiStatus,
+  AiStep,
   ContactNotes,
   AiRemembered,
-  SearchPlan,
   Contact,
   Flags,
   Folder,
@@ -176,6 +175,12 @@ export interface SettingsApi {
   setSetting(key: string, value: string): Promise<void>;
 }
 
+/** What a question tells on its way: each step, and each request that waits to be allowed. */
+export interface AiHear {
+  step: (step: AiStep) => void;
+  review: (review: AiReview) => void;
+}
+
 /** AI: the connection, requests and the memory. */
 export interface AiApi {
 
@@ -185,21 +190,16 @@ export interface AiApi {
   aiSetKey(key: string): Promise<void>;
   /** Sends one short question that holds no mail, to check the server, the key and the model. */
   aiTest(): Promise<string>;
-  /** Sends a question alone, without any mail, and returns what to search the mailbox for. */
-  aiPlan(question: string, earlier?: string[], token?: string): Promise<SearchPlan>;
-  /** Searches the mail on this computer for a plan. Sends nothing. */
-  aiSearch(question: string, plan: SearchPlan): Promise<AiFound>;
+  /** Answers a question from the mail, all of it or one message's conversation. With requests reviewed, each waits for `aiAllow`. */
+  aiAsk(question: string, messageId: number | null, earlier: AiEarlier[], token: string, hear: AiHear): Promise<AiAnswer>;
+  /** Lets a question's requests go, up to this number; without one, all of them. */
+  aiAllow(token: string, upTo?: number): Promise<void>;
   /** What a request would send. Sends nothing. */
   aiPreview(request: AiRequestInput): Promise<AiPreview>;
   /** Sends a request to the model and lists it. `edited` is the text as changed in the preview. */
   aiRun(request: AiRequestInput, edited?: string, token?: string): Promise<AiAnswer>;
   /** Ends the request with this token, if it still runs; it then rejects with "Stopped.". */
   aiStop(token: string): Promise<void>;
-  /** What reading every matching message would send. Sends nothing. */
-  aiReadAllPreview(question: string, plan: SearchPlan): Promise<AiReadAll>;
-  /** Reads exactly these messages, some at a time. Stopped or failed on the way, it returns what was read. */
-  aiReadAll(question: string, plan: SearchPlan, ids: number[], token: string): Promise<AiAnswer>;
-  onAiProgress(listener: (progress: AiProgress) => void): Unsubscribe;
   /** The summary already made for a message, if any. */
   aiSummary(messageId: number): Promise<AiAnswer | null>;
   aiRequests(limit: number): Promise<AiRequests>;

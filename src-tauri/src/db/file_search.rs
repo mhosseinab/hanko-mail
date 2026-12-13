@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::ask::terms;
 use super::files::PAGE_BITS;
 use crate::error::Result;
 use crate::model::MatchedFile;
@@ -28,7 +27,7 @@ struct Hit {
     pages: Vec<(i64, Terms)>,
 }
 
-/// A page of an attached file, as it is sent along with its message.
+/// A page of an attached file, as the model opens it.
 pub struct FilePage {
     pub name: String,
     pub page: Option<u32>,
@@ -101,13 +100,6 @@ pub(super) fn found_by_files(conn: &Connection, terms: &[String], operators: Opt
     Ok(ids)
 }
 
-/// For each message of a range with files that hold words it does not have itself: the page that
-/// matches best, as the id of its text.
-pub fn best_pages(conn: &Connection, range: (i64, i64), words: &[String]) -> Result<Vec<(i64, i64)>> {
-    let found = hits(conn, range, &terms(words), |_| true)?;
-    Ok(found.into_iter().filter_map(|(id, hit)| Some((id, hit.best()?))).collect())
-}
-
 /// The file that each of these messages was found by. One that has all the terms itself is not among them.
 pub(super) fn matched_files(conn: &Connection, ids: &[i64], terms: &[String]) -> Result<HashMap<i64, MatchedFile>> {
     let (Some(first), Some(last)) = (ids.iter().min(), ids.iter().max()) else {
@@ -178,8 +170,8 @@ mod tests {
         Some((name.into(), page))
     }
 
-    fn words(list: &[&str]) -> Vec<String> {
-        list.iter().map(|w| w.to_string()).collect()
+    fn terms(list: &[&str]) -> Vec<String> {
+        ask::terms(&list.iter().map(|w| w.to_string()).collect::<Vec<_>>())
     }
 
     #[test]
@@ -222,47 +214,10 @@ mod tests {
         add(&conn, 1, "Lena", "Boat", "Files.", &pages);
         add(&conn, 2, "Lena", "Boat price deposit", "Files.", &pages);
         // Page 2 has no more of the missing words than page 1, but it also has the message's own.
-        let file = |id| ask_files(&conn, &[id], &words(&["boat", "price", "deposit"])).unwrap().remove(&id).map(|f| (f.name, f.page));
+        let file = |id| file_search::matched_files(&conn, &[id], &terms(&["boat", "price", "deposit"])).unwrap().remove(&id).map(|f| (f.name, f.page));
         assert_eq!(file(1), by("b.xlsx", Some(2)));
         assert_eq!(file(2), None);
-        assert_eq!(ask_files(&conn, &[1, 2], &words(&["boat"])).unwrap().len(), 0);
-        assert_eq!(ask_files(&conn, &[], &words(&["boat"])).unwrap().len(), 0);
-    }
-
-    #[test]
-    fn a_question_finds_a_message_once_by_its_text_or_its_files() {
-        let conn = mailbox();
-        add(&conn, 1, "Lena", "Lease", "See the file.", &[("c.pdf", Some(1), "deposit"), ("c.pdf", Some(2), "deposit deposit"), ("d.pdf", Some(1), "deposit")]);
-        add(&conn, 2, "Omar", "Deposit", "The deposit came back.", &[("e.pdf", Some(1), "deposit")]);
-        add(&conn, 3, "Omar", "Lunch", "Noon?", &[]);
-        // More than one range of ids (40 in tests), and one in the trash.
-        add(&conn, 90, "Omar", "Plan", "Text", &[("f.pdf", Some(1), "deposit")]);
-        add(&conn, 91, "Omar", "Plan", "Text", &[("g.pdf", Some(1), "deposit")]);
-        conn.execute("UPDATE message_folders SET folder_id = 12 WHERE message_id = 91", []).unwrap();
-        let (deposit, all) = (words(&["deposit"]), AskFilter::default());
-        assert_eq!(ask_newest(&conn, &deposit, &all).unwrap(), [90, 2, 1]);
-        let mut ranked = ask_ranked(&conn, &deposit, &all, NOW).unwrap();
-        // The subject says more than a page of a file.
-        assert_eq!(ranked[0], 2);
-        ranked.sort();
-        assert_eq!(ranked, [1, 2, 90]);
-        let omar = AskFilter { from: "omar".into(), ..Default::default() };
-        assert_eq!(ask_newest(&conn, &deposit, &omar).unwrap(), [90, 2]);
-        assert_eq!(ask_ranked(&conn, &deposit, &AskFilter { before: Some(NOW - 50 * DAY), ..omar }, NOW).unwrap(), [2]);
-    }
-
-    #[test]
-    fn messages_with_a_file_that_is_not_read_are_counted_inside_the_filter() {
-        let conn = mailbox();
-        let states = ["read", "partial", "nothing", "waiting", "unsupported", "too-large", "scan", "locked", "broken"];
-        for (id, state) in (1..).zip(states) {
-            add(&conn, id, if id < 6 { "Lena" } else { "Omar" }, "Plan", "Text", &[("a.pdf", None, "text"), ("b.pdf", None, "text")]);
-            conn.execute("UPDATE attachments SET text_status = ?2 WHERE message_id = ?1", rusqlite::params![id, state]).unwrap();
-        }
-        assert_eq!(ask_files_unread(&conn, &AskFilter::default()).unwrap(), 6);
-        assert_eq!(ask_files_unread(&conn, &AskFilter { from: "lena".into(), ..Default::default() }).unwrap(), 2);
-        // One not looked at yet, and one whose only such file is beside a read one.
-        conn.execute("UPDATE attachments SET text_status = NULL WHERE message_id = 1 AND name = 'a.pdf'", []).unwrap();
-        assert_eq!(ask_files_unread(&conn, &AskFilter::default()).unwrap(), 7);
+        assert_eq!(file_search::matched_files(&conn, &[1, 2], &terms(&["boat"])).unwrap().len(), 0);
+        assert_eq!(file_search::matched_files(&conn, &[], &terms(&["boat"])).unwrap().len(), 0);
     }
 }

@@ -48,6 +48,10 @@ export type AccountUpdate = { displayName: string, password: string, imap: Serve
 
 export type AiAnswer = { text: string, 
 /**
+ * The same with its paragraphs, lists and tables, when the model gave it some: no attributes, links or pictures.
+ */
+html: string | null, 
+/**
  * The subject of a new mail.
  */
 subject: string | null, 
@@ -76,87 +80,30 @@ forgotten: Array<AiRemembered>,
  */
 tookMs: number | null, 
 /**
- * The quotes given for the answer, each looked up in the message it cites.
- */
-checks: Array<AiCheck>, 
-/**
- * The table of an "extract" question, by due date; rows without one come last.
- */
-rows: Array<AiRow>, 
-/**
- * The sums of the confirmed rows, one for each currency.
- */
-totals: Array<AiTotal>, 
-/**
- * How many messages the answer rests on.
- */
-read: number, 
-/**
- * How many matching messages may be read: without those held back and those with no text here.
- */
-matching: number, 
-/**
  * How many requests were sent for it.
  */
 requests: number, 
 /**
+ * How many messages a question came across that may not be sent, so the answer is without them.
+ */
+leftOut: number, 
+/**
  * Why the answer is not whole: "Stopped." or the error. None when it is.
  */
-incomplete: string | null, };
+incomplete: string | null, 
+/**
+ * The model had no request left to look further: the question can go on.
+ */
+cut: boolean, 
+/**
+ * The figures of an answer that stand in nothing the model read.
+ */
+unproven: Array<string>, };
 
 /**
- * A quote the model gave for something it said.
+ * An earlier question of the same chat, with the messages its answer came from.
  */
-export type AiCheck = { 
-/**
- * The number of the message it cites; 1 is the first of the sources.
- */
-source: number, quote: string, 
-/**
- * True when the quote stands in the text of that message as it was sent.
- */
-confirmed: boolean, };
-
-/**
- * What a question's search found on this computer. Nothing was sent for it.
- */
-export type AiFound = { 
-/**
- * The plan as it was used: a filter that let nothing through may have been dropped.
- */
-plan: SearchPlan, 
-/**
- * How many messages match, each counted once: also those held back and those with no text here. Not limited to the ones listed.
- */
-total: number, 
-/**
- * At most 50: newest first to list, count or find the latest, best match first otherwise.
- */
-messages: Array<MessageSummary>, 
-/**
- * Of the messages looked at for an answer, how many the rules keep back.
- */
-heldBack: number, 
-/**
- * Messages inside the filters whose text is not on this computer, so words cannot find them.
- */
-withoutText: number, 
-/**
- * Messages inside the filters with an attached file whose text is not here: not read yet, or it cannot be read.
- */
-filesUnread: number, 
-/**
- * The filters that were dropped because nothing matched, in this order.
- */
-loosened: ("from" | "to" | "dates")[], 
-/**
- * How many of `total` were found by meaning only. Meaning is used to answer and to list, so 0 for the rest.
- */
-byMeaning: number, 
-/**
- * Why meaning was not used although it is on; the words answered. A sentence without a full stop.
- */
-meaningFailed: string | null, };
+export type AiEarlier = { question: string, sources: Array<number>, };
 
 /**
  * What each placeholder in a text stands for. It never leaves this computer.
@@ -180,44 +127,6 @@ hidden: Array<AiHidden>,
  * Why nothing would be sent.
  */
 held: string | null, };
-
-/**
- * How far reading every matching message has come.
- */
-export type AiProgress = { 
-/**
- * The token the reading was started with.
- */
-token: string, read: number, total: number, };
-
-/**
- * What reading every matching message would send, for the user to agree to first.
- */
-export type AiReadAll = { host: string, 
-/**
- * The fixed instructions that go with the requests.
- */
-instruction: string, 
-/**
- * The messages that would be read, in the order they are numbered.
- */
-ids: Array<number>, 
-/**
- * How many requests it takes. Very many facts may need a few more, to shorten them.
- */
-requests: number, 
-/**
- * Matching messages the rules keep back.
- */
-heldBack: number, 
-/**
- * Matching messages that have no text on this computer to send.
- */
-withoutText: number, 
-/**
- * The text of every request that holds mail, in order.
- */
-text: string, hidden: Array<AiHidden>, };
 
 /**
  * One note added to the memory: whom it is about (an address, or `ABOUT_YOU`) and what it says.
@@ -264,29 +173,17 @@ model: string, };
 export type AiRequests = { sent: number, held: number, list: Array<AiRequest>, };
 
 /**
- * One line of a table drawn from mail.
+ * A request that waits until the user has looked at it.
  */
-export type AiRow = { 
+export type AiReview = { 
 /**
- * The number of the message it comes from; 0 when the model named none that was sent.
+ * The token of the question.
  */
-source: number, what: string, 
+token: string, 
 /**
- * A plain decimal number, such as "1234.50". None when it could not be read.
+ * 1 is the first request of the question.
  */
-amount: string | null, 
-/**
- * A three-letter code, such as "CHF".
- */
-currency: string | null, 
-/**
- * A day as YYYY-MM-DD.
- */
-due: string | null, quote: string, 
-/**
- * True when the quote stands in that message as it was sent and holds the amount.
- */
-confirmed: boolean, };
+number: number, host: string, instruction: string, text: string, hidden: Array<AiHidden>, };
 
 export type AiSent = { request: AiRequest, text: string, };
 
@@ -322,13 +219,25 @@ export type AiStatus = {
 configured: boolean, host: string, hasKey: boolean, };
 
 /**
- * The sum of the confirmed rows in one currency.
+ * One thing the model does for a question, told when it begins, while it goes on and when it ends.
  */
-export type AiTotal = { 
+export type AiStep = { 
 /**
- * Empty for amounts whose currency is not known.
+ * The token of the question.
  */
-currency: string, amount: string, };
+token: string, 
+/**
+ * 1 is the first step of the question.
+ */
+n: number, tool: "sql" | "open" | "remote_search" | "collect", 
+/**
+ * The words it looks for, or the subject of what it opened. Empty when there are none.
+ */
+about: string, 
+/**
+ * Of `total` messages, how many were read so far. Only for "collect".
+ */
+read: number, total: number, done: boolean, };
 
 export type AppInfo = { version: string, schemaVersion: number, 
 /**
@@ -663,41 +572,6 @@ date: "any" | "past-year" | "older-1y" | "older-2y" | "custom",
  * Unix seconds, used when `date` is "custom".
  */
 after: number | null, before: number | null, };
-
-/**
- * How to search the mailbox for a question: the model's reading of the question, which
- * holds no mail. Everything in it is optional; `select` says when the question's own words are searched too.
- */
-export type SearchPlan = { 
-/**
- * Words likely to stand in the mail: the question's, their synonyms and translations.
- */
-words: Array<string>, 
-/**
- * A sender the question names.
- */
-from: string, 
-/**
- * Days, as YYYY-MM-DD, when the question names a time.
- */
-after: string, before: string, 
-/**
- * What to do with the messages found. Only "answer" and "extract" send mail to the model.
- */
-operation: "answer" | "list" | "count" | "latest" | "extract", 
-/**
- * A recipient the question names.
- */
-to: string, unread: boolean, flagged: boolean, hasAttachment: boolean, 
-/**
- * Only the conversation of this message. Set by the interface, never by a model.
- */
-messageId: number | null, 
-/**
- * The user's earlier questions in this chat, newest last, at most four; never an answer.
- * Set by the interface, never by a model.
- */
-earlier: Array<string>, };
 
 export type Security = "tls" | "starttls" | "none";
 

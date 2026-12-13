@@ -4,7 +4,6 @@
 use rusqlite::Connection;
 
 use super::cut::passages;
-use crate::ai::held_back;
 use crate::db::{self, AskSource};
 use crate::error::Result;
 use crate::guard::{self, Mask, Never};
@@ -30,6 +29,31 @@ pub(super) enum For<'a> {
 /// The subject and the text, without quotes and signature.
 fn own_text(source: &AskSource) -> String {
     format!("{}\n\n{}", source.summary.subject, guard::trim(&source.plain))
+}
+
+/// Why a message may not be sent, if it may not. `plain` is the text that would go: its own, or
+/// that of a file attached to it.
+fn held_back(
+    conn: &Connection,
+    source: &AskSource,
+    plain: &str,
+    never: &[Never],
+) -> Result<Option<String>> {
+    let m = &source.summary;
+    let warned = guard::sender_check_failed(
+        m.auth.as_deref().unwrap_or(""),
+        db::auth_server(conn, m.account_id)?.as_deref(),
+    );
+    let mail = guard::Mail {
+        from_address: &m.from_address,
+        account_id: m.account_id,
+        folder_id: m.folder_id,
+        subject: &m.subject,
+        plain,
+        attachment_types: &source.attachment_types,
+        warned,
+    };
+    Ok(guard::held_back_in(mail, &source.folders, never))
 }
 
 /// The passages of a message. None when the rules hold the whole message back; a file that they

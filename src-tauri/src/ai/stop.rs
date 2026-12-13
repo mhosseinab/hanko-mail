@@ -1,4 +1,5 @@
-//! Ending a request to the model while it runs: the interface names each one with a token.
+//! What the interface says to a question while it runs: that it should end, or that the next
+//! request may leave. It names each one with a token.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -9,18 +10,25 @@ use crate::error::{Error, Result};
 
 /// The requests that can be stopped, by token.
 #[derive(Default)]
-pub struct Calls(Mutex<HashMap<String, watch::Sender<bool>>>);
+pub struct Calls(Mutex<HashMap<String, watch::Sender<Said>>>);
+
+#[derive(Clone, Copy, Default)]
+struct Said {
+    stopped: bool,
+    /// The requests up to this number may leave.
+    allowed: i64,
+}
 
 /// One request's side of it. It is taken off the list when it is dropped.
 pub(super) struct Stop<'a> {
     calls: &'a Calls,
-    token: String,
+    pub(super) token: String,
     /// None for a request that was given no token: nothing can stop it.
-    said: Option<watch::Receiver<bool>>,
+    said: Option<watch::Receiver<Said>>,
 }
 
 impl Calls {
-    fn open(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<bool>>> {
+    fn open(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<Said>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -29,7 +37,7 @@ impl Calls {
         let said = (!token.is_empty()).then(|| {
             self.open()
                 .entry(token.clone())
-                .or_insert_with(|| watch::channel(false).0)
+                .or_insert_with(|| watch::channel(Said::default()).0)
                 .subscribe()
         });
         Stop {
@@ -42,7 +50,14 @@ impl Calls {
     /// End what runs under this token. A token nothing runs under is left alone.
     pub(super) fn stop(&self, token: &str) {
         if let Some(call) = self.open().get(token) {
-            call.send_replace(true);
+            call.send_modify(|said| said.stopped = true);
+        }
+    }
+
+    /// Let the requests of this token leave, up to this number; without one, all of them.
+    pub(super) fn allow(&self, token: &str, up_to: Option<i64>) {
+        if let Some(call) = self.open().get(token) {
+            call.send_modify(|said| said.allowed = said.allowed.max(up_to.unwrap_or(i64::MAX)));
         }
     }
 }
@@ -56,9 +71,27 @@ impl Stop<'_> {
         let mut said = said.clone();
         tokio::select! {
             biased;
-            _ = said.wait_for(|stopped| *stopped) => Err(Error("Stopped.".into())),
+            _ = said.wait_for(|said| said.stopped) => Err(Error("Stopped.".into())),
             done = work => done,
         }
+    }
+
+    /// Whether this request may leave already.
+    pub(super) fn may(&self, request: i64) -> bool {
+        self.said.as_ref().is_some_and(|said| said.borrow().allowed >= request)
+    }
+
+    /// Waits until this request may leave.
+    pub(super) async fn allowed(&self, request: i64) -> Result<()> {
+        let Some(said) = &self.said else {
+            return Err(Error("This request has to be looked at first.".into()));
+        };
+        let mut said = said.clone();
+        let wait = async {
+            said.wait_for(|said| said.allowed >= request).await?;
+            Ok(())
+        };
+        self.or(wait).await
     }
 }
 
@@ -101,5 +134,33 @@ mod tests {
         calls.stop("one");
         assert!(calls.start(Some("one".into())).or(async { Ok(()) }).await.is_ok());
         assert!(calls.open().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_request_waits_until_it_is_allowed() {
+        let calls = Calls::default();
+        let one = calls.start(Some("one".into()));
+        let waits = |number| tokio::time::timeout(std::time::Duration::from_millis(20), one.allowed(number));
+        assert!(waits(1).await.is_err());
+        calls.allow("two", None);
+        assert!(waits(1).await.is_err());
+        // Said twice, it still allows only that one.
+        calls.allow("one", Some(1));
+        calls.allow("one", Some(1));
+        assert!(waits(1).await.unwrap().is_ok());
+        assert!(waits(2).await.is_err());
+        calls.allow("one", None);
+        calls.allow("one", Some(2));
+        assert!(waits(700).await.unwrap().is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_request_that_waits_can_be_stopped() {
+        let calls = Calls::default();
+        let one = calls.start(Some("one".into()));
+        let (waited, ()) = tokio::join!(one.allowed(1), async { calls.stop("one") });
+        assert_eq!(waited.unwrap_err().0, "Stopped.");
+        // Nobody could allow or stop this one, so it does not wait for ever.
+        assert!(calls.start(None).allowed(1).await.is_err());
     }
 }

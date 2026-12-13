@@ -1,6 +1,4 @@
-//! Comparing vectors, and joining two ranked lists.
-
-use std::collections::HashMap;
+//! Comparing vectors.
 
 use crate::error::Result;
 
@@ -22,27 +20,6 @@ pub fn score(a: &[i8], b: &[i8]) -> Result<f32> {
     let dot = |x: &[i8], y: &[i8]| x.iter().zip(y).map(|(x, y)| i32::from(*x) * i32::from(*y)).sum::<i32>() as f32;
     let lengths = (dot(a, a) * dot(b, b)).sqrt();
     Ok(if lengths == 0.0 { 0.0 } else { dot(a, b) / lengths })
-}
-
-/// Two ranked lists of ids as one, best first (reciprocal rank fusion): high in either list is
-/// good, in both better. Only the order counts, so the lists' own scores need not be comparable.
-pub fn fuse(a: &[i64], b: &[i64]) -> Vec<(i64, f32)> {
-    /// The usual constant: it keeps the first few places from outweighing all else.
-    const K: f32 = 60.0;
-    let mut sums: HashMap<i64, f32> = HashMap::new();
-    for list in [a, b] {
-        for (place, id) in list.iter().enumerate() {
-            *sums.entry(*id).or_default() += 1.0 / (K + 1.0 + place as f32);
-        }
-    }
-    ranked(sums)
-}
-
-/// The highest score first; the same score in the order of the ids, so the result is always the same.
-fn ranked(scores: HashMap<i64, f32>) -> Vec<(i64, f32)> {
-    let mut all: Vec<(i64, f32)> = scores.into_iter().collect();
-    all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
-    all
 }
 
 #[cfg(test)]
@@ -72,14 +49,5 @@ mod tests {
     #[test]
     fn vectors_of_two_models_are_not_compared() {
         assert!(score(&[1; 384], &[1; 256]).is_err());
-    }
-
-    #[test]
-    fn high_in_both_lists_beats_first_in_one() {
-        let order = |a: &[i64], b: &[i64]| fuse(a, b).iter().map(|f| f.0).collect::<Vec<_>>();
-        assert_eq!(order(&[1, 2, 3], &[4, 2, 5]), [2, 1, 4, 3, 5]);
-        assert_eq!(order(&[], &[7, 8]), [7, 8]);
-        assert_eq!(fuse(&[1], &[1])[0].1, 2.0 / 61.0);
-        assert!(fuse(&[], &[]).is_empty());
     }
 }

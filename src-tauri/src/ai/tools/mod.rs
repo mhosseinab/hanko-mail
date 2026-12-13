@@ -8,13 +8,14 @@ mod open;
 mod remote;
 mod sql;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rusqlite::{types, Connection};
 use serde_json::Value;
 
 use super::agent::Tool;
+use super::answer::{Hidden, Step, Told};
 use super::prompts::never_send;
 use super::run::Line;
 use crate::db::{Rows, Table, Window};
@@ -31,13 +32,26 @@ pub(super) struct Desk {
     pub(super) mask: Mask,
     /// The messages that matched and were left out, because they may not be sent.
     pub(super) held: HashSet<i64>,
+    /// Everything the tools gave back, as the model read it.
+    pub(super) said: String,
+    /// The parts of attached files that were opened, by their message.
+    pub(super) opened: HashMap<i64, HashSet<i64>>,
+    /// The only messages the question is about. None for all mail.
+    within: Option<Vec<i64>>,
     /// What was collected for the question.
     tables: Vec<Table>,
+    /// What the model does now.
+    step: Step,
 }
 
 impl Desk {
-    fn new(mask: Mask) -> Desk {
-        Desk { mask, held: HashSet::new(), tables: Vec::new() }
+    pub(super) fn new(mask: Mask, within: Option<Vec<i64>>) -> Desk {
+        Desk { mask, within, held: HashSet::new(), said: String::new(), opened: HashMap::new(), tables: Vec::new(), step: Step::default() }
+    }
+
+    /// Whether the model used a tool at all.
+    pub(super) fn looked(&self) -> bool {
+        self.step.n > 0
     }
 }
 
@@ -53,25 +67,62 @@ pub(super) struct Tools<'l> {
     subject: &'l str,
     /// Told of the mail that is fetched.
     notifier: &'l dyn Notifier,
+    /// Whether the user looks at every request before it leaves.
+    pub(super) review: bool,
     desk: Arc<Mutex<Desk>>,
 }
 
 impl<'l> Tools<'l> {
-    pub(super) fn new(line: &'l Line<'l>, subject: &'l str, mask: Mask, notifier: &'l dyn Notifier) -> Tools<'l> {
-        Tools { line, subject, notifier, desk: Arc::new(Mutex::new(Desk::new(mask))) }
+    pub(super) fn new(line: &'l Line<'l>, subject: &'l str, desk: Desk, notifier: &'l dyn Notifier, review: bool) -> Tools<'l> {
+        Tools { line, subject, notifier, review, desk: Arc::new(Mutex::new(desk)) }
     }
 
     pub(super) fn desk(&self) -> MutexGuard<'_, Desk> {
         at(&self.desk)
     }
 
+    /// What the placeholders of the question stand for so far.
+    pub(super) fn hidden(&self) -> Vec<Hidden> {
+        Hidden::list(&self.desk().mask)
+    }
+
+    /// Changes what the model does now, and tells the interface.
+    fn step(&self, change: impl FnOnce(&mut Step, &Mask)) {
+        let mut desk = self.desk();
+        let desk = &mut *desk;
+        change(&mut desk.step, &desk.mask);
+        self.line.tell(Told::Step(Step { token: self.line.stop.token.clone(), ..desk.step.clone() }));
+    }
+
     /// Runs one call of the model. An error is a sentence for the model, which can then try again.
     pub(super) async fn call(&self, name: String, inputs: Value) -> Result<String> {
-        match name.as_str() {
+        let words = match name.as_str() {
+            "sql" => sql::words(inputs["query"].as_str().unwrap_or_default()),
+            "remote_search" => remote::words(&inputs),
+            _ => String::new(),
+        };
+        self.step(|step, mask| *step = Step { n: step.n + 1, tool: name.clone(), about: mask.show(&words), ..Step::default() });
+        let opens = (name == "open").then(|| (inputs["message"].as_i64().unwrap_or_default(), inputs["part"].as_i64()));
+        let done = match name.as_str() {
             "collect" => collect::run(self, inputs).await,
             "remote_search" => remote::run(self, inputs).await,
             _ => self.look(move |window, mask, files| run(window, mask, files, &name, inputs)).await,
+        };
+        if let Ok(said) = &done {
+            let mut desk = self.desk();
+            desk.said += said;
+            desk.said.push('\n');
+            if let Some((message, Some(part))) = opens {
+                desk.opened.entry(message).or_default().insert(part);
+            }
         }
+        self.step(|step, mask| {
+            if let (Some((_, part)), Ok(said)) = (opens, &done) {
+                step.about = mask.show(open::title_of(said, part.is_some()));
+            }
+            step.done = true;
+        });
+        done
     }
 
     /// Reads what may be sent, beside everything else the app does.
@@ -88,7 +139,7 @@ fn at(desk: &Mutex<Desk>) -> MutexGuard<'_, Desk> {
 /// Opens the window for one read, which is told whether the text of files may be sent.
 fn look<T>(conn: &Connection, desk: &mut Desk, read: impl FnOnce(&Window, &mut Mask, bool) -> Result<T>) -> Result<T> {
     let files = settings::ai_files_on(conn)?;
-    let window = Window::open(conn, never_send(conn)?, files, &desk.tables)?;
+    let window = Window::open(conn, never_send(conn)?, files, desk.within.clone(), &desk.tables)?;
     let done = read(&window, &mut desk.mask, files);
     desk.held.extend(window.met().held);
     done.map_err(|error| Error(desk.mask.hide(&error.0)))
@@ -144,7 +195,7 @@ fn is_date(text: &str) -> bool {
 pub(super) mod tests {
     use serde_json::json;
 
-    use super::super::ask::known;
+    use super::super::question::known;
     use super::super::evaluation::{add, attach, empty, mailbox, Mail, OMAR};
     use super::super::fake_model::line;
     use super::*;
@@ -153,7 +204,7 @@ pub(super) mod tests {
     use crate::sync::Silent;
 
     pub(in crate::ai) fn desk(conn: &Connection) -> Desk {
-        Desk::new(known(conn.into()).unwrap())
+        Desk::new(known(conn.into()).unwrap(), None)
     }
 
     /// One call of a tool that only reads what is on this computer.
@@ -197,12 +248,52 @@ pub(super) mod tests {
     async fn every_tool_offered_can_be_run_and_no_other() {
         let state = AppState::new(mailbox());
         let line = line(&state, "http://localhost", "t");
-        let tools = Tools::new(&line, "", Mask::default(), &Silent);
+        let tools = Tools::new(&line, "", Desk::new(Mask::default(), None), &Silent, false);
         for tool in offered(true) {
             let error = tools.call(tool.name.into(), json!({})).await.unwrap_err();
             assert!(error.0.starts_with("The inputs could not be read: missing field"), "{}: {}", tool.name, error.0);
         }
         assert_eq!(tools.call("delete".into(), json!({})).await.unwrap_err().0, "There is no tool delete.");
+    }
+
+    #[tokio::test]
+    async fn each_step_is_told_when_it_begins_and_when_it_ends() {
+        let conn = mailbox();
+        db::set_setting(&conn, "ai_files", "on").unwrap();
+        attach(&conn, 5, "contract.pdf", Some(2), "The rent is 900 francs.");
+        let mut mask = known((&conn).into()).unwrap();
+        mask.hide("Katy"); // as if the question had named them
+        let state = AppState::new(conn);
+        let told = Mutex::new(Vec::new());
+        let tell = |what| {
+            let Told::Step(Step { token, n, tool, about, done, .. }) = what else { panic!("nothing is to be looked at") };
+            told.lock().unwrap().push(format!("{token} {n} {tool} \"{about}\" {done}"));
+        };
+        let line = line(&state, "http://localhost", "t").telling(&tell);
+        let tools = Tools::new(&line, "", Desk::new(mask, None), &Silent, false);
+        for (name, inputs) in [
+            ("sql", json!({ "query": "SELECT id, from_name FROM mail WHERE words MATCH 'boat' AND subject NOT LIKE '%[NAME_1]%'" })),
+            ("open", json!({ "message": 5 })),
+            ("open", json!({ "message": 5, "part": 1 })),
+            ("open", json!({ "message": 4711 })),
+        ] {
+            let _ = tools.call(name.into(), inputs).await;
+        }
+        assert_eq!(
+            *told.lock().unwrap(),
+            [
+                r#"t 1 sql "boat, Katy" false"#,
+                r#"t 1 sql "boat, Katy" true"#,
+                r#"t 2 open "" false"#,
+                r#"t 2 open "Mietvertrag" true"#,
+                r#"t 3 open "" false"#,
+                r#"t 3 open "contract.pdf, page 2" true"#,
+                r#"t 4 open "" false"#,
+                r#"t 4 open "" true"#,
+            ]
+        );
+        assert_eq!(tools.desk().opened, HashMap::from([(5, HashSet::from([1]))]));
+        assert!(tools.desk().said.contains("The rent is 900 francs.") && !tools.desk().said.contains("4711"));
     }
 
     #[test]

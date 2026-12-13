@@ -1,4 +1,5 @@
-ai-progress
+ai-review
+ai-step
 files-progress
 mail-changed
 meaning-progress

@@ -39,7 +39,7 @@ const STEPS = [
   "The pallet reached the local depot.", "The driver will call before arriving.", "The delivery moved to the afternoon.", "The pallet was signed for at reception.",
 ];
 
-/** One long conversation. The sample model fails on the third part of it, see askAnswer.ts. */
+/** One long conversation. */
 const deliveries = STEPS.map((step, i): Seed => ({
   from: "Northline Freight", address: "tracking@northline.example", subject: `Delivery update ${i + 1}`, preview: step, body: [step, "Northline Freight"], date: at(30 - i, 7, 5), account: WORK, role: "archive", thread: "northline-delivery",
 }));

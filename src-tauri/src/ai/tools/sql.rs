@@ -57,6 +57,19 @@ struct Inputs {
     query: String,
 }
 
+/// The words a query looks for, for the user. Empty when it looks for none.
+pub(super) fn words(query: &str) -> String {
+    let looked_for = Regex::new(r"(?i)\b(?:match|like)\s+'((?:[^']|'')*)'").expect("a pattern that is tested");
+    let mut words: Vec<String> = Vec::new();
+    for found in looked_for.captures_iter(query) {
+        let found = found[1].replace("''", "'").replace(['%', '"'], "").trim().to_string();
+        if !found.is_empty() && !words.contains(&found) {
+            words.push(found);
+        }
+    }
+    words.join(", ")
+}
+
 pub(super) fn run(window: &Window, mask: &mut Mask, inputs: serde_json::Value) -> Result<String> {
     let Inputs { query } = read(inputs)?;
     let found = find(window, mask, &shown(&query, mask)?, ROWS)?;
@@ -141,6 +154,12 @@ mod tests {
 
     fn ask(conn: &Connection, desk: &mut Desk, query: &str) -> Result<String> {
         run(conn, desk, "sql", json!({ "query": query }))
+    }
+
+    #[test]
+    fn the_words_of_a_query_are_told_once_and_without_its_signs() {
+        assert_eq!(words("SELECT id FROM mail WHERE words MATCH '\"paid invoice\"' OR subject LIKE '%O''Neill%' OR cc like '%O''Neill%'"), "paid invoice, O'Neill");
+        assert_eq!(words("SELECT count(*) FROM mail WHERE unread = 1"), "");
     }
 
     #[test]

@@ -11,7 +11,6 @@ import { Well } from "../../../ui/Well";
 import type { NeverSend } from "../../../types";
 import { FilesSwitch } from "./FilesSwitch";
 import { NeverSendAdd } from "./NeverSendAdd";
-import { ReadMoreSwitch } from "./ReadMoreSwitch";
 
 // What may be sent: preview before sharing, what is always left out
 // (guard.rs), the never-send list (setting ai_never_send), and a sample preview.
@@ -38,13 +37,12 @@ export function AiPrivacy() {
         <Icon name="shield-check" size={20} tone="ai" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <Text variant="strong">Preview before sharing</Text>
-          <Text tone="secondary">Review and edit a request before it leaves this device.</Text>
+          <Text tone="secondary">See each request before it leaves this device.</Text>
         </span>
         <Switch label="Preview before sharing" checked={s.settings.ai_preview !== "off"} onChange={(v) => void s.setSetting("ai_preview", v ? "on" : "off")} />
         <span className="w-[18px] shrink-0" />
       </div>
       </Well>
-      <ReadMoreSwitch />
       <FilesSwitch />
       <div className="flex flex-col gap-3">
         <Text variant="heading" as="h2">Excluded by default</Text>

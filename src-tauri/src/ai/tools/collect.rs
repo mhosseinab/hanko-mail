@@ -4,14 +4,14 @@
 
 use std::collections::HashSet;
 
+use chrono::NaiveDate;
 use rusqlite::types;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::super::agent::{ask_once, Tool};
+use super::super::agent::{ask_once, Task, Tool};
 use super::super::amount::{amounts_in, read_amount, read_plain, Decimal};
 use super::super::checks::{broke_off, source_of};
-use super::super::extract::read_day;
 use super::super::prompts::ABOUT_THE_MAIL;
 use super::super::text::{clip, objects};
 use super::sql::shown;
@@ -111,14 +111,17 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     }
     let instruction = instruction(&fields);
     let (mut found, mut at, mut stopped) = (Found::default(), 0, None);
+    let hiding = || tools.hidden();
     while at < ids.len() {
+        tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
         let next = ids[at..ids.len().min(at + BATCH)].to_vec();
         let (batch, shortened, without_text) = tools.look(move |window, mask, files| batch(window, mask, files, &next)).await?;
         at += batch.done;
         if batch.texts.is_empty() {
             continue;
         }
-        match ask_once(tools.line, "ask", tools.subject, &instruction, &batch.sent).await {
+        let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding) };
+        match ask_once(tools.line, task).await {
             Ok(answer) => found.add(&answer, &batch, &fields, &tools.desk().mask),
             Err(error) if found.rows.is_empty() => return Err(error),
             Err(error) => {
@@ -129,6 +132,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
         found.shortened += shortened;
         found.without_text += without_text;
     }
+    tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
     let mut desk = tools.desk();
     let columns: Vec<String> = std::iter::once("message".to_string()).chain(fields.into_iter().map(|field| field.name)).collect();
     let name = format!("collected_{}", desk.tables.len() + 1);
@@ -315,13 +319,20 @@ fn cell(kind: Kind, said: &str, amounts: &[Decimal]) -> types::Value {
     value.unwrap_or(types::Value::Null)
 }
 
+/// A day as YYYY-MM-DD, with or without a time after it, or as DD.MM.YYYY.
+fn read_day(text: &str) -> Option<String> {
+    let iso = text.split(['T', ' ']).next().unwrap_or_default();
+    let day = NaiveDate::parse_from_str(iso, "%Y-%m-%d").or_else(|_| NaiveDate::parse_from_str(text, "%d.%m.%Y")).ok()?;
+    Some(day.format("%Y-%m-%d").to_string()).filter(|day| day.len() == 10)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::super::ask::known;
+    use super::super::super::question::known;
     use super::super::super::evaluation::{add, attach, empty, mailbox, Mail, LENA};
     use super::super::super::fake_model::{line, model, Got, Says};
-    use super::super::super::question::answer;
-    use super::super::tests::said;
+    use super::super::super::question::{answer, Question};
+    use super::super::{tests::said, Desk};
     use super::*;
     use crate::db;
     use crate::state::AppState;
@@ -362,7 +373,7 @@ mod tests {
     async fn called(state: &AppState, says: impl Fn(usize, &str) -> Says + Send + Sync + 'static, calls: &[(&str, Value)]) -> (Vec<Result<String>>, Got) {
         let (server, got) = model(says).await;
         let line = line(state, &server, "t");
-        let tools = Tools::new(&line, "How much?", known((&*state.conn()).into()).unwrap(), &Silent);
+        let tools = Tools::new(&line, "How much?", Desk::new(known((&*state.conn()).into()).unwrap(), None), &Silent, false);
         let mut done = Vec::new();
         for (name, inputs) in calls {
             done.push(tools.call(name.to_string(), inputs.clone()).await);
@@ -445,7 +456,7 @@ mod tests {
             got.until(|got| got.texts().len() == 3).await;
             state.ai_calls.stop("t");
         };
-        let (answered, ()) = tokio::join!(answer(&line, "how much?", &Silent), stop);
+        let (answered, ()) = tokio::join!(answer(&line, Question { question: "how much?".into(), ..Question::default() }, &Silent), stop);
         assert!(answered.is_err());
         assert_eq!(got.texts().len(), 3); // nothing was sent after it
     }

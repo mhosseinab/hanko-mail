@@ -2,7 +2,7 @@
 // text the design draws (frames 02, 04, 05 and 09), so every AI screen can be seen.
 import type { Backend } from "../index";
 import type { AiAnswer, AiRequestInput, AiSource } from "../../types";
-import { previewAsk, runAsk, ask } from "./ask";
+import { ask } from "./ask";
 import { plainAnswer } from "./askAnswer";
 import { neverSent } from "./askFind";
 import { messages } from "./data";
@@ -12,7 +12,7 @@ import { find, settings } from "./state";
 
 type AiApi = Pick<
   Backend,
-  | "aiStatus" | "aiSetKey" | "aiTest" | "aiPlan" | "aiSearch" | "aiStop" | "aiReadAllPreview" | "aiReadAll" | "onAiProgress" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
+  | "aiStatus" | "aiSetKey" | "aiTest" | "aiAsk" | "aiAllow" | "aiStop" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
 >;
 
 const summaries = new Map<number, AiAnswer>();
@@ -31,7 +31,7 @@ const change = (address: string, list: string[]) => {
 };
 
 /** The design's answers. "[n]" marks a source. */
-const CANNED: Record<Exclude<AiRequestInput["kind"], "ask">, string> = {
+const CANNED: Record<AiRequestInput["kind"], string> = {
   summary: "Your sign-off is due Friday at 15:00. [1]\nTheo approved the release notes. [2]\nYou planned to review on Friday morning. [3]",
   reply: "Hi Lena,\n\nI’ll review the three open items on Friday morning and send my sign-off before 15:00.\n\nThanks,\nAlex",
   draft: "Subject: Launch checklist\n\nHi Lena,\n\nI’ll review the three open items on Friday morning.\n\nThanks,\nAlex",
@@ -43,7 +43,7 @@ const launchThread = (): AiSource[] =>
   (["Lena Meyer", "Theo Grant", "Alex Morgan"] as const).map((who) => sourceOf(messages.find((m) => m.fromName === who && /launch checklist — final review/i.test(m.subject))!));
 
 /** The sample version of the engine's rules: the never-send list and the interface's warning. */
-function prepare(request: Exclude<AiRequestInput, { kind: "ask" }>): { subject: string; text: string; held: string | null; sources?: AiSource[] } {
+function prepare(request: AiRequestInput): { subject: string; text: string; held: string | null; sources?: AiSource[] } {
   if (request.kind === "draft") return { subject: request.note, text: `The writer's note: ${request.note}\nTo: ${request.to.replace(/[^\s<>]+@[^\s<>]+/g, "[EMAIL_1]")}`, held: null };
   if (request.kind === "rewrite") return { subject: request.instruction, text: `The instruction: ${request.instruction}\n\nThe text:\n\n${request.text}`, held: null };
   const m = find(request.messageId);
@@ -66,7 +66,6 @@ export const ai: AiApi = {
   aiTest: async () => `${host() || "The sample server"} answered with the model ${settings.get("ai_model") ?? ""}.`,
   ...ask,
   aiPreview: async (request) => {
-    if (request.kind === "ask") return previewAsk(request.question, request.plan);
     const { text, held } = prepare(request);
     const hidden = [
       ...(text.includes("[Person 1]") ? [{ placeholder: "[Person 1]", value: "Lena Meyer" }] : []),
@@ -75,7 +74,6 @@ export const ai: AiApi = {
     return { host: host(), instruction: "Summarise the conversation for the reader.", text: held ? "" : text, hidden, held };
   },
   aiRun: async (request, edited, token) => {
-    if (request.kind === "ask") return runAsk(request.question, request.plan, edited, token);
     const { subject, text, held, sources = [] } = prepare(request);
     const requestId = log(request.kind, subject, edited ?? text, held, null);
     if (held) return { ...plainAnswer("", requestId), held, tookMs: null, requests: 0 };
@@ -83,7 +81,7 @@ export const ai: AiApi = {
     const canned = CANNED[request.kind];
     const [first, ...rest] = canned.split("\n\n");
     const answer: AiAnswer =
-      request.kind === "draft" ? { ...plainAnswer(rest.join("\n\n"), requestId), subject: first.replace("Subject: ", "") } : { ...plainAnswer(canned, requestId), sources, read: sources.length, matching: sources.length };
+      request.kind === "draft" ? { ...plainAnswer(rest.join("\n\n"), requestId), subject: first.replace("Subject: ", "") } : { ...plainAnswer(canned, requestId), sources };
     if (request.kind === "summary") summaries.set(request.messageId, answer);
     return answer;
   },

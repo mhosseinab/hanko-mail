@@ -5,6 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::ai::{Review, Step};
 use crate::model::{FilesProgress, Progress};
 use crate::state::AppState;
 use crate::{db, sync, updates};
@@ -18,16 +19,6 @@ pub struct SendFailed {
     pub id: i64,
     pub subject: String,
     pub error: String,
-}
-
-/// How far reading every matching message has come.
-#[derive(Clone, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
-pub struct AiProgress {
-    /// The token the reading was started with.
-    pub token: String,
-    pub read: i64,
-    pub total: i64,
 }
 
 pub struct Events(AppHandle);
@@ -62,8 +53,12 @@ impl Events {
         let _ = self.0.emit("sent-copy-failed", failed);
     }
 
-    pub fn ai_progress(&self, progress: AiProgress) {
-        let _ = self.0.emit("ai-progress", progress);
+    pub fn ai_step(&self, step: Step) {
+        let _ = self.0.emit("ai-step", step);
+    }
+
+    pub fn ai_review(&self, review: Review) {
+        let _ = self.0.emit("ai-review", review);
     }
 
     pub fn files_progress(&self, progress: FilesProgress) {

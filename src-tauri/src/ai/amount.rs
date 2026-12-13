@@ -9,10 +9,6 @@ const MOST_DIGITS: usize = 30;
 
 /// The codes of ISO 4217 in use.
 const CODES: &str = "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XOF XPF YER ZAR ZMW ZWG";
-/// Codes that are English words as well: they count only beside a number.
-const WORDS_TOO: [&str; 10] = ["ALL", "BAM", "COP", "CUP", "GEL", "MAD", "MOP", "PEN", "TOP", "TRY"];
-/// A "$" alone may be any of these.
-const DOLLARS: [&str; 6] = ["USD", "CAD", "AUD", "NZD", "SGD", "HKD"];
 /// Other ways to name a currency, in lower case. "kr" and "¥" are missing: each means several.
 const NAMES: [(&str, &str); 40] = [
     ("€", "EUR"), ("euro", "EUR"), ("euros", "EUR"), ("ευρώ", "EUR"), ("евро", "EUR"), ("£", "GBP"), ("pound", "GBP"), ("pounds", "GBP"),
@@ -46,10 +42,15 @@ impl Decimal {
         self.units.checked_mul(10i128.checked_pow(scale - self.scale)?)
     }
 
-    /// The sum. None when it is too large to hold.
-    pub(super) fn plus(self, other: Decimal) -> Option<Decimal> {
-        let scale = self.scale.max(other.scale);
-        Some(Decimal { units: self.at_scale(scale)?.checked_add(other.at_scale(scale)?)?, scale })
+    /// Whether `exact` is this number once it is rounded to as many decimals. The sign does not count.
+    pub(super) fn rounds(self, exact: Decimal) -> bool {
+        let scale = self.scale.max(exact.scale);
+        let (Some(rounded), Some(units)) = (self.at_scale(scale), exact.at_scale(scale)) else {
+            return false;
+        };
+        // Half of the last decimal this number has.
+        let apart = rounded.unsigned_abs().abs_diff(units.unsigned_abs());
+        apart.checked_mul(2).zip(10u128.checked_pow(scale - self.scale)).is_some_and(|(apart, last)| apart == 0 || (scale > self.scale && apart <= last))
     }
 
     pub(super) fn same(self, other: Decimal) -> bool {
@@ -100,36 +101,15 @@ pub(super) fn amounts_in(text: &str) -> Vec<Decimal> {
     amounts(&evened(text)).into_iter().map(|(_, _, amount)| amount).collect()
 }
 
+/// The same, each with the way it is written.
+pub(super) fn amounts_written(text: &str) -> Vec<(String, Decimal)> {
+    let text = evened(text);
+    amounts(&text).into_iter().map(|(start, end, amount)| (text[start..end].to_string(), amount)).collect()
+}
+
 /// A three-letter code in any case, as ISO 4217 lists it.
 pub(super) fn currency_code(text: &str) -> Option<&'static str> {
     CODES.split(' ').find(|code| code.eq_ignore_ascii_case(text.trim()))
-}
-
-/// The currencies a text names, each once. "$" stands for any dollar.
-pub(super) fn currencies_in(text: &str) -> Vec<&'static str> {
-    static NAMED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:\b(?:US|CA|AU|NZ|HK|[ACRS]))?\$|[€£₹₺₽₴₩₪]|\p{L}+").unwrap());
-    let text = evened(text);
-    let mut found = Vec::new();
-    for word in NAMED.find_iter(&text) {
-        let before = text[..word.start()].trim_end_matches([' ', '-']);
-        let after = text[word.end()..].trim_start_matches(['.', ' ', '-']);
-        let beside = before.ends_with(|c: char| c.is_ascii_digit() || c == '.') || after.starts_with(|c: char| c.is_ascii_digit());
-        let part = text[..word.start()].ends_with('_') || text[word.end()..].starts_with('_');
-        let word = word.as_str();
-        let code = currency_code(word).filter(|code| word == *code && (beside || !WORDS_TOO.contains(code)));
-        let lower = word.to_lowercase();
-        let short = lower.len() <= 3 && lower.bytes().all(|b| b.is_ascii_alphabetic());
-        let named = NAMES.iter().find(|(name, _)| *name == lower).filter(|_| beside || !short).map(|(_, code)| *code);
-        if let Some(code) = code.or(named).filter(|code| !part && !found.contains(code)) {
-            found.push(code);
-        }
-    }
-    found
-}
-
-/// Whether what a text names (`currencies_in`) is this currency.
-pub(super) fn is_currency(code: &str, named: &str) -> bool {
-    code == named || named == "$" && DOLLARS.contains(&code)
 }
 
 /// Text with one kind of space, dash and apostrophe.
@@ -259,15 +239,9 @@ mod tests {
     }
 
     #[test]
-    fn amounts_are_added_up_exactly() {
-        let sum = |list: &[&str]| list.iter().map(|text| read_amount(text).unwrap()).reduce(|a, b| a.plus(b).unwrap()).unwrap().text();
-        assert_eq!(sum(&["0.1", "0.2"]), "0.30");
-        assert_eq!(sum(&["1,234.50", "-34.5050", "99999999999999.99"]), "100000000001199.9850");
+    fn amounts_are_the_same_however_many_decimals_they_have() {
         assert!(read_amount("1.5").unwrap().same(read_amount("1.50").unwrap()));
         assert!(!read_amount("5").unwrap().same(read_amount("-5").unwrap()));
-        // Too large to hold is no sum, not a wrong one.
-        let most = Decimal { units: i128::MAX, scale: 0 };
-        assert!(most.plus(most).is_none());
     }
 
     #[test]
@@ -285,19 +259,5 @@ mod tests {
             let found: Vec<String> = amounts_in(text).into_iter().map(Decimal::text).collect();
             assert_eq!(found.join(" "), amounts, "{text}");
         }
-    }
-
-    #[test]
-    fn currencies_are_named_by_code_sign_or_word() {
-        for (text, named) in [
-            ("CHF 5", "CHF"), ("5 Euro, or €6", "EUR"), ("£5 and 5 USD", "GBP USD"), ("$5", "$"), ("US$5", "USD"), ("CA$5", "CAD"), ("EUR100", "EUR"), ("45 francs", "CHF"), ("Fr. 5", "CHF"),
-            ("80 ευρώ", "EUR"), ("12 zł", "PLN"), ("ALL of it, TRY it, chf", ""), ("5 kr", ""), ("CHFX", ""), ("[NAME_1]", ""),
-        ] {
-            let mut found = currencies_in(text);
-            found.sort_unstable();
-            assert_eq!(found.join(" "), named, "{text}");
-        }
-        assert!(is_currency("USD", "$") && is_currency("CAD", "$") && is_currency("CHF", "CHF"));
-        assert!(!is_currency("EUR", "$") && !is_currency("EUR", "CHF"));
     }
 }

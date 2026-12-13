@@ -7,7 +7,6 @@ ai_memory_undo
 ai_model
 ai_never_send
 ai_preview
-ai_read_more
 ai_server
 ai_thinking
 auth_server_{account_id}

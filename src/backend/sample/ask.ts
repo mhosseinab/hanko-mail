@@ -1,23 +1,17 @@
-// Ask Hanko in the sample backend: a question answered from the best matches, or from all of them.
-// Patterns and canned lines stand in for the model; searching, holding back and stopping are as in the engine.
+// Ask Hanko in the sample backend: what the engine does, with words in place of a model. Each question
+// takes two requests: the question itself, then what was found for it.
 import type { Backend } from "../index";
-import type { AiAnswer, AiHidden, AiPreview, AiProgress, MessageDetail, SearchPlan } from "../../types";
-import { answerFrom, fails, plainAnswer, readBatch } from "./askAnswer";
-import { neverSent, search, threadOf } from "./askFind";
-import { planOf } from "./askPlan";
+import type { AiAnswer, AiHidden, MessageDetail } from "../../types";
+import { factsOf, plainAnswer } from "./askAnswer";
+import { search, threadOf } from "./askFind";
 import { messages } from "./data";
 import { sourceOf } from "./files";
 import { STOPPED, host, log, stop, think } from "./history";
-import { find } from "./state";
+import { settings } from "./state";
 
-type AskApi = Pick<Backend, "aiPlan" | "aiSearch" | "aiStop" | "aiReadAllPreview" | "aiReadAll" | "onAiProgress">;
+type AskApi = Pick<Backend, "aiAsk" | "aiAllow" | "aiStop">;
 
-/** How many messages go in one request, as in the engine. */
-const BATCH = 6;
-const INSTRUCTION = "Answer the question from the numbered mail, and name the message each fact comes from.";
-const NOTHING = "No mail on this computer that may be sent matches this question, so nothing was sent.";
-
-const progressListeners = new Set<(progress: AiProgress) => void>();
+const INSTRUCTION = "Find the answer in the user's mail with the tools, and name the message each fact comes from.";
 
 /** Names and addresses as placeholders, the same one for the same person throughout. */
 function masked(text: string, sources: MessageDetail[]): { text: string; hidden: AiHidden[] } {
@@ -28,97 +22,71 @@ function masked(text: string, sources: MessageDetail[]): { text: string; hidden:
   return { text, hidden };
 }
 
-const mailText = (question: string, sources: MessageDetail[], first = 1) =>
-  `The question: ${question}\n\nThe mail:\n\n${sources.map((m, i) => `[${first + i}] From: ${m.fromName}\nSubject: ${m.subject}\n\n${m.plain}`).join("\n\n---\n\n")}`;
+const mailText = (sources: MessageDetail[]) => sources.map((m, i) => `[${i + 1}] From: ${m.fromName}\nSubject: ${m.subject}\n\n${m.plain}`).join("\n\n---\n\n");
 
 /** The design's answer (frames 02 and 04) and the two messages it cites: Lena's checklist, then Theo's approval. */
 const DESIGNED = "Your next steps\n\nReview the three open checklist items, then send Lena your sign-off by Friday at 15:00. [1]\n\nTheo has already approved the release notes. [2]";
-function designed(question: string, plan: SearchPlan): MessageDetail[] | null {
+function designed(question: string, messageId: number | null): MessageDetail[] | null {
   const [lena, theo] = ["Launch checklist — final review", "Release notes are approved"].map((s) => messages.find((m) => m.subject === s));
-  const about = plan.messageId === null || threadOf(plan.messageId).includes(lena!);
+  const about = messageId === null || threadOf(messageId).includes(lena!);
   return lena && theo && about && /\bneed to do\b|\bsign-?off\b/i.test(question) ? [lena, theo] : null;
 }
 
-/** What one question sends: at most six messages, the latest of a conversation or the best of all mail. */
-function prepare(question: string, asked?: SearchPlan) {
-  const { found, allowed } = search(question, asked);
-  const { messageId } = found.plan;
-  const sources = messageId === null ? allowed.slice(0, BATCH) : allowed.slice(-BATCH);
-  const opened = messageId === null ? undefined : find(messageId);
-  const held = (opened && neverSent(opened)) ?? (sources.length ? null : NOTHING);
-  return { plan: found.plan, sources, matching: allowed.length, held, ...masked(mailText(question, sources), sources) };
+/** What the model says about what it has read. */
+function said(question: string, messageId: number | null, read: MessageDetail[]): Pick<AiAnswer, "text" | "sources"> {
+  const drawn = designed(question, messageId);
+  if (drawn) return { text: DESIGNED, sources: drawn.map(sourceOf) };
+  if (/\burgent\b/i.test(question)) return { text: "Nothing in this mail is marked as urgent.", sources: [] };
+  return { text: factsOf(question, read), sources: read.map(sourceOf) };
 }
 
-export function previewAsk(question: string, asked?: SearchPlan): AiPreview {
-  const { text, hidden, held } = prepare(question, asked);
-  return { host: host(), instruction: INSTRUCTION, text: held ? "" : text, hidden: held ? [] : hidden, held };
-}
-
-export async function runAsk(question: string, asked?: SearchPlan, edited?: string, token?: string): Promise<AiAnswer> {
-  const { plan, sources, matching, held, text } = prepare(question, asked);
-  const requestId = log("ask", question, edited ?? text, held, null);
-  if (held) return { ...plainAnswer("", requestId), held, tookMs: null, requests: 0 };
-  await think(requestId, token);
-  const about = { requestId, matching, requests: 1, incomplete: null };
-  const drawn = designed(question, plan);
-  if (drawn) return { ...answerFrom([], sources, about), text: DESIGNED, sources: drawn.map(sourceOf) };
-  if (/\burgent\b/i.test(question)) return { ...answerFrom([], sources, about), text: "Nothing in this mail is marked as urgent." };
-  return answerFrom([readBatch(question, plan.operation === "extract", sources)], sources, about);
-}
-
-const batches = (list: MessageDetail[]) => Array.from({ length: Math.ceil(list.length / BATCH) }, (_, i) => list.slice(i * BATCH, (i + 1) * BATCH));
-/** An answer drawn from several parts takes one request more, to word it from the facts. */
-const lastRequest = (plan: SearchPlan, parts: number) => (plan.operation !== "extract" && parts > 1 ? 1 : 0);
+/** The questions whose next request waits for the user, by token. */
+const waiting = new Map<string, { number: number; allow: () => void; end: () => void }>();
+/** Up to which request each question may go on. */
+const allowed = new Map<string, number>();
 
 export const ask: AskApi = {
-  aiPlan: async (question, earlier = [], token) => {
-    const requestId = log("search", question, [...earlier.map((q) => `Asked before: ${q}`), `The question: ${question}`].join("\n"), null, null);
-    await think(requestId, token);
-    return planOf(question, earlier);
-  },
-  aiSearch: async (question, plan) => search(question, plan).found,
-  aiStop: async (token) => stop(token),
-
-  aiReadAllPreview: async (question, plan) => {
-    const { found, allowed } = search(question, plan);
-    const parts = batches(allowed);
-    const { text, hidden } = masked(parts.map((part, i) => mailText(question, part, i * BATCH + 1)).join("\n\n"), allowed);
-    const withoutText = found.messages.filter((m) => !find(m.id)?.plain).length;
-    return { host: host(), instruction: INSTRUCTION, ids: allowed.map((m) => m.id), requests: parts.length + lastRequest(found.plan, parts.length), heldBack: found.heldBack, withoutText, text, hidden };
-  },
-
-  aiReadAll: async (question, asked, ids, token) => {
-    const { found, allowed } = search(question, asked);
-    if (ids.some((id) => !found.messages.some((m) => m.id === id) && !allowed.some((m) => m.id === id))) throw "These messages do not belong to this question.";
-    const list = ids.flatMap((id) => allowed.find((m) => m.id === id) ?? []); // one held back since is skipped
-    const extract = found.plan.operation === "extract";
-    const parts = batches(list);
-    const facts: ReturnType<typeof readBatch>[] = [];
-    let [requestId, requests, read] = [0, 0, 0];
-    let incomplete: string | null = null;
-    const send = async (text: string) => {
-      requestId = log("ask", question, masked(text, list).text, null, null);
-      requests += 1;
+  aiAsk: async (question, messageId, earlier, token, hear) => {
+    const { words, allowed: read, leftOut } = search(question, messageId);
+    let text = [...earlier.map((e) => `Asked before: ${e.question}`), `The question: ${question}`].join("\n");
+    let requestId = 0;
+    const request = async (number: number) => {
+      const sent = masked(text, read);
+      if (settings.get("ai_preview") !== "off" && number > (allowed.get(token) ?? 0))
+        await new Promise<void>((allow, end) => {
+          waiting.set(token, { number, allow, end: () => end(STOPPED) });
+          hear.review({ token, number, host: host(), instruction: INSTRUCTION, ...sent });
+        });
+      requestId = log("ask", question, sent.text, null, null);
       await think(requestId, token);
     };
+    const step = (n: number, tool: "sql" | "open", about: string) => {
+      hear.step({ token, n, tool, about, read: 0, total: 0, done: false });
+      return () => hear.step({ token, n, tool, about, read: 0, total: 0, done: true });
+    };
     try {
-      for (const [i, part] of parts.entries()) {
-        await send(mailText(question, part, read + 1));
-        if (fails(part, i)) throw "The model ran out of memory.";
-        facts.push(readBatch(question, extract, part, read + 1));
-        read += part.length;
-        progressListeners.forEach((l) => l({ token, read, total: list.length }));
-      }
-      if (lastRequest(found.plan, parts.length)) await send(`The question: ${question}\n\nThe facts:\n\n${facts.map((f) => f.text).join("\n\n")}`);
-    } catch (e) {
-      if (!read) throw e;
-      incomplete = e === STOPPED ? STOPPED : String(e);
+      await request(1);
+      step(1, "sql", words.join(" "))();
+      if (read.length) step(2, "open", read.length === 1 ? read[0].subject : `${read.length} messages`)();
+      text += `\n\nWhat was found:\n\n${mailText(read)}`;
+      await request(2);
+    } finally {
+      waiting.delete(token);
+      allowed.delete(token);
     }
-    return answerFrom(facts, list.slice(0, read), { requestId, matching: allowed.length, requests, incomplete });
+    return { ...plainAnswer("", requestId), ...said(question, messageId, read), requests: 2, leftOut };
   },
 
-  onAiProgress: (listener) => {
-    progressListeners.add(listener);
-    return () => void progressListeners.delete(listener);
+  aiAllow: async (token, upTo = Infinity) => {
+    allowed.set(token, upTo);
+    const next = waiting.get(token);
+    if (!next || next.number > upTo) return;
+    waiting.delete(token);
+    next.allow();
+  },
+
+  aiStop: async (token) => {
+    waiting.get(token)?.end();
+    stop(token);
   },
 };

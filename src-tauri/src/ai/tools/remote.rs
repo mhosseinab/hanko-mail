@@ -36,6 +36,11 @@ struct Inputs {
     words: Vec<String>,
 }
 
+/// The words of a call, for the user.
+pub(super) fn words(inputs: &Value) -> String {
+    inputs["words"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+}
+
 pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     let Inputs { words } = read(inputs)?;
     let words: Vec<String> = words.iter().map(|word| tools.desk().mask.show(word)).collect();
@@ -72,7 +77,7 @@ fn told(Found { fetched, left, failed }: Found) -> String {
 mod tests {
     use super::super::super::evaluation::empty;
     use super::super::super::fake_model::line;
-    use super::super::tests::said;
+    use super::super::{tests::said, Desk};
     use super::*;
     use crate::guard::Mask;
     use crate::server_search::tests::{mailbox, real_mailbox, server};
@@ -98,7 +103,7 @@ mod tests {
         let line = line(&state, "http://localhost", "t");
         let mut mask = Mask::default();
         assert_eq!(mask.hide("lena@vogt.example"), "[EMAIL_1]");
-        let tools = Tools::new(&line, "", mask, &Silent);
+        let tools = Tools::new(&line, "", Desk::new(mask, None), &Silent, false);
         let found = tools.call("remote_search".into(), json!({ "words": ["[EMAIL_1]", "nine"] })).await;
         assert_eq!(said(found), "The text of 2 messages was downloaded. Search again with sql.");
         assert!(heard.lock().unwrap().iter().any(|said| said == "UID SEARCH TEXT \"lena@vogt.example\" TEXT \"nine\""));
@@ -115,7 +120,7 @@ mod tests {
             .await
             .unwrap();
         let line = line(&state, "http://localhost", "t");
-        let tools = Tools::new(&line, "", Mask::default(), &Silent);
+        let tools = Tools::new(&line, "", Desk::new(Mask::default(), None), &Silent, false);
         let open = || tools.call("open".into(), json!({ "message": id }));
         let find = || tools.call("sql".into(), json!({ "query": "SELECT id FROM mail WHERE words MATCH '\"updated instructions\"'" }));
         assert!(said(open().await).contains("not on this computer yet"));
@@ -133,7 +138,7 @@ mod tests {
         let line = line(&state, "http://localhost", "t");
         let mut mask = Mask::default();
         mask.add_names(vec!["Paul English".to_string()]);
-        let error = Tools::new(&line, "", mask, &Silent).call("remote_search".into(), json!({ "words": ["Zürich"] })).await.unwrap_err();
+        let error = Tools::new(&line, "", Desk::new(mask, None), &Silent, false).call("remote_search".into(), json!({ "words": ["Zürich"] })).await.unwrap_err();
         assert!(error.0.starts_with("Server search only supports plain [NAME_"), "{}", error.0);
     }
 }

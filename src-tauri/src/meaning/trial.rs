@@ -174,13 +174,3 @@ pub(crate) fn vector(text: &str) -> Vec<f32> {
     (vector[0], vector[1], vector[255]) = (count(&["cat", "kitten"]), count(&["tax"]), 0.1);
     vector
 }
-
-/// Index what is left.
-pub(crate) async fn finish(state: &AppState) {
-    run_out(state).await;
-}
-
-/// One batch.
-pub(crate) async fn step(state: &AppState) {
-    assert!(super::index::one_step(state).await);
-}

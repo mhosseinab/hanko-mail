@@ -1,6 +1,8 @@
 //! Search by meaning: every message is kept as a few vectors, and a question finds those that point
 //! its way. A model on this computer makes them, or a server of the user's choice.
 
+// Nothing asks by meaning since the model searches the mail itself.
+#[allow(dead_code)]
 mod ask;
 #[cfg(test)]
 mod busy;
@@ -19,12 +21,12 @@ pub(crate) mod trial;
 mod trials;
 mod vector;
 
+#[cfg(test)]
 pub(crate) use ask::{look_up, near};
 pub use choose::Choice;
 pub(crate) use choose::{cancel_change, choose, files_agreed, off, on, remove, reset, test_server};
 pub(crate) use index::work;
 pub use status::{Estimate, ModelOnOffer, SavedServer, Status, Tested};
-pub(crate) use vector::fuse;
 pub(crate) use status::{estimate, models, saved_server, status};
 
 use std::collections::HashMap;

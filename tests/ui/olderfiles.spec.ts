@@ -1,7 +1,6 @@
 // Downloading older mail again for its attached files: off until it is switched on, and never for more days than were given.
 import { test, expect, type Page } from "@playwright/test";
 import { calls, open, settings, state, unchanged, type Win } from "./meaningpage";
-import { ask, show } from "./askpage";
 
 const title = "Read files attached to older mail";
 const toggle = (page: Page) => settings(page).getByRole("switch", { name: title });
@@ -119,22 +118,6 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 700 }])
     const [from, to] = [(await day(page, "From").boundingBox())!, (await day(page, "To").boundingBox())!];
     expect(to.y).toBeGreaterThan(from.y + from.height);
   });
-
-test("older files: the note on files not read yet leads to the setting while it is off", async ({ page }) => {
-  await show(page, ["answer"]);
-  await page.evaluate(() => {
-    const { store } = (window as unknown as Win).hankomail;
-    store.setState((s) => ({ chat: (s.chat as { found: object }[]).map((t) => ({ ...t, found: { ...t.found, filesUnread: 3 } })) }));
-  });
-  const link = ask(page).getByRole("button", { name: "Files in older mail" });
-  await expect(link).toBeVisible();
-  await page.evaluate(() => (window as unknown as Win).hankomail.store.setState((s) => ({ settings: { ...(s.settings as object), files_older: "on" } })));
-  await expect(link).toHaveCount(0);
-  await page.evaluate(() => (window as unknown as Win).hankomail.store.setState((s) => ({ settings: { ...(s.settings as object), files_older: "off" } })));
-  await link.click();
-  await expect(toggle(page)).toBeVisible();
-  await expect(toggle(page)).not.toBeChecked();
-});
 
 test("older files: on a phone the accounts above it keep their text clear of their buttons", async ({ page }) => {
   await storage(page, { size: { width: 390, height: 844 } });

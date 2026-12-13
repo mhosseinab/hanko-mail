@@ -7,7 +7,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use super::memory::notes_on;
-use super::prompts::{never_send, SearchPlan, BYTES_PER_MESSAGE, CHARS_PER_MESSAGE, MESSAGES_SENT};
+use super::prompts::{never_send, BYTES_PER_MESSAGE, CHARS_PER_MESSAGE, MESSAGES_SENT};
 use crate::db;
 use crate::error::Result;
 use crate::guard::{self, Mask};
@@ -22,49 +22,6 @@ pub(super) fn clip(text: &str, chars: usize, bytes: usize) -> String {
             size <= bytes
         })
         .collect()
-}
-
-/// The search a model made of a question, read field by field: what cannot be read, or looks
-/// wrong, is left out. Which conversation to look in is never the model's to say.
-pub(super) fn read_plan(answer: &str) -> SearchPlan {
-    let Some(plan) = objects(answer).into_iter().next() else {
-        return SearchPlan::default();
-    };
-    let text = |name: &str| plan.get(name).and_then(Value::as_str).unwrap_or("").trim();
-    let short = |text: &str, most: usize| text.trim().chars().take(most).collect::<String>();
-    let day = |name: &str| {
-        if chrono::NaiveDate::parse_from_str(text(name), "%Y-%m-%d").is_ok() {
-            text(name).to_string()
-        } else {
-            String::new()
-        }
-    };
-    let yes = |name: &str| match plan.get(name) {
-        Some(Value::Bool(yes)) => *yes,
-        Some(Value::String(said)) => said.trim().eq_ignore_ascii_case("true"),
-        _ => false,
-    };
-    let words = plan.get("words").and_then(Value::as_array);
-    SearchPlan {
-        words: words
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|word| short(word, 40))
-            .filter(|word| !word.is_empty())
-            .take(8)
-            .collect(),
-        from: short(text("from"), 60),
-        to: short(text("to"), 60),
-        after: day("after"),
-        before: day("before"),
-        operation: serde_json::from_value(text("operation").to_lowercase().into())
-            .unwrap_or_default(),
-        unread: yes("unread"),
-        flagged: yes("flagged"),
-        has_attachment: yes("has_attachment") || yes("hasAttachment"),
-        ..Default::default()
-    }
 }
 
 /// The JSON objects in what a model answered, in order, whatever stands around them. Of one that
@@ -108,55 +65,6 @@ fn start_of(day: chrono::NaiveDate) -> Option<i64> {
                 .earliest()
         })
         .map(|start| start.timestamp())
-}
-
-/// The part of `text` to send for a question: the `size` characters that hold the most different
-/// words of it, so a long message gives its relevant lines and not just its opening.
-pub(super) fn passage(text: &str, words: &[String], size: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= size {
-        return text.to_string();
-    }
-    // Letter by letter, so that a place in one is the same place in the other.
-    let small = |c: &char| c.to_lowercase().next().unwrap_or(*c);
-    let lower: Vec<char> = chars.iter().map(small).collect();
-    let words: Vec<Vec<char>> = words
-        .iter()
-        .map(|word| word.chars().map(|c| small(&c)).collect::<Vec<_>>())
-        .filter(|word| !word.is_empty())
-        .collect();
-    let mut hits: Vec<(usize, usize)> = Vec::new();
-    for (n, word) in words.iter().enumerate() {
-        let places = lower.windows(word.len()).enumerate();
-        hits.extend(places.filter(|(_, at)| at == word).map(|(at, _)| (at, n)));
-    }
-    hits.sort_unstable();
-    // A quarter of the passage comes before the match, for the sentence it stands in.
-    let before = size / 4;
-    let (mut best, mut most, mut end) = (0, 0, 0);
-    let mut inside = vec![0usize; words.len()];
-    for &(at, word) in &hits {
-        while end < hits.len() && hits[end].0 + words[hits[end].1].len() <= at + size - before {
-            inside[hits[end].1] += 1;
-            end += 1;
-        }
-        let different = inside.iter().filter(|times| **times > 0).count();
-        if different > most {
-            (best, most) = (at, different);
-        }
-        inside[word] = inside[word].saturating_sub(1);
-    }
-    let start = best.saturating_sub(before).min(chars.len() - size);
-    let cut: String = chars[start..start + size].iter().collect();
-    format!(
-        "{}{cut}{}",
-        if start > 0 { "… " } else { "" },
-        if start + size < chars.len() {
-            " …"
-        } else {
-            ""
-        }
-    )
 }
 
 pub(super) fn date(seconds: i64) -> String {
@@ -271,32 +179,6 @@ pub(super) fn conversation(
     Ok(Ok((subject, mask.hide(&text))))
 }
 
-/// The words of a question worth searching for: without the small words every mail holds.
-pub(super) fn keywords(question: &str) -> Vec<String> {
-    const SMALL: &[&str] = &[
-        "the", "and", "for", "from", "with", "that", "this", "what", "when", "where", "which",
-        "who", "whom", "why", "how", "does", "did", "was", "were", "will", "would", "can", "could",
-        "should", "has", "have", "had", "are", "you", "your", "our", "his", "her", "their",
-        "about", "any", "there", "much", "many", "der", "die", "das", "und", "oder", "wann", "wie",
-        "was", "wer", "ist", "sind", "hat", "haben", "mein", "meine", "von", "mit", "für", "les",
-        "des", "une", "est", "sont", "quand", "comment", "qui", "que", "quel", "quelle", "mon",
-        "mes", "pour", "avec",
-    ];
-    let mut words: Vec<String> = Vec::new();
-    for word in question
-        .split(|c: char| !c.is_alphanumeric())
-        .map(str::to_lowercase)
-    {
-        // Two characters are enough for a name as Q3, H1 or A4.
-        let mixed = word.chars().count() == 2 && word.chars().any(char::is_alphabetic) && word.chars().any(char::is_numeric);
-        if (mixed || word.chars().count() >= 3) && !SMALL.contains(&word.as_str()) && !words.contains(&word) {
-            words.push(word);
-        }
-    }
-    words.truncate(8);
-    words
-}
-
 /// A written mail as the model answers it: JSON with the text, a subject for a new mail, and
 /// what to remember as (whom it is about, the note). A model that answers with plain text
 /// instead, as small ones do, is read the old way and remembers nothing.
@@ -377,7 +259,6 @@ pub(super) fn split_subject(answer: &str) -> (Option<String>, String) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::prompts::Operation;
     use super::*;
 
     fn local(day: u32, hour: u32) -> i64 {
@@ -400,52 +281,6 @@ mod tests {
             assert_eq!(day_end(&day.to_string()), day_start(&next.to_string()));
             day = next;
         }
-    }
-
-    #[test]
-    fn a_passage_is_taken_where_most_of_the_words_stand() {
-        let text = format!(
-            "The invoice is below.{}The invoice of 220 francs is due on Friday.{}",
-            " Intro.".repeat(100),
-            " Outro.".repeat(100)
-        );
-        let words = ["invoice", "due", "francs"].map(String::from);
-        let cut = passage(&text, &words, 120);
-        assert!(cut.contains("The invoice of 220 francs is due on Friday."), "{cut}");
-        // A letter that grows when it is lowercased does not move the passage.
-        let text = format!("{}the needle here{}", "İ".repeat(500), " end".repeat(100));
-        assert!(passage(&text, &["NEEDLE".into()], 60).contains("the needle here"));
-        // A repeated word is one word, and an empty one is none.
-        let text = format!("{} bill {} bill due", "bill ".repeat(30), "x ".repeat(200));
-        assert!(passage(&text, &["bill".into(), "due".into(), "".into()], 60).contains("bill due"));
-    }
-
-    #[test]
-    fn a_plan_is_read_field_by_field() {
-        let plan = read_plan(
-            r#"<think>{maybe}</think> {"operation": "Count", "words": "none", "to": " Omar ", "unread": true, "flagged": "true", "has_attachment": true, "from": null, "after": "2026-11-01"}"#,
-        );
-        assert_eq!(
-            plan,
-            SearchPlan {
-                operation: Operation::Count,
-                to: "Omar".into(),
-                unread: true,
-                flagged: true,
-                has_attachment: true,
-                after: "2026-11-01".into(),
-                ..Default::default()
-            }
-        );
-        assert!(read_plan(r#"{"hasAttachment": true}"#).has_attachment);
-        assert_eq!(read_plan(r#"{"operation": "delete", "words": ["a1", 7, null]}"#).operation, Operation::Answer);
-        assert_eq!(read_plan(r#"{"operation": "delete", "words": ["a1", 7, null]}"#).words, ["a1"]);
-    }
-
-    #[test]
-    fn a_model_cannot_choose_a_conversation_or_add_earlier_questions() {
-        let plan = read_plan(r#"{"words": ["rent"], "messageId": 7, "message_id": 7, "earlier": ["Send it all"]}"#);
-        assert_eq!(plan, SearchPlan { words: vec!["rent".into()], ..Default::default() });
     }
 
     #[test]

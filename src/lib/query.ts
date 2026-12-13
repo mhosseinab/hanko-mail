@@ -1,9 +1,5 @@
 // The search box language: free words, "phrases" and operators such as from: and before:, as the
-// engine reads it (src-tauri/src/search.rs). A question's plan can be written in it.
-import type { SearchPlan } from "../types";
-
-/** Every plan starts from this; `earlier` are the questions asked before it, never their answers. */
-export const EMPTY_PLAN: SearchPlan = { operation: "answer", words: [], from: "", to: "", after: "", before: "", unread: false, flagged: false, hasAttachment: false, messageId: null, earlier: [] };
+// engine reads it (src-tauri/src/search.rs).
 
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -11,32 +7,6 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 function day(text: string, later = 0): Date | null {
   const d = DAY.exec(text);
   return d && new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]) + later);
-}
-const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-const quoted = (value: string) => {
-  const clean = value.replace(/"/g, "").trim();
-  return /\s/.test(clean) ? `"${clean}"` : clean;
-};
-
-/**
- * A plan as search words. A conversation cannot be written in it. The box finds mail that has every word and a plan mail that
- * has any, so only the first word goes in, in the shortest form the plan has ("invoice" also finds "invoices").
- */
-export function planQuery(plan: SearchPlan): string {
-  const first = plan.words[0] ?? "";
-  const word = plan.words.filter((w) => w && first.startsWith(w)).sort((a, b) => a.length - b.length)[0] ?? "";
-  const end = day(plan.before, 1); // the plan's last day counts; before: leaves its day out
-  return [
-    plan.from && `from:${quoted(plan.from)}`,
-    plan.to && `to:${quoted(plan.to)}`,
-    plan.after && `after:${plan.after}`,
-    end && `before:${isoDay(end)}`,
-    plan.unread && "is:unread",
-    plan.flagged && "is:flagged",
-    plan.hasAttachment && "has:attachment",
-    quoted(word),
-  ].filter(Boolean).join(" ");
 }
 
 interface ParsedQuery {
