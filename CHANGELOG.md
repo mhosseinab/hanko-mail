@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- Ask Hanko answers from the whole mailbox instead of six messages: your model searches, counts, adds up and opens mail with tools that run on your computer, and the answer names the messages it came from.
+- Answers are formatted, with lists and tables. A figure that was not found in the mail is marked, and "Keep going" carries on a question that ran out of requests.
+- With the preview on, each request of a question is shown before it goes; you can send it, stop, or allow the rest of that question.
+- Search finds the text in attached PDF, Word, Excel, OpenDocument spreadsheet, CSV, HTML and text files. It is read on your computer. The files of older mail can be downloaded for this too, between dates you choose.
+- The AI can read attached files for your questions, if you switch that on; it is off.
+- Names written in Persian, Hebrew, Chinese and other scripts without capital letters are hidden from the AI server too; before, they were sent as they are.
+- Work in the background is shown with how far it is, and no longer holds up the app.
+- Security update of the library that sends mail.
+
 ## 0.6.1
 
 - Sending works through a server whose own certificate you trusted, such as Proton Mail Bridge; before, it kept ending in a certificate error.
