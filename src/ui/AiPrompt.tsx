@@ -32,7 +32,12 @@ export function AiPrompt({ placeholder, preset, value = "", onSubmit, disabled, 
         placeholder={placeholder}
         disabled={disabled}
         onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && submit()}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          // The review window opens with its Close button focused: the same key press would click it.
+          e.preventDefault();
+          submit();
+        }}
         className="min-w-0 flex-1 bg-transparent text-ui text-primary outline-none placeholder:text-secondary"
       />
       <Button variant="subtle" size={32} disabled={disabled} onClick={submit}>
