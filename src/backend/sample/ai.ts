@@ -42,13 +42,16 @@ const CANNED: Record<AiRequestInput["kind"], string> = {
 const launchThread = (): AiSource[] =>
   (["Lena Meyer", "Theo Grant", "Alex Morgan"] as const).map((who) => sourceOf(messages.find((m) => m.fromName === who && /launch checklist — final review/i.test(m.subject))!));
 
+/** As in guard.rs: the one reason the user can lift. */
+const WARNED = "This message carries a warning, so AI features are disabled.";
+
 /** The sample version of the engine's rules: the never-send list and the interface's warning. */
 function prepare(request: AiRequestInput): { subject: string; text: string; held: string | null; sources?: AiSource[] } {
   if (request.kind === "draft") return { subject: request.note, text: `The writer's note: ${request.note}\nTo: ${request.to.replace(/[^\s<>]+@[^\s<>]+/g, "[EMAIL_1]")}`, held: null };
   if (request.kind === "rewrite") return { subject: request.instruction, text: `The instruction: ${request.instruction}\n\nThe text:\n\n${request.text}`, held: null };
   const m = find(request.messageId);
   if (!m) return { subject: "", text: "", held: "This message is no longer here." };
-  const held = neverSent(m) ?? (request.warned ? "This message carries a warning, so AI features are disabled." : null);
+  const held = neverSent(m) ?? (request.warned && !request.allowed ? WARNED : null);
   // Lena's conversation, as the engine condenses a thread for a summary.
   if (request.kind === "summary" && m.subject === "Launch checklist — final review")
     return { subject: m.subject, text: "[Person 1]: Please review the three open items and send your sign-off by Friday at 15:00.\n\n[Person 2]: Release notes are approved.\n\n[You]: I can review the remaining items on Friday morning.", held, sources: launchThread() };
@@ -76,7 +79,7 @@ export const ai: AiApi = {
   aiRun: async (request, edited, token) => {
     const { subject, text, held, sources = [] } = prepare(request);
     const requestId = log(request.kind, subject, edited ?? text, held, null);
-    if (held) return { ...plainAnswer("", requestId), held, tookMs: null, requests: 0 };
+    if (held) return { ...plainAnswer("", requestId), held, canAllow: held === WARNED, tookMs: null, requests: 0 };
     await think(requestId, token);
     const canned = CANNED[request.kind];
     const [first, ...rest] = canned.split("\n\n");

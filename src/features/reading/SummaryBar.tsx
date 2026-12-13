@@ -5,6 +5,7 @@ import { useApp } from "../../state";
 import { CitedText } from "../../ui/CitedText";
 import { IconButton } from "../../ui/IconButton";
 import { Text } from "../../ui/Text";
+import { AiWarning } from "../ai/AiWarning";
 import { shape } from "../ai/answer";
 
 // The conversation summary over the message: Summarize,
@@ -42,6 +43,8 @@ export function SummaryBar({ messageId, warned, narrow, chip }: {
       </AiSurface>
     );
   const r = st.result!;
+  if (r.canAllow)
+    return <AiWarning icon="sparkles" messageId={messageId} onAllowed={() => void s.summarize(messageId, warned)} />;
   if (r.held)
     return (
       <AiSurface icon="sparkles" title="No summary">

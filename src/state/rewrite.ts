@@ -10,7 +10,7 @@ type Rewrite =
   | { state: "none" }
   | { state: "running"; instruction: string; preset: string }
   | { state: "suggested"; instruction: string; preset: string; text: string }
-  | { state: "failed"; instruction: string; preset: string; reason: string };
+  | { state: "failed"; instruction: string; preset: string; reason: string; /** The message a warning is on, when only that held it back. */ warned?: number };
 
 export interface RewriteSlice {
   rewrite: Rewrite;
@@ -62,7 +62,7 @@ export const createRewrite: Slice<RewriteSlice> = (set, get) => ({
       const result = await get().runAi(request);
       if (seq !== runSeq) return;
       if (!result) return set({ rewrite: { state: "none" } });
-      if (result.held) return set({ rewrite: { state: "failed", instruction, preset, reason: result.held } });
+      if (result.held) return set({ rewrite: { state: "failed", instruction, preset, reason: result.held, warned: result.canAllow ? replyTo : undefined } });
       set({ rewrite: { state: "suggested", instruction, preset, text: result.text } });
     } catch (e) {
       if (seq === runSeq) set({ rewrite: { state: "failed", instruction, preset, reason: errorText(e) } });

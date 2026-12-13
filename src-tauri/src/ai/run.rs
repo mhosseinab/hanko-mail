@@ -15,6 +15,7 @@ use super::stop::Stop;
 use super::text::{read_rewrite, read_written};
 use crate::db::{self, Db, Turns};
 use crate::error::{Error, Result};
+use crate::guard;
 use crate::model::AiRequest;
 use crate::state::AppState;
 
@@ -192,7 +193,8 @@ fn settled(
             ..Default::default()
         };
         let request_id = db::log_ai_request(conn, crate::now(), &listed, "")?;
-        return Ok(Err(Answer { request_id, held: Some(reason), ..Default::default() }));
+        let can_allow = reason == guard::WARNED;
+        return Ok(Err(Answer { request_id, held: Some(reason), can_allow, ..Default::default() }));
     }
     if let Some(edited) = edited {
         if edited.trim().is_empty() {
@@ -301,6 +303,21 @@ mod tests {
         let error = run(&state, &summary, None, None).await.unwrap_err();
         assert!(error.0.starts_with("Switch the AI features on"));
         assert_eq!(listed_in(&state).len(), 1);
+    }
+
+    #[tokio::test]
+    async fn only_a_request_held_by_a_warning_can_be_let_go_by_the_user() {
+        let state = state();
+        for (message_id, warned, can_allow) in [(3, true, true), (9, false, false), (9, true, false), (14, true, false)] {
+            let request = Request::Summary { message_id, warned, allowed: false };
+            let answer = run(&state, &request, None, None).await.unwrap();
+            assert!(answer.held.is_some(), "{message_id}");
+            assert_eq!(answer.can_allow, can_allow, "{message_id}: {:?}", answer.held);
+        }
+        // Let go, the warning no longer holds it; a sign-in code still does.
+        let allowed = |message_id| Request::Summary { message_id, warned: true, allowed: true };
+        assert!(ready(&state.conn(), &allowed(3), None).unwrap().is_ok());
+        assert!(!ready(&state.conn(), &allowed(9), None).unwrap().err().unwrap().can_allow);
     }
 
     #[tokio::test]

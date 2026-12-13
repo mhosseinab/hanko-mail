@@ -57,6 +57,9 @@ pattern!(
     r"(?i)\b((verification|security|login|log-in|sign-in|sign in|one-time|one time|confirmation|authentication|access) code|one[- ]time pass(word|code)|otp|2fa|two[- ]factor|(reset|change) (your |my )?password|password reset|best[äa]tigungscode|sicherheitscode|passwort zur[üu]cksetzen|code de (v[ée]rification|s[ée]curit[ée]|confirmation)|r[ée]initialis\w+ (de )?(votre |le )?mot de passe)\b"
 );
 
+/// Why a message with a warning is held back. Of all the reasons, the only one the user can lift.
+pub const WARNED: &str = "This message carries a warning, so AI features are disabled.";
+
 /// Why this message must not be sent to a model, as a sentence for the user. None when it may be.
 pub fn held_back(mail: &Mail, never: &[Never]) -> Option<String> {
     let address = mail.from_address.trim().to_lowercase();
@@ -95,7 +98,7 @@ pub fn held_back(mail: &Mail, never: &[Never]) -> Option<String> {
         );
     }
     if mail.warned {
-        return Some("This message carries a warning, so AI features are disabled.".into());
+        return Some(WARNED.into());
     }
     None
 }

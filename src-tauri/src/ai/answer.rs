@@ -84,6 +84,8 @@ pub struct Answer {
     pub request_id: i64,
     /// Why nothing was sent.
     pub held: Option<String>,
+    /// Only a warning held it back: it can go when the user allows it for this message.
+    pub can_allow: bool,
     /// The messages an answer is drawn from; "[1]" in the text is the first of them.
     pub sources: Vec<Cited>,
     /// What was added to the memory with this answer, so the user sees it and can take it back.

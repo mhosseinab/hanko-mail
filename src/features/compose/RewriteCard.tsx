@@ -3,6 +3,7 @@ import { useApp } from "../../state";
 import { Button } from "../../ui/Button";
 import { Tag } from "../../ui/Tag";
 import { Text } from "../../ui/Text";
+import { AiWarning } from "../ai/AiWarning";
 
 // The suggested rewrite: beside the original, which stays until the
 // suggestion is applied. Use draft, Try again, Discard; Stop while it runs; AI unavailable keeps the draft.
@@ -18,6 +19,8 @@ export function RewriteCard({ onUse }: { onUse: (text: string) => void }) {
         <Text tone="secondary">Your draft stays as it is while this runs.</Text>
       </AiSurface>
     );
+  if (r.state === "failed" && r.warned !== undefined)
+    return <AiWarning icon="wand" messageId={r.warned} onAllowed={again} onDiscard={s.discardRewrite} />;
   if (r.state === "failed")
     return (
       <AiSurface icon="wand" title="AI unavailable" radius={12}>

@@ -15,5 +15,5 @@ export const factsOf = (question: string, sources: MessageDetail[]) =>
 
 /** The fields every answer has. */
 export const plainAnswer = (text: string, requestId: number): AiAnswer => ({
-  text, subject: null, requestId, held: null, sources: [], remembered: [], forgotten: [], tookMs: 600, requests: 1, incomplete: null, html: null, cut: false, unproven: [], leftOut: 0,
+  text, subject: null, requestId, held: null, canAllow: false, sources: [], remembered: [], forgotten: [], tookMs: 600, requests: 1, incomplete: null, html: null, cut: false, unproven: [], leftOut: 0,
 });

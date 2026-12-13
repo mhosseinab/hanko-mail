@@ -64,6 +64,10 @@ requestId: number,
  */
 held: string | null, 
 /**
+ * Only a warning held it back: it can go when the user allows it for this message.
+ */
+canAllow: boolean, 
+/**
  * The messages an answer is drawn from; "[1]" in the text is the first of them.
  */
 sources: Array<AiSource>, 
