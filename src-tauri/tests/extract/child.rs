@@ -108,7 +108,7 @@ fn a_child_cannot_open_files_or_connections() {
     assert_eq!(bad("open", 5_000, b"x").0.parts[0].text, "refused refused");
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
 #[test]
 fn the_kernel_refuses_a_child_files_connections_and_programs() {
     let file = bad("break-out", 5_000, b"x").0;

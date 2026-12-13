@@ -98,7 +98,7 @@ fn main() {
             say(refused(std::process::Command::new(program).arg("exit").spawn()));
         }
         // With a descriptor to spare, so that only the kernel's lock is in the way.
-        #[cfg(target_os = "linux")]
+        #[cfg(unix)]
         "break-out" => {
             let program = std::env::current_exe().unwrap();
             limit::this_process(Duration::from_secs(20));
@@ -108,7 +108,7 @@ fn main() {
             let new = refused(std::fs::File::create(&made));
             let _ = std::fs::remove_file(&made);
             let net = refused(std::net::UdpSocket::bind("127.0.0.1:0"));
-            unsafe { libc::execv(c"/bin/true".as_ptr(), [c"true".as_ptr(), std::ptr::null()].as_ptr()) };
+            unsafe { libc::execv(c"/bin/echo".as_ptr(), [c"echo".as_ptr(), std::ptr::null()].as_ptr()) };
             say(&format!("{file} {new} {net} still here"));
         }
         "tell" => {
