@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useApp } from "../../state";
 import type { AttachedFile } from "../../state/files";
 
-/** Opening an attached file in another app and saving it. `doing` says which of the two is under way. */
+/** Opening an attached file in the default app and saving it. `doing` says which of the two is under way. */
 export function useFileActions({ messageId, index, name }: AttachedFile) {
   const open = useApp((s) => s.openAttachment);
   const save = useApp((s) => s.saveAttachment);

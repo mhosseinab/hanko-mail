@@ -146,6 +146,19 @@ pub(crate) mod tests {
         (session, heard)
     }
 
+    /// A signed-in connection to a server that then never answers again, and does not hang up either.
+    pub(crate) async fn silent_server() -> Session {
+        let (ours, mut theirs) = tokio::io::duplex(1 << 20);
+        theirs.write_all(b"* OK ready\r\nA0001 OK done\r\n").await.unwrap();
+        tokio::spawn(async move {
+            let _open = theirs;
+            std::future::pending::<()>().await
+        });
+        let mut client = async_imap::Client::new(Box::new(ours) as Box<dyn IoStream>);
+        client.read_response().await.unwrap();
+        client.login("katy", "pass").await.map_err(|(error, _)| error).unwrap()
+    }
+
     /// Katy's account with `count` messages in the folder INBOX, and the first one in Work too. None has its text.
     pub(crate) async fn mailbox(count: u32) -> AppState {
         let state = AppState::new(crate::store::open_in_memory().unwrap());

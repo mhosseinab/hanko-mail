@@ -207,10 +207,17 @@ pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result
     imap::connect_with(&imap, &secret).await
 }
 
-/// Borrow the account's interactive connection, opening one if needed.
+/// How long a kept connection may take to show that it still works.
+const STILL_THERE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Borrow the account's interactive connection, opening one if needed. One that the server or a
+/// router on the way gave up while it was idle is replaced: waiting for it would take minutes.
 pub(crate) async fn take_session(state: &AppState, account_id: i64) -> Result<Session> {
-    if let Some(session) = state.interactive.lock().await.remove(&account_id) {
-        return Ok(session);
+    let kept = state.interactive.lock().await.remove(&account_id);
+    if let Some(mut session) = kept {
+        if matches!(tokio::time::timeout(STILL_THERE, session.noop()).await, Ok(Ok(_))) {
+            return Ok(session);
+        }
     }
     connect_account(state, account_id).await
 }
@@ -221,7 +228,27 @@ pub(crate) async fn return_session(state: &AppState, account_id: i64, session: S
 
 #[cfg(test)]
 mod tests {
-    use super::built_in;
+    use super::{built_in, take_session};
+    use crate::server_search::tests::{mailbox, server};
+
+    #[tokio::test]
+    async fn a_kept_connection_that_still_answers_is_used_again() {
+        let state = mailbox(1).await;
+        let (session, heard) = server(1..=1).await;
+        state.interactive.lock().await.insert(1, session);
+        take_session(&state, 1).await.unwrap().select("INBOX").await.unwrap();
+        assert!(heard.lock().unwrap().iter().any(|said| said.starts_with("SELECT")));
+    }
+
+    /// The account of this test has no server, so a new connection fails at once.
+    #[tokio::test(start_paused = true)]
+    async fn a_kept_connection_that_died_silently_is_replaced_within_seconds() {
+        let state = mailbox(1).await;
+        state.interactive.lock().await.insert(1, crate::server_search::tests::silent_server().await);
+        let started = tokio::time::Instant::now();
+        assert!(take_session(&state, 1).await.is_err(), "the dead connection was handed out");
+        assert!(started.elapsed() <= std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    }
 
     #[test]
     fn a_built_in_client_id_is_trimmed_and_blank_means_none() {

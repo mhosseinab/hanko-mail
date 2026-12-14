@@ -78,7 +78,7 @@ test("pdf: it can be opened in another app and saved from the viewer, which says
   await engine(page, 1);
   await card(page).click();
   await expect(picture(page, 1, 1)).toBeVisible();
-  await viewer(page).getByRole("button", { name: "Open in another app" }).click();
+  await viewer(page).getByRole("button", { name: "Open in Default App" }).click();
   await viewer(page).getByRole("button", { name: "Save", exact: true }).click();
   await expect(viewer(page).getByText(`${FILE} was saved.`)).toBeVisible();
   expect(await asked(page)).toEqual(["page 1", `open 0 ${FILE}`, `save 0 ${FILE}`]);
@@ -86,10 +86,10 @@ test("pdf: it can be opened in another app and saved from the viewer, which says
 
 test("pdf: a file that cannot be shown says why, and both other ways stay", async ({ page }) => {
   await start(page);
-  await engine(page, 1, false, { 1: "This PDF needs a password. Open it in another app to enter it." });
+  await engine(page, 1, false, { 1: "This PDF needs a password. Open it in the default app to enter it." });
   await card(page).click();
-  await expect(viewer(page)).toContainText("This PDF needs a password. Open it in another app to enter it.");
-  await expect(viewer(page).getByRole("button", { name: "Open in another app" })).toBeEnabled();
+  await expect(viewer(page)).toContainText("This PDF needs a password. Open it in the default app to enter it.");
+  await expect(viewer(page).getByRole("button", { name: "Open in Default App" })).toBeEnabled();
   await expect(viewer(page).getByRole("button", { name: "Save", exact: true })).toBeEnabled();
 });
 
@@ -134,7 +134,7 @@ test("pdf: in a narrow window the viewer takes the whole window", async ({ page 
   await card(page).click();
   await expect(picture(page, 1, 1)).toBeVisible();
   expect((await viewer(page).boundingBox())?.width).toBe(390);
-  for (const name of ["Open in another app", "Save"]) await expect(viewer(page).getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
+  for (const name of ["Open in Default App", "Save"]) await expect(viewer(page).getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
   await viewer(page).getByRole("button", { name: "Back" }).click();
   await expect(viewer(page)).toHaveCount(0);
 });

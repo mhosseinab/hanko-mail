@@ -72,7 +72,7 @@ export const filesApi: FilesApi = {
   },
   attachmentPage: async (id, index) => {
     const read = FILE_TEXT[find(id)?.attachments[index]?.name ?? ""];
-    if (read === "locked") throw "This PDF needs a password. Open it in another app to enter it.";
+    if (read === "locked") throw "This PDF needs a password. Open it in the default app to enter it.";
     return { pages: Array.isArray(read) ? read.length : 1, picture: BLANK_PAGE };
   },
   attachmentText: async (id, index) => {

@@ -12,7 +12,7 @@ type Win = { hankomail: { backend: Backend }; asked: string[]; ran?: boolean; an
 
 const pane = (page: Page) => page.getByRole("region", { name: "Conversation" });
 const viewer = (page: Page, name: string) => page.getByRole("dialog", { name });
-const another = (page: Page, name: string) => viewer(page, name).getByRole("button", { name: "Open in another app" });
+const another = (page: Page, name: string) => viewer(page, name).getByRole("button", { name: "Open in Default App" });
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Win).asked);
 
 /** Opens the earlier message of Theo Grant, with one file of this name, and clicks the file. */

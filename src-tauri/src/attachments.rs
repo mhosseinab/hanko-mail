@@ -154,10 +154,14 @@ pub fn remove_old_opened(opened: Result<std::path::PathBuf>) {
     }
 }
 
-/// One attachment of a message (by its position), fetched from the server.
-pub async fn read_attachment(state: &AppState, id: i64, index: usize) -> Result<Vec<u8>> {
+/// One attachment of a message (by its position): the one the viewer holds, or else fetched from the server.
+pub async fn read_attachment(state: &AppState, id: i64, index: usize) -> Result<Arc<Vec<u8>>> {
+    let kept = state.viewing.lock().unwrap().get(&(id, index)).cloned();
+    if let Some(bytes) = kept {
+        return Ok(bytes);
+    }
     let raw = fetch_raw(state, id).await?;
-    parse::attachment_bytes(&raw, index).ok_or(Error("That attachment could not be read.".into()))
+    parse::attachment_bytes(&raw, index).map(Arc::new).ok_or(Error("That attachment could not be read.".into()))
 }
 
 /// A page of an attached PDF, for the viewer.
@@ -173,20 +177,13 @@ pub struct AttachmentPage {
 /// Draws one page (counted from 1), about `width` pixels wide. Nothing of it is written to disk.
 pub async fn page(state: &AppState, id: i64, index: usize, page: u32, width: u32) -> Result<AttachmentPage> {
     use base64::Engine;
-    let kept = state.viewing.lock().unwrap().get(&(id, index)).cloned();
-    let bytes = match kept {
-        Some(bytes) => bytes,
-        None => {
-            let bytes = Arc::new(read_attachment(state, id, index).await?);
-            state.viewing.lock().unwrap().insert((id, index), bytes.clone());
-            bytes
-        }
-    };
+    let bytes = read_attachment(state, id, index).await?;
+    state.viewing.lock().unwrap().insert((id, index), bytes.clone());
     let drawn = state.files.draw(bytes, page, width).await?.map_err(|status| {
         Error(match status {
-            Status::Locked => "This PDF needs a password. Open it in another app to enter it.".into(),
-            Status::TooLarge => "This PDF is too large to show here. Open it in another app, or save it.".into(),
-            _ => "This PDF could not be shown. Open it in another app, or save it.".to_string(),
+            Status::Locked => "This PDF needs a password. Open it in the default app to enter it.".into(),
+            Status::TooLarge => "This PDF is too large to show here. Open it in the default app, or save it.".into(),
+            _ => "This PDF could not be shown. Open it in the default app, or save it.".to_string(),
         })
     })?;
     Ok(AttachmentPage { pages: drawn.pages, picture: base64::engine::general_purpose::STANDARD.encode(drawn.png) })
@@ -211,13 +208,17 @@ pub struct AttachmentText {
     pub openable: bool,
 }
 
-/// Reads a web page, a Word file or a sheet. Nothing of it is kept or written to disk.
+/// Reads a web page, a Word file or a sheet. Nothing of it is written to disk. A file that could be
+/// read is kept until the viewer closes, for opening and saving it.
 pub async fn text(state: &AppState, id: i64, index: usize) -> Result<AttachmentText> {
     let raw = fetch_raw(state, id).await?;
     let (name, mime, bytes) =
         parse::attachment_part(&raw, index).ok_or(Error("That attachment could not be read.".into()))?;
-    let read = state.files.show(name.clone(), mime.clone(), bytes).await;
+    let read = state.files.show(name.clone(), mime.clone(), bytes.clone()).await;
     let read = read.map_err(|_| Error("Attached files cannot be read on this computer at the moment.".into()))?;
+    if matches!(read.status, Status::Read | Status::Partial) {
+        state.viewing.lock().unwrap().insert((id, index), Arc::new(bytes));
+    }
     Ok(shown(&name, &mime, read))
 }
 
@@ -244,7 +245,7 @@ pub async fn write_attachment(
     path: &std::path::Path,
 ) -> Result<()> {
     let data = read_attachment(state, id, index).await?;
-    tokio::fs::write(path, data)
+    tokio::fs::write(path, data.as_slice())
         .await
         .map_err(|e| Error(format!("Could not save the file: {e}")))
 }
@@ -469,6 +470,24 @@ Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain
         assert!(kept(1).is_none());
     }
 
+    /// With the message gone from here, only the file that the viewer holds can be given.
+    #[tokio::test]
+    async fn a_file_in_the_viewer_is_opened_and_saved_without_reading_the_message_again() {
+        let (state, id) = two_files();
+        assert!(super::page(&state, id, 1, 1, 600).await.is_err());
+        state.write(|conn| Ok(conn.execute_batch("DELETE FROM messages;")?)).await.unwrap();
+
+        let base = scratch("held");
+        let (path, _) = super::write_opened(&state, id, 1, "notes.pdf".into(), Ok(base.join("opened"))).await.unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"%PDF-1.4");
+        super::write_attachment(&state, id, 1, &base.join("saved.pdf")).await.unwrap();
+        assert_eq!(std::fs::read(base.join("saved.pdf")).unwrap(), b"%PDF-1.4");
+
+        super::close(&state, id, 1);
+        assert!(super::write_attachment(&state, id, 1, &base.join("late.pdf")).await.is_err());
+        std::fs::remove_dir_all(base).unwrap();
+    }
+
     #[test]
     fn the_viewer_gets_the_text_in_pieces_and_a_note_when_something_is_missing() {
         let part = |text: &str| crate::extract::Part { page: None, text: text.into() };
@@ -493,6 +512,18 @@ Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain
         ] {
             assert_eq!(shown("a.docm", file(status, vec![])).note, note);
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_document_in_the_viewer_is_kept_until_it_closes() {
+        let (mut state, id) = two_files();
+        let answer = r#"cat >/dev/null; echo '{"status":"read","parts":[{"page":null,"text":"x"}]}'"#;
+        state.files = std::sync::Arc::new(crate::extract::reader::Reader::new("/bin/sh".into(), Box::leak(Box::new(["-c", answer]))));
+        assert_eq!(super::text(&state, id, 1).await.unwrap().pieces.len(), 1);
+        assert_eq!(state.viewing.lock().unwrap()[&(id, 1)].as_slice(), b"%PDF-1.4");
+        super::close(&state, id, 1);
+        assert!(state.viewing.lock().unwrap().is_empty());
     }
 
     /// The program of this test is no reader of files.

@@ -149,6 +149,10 @@ rcgen = { version = "0.13", default-features = false, features = [
 # For the test that checks published updates against the update key.
 minisign-verify = "0.2"
 
+# Decryption, reading mail and drawing PDF pages are over 20 times slower without this.
+[profile.dev.package."*"]
+opt-level = 3
+
 [[bench]]
 name = "engine"
 harness = false

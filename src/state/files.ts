@@ -40,7 +40,7 @@ export const createFiles: Slice<FilesSlice> = (set, get) => {
       get().showToast(errorText(e));
     }
   };
-  let drawing: Promise<unknown> = Promise.resolve();
+  let loading: Promise<unknown> = Promise.resolve();
   return {
     filesProgress: null,
     loadFilesProgress: async () => set({ filesProgress: await backend.filesProgress().catch(() => null) }),
@@ -57,15 +57,19 @@ export const createFiles: Slice<FilesSlice> = (set, get) => {
     viewFile: (file) => set({ viewed: file }),
     drawPage: (file, page, width) => {
       const drawn = backend.attachmentPage(file.messageId, file.index, page, width).catch(errorText);
-      drawing = drawn;
+      loading = drawn;
       return drawn;
     },
-    readFile: (file) => backend.attachmentText(file.messageId, file.index).catch(errorText),
+    readFile: (file) => {
+      const read = backend.attachmentText(file.messageId, file.index).catch(errorText);
+      loading = read;
+      return read;
+    },
     closeFile: () => {
       const file = get().viewed;
       set({ viewed: null });
-      // A page still on its way would bring the file back into the engine's memory.
-      if (file) void drawing.then(() => backend.closeAttachment(file.messageId, file.index));
+      // A file still on its way would bring the file back into the engine's memory.
+      if (file) void loading.then(() => backend.closeAttachment(file.messageId, file.index));
     },
   };
 };

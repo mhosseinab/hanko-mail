@@ -76,7 +76,7 @@ Other files open the same way. A Word file or a sheet shows its text and tables,
 | macOS | The kernel (Seatbelt) refuses it every file, every connection and every other program |
 | Windows | An AppContainer without any permission: it cannot reach your files or the network, and can start no other program |
 
-Prefer your own app? "Open in another app" and "Save" are in the viewer. A web page can only be saved.
+Prefer your own app? "Open in Default App" and "Save" are in the viewer. A web page can only be saved.
 
 ## Privacy
 

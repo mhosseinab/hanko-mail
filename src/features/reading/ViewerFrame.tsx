@@ -16,13 +16,13 @@ interface ViewerFrameProps {
   notices: ReactNode;
   /** Beside the name: how many pages there are. */
   count?: ReactNode;
-  /** Whether another app may be given the file. */
+  /** Whether the default app may be given the file. */
   openable: boolean;
   /** The file itself, in a box that scrolls. */
   children: ReactNode;
 }
 
-/** The window around an attached file: its name, opening it in another app, saving and closing. */
+/** The window around an attached file: its name, opening it in the default app, saving and closing. */
 export function ViewerFrame({ file, notices, count, openable, children }: ViewerFrameProps) {
   const close = useApp((s) => s.closeFile);
   const narrow = useApp((s) => s.narrow);
@@ -30,7 +30,7 @@ export function ViewerFrame({ file, notices, count, openable, children }: Viewer
   const size = narrow ? 44 : 40;
   const actions = (
     <>
-      {openable && <Button size={size} disabled={doing !== null} onClick={open}>{doing === "Opening…" ? doing : "Open in another app"}</Button>}
+      {openable && <Button size={size} disabled={doing !== null} onClick={open}>{doing === "Opening…" ? doing : "Open in Default App"}</Button>}
       <Button size={size} disabled={doing !== null} onClick={save}>{doing === "Saving…" ? doing : "Save"}</Button>
     </>
   );
