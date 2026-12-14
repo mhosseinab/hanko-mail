@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 3 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 101 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8) · Open MEDIUM: 1 (S12B → S13B)
+Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 4 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 109 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8) · Open MEDIUM: 0
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -76,7 +76,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 3 / 8 · 
 | S12 | Google Calendar read + shared provider helpers | passed | 2 | `e9f2952` | [S12](progress/calendar/steps/S12.md) | 5 LOW deferred |
 | S12B | Google Calendar writes | passed | 2 | `d750793` | [S12B](progress/calendar/steps/S12B.md) | 1 MEDIUM → S13B (R-34); 3 LOW deferred |
 | S13 | Graph calendar read | passed | 1 | `b7e8bf6` | [S13](progress/calendar/steps/S13.md) | 4 LOW deferred |
-| S13B | Graph calendar writes | in_progress | 0 | — | — | fixes S12B's MEDIUM first (R-34) |
+| S13B | Graph calendar writes | passed | 2 | `f764ac0` | [S13B](progress/calendar/steps/S13B.md) | S12B MEDIUM closed; R-35 jiff; 8 LOW deferred |
 | S14 | CalDAV read + connect for password accounts | passed | 1 | `4115fe9` | [S14](progress/calendar/steps/S14.md) | 10 LOW (4 → S14B, 1 → S15, 1 → S16); CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
 | S15 | Calendar task, refresh, status and events | passed | 2 | `e26c464` | [S15](progress/calendar/steps/S15.md) | 6 LOW (2 → S15B) |
@@ -88,8 +88,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 3 / 8 · 
 
 ## Open work (steps not yet passed)
 - **S17** — round 2 review running.
-- **S13B** — round 2 review running.
-- **S14B** — waits for S13B (S12B, S13B, S14B run in order).
+- **S14B** — ready (S13B passed); security reviewer.
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
@@ -102,7 +101,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 3 / 8 · 
 - From S14 → S14B: move caldav.rs's statement-level #[cfg(test)] out of client(); unfold before repeats(); require ≥ 2 domain labels; fixtures for RDATE, all-day RECURRENCE-ID, mixed date/UTC; test Dav::send's origin guard once writes use it.
 - From S15 → S15B: tests for the prune guard and calendar_of's account check; delete task.rs:95; writes use the round identity guard.
 - From S2 → S14B: write CalDAV times in UTC.
-- From S12B → S13B: bounded link-present check in remote::place_video_link and google/write.rs (R-34).
+- From S13B → S14B: use remote::local_time (R-35) so CalDAV rules follow the local weekday; remote::has_link for the link check.
 - From S13 → S13B: reuse graph_calendar's next-link and error helpers; tighten follow() to the base path prefix.
 - From S11B, S12 → S12B–S15B: calendar access only via sessions::calendar_secret and calendar::remote; never touch state.tokens.
 
@@ -111,6 +110,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 3 / 8 · 
 |---|---|---|---|
 | S12 | `#![cfg_attr(not(test), allow(dead_code))]` in the provider modules | S15 (callers) | S15 (`e26c464`) |
 | S12B | `cfg_attr(not(test), allow(dead_code))` in calendar/google/write.rs:4 and on remote.rs's Target, rrule, place_video_link | S15B (callers) | — |
+| S13B | same allow in graph_calendar/write.rs and on remote::has_link, remote::local_time | S15B (callers) | — |
 
 ## Learnings (≤ 15, curated)
 - Playwright reuses any server on port 1420; parallel worktrees must set `HANKOMAIL_UI_PORT` (S0).
