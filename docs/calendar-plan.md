@@ -78,7 +78,7 @@ mail sign-in asks for stay exactly as they are.
 | Secrets | `sessions.rs:12, 26, 39, 111-122`; keyring service `lib.rs:47` | Keyed by address. Holds the password (IMAP/POP3) or the refresh token (OAuth) |
 | Account model | `model.rs:78-97, 102-105, 507, 513, 524`; `migrations/0001_initial.sql:9` | `AccountSettings` JSON holds `oauth` and `provider`. The kind CHECK allows gmail/imap/pop3 only |
 | HTTP clients | `graph.rs:20-28`, `oauth/tokens.rs:56-65` | Each module builds its own `reqwest` client: no redirects, https only, 10 s connect, 30 s total |
-| reqwest features | `src-tauri/Cargo.toml` | `rustls-no-provider`, `form`, `json`. No XML, no iCalendar, no time-zone database. `chrono` has only `clock` |
+| reqwest features | `src-tauri/Cargo.toml` | `rustls-no-provider`, `form`, `json`. No XML, no iCalendar, no time-zone database. `chrono` has only `clock`. *As built: `jiff` (time-zone database, R-35) and `quick-xml` (S14) are now direct dependencies.* |
 | Migrations | `store.rs:10-19, 65-77` | 0001–0005, through `include_str!`, version in `user_version`, append-only |
 | DB layer | `db/mod.rs:7-23`; rule `src-tauri/CLAUDE.md:27` | One module per concern, re-exported. Reached only through `state.rs` and `db/` |
 | Sync loop | `sync_loop.rs:22-29, 53-94, 117, 134-148, 165`; `app.rs:281` | One task per account for mail. Graph categories ride inside it. A Graph failure is `eprintln!` only |
@@ -96,7 +96,7 @@ mail sign-in asks for stay exactly as they are.
 | Unused exports | `scripts/unused-exports.mjs` | Fails on any export nothing imports |
 | Engine limits | `src-tauri/CLAUDE.md:29-33` | Command ≤ 25 lines, file ≤ 400 lines before tests, function ≤ 60 lines, `lib.rs` ≤ 150 lines. **Written only, not enforced** |
 | Settings pages | `state/types.ts:27`; `features/settings/pages.ts:5-17`; `SettingsView.tsx:15-25` | The Accounts page is `features/settings/Accounts.tsx` |
-| iCalendar / XML | — | **None.** No `text/calendar` handling anywhere. `quick-xml` is in `Cargo.lock` only as a transitive dependency |
+| iCalendar / XML | — | **None.** No `text/calendar` handling anywhere. `quick-xml` is in `Cargo.lock` only as a transitive dependency. *As built: iCalendar handling in calendar/caldav*, `quick-xml` direct (S14).* |
 | Privacy docs | `PRIVACY.md:7-17, 29, 87`; `docs/privacy.html:71-72, 88, 108`; `docs/index.html:220-226`; `docs/oauth-setup.md:37, 70-74, 101-104, 120-122` | `oauth-setup.md:120-122` requires both privacy pages to list exactly the scopes in `config.rs` |
 | Guard hook | `.claude/hooks/guard-bash.sh` | Blocks `git stash`, force pushes, remote deletes, and pushes to main, master and `ui-refactor/main` |
 | Stop hook | `.claude/settings.json` | Runs `scripts/check.sh`, Playwright included, at every agent stop |
@@ -248,14 +248,14 @@ CASCADE`.
 - **Writes:**
   - Google: its IANA zone.
   - Graph: the IANA zone in `start.timeZone`, with `Prefer: outlook.timezone="UTC"` on reads.
-  - CalDAV: UTC (`Z`) times.
+  - CalDAV: UTC (`Z`) times. *As built (R-35): single events in UTC; repeating events in their own zone with a VTIMEZONE; Outlook keeps its IANA zone through `jiff`.*
 - **Repeat rules on create:** the presets in the dialog (daily, weekdays, weekly, monthly, yearly)
   map to a provider recurrence (RRULE for Google and CalDAV, `patternedRecurrence` for Graph).
 
 Why: there is then no time-zone database or recurrence engine in the app (`src-tauri/CLAUDE.md`:
 "no new dependency without a reason"), and the interface already has the system zone.
 Trade accepted:
-- A CalDAV event created here loses its original zone name; it keeps the same instant.
+- A CalDAV event created here loses its original zone name; it keeps the same instant. *As built (R-35): only single events; a repeating one keeps its zone, so the series stays on wall time across daylight saving.*
 - A server that does not support `expand` is reported as unsupported for repeating events. Its
   single events still work.
 Consequences: S14 detects `expand` support. Graph's IANA support is [Inferred]; S13 checks it and
