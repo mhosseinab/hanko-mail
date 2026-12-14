@@ -1,0 +1,16 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Example Corp//Test//EN
+BEGIN:VEVENT
+UID:folded-3@example.org
+DTSTAMP:20261201T080000Z
+DTSTART;TZID=Europe/Berlin:20261216T140000
+DURATION:PT1H30M
+SUMMARY:Lange Besprechung über die Überarbeitung des Jahresplans mit alle
+ n Beteiligten
+DESCRIPTION:Notizen für das Treffen: Grüße an alle, 会議の議題は
+ 予算と計画です。 Bitte pünktlich sein — danke! Notizen für das
+  Treffen: Grüße an alle, 会議の議題は予算と計画です。 Bitt
+ e pünktlich sein — danke!
+END:VEVENT
+END:VCALENDAR

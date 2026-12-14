@@ -13,6 +13,7 @@ pub mod error;
 pub mod events;
 mod graph;
 pub mod guard;
+pub mod ical;
 pub mod imap;
 pub mod labels;
 pub mod model;
