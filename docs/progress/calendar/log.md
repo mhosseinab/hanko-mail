@@ -32,3 +32,4 @@
 - 2026-12-14: S11B worker STOPPED before code: migration 0007 breaks S1's pinned schema_version 6; nOAuth fallback ineffective (no profile scope). Rulings R-19 (version literal 6→7), R-20 (Microsoft calendar token only from the mail refresh token), R-21 (calendar invalid_grant → CALENDAR_NOT_GRANTED). Spec note added; worker resumed. S5 fixer 7928644; round 2 dispatched.
 - 2026-12-14: S5 round 2 CHANGES_REQUESTED (2 MEDIUM from the fix). Merged e50463e (check ok; build 0); MEDIUMs carried to S6 (R-22). Record: steps/S5.md. DISPATCH S6.
 - 2026-12-14: S11B worker done (b413cfa; lib 383 passed; check.sh ok; build 0). Round 1: combined + security reviewers.
+- 2026-12-14: S11B round 1: combined PASS_WITH_ISSUES (4 LOW); security PASS_WITH_ISSUES (MEDIUM save_consent lands on a reused account id; MEDIUM calendar_secret serves a stale token after remove/re-add or an in-flight renew; LOW pre-existing renewals-entry race, mail too). Fixer dispatched.
