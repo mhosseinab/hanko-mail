@@ -9,5 +9,7 @@ rows.
 
 | Step | Type | What | How to apply | Status |
 |---|---|---|---|---|
+| S11 | manual | Google Cloud: enable the Google Calendar API; add `https://www.googleapis.com/auth/calendar.events` and `https://www.googleapis.com/auth/calendar.calendarlist.readonly` to the consent screen's data access; add test users while in Testing; update the verification submission (mhosseinab/hanko-mail#4) with the calendar justification and demo | Google Cloud console → APIs & Services | pending |
+| S11 | manual | Microsoft Entra: app registration → API permissions → Microsoft Graph → delegated `Calendars.ReadWrite` (no admin consent for personal accounts) | Entra admin center → App registrations | pending |
 
 Status values: `pending` → `applied(<date>)`.

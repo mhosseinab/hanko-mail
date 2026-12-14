@@ -26,3 +26,4 @@
 - 2026-12-14: P3 expansion done (planner); adviser APPROVE_WITH_AMENDMENTS (9 amendments) → R-10..R-16. Steps-doc edit dispatched. DISPATCH S5 (worker 1).
 - 2026-12-14: steps doc expanded (3e8b239; 14 provider steps S11–S19 with S11B–S15B); identity match fixed to address-or-username; progress rows added. DISPATCH S11 (worker 1) beside S5.
 - 2026-12-14: S11 worker done (f8e22b2; oauth 41 passed + 1 ignored; full cargo 370 passed; scope names checked against provider docs). Round 1: combined + separate security reviewer (R-4).
+- 2026-12-14: S11 round 1 PASS_WITH_ISSUES from both reviewers (LOW only). Fixer for three fail-closed LOWs (Microsoft without refresh token; ASCII-only address match; empty logins). nOAuth LOW → S11B; scope-names-in-privacy LOW → S18. Deploy deltas recorded (2 manual).

@@ -92,6 +92,8 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 ## Active CARRY-FORWARD
 - From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
+- From S11 → S11B: bind a Microsoft calendar grant to the mail sign-in's tid+oid (or prefer preferred_username) — Entra's `email` claim is unverified (nOAuth); handle the calendar invalid_grant wording (not "Remove the account").
+- From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
 - From P3 → S9: move CalendarApi out of api.ts (246/250 lines) into src/backend/calendarApi.ts.
 - From S11B → S9, S10: write 'not connected'/'cache only' tests on an account with no calendar_accounts row.
 - From S1 → S5–S8: all-day rows from list_events come widened ±1 day; drop those outside local days; end_date exclusive.
