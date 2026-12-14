@@ -69,3 +69,4 @@
 - 2026-12-14: S13B round 2 PASS_WITH_ISSUES (LOW only). Container restarted (exit 137) mid-verify; removed the unused ~/.cache/hankomail-target (22 GB). Merged f764ac0 (cargo lib 523; check ok; build 0). Record: steps/S13B.md. Stop-hook flakes so far: composetools signature, actions scrollbars, warnings Show images — each passed 3/3 alone at load ~12 (parallel suites).
 - 2026-12-14: cleanup — removed merged/stale worktrees and 19 empty worktree-agent-* branches (all at origin/main cb8c2a4). DISPATCH S14B; S17 round 2 re-dispatched after the restart.
 - 2026-12-14: S17 round 2 PASS_WITH_ISSUES (LOW only). Merged 4db4635 (cargo lib 536; check ok; build 0). Record: steps/S17.md.
+- 2026-12-14: S14B worker done (ed7ce13); Question on EXDATE/RECURRENCE-ID after a series move → R-37 → 06ebff3 (Radicale 2/2). Round 1 security + combined dispatched.
