@@ -67,3 +67,4 @@
 - 2026-12-14: S17 fix 2 blocked by notifications.spec.ts:26 → R-36 (event-title switch in the reminders card). Fixes 0c8a036, 1b051a5. Round 2 dispatched.
 - 2026-12-14: stop-hook check.sh on calendar/main: actions "scrollbars fade" failed once, then 3/3 alone (second mail-test flake under parallel load; LOW, file at the end).
 - 2026-12-14: S13B round 2 PASS_WITH_ISSUES (LOW only). Container restarted (exit 137) mid-verify; removed the unused ~/.cache/hankomail-target (22 GB). Merged f764ac0 (cargo lib 523; check ok; build 0). Record: steps/S13B.md. Stop-hook flakes so far: composetools signature, actions scrollbars, warnings Show images — each passed 3/3 alone at load ~12 (parallel suites).
+- 2026-12-14: cleanup — removed merged/stale worktrees and 19 empty worktree-agent-* branches (all at origin/main cb8c2a4). DISPATCH S14B; S17 round 2 re-dispatched after the restart.

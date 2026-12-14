@@ -78,7 +78,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 4 / 8 · 
 | S13 | Graph calendar read | passed | 1 | `b7e8bf6` | [S13](progress/calendar/steps/S13.md) | 4 LOW deferred |
 | S13B | Graph calendar writes | passed | 2 | `f764ac0` | [S13B](progress/calendar/steps/S13B.md) | S12B MEDIUM closed; R-35 jiff; 8 LOW deferred |
 | S14 | CalDAV read + connect for password accounts | passed | 1 | `4115fe9` | [S14](progress/calendar/steps/S14.md) | 10 LOW (4 → S14B, 1 → S15, 1 → S16); CI delta |
-| S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
+| S14B | CalDAV writes (patch, not rewrite) | in_progress | 0 | — | — | security reviewer |
 | S15 | Calendar task, refresh, status and events | passed | 2 | `e26c464` | [S15](progress/calendar/steps/S15.md) | 6 LOW (2 → S15B) |
 | S15B | Writes go to the provider, then the cache | pending | 0 | — | — | |
 | S16 | Interface for connecting, status, live updates | passed | 2 | `c36c916` | [S16](progress/calendar/steps/S16.md) | 8 LOW deferred; R-30 applied |
@@ -88,7 +88,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 4 / 8 · 
 
 ## Open work (steps not yet passed)
 - **S17** — round 2 review running.
-- **S14B** — ready (S13B passed); security reviewer.
+- **S14B** — worker running; security reviewer next.
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
