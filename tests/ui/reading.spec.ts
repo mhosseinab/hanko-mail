@@ -61,3 +61,24 @@ test("reading: opening another message starts it at the top", async ({ page }) =
   expect(await after.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
   expect(await after.evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+for (const [theme, space] of [["dark", 16], ["light", 0]] as const) {
+  test(`reading: mail on its white sheet keeps ${space} px from the sheet's edges in the ${theme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.goto(`/?screen=inbox&theme=${theme}`);
+    await page.evaluate(() => {
+      const { backend } = (window as unknown as { hankomail: { backend: { getMessage: (id: number) => Promise<object> } } }).hankomail;
+      const read = backend.getMessage;
+      backend.getMessage = async (id) => ({ ...(await read(id)), html: `<div style="color:#000">${"Made-up words that fill the line. ".repeat(20)}</div>` });
+    });
+    await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selectMessage(7));
+    const frame = page.locator("iframe[title=Message]");
+    const text = frame.contentFrame().getByText("Made-up words");
+    await expect(text).toBeVisible();
+    const gaps = async () => {
+      const [f, t] = [await frame.boundingBox(), await text.boundingBox()];
+      return f && t && [t.x - f.x, t.y - f.y, f.x + f.width - t.x - t.width, f.y + f.height - t.y - t.height].map(Math.round);
+    };
+    await expect.poll(gaps).toEqual([space, space, space, space]);
+  });
+}
