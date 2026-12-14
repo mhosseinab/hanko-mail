@@ -61,7 +61,7 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 | Step | Title | Status | Att. | SHA | Record | Note |
 |------|-------|--------|------|-----|--------|------|
 | S0 | Harness: UI port per worktree, bootstrap, tripwires, loop tooling, agents | in_progress | 1 | — | — | |
-| S1 | Calendar tables and DB layer | in_progress | 1 | — | — | round 1 done; fixer |
+| S1 | Calendar tables and DB layer | passed | 2 | `5410d6c` | [S1](progress/calendar/steps/S1.md) | 4 LOW deferred |
 | S2 | iCalendar subset parse/write | passed | 2 | `3b12746` | [S2](progress/calendar/steps/S2.md) | 7 LOW deferred |
 | S3 | Date and layout library | pending | 0 | — | — | |
 | S4 | Read commands, CalendarApi, sample data | pending | 0 | — | — | |
@@ -85,6 +85,8 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 - none
 
 ## Active CARRY-FORWARD
+- From S1 → S3, S5–S8: all-day rows from list_events come widened ±1 day; drop those outside local days; end_date exclusive.
+- From S1 → S15: midnight-aligned windows for replace_window; prune old instances; set change_marker.
 - From S2 → S14: ical::parse fails the whole calendar on one bad VEVENT — decide skip-and-report; write CalDAV times in UTC.
 
 ## Deferred removals

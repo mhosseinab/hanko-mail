@@ -26,3 +26,6 @@
   re-exported by one `pub use` line in model.rs, and the TypeScript name `Response` becomes
   `EventResponse` (Rust and TS), so it never hides the browser's fetch `Response`. Done in S1's
   fix pass. Applies to: S1 and every later step that adds calendar types.
+- 2026-12-14 R-7: S0's engine-limits baseline is computed on the tree S0 merges into (after S1 and
+  S2), so model.rs's existing over-limit entry includes S1's single re-export line (R-6). This is a
+  baseline of pre-existing debt, not a raised cap: new violations still fail. Applies to: S0.
