@@ -64,7 +64,7 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 | S1 | Calendar tables and DB layer | passed | 2 | `5410d6c` | [S1](progress/calendar/steps/S1.md) | 4 LOW deferred |
 | S2 | iCalendar subset parse/write | passed | 2 | `3b12746` | [S2](progress/calendar/steps/S2.md) | 7 LOW deferred |
 | S3 | Date and layout library | pending | 0 | — | — | |
-| S4 | Read commands, CalendarApi, sample data | pending | 0 | — | — | |
+| S4 | Read commands, CalendarApi, sample data | in_progress | 1 | — | — | |
 | S5 | Mail/Calendar switch, shell, sidebar, toolbar | pending | 0 | — | — | |
 | S6 | Month view + Up next | pending | 0 | — | — | |
 | S7 | Week and day views | pending | 0 | — | — | |
