@@ -1,0 +1,97 @@
+# Calendar — Orchestration Progress
+
+**Durable state for the driver.** On start or resume, RUN THE SESSION-START RITUAL:
+1. pwd
+2. `scripts/calendar-init.sh` (before S0: `pnpm install --frozen-lockfile`)
+3. `git log --oneline -15`
+4. Read this file.
+5. `tail -n 30 docs/progress/calendar/log.md`
+6. `scripts/progress-lint.sh calendar`
+7. Fast verify green.
+
+Workers never edit this file; they report, and the driver writes.
+
+- Source script: `calendar-implementation-steps.md` (S0..S19, read-only). Plan:
+  `calendar-plan.md`. Driver: `calendar-orchestrator-prompt.md`.
+- Integration branch: `calendar/main`, created at SETUP. Initial commit: — (set when the four
+  docs are committed).
+- Step records: `docs/progress/calendar/steps/` · Log: `docs/progress/calendar/log.md` ·
+  Rulings: `docs/progress/calendar/rulings.md`.
+- Review routing: see the orchestrator prompt, SETUP step 2. It is confirmed at SETUP.
+- Tripwire baselines: `check-hosts` — set by S0. `check-engine` — set by S0.
+
+## Gates and rules in force
+- **Dependency graph.** Start a step only when its prerequisites are `passed`. Run independent
+  steps in parallel, up to 3 slots. Serialize hotspot steps, even across lanes.
+- **Evidence.** One step per fresh worker. The reviewer re-runs Verify. A row is `passed` only
+  with a step record that cites the reviewer's evidence.
+- **Read-only.** Existing tests, the steps doc and the Verify blocks are read-only. No stubs. The
+  mail scope tests in `oauth/mod.rs` are never edited.
+- **Loop contract** (`docs/loop-contract.md`, binding). Two review rounds per slice, and no third.
+  After round 2, an open MEDIUM is filed and the step merges; an open HIGH goes to the adviser.
+  At most 6 findings per fix brief.
+- **Severity routing.** LOW is filed as a GitHub issue labelled `calendar,low`, or goes to the
+  record's Deferred section when there is no `gh`. A weakened test is always HIGH. A red Verify
+  always blocks.
+- **Engine checks.** They need webkit2gtk. If a worker could not run them, the integrator runs
+  them before merging; no merge happens without them.
+- **Human gates:**
+  - the P3 expansion review;
+  - S11's plan review (sign-in code);
+  - S18's wording "go";
+  - S19, live accounts, which the human runs.
+- **Never:** push to main, force-push, release, or edit `CHANGELOG.md`.
+- **Window cap.** Pause at unapplied deploy deltas ≥ 3, or ≥ 8 steps since the last
+  `review/calendar-<n>` tag.
+- **Approval scope in force:** none yet. Set at SETUP from the human's words.
+
+## ⚠️ Deferred verification gate (before S19)
+- S11: live Google and Microsoft calendar consent, after the manual console deltas are applied.
+- S12, S13, S14: each provider against a real account (S19 checklist).
+- S14: a CalDAV server other than Radicale (Fastmail or iCloud).
+
+## Window
+Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0 / 3 · Deferred LOW: —
+
+## Status
+| Step | Title | Status | Att. | SHA | Record | Note |
+|------|-------|--------|------|-----|--------|------|
+| S0 | Harness: UI port per worktree, bootstrap, tripwires, loop tooling, agents | pending | 0 | — | — | |
+| S1 | Calendar tables and DB layer | pending | 0 | — | — | adviser reviews plan |
+| S2 | iCalendar subset parse/write | pending | 0 | — | — | |
+| S3 | Date and layout library | pending | 0 | — | — | |
+| S4 | Read commands, CalendarApi, sample data | pending | 0 | — | — | |
+| S5 | Mail/Calendar switch, shell, sidebar, toolbar | pending | 0 | — | — | |
+| S6 | Month view + Up next | pending | 0 | — | — | |
+| S7 | Week and day views | pending | 0 | — | — | |
+| S8 | Agenda + narrow window | pending | 0 | — | — | |
+| S9 | Event details + RSVP | pending | 0 | — | — | |
+| S10 | New/edit event dialog | pending | 0 | — | — | |
+| S11 | Calendar consent and scopes | pending | 0 | — | — | STUB; human plan review |
+| S12 | Google Calendar client | pending | 0 | — | — | STUB |
+| S13 | Graph calendar client | pending | 0 | — | — | STUB |
+| S14 | CalDAV client | pending | 0 | — | — | STUB; CI delta |
+| S15 | Calendar task, writes, status | pending | 0 | — | — | STUB |
+| S16 | Tauri backend writes + connect flow | pending | 0 | — | — | STUB |
+| S17 | Desktop reminders | pending | 0 | — | — | STUB |
+| S18 | Privacy pages, site, setup docs | pending | 0 | — | — | STUB; wording go |
+| S19 | Live accounts checklist | pending | 0 | — | — | STUB; human runs |
+
+## Open work (steps not yet passed)
+- none
+
+## Active CARRY-FORWARD
+- none
+
+## Deferred removals
+| Added by | What stays | Still needed by | Removed in |
+|---|---|---|---|
+| S11 | `#[ignore = "un-ignored by S18"]` on the privacy-scope consistency test | S18 | S18 |
+
+## Learnings (≤ 15, curated)
+- Playwright reuses any server on port 1420; parallel worktrees must set `HANKOMAIL_UI_PORT` (S0).
+- This cloud container has no webkit2gtk-4.1; the engine does not build until it is installed.
+
+## Promotions (review checkpoints — `review/calendar-<n>`; nothing merges to main in this run)
+| Tag | SHA | Steps | promote-check | Brief |
+|---|---|---|---|---|
