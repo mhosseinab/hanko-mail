@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0 / 3 · Deferred LOW: 19 (S0 6, S1 4, S2 7, S4 2)
+Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0 / 3 · Deferred LOW: 22 (S0 6, S1 4, S2 7, S3 3, S4 2) · Open MEDIUM: 1 (S3 → S7)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -63,7 +63,7 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 | S0 | Harness: UI port per worktree, bootstrap, tripwires, loop tooling, agents | passed | 2 | `a9d578b` | [S0](progress/calendar/steps/S0.md) | 6 LOW deferred; R-9 |
 | S1 | Calendar tables and DB layer | passed | 2 | `5410d6c` | [S1](progress/calendar/steps/S1.md) | 4 LOW deferred |
 | S2 | iCalendar subset parse/write | passed | 2 | `3b12746` | [S2](progress/calendar/steps/S2.md) | 7 LOW deferred |
-| S3 | Date and layout library | in_progress | 1 | — | — | |
+| S3 | Date and layout library | passed | 2 | `a94ff70` | [S3](progress/calendar/steps/S3.md) | 1 MEDIUM → S7; 3 LOW deferred |
 | S4 | Read commands, CalendarApi, sample data | passed | 2 | `cd95a7c` | [S4](progress/calendar/steps/S4.md) | 2 LOW deferred |
 | S5 | Mail/Calendar switch, shell, sidebar, toolbar | pending | 0 | — | — | |
 | S6 | Month view + Up next | pending | 0 | — | — | |
@@ -85,7 +85,9 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 - none
 
 ## Active CARRY-FORWARD
-- From S1 → S3, S5–S8: all-day rows from list_events come widened ±1 day; drop those outside local days; end_date exclusive.
+- From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
+- From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
+- From S1 → S5–S8: all-day rows from list_events come widened ±1 day; drop those outside local days; end_date exclusive.
 - From S1 → S15: midnight-aligned windows for replace_window; prune old instances; set change_marker.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → S5–S10: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
