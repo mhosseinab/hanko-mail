@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0 / 3 · Deferred LOW: 22 (S0 6, S1 4, S2 7, S3 3, S4 2) · Open MEDIUM: 1 (S3 → S7)
+Last review checkpoint: none · Steps since: 6 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 28 (S0 6, S1 4, S2 7, S3 3, S4 2, S11 6) · Open MEDIUM: 1 (S3 → S7)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -71,8 +71,8 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 | S8 | Agenda + narrow window | pending | 0 | — | — | |
 | S9 | Event details + RSVP | pending | 0 | — | — | |
 | S10 | New/edit event dialog | pending | 0 | — | — | |
-| S11 | Calendar consent and scopes | in_progress | 1 | — | — | adviser plan OK (R-16); security reviewer |
-| S11B | Calendar switch per account: table, token, connect/disconnect/status | pending | 0 | — | — | security reviewer |
+| S11 | Calendar consent and scopes | passed | 2 | `460a071` | [S11](progress/calendar/steps/S11.md) | 6 LOW deferred; 2 manual deltas |
+| S11B | Calendar switch per account: table, token, connect/disconnect/status | in_progress | 1 | — | — | security reviewer |
 | S12 | Google Calendar read + shared provider helpers | pending | 0 | — | — | |
 | S12B | Google Calendar writes | pending | 0 | — | — | |
 | S13 | Graph calendar read | pending | 0 | — | — | |
@@ -92,7 +92,7 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 ## Active CARRY-FORWARD
 - From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
-- From S11 → S11B: bind a Microsoft calendar grant to the mail sign-in's tid+oid (or prefer preferred_username) — Entra's `email` claim is unverified (nOAuth); handle the calendar invalid_grant wording (not "Remove the account").
+- From S11 → S11B: use exchange_calendar_code(…, logins = [address, IMAP username]); bind a Microsoft calendar grant to the mail sign-in's tid+oid (or prefer preferred_username) — Entra's `email` claim is unverified (nOAuth); handle the calendar invalid_grant wording (not "Remove the account").
 - From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
 - From P3 → S9: move CalendarApi out of api.ts (246/250 lines) into src/backend/calendarApi.ts.
 - From S11B → S9, S10: write 'not connected'/'cache only' tests on an account with no calendar_accounts row.
