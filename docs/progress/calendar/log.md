@@ -10,3 +10,4 @@
 - 2026-12-14: DISPATCH S0 (worker, attempt 1). DISPATCH S1, S2 early under R-3.
 - 2026-12-14: BASELINE engine on calendar/main 6c52053: cargo test → exit 0 (lib 323 passed, 2 ignored; integration suites pass or skip without mail servers).
 - 2026-12-14: S2 worker done (dc6192c on calendar/S2; self-reported 13 tests). Round 1 review dispatched (combined + security lens, R-4).
+- 2026-12-14: S0 worker done (015c977 on calendar/S0). Round 1 review dispatched (combined + infra lens).
