@@ -1,0 +1,73 @@
+{
+  "value": [
+    {
+      "id": "AAMkAGevent-standup-occurrence-20261211=",
+      "changeKey": "made-up-key-standup",
+      "subject": "Stand-up",
+      "type": "occurrence",
+      "seriesMasterId": "AAMkAGevent-standup-master=",
+      "isAllDay": false,
+      "isCancelled": false,
+      "isOrganizer": false,
+      "isReminderOn": true,
+      "reminderMinutesBeforeStart": 5,
+      "sensitivity": "normal",
+      "showAs": "busy",
+      "start": { "dateTime": "2026-12-11T08:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-11T08:15:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "Pacific Standard Time",
+      "location": { "displayName": "Online" },
+      "body": { "contentType": "text", "content": "Line one\nLine two <not a tag>" },
+      "organizer": { "emailAddress": { "name": "Kim Example", "address": "kim.example@outlook.com" } },
+      "responseStatus": { "response": "accepted", "time": "2026-12-01T09:00:00Z" },
+      "attendees": [
+        { "type": "required", "status": { "response": "accepted" }, "emailAddress": { "name": "Robin Example", "address": "robin.example@outlook.com" } }
+      ],
+      "onlineMeeting": { "joinUrl": "http://teams.example.com/insecure" },
+      "onlineMeetingUrl": "https://video.example.com/standup"
+    },
+    {
+      "id": "AAMkAGevent-hostile=",
+      "changeKey": "made-up-key-hostile",
+      "subject": "Vendor call",
+      "type": "singleInstance",
+      "isAllDay": false,
+      "isCancelled": false,
+      "isOrganizer": false,
+      "isReminderOn": true,
+      "reminderMinutesBeforeStart": 0,
+      "sensitivity": "private",
+      "showAs": "tentative",
+      "start": { "dateTime": "2026-12-11T12:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-11T12:30:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "tzone://Microsoft/Custom",
+      "location": { "displayName": "Vendor office" },
+      "body": { "contentType": "html", "content": "<p>Hello</p><script>alert(1)</script><img src=\"https://tracker.example.com/pixel.gif\" onerror=\"alert(2)\">" },
+      "organizer": { "emailAddress": { "name": "Vendor", "address": "vendor@example.com" } },
+      "responseStatus": { "response": "none", "time": "0001-01-01T00:00:00Z" },
+      "attendees": [],
+      "onlineMeeting": { "joinUrl": "javascript:alert(3)" },
+      "onlineMeetingUrl": "http://meet.example.com/not-https"
+    },
+    {
+      "id": "AAMkAGevent-standup-occurrence-20261214=",
+      "changeKey": "made-up-key-cancelled",
+      "subject": "Stand-up",
+      "type": "occurrence",
+      "seriesMasterId": "AAMkAGevent-standup-master=",
+      "isAllDay": false,
+      "isCancelled": true,
+      "isOrganizer": false,
+      "isReminderOn": true,
+      "reminderMinutesBeforeStart": 5,
+      "sensitivity": "normal",
+      "showAs": "busy",
+      "start": { "dateTime": "2026-12-14T08:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-14T08:15:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "Pacific Standard Time",
+      "organizer": { "emailAddress": { "name": "Kim Example", "address": "kim.example@outlook.com" } },
+      "responseStatus": { "response": "accepted" },
+      "attendees": []
+    }
+  ]
+}

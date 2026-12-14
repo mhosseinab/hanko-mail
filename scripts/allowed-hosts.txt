@@ -8,6 +8,6 @@ www.googleapis.com  # Google Calendar (only for accounts where you switched Cale
 login.microsoftonline.com  # Microsoft sign-in (sign-in page, token renewal, the ID token's issuer)
 outlook.office.com         # Microsoft sign-in (the IMAP and SMTP scopes' names)
 outlook.office365.com      # Microsoft sign-in (the scope names an Exchange account returns)
-graph.microsoft.com        # Reading and sending mail (Outlook's categories over Microsoft Graph); Microsoft sign-in (scope names); Calendar (Calendars.ReadWrite, S18 row)
+graph.microsoft.com        # Reading and sending mail (Outlook's categories over Microsoft Graph); Microsoft sign-in (scope names); Calendar (Calendars.ReadWrite; calendars (/me/calendars, /me/calendarView), with /me/calendarGroups, calendar/graph_calendar.rs; S18 row)
 github.com                 # Looking for a new version; Installing an update (this project's releases)
 api.example.com            # A summary, a draft, a rewrite or an answer from a model (only the example address in an error message; no request goes there)

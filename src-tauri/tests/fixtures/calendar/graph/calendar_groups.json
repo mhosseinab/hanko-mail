@@ -1,0 +1,22 @@
+{
+  "value": [
+    {
+      "id": "AAMkAGgroup-mine=",
+      "name": "My Calendars",
+      "changeKey": "made-up-group-1",
+      "calendars": [
+        { "id": "AAMkAGcalendar-main=", "name": "Calendar", "hexColor": "#4986e7", "canEdit": true },
+        { "id": "AAMkAGcalendar-birthdays=", "name": "Birthdays", "hexColor": "#16a765", "canEdit": true }
+      ]
+    },
+    {
+      "id": "AAMkAGgroup-other=",
+      "name": "Other calendars",
+      "changeKey": "made-up-group-2",
+      "calendars": [
+        { "id": "AAMkAGcalendar-holidays=", "name": "United States holidays", "hexColor": "#ffad46", "canEdit": false },
+        { "id": "AAMkAGcalendar-rota=", "name": "Team rota", "color": "auto", "hexColor": "", "canEdit": false }
+      ]
+    }
+  ]
+}

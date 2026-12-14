@@ -1,0 +1,61 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('made-up')/calendars('made-up')/calendarView",
+  "value": [
+    {
+      "id": "AAMkAGevent-planning=",
+      "changeKey": "made-up-key-planning",
+      "subject": "Planning with Kim",
+      "type": "singleInstance",
+      "seriesMasterId": null,
+      "isAllDay": false,
+      "isCancelled": false,
+      "isOrganizer": false,
+      "isReminderOn": true,
+      "reminderMinutesBeforeStart": 15,
+      "sensitivity": "normal",
+      "showAs": "busy",
+      "start": { "dateTime": "2026-12-10T14:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-10T15:00:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "Europe/Berlin",
+      "originalEndTimeZone": "Europe/Berlin",
+      "location": { "displayName": "Room 4" },
+      "body": { "contentType": "html", "content": "<html><body><p>Agenda to follow.</p></body></html>" },
+      "organizer": { "emailAddress": { "name": "Kim Example", "address": "kim.example@outlook.com" } },
+      "responseStatus": { "response": "tentativelyAccepted", "time": "2026-12-01T09:00:00Z" },
+      "attendees": [
+        { "type": "required", "status": { "response": "tentativelyAccepted", "time": "2026-12-01T09:00:00Z" }, "emailAddress": { "name": "Robin Example", "address": "robin.example@outlook.com" } },
+        { "type": "required", "status": { "response": "accepted", "time": "2026-12-01T09:00:00Z" }, "emailAddress": { "name": "Pat Example", "address": "pat.example@outlook.com" } },
+        { "type": "optional", "status": { "response": "declined", "time": "2026-12-01T09:00:00Z" }, "emailAddress": { "name": "Sam Example", "address": "sam.example@outlook.com" } },
+        { "type": "required", "status": { "response": "notResponded", "time": "0001-01-01T00:00:00Z" }, "emailAddress": { "name": "", "address": "lee.example@outlook.com" } },
+        { "type": "required", "status": { "response": "none", "time": "0001-01-01T00:00:00Z" }, "emailAddress": { "address": "alex.example@outlook.com" } },
+        { "type": "required", "status": { "response": "organizer", "time": "0001-01-01T00:00:00Z" }, "emailAddress": { "name": "Kim Example", "address": "Kim.Example@outlook.com" } }
+      ],
+      "onlineMeeting": { "joinUrl": "https://teams.example.com/l/meetup-join/made-up" },
+      "onlineMeetingUrl": null
+    },
+    {
+      "id": "AAMkAGevent-lisbon=",
+      "changeKey": "made-up-key-lisbon",
+      "subject": "Lisbon trip",
+      "type": "singleInstance",
+      "isAllDay": true,
+      "isCancelled": false,
+      "isOrganizer": true,
+      "isReminderOn": false,
+      "reminderMinutesBeforeStart": 1080,
+      "sensitivity": "normal",
+      "showAs": "free",
+      "start": { "dateTime": "2026-12-12T00:00:00.0000000", "timeZone": "UTC" },
+      "end": { "dateTime": "2026-12-16T00:00:00.0000000", "timeZone": "UTC" },
+      "originalStartTimeZone": "W. Europe Standard Time",
+      "location": { "displayName": "" },
+      "body": { "contentType": "html", "content": "" },
+      "organizer": { "emailAddress": { "name": "Robin Example", "address": "robin.example@outlook.com" } },
+      "responseStatus": { "response": "organizer", "time": "0001-01-01T00:00:00Z" },
+      "attendees": [],
+      "onlineMeeting": null,
+      "onlineMeetingUrl": null
+    }
+  ],
+  "@odata.nextLink": "BASE/calendars/AAMkAGcalendar-main%3D/calendarView?startDateTime=2026-10-15T00%3A00%3A00Z&endDateTime=2028-01-18T00%3A00%3A00Z&%24top=500&%24skiptoken=made-up-view-2"
+}

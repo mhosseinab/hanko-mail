@@ -2,6 +2,7 @@
 
 pub(crate) mod connect;
 pub(crate) mod google;
+pub(crate) mod graph_calendar;
 pub mod model;
 pub(crate) mod remote;
 
