@@ -10,6 +10,9 @@ import type { Slice } from "./types";
 export type CalendarMode = "day" | "week" | "month" | "agenda";
 /** Agenda lists this many days from its first one. */
 const AGENDA_DAYS = 30;
+/** "Up next" shows this many events, looked for this many days ahead. */
+const UP_NEXT = 4;
+const UP_NEXT_DAYS = 60;
 
 /** The computer's time zone and language, which the views are drawn in. */
 const calendarZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -57,9 +60,14 @@ export interface CalendarSlice {
   calendarEvents: CalendarEvent[];
   selectedEvent: number | null;
   calendarStatus: "idle" | "loading" | "ready" | "error";
-  /** Loads the calendars and the shown range's events; opens on today the first time. */
+  /** The next timed events that start from now, whatever range is shown. */
+  upNext: CalendarEvent[];
+  /** The last listing for "Up next" failed. */
+  upNextFailed: boolean;
+  /** Loads the calendars, the shown range's events and "Up next"; opens on today the first time. */
   openCalendar: () => Promise<void>;
   loadEvents: () => Promise<void>;
+  loadUpNext: () => Promise<void>;
   setCalendarMode: (mode: CalendarMode) => void;
   /** One period later (1) or earlier (-1). */
   stepCalendar: (by: 1 | -1) => void;
@@ -72,6 +80,8 @@ export interface CalendarSlice {
 
 /** Answers to an older request are dropped when a newer one was made meanwhile. */
 let loads = 0;
+/** The same for "Up next". */
+let upNextLoads = 0;
 /** Listing the calendars failed: the events arriving later do not hide it. */
 let listFailed = false;
 
@@ -87,12 +97,14 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
     calendarEvents: [],
     selectedEvent: null,
     calendarStatus: "idle",
+    upNext: [],
+    upNextFailed: false,
 
     openCalendar: async () => {
       if (get().calendarAnchor === null) set({ calendarAnchor: currentDay() });
       listFailed = false;
       const list = backend.listCalendars().then((calendars) => set({ calendars }), () => ((listFailed = true), set({ calendarStatus: "error" })));
-      await Promise.all([list, get().loadEvents()]);
+      await Promise.all([list, get().loadEvents(), get().loadUpNext()]);
     },
 
     loadEvents: async () => {
@@ -106,6 +118,23 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
       } catch (e) {
         console.error("list_events", errorText(e));
         if (load === loads) set({ calendarStatus: "error" });
+      }
+    },
+
+    loadUpNext: async () => {
+      const now = Math.floor(Date.now() / 1000);
+      const load = ++upNextLoads;
+      try {
+        const events = await backend.listEvents(now, now + UP_NEXT_DAYS * 86400);
+        if (load !== upNextLoads) return;
+        const upNext = events
+          .filter((e) => e.startUtc !== null && e.startUtc >= now && e.status !== "cancelled")
+          .sort((a, b) => (a.startUtc as number) - (b.startUtc as number))
+          .slice(0, UP_NEXT);
+        set({ upNext, upNextFailed: false });
+      } catch (e) {
+        console.error("list_events", errorText(e));
+        if (load === upNextLoads) set({ upNext: [], upNextFailed: true });
       }
     },
 

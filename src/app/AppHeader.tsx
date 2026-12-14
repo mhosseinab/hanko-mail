@@ -36,17 +36,19 @@ export function AppHeader(p: AppHeaderProps) {
   );
   const mac = p.platform === "macos";
   const right = p.platform === "windows" || p.platform === "linux" ? "" : "pr-5";
+  // With the switch beside it, the mark drops the name as in a narrow window, so the search keeps its room.
+  const markOnly = p.compact || !!p.viewSwitch;
   return (
     <div className="h-16 w-full shrink-0">
     <Surface tone="canvas">
     <header data-tauri-drag-region className={`flex h-16 w-full items-center gap-3 ${right}`}>
       {mac && controls}
-      <div data-tauri-drag-region className={`flex h-10 shrink-0 items-center gap-2.5 py-1 ${p.compact ? "pl-4" : mac ? "pl-3 pr-6" : "w-[208px] px-6"}`}>
+      <div data-tauri-drag-region className={`flex h-10 shrink-0 items-center gap-2.5 py-1 ${markOnly ? "pl-4" : mac ? "pl-3 pr-6" : "w-[208px] px-6"}`}>
         <BrandMark size={28} />
-        {!p.compact && <Text variant="heading">HankoMail</Text>}
+        {!markOnly && <Text variant="heading">HankoMail</Text>}
       </div>
       {p.viewSwitch}
-      <div className={`w-[620px] min-w-0 shrink ${p.compact ? "overflow-hidden" : ""}`}>
+      <div className={`w-[620px] shrink ${p.viewSwitch ? "min-w-[120px]" : "min-w-0"} ${p.compact ? "overflow-hidden" : ""}`}>
         <SearchField ref={p.searchRef} value={p.query} onChange={p.onQuery} onSubmit={p.onSubmit} onEscape={p.onEscape} placeholder="Search mail or ask a question" />
       </div>
       <span data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />

@@ -113,9 +113,12 @@ const onControl = (e: KeyboardEvent) => {
 const overControl = (b: Binding, e: KeyboardEvent) => {
   const t = e.target as HTMLElement;
   if ((b.scope !== "calendar" && !b.sequence) || e.altKey || e.ctrlKey || e.metaKey) return false;
-  if (t.closest("[role=menuitem], [role=tab], [role=option], [role=menu], [role=listbox], [role=dialog]")) return false;
+  if (t.closest("[role=menuitem], [role=tab], [role=option], [role=menu], [role=listbox], [role=dialog], dialog")) return false;
   return !(e.key.startsWith("Arrow") && t.closest("[role=radiogroup]"));
 };
+
+/** A modal window is open: the calendar's keys and the g sequences must not act behind it, wherever the focus is. */
+const modalOpen = (e: KeyboardEvent) => !!(e.target as HTMLElement | null)?.closest?.("[role=dialog], dialog") || !!document.querySelector("dialog[open]");
 
 /** Binds the given actions of a scope while mounted. `list` and single keys are ignored while typing. */
 export function useKeymap(scope: Scope, handlers: Partial<Record<Action, () => void>>) {
@@ -127,6 +130,7 @@ export function useKeymap(scope: Scope, handlers: Partial<Record<Action, () => v
       for (const b of KEYMAP) {
         if (b.scope !== scope || !latest.current[b.action] || !matches(b, e)) continue;
         const modified = b.keys.includes("Ctrl");
+        if ((b.scope === "calendar" || b.sequence) && modalOpen(e)) continue;
         if (typing(e) && (scope === "list" || !modified) && b.action !== "escape") continue;
         if (!modified && onControl(e) && b.action !== "escape" && !overControl(b, e)) continue;
         e.preventDefault();

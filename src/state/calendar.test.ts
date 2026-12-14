@@ -1,6 +1,7 @@
 // The calendar slice on the sample backend: moving the range, and the shown flags.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { backend } from "../backend";
+import { SAMPLE_NOW } from "../backend/sample/clock";
 import { calendarRange, createAppStore } from "./index";
 
 afterEach(() => vi.restoreAllMocks());
@@ -66,5 +67,76 @@ describe("calendar slice", () => {
     store.getState().stepCalendar(1);
     await new Promise((done) => setTimeout(done, 40));
     expect(store.getState().calendarStatus).toBe("error");
+  });
+
+  it("up next is the next four timed events that start from now, in order", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: SAMPLE_NOW });
+    try {
+      const store = createAppStore();
+      await store.getState().loadUpNext();
+      expect(store.getState().upNext.map((e) => e.title)).toEqual(["Studio North call", "Dentist", "Standup", "Launch rehearsal"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("up next is empty when its events cannot be listed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: SAMPLE_NOW });
+    try {
+      const store = createAppStore();
+      await store.getState().loadUpNext();
+      expect(store.getState().upNext).toHaveLength(4);
+      vi.spyOn(backend, "listEvents").mockRejectedValue("The events could not be listed.");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await store.getState().loadUpNext();
+      expect(store.getState().upNext).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("up next says it failed when its events cannot be listed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: SAMPLE_NOW });
+    try {
+      const store = createAppStore();
+      vi.spyOn(backend, "listEvents").mockRejectedValueOnce("The events could not be listed.");
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await store.getState().loadUpNext();
+      expect(store.getState().upNextFailed).toBe(true);
+      await store.getState().loadUpNext();
+      expect(store.getState().upNextFailed).toBe(false);
+      expect(store.getState().upNext).toHaveLength(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("opening the calendar lists up next again", async () => {
+    const store = createAppStore();
+    const up = vi.spyOn(store.getState(), "loadUpNext");
+    store.setState({ loadUpNext: up });
+    await store.getState().openCalendar();
+    expect(up).toHaveBeenCalledTimes(1);
+  });
+
+  it("an older answer for up next does not replace a newer one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: SAMPLE_NOW });
+    try {
+      const real = backend.listEvents.bind(backend);
+      const store = createAppStore();
+      const events = await real(0, 2 ** 31);
+      const late = events.find((e) => e.title === "Launch rehearsal")!;
+      let answerFirst: (v: typeof events) => void = () => {};
+      vi.spyOn(backend, "listEvents")
+        .mockImplementationOnce(() => new Promise((done) => (answerFirst = done)))
+        .mockImplementationOnce(() => real(0, 2 ** 31));
+      const first = store.getState().loadUpNext();
+      await store.getState().loadUpNext();
+      answerFirst([late]);
+      await first;
+      expect(store.getState().upNext.map((e) => e.title)).toEqual(["Studio North call", "Dentist", "Standup", "Launch rehearsal"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

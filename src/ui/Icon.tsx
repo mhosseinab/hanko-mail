@@ -4,9 +4,10 @@ import {
   IconPlus, IconSearch, IconSend, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconTrash, IconWand, IconWifiOff, IconX,
   IconAlignLeft, IconArrowBackUp, IconArrowForwardUp, IconBold, IconClearFormatting, IconDotsVertical, IconIndentDecrease, IconIndentIncrease,
   IconItalic, IconLink, IconList, IconListNumbers, IconMoodSmile, IconPhoto, IconQuote, IconSignature, IconTextColor, IconTextSize, IconUnderline,
+  IconMapPin, IconVideo,
 } from "@tabler/icons-react";
 
-// The 57 icons of the design ("Icon/<name>"). The only importer of Tabler.
+// The 59 icons of the design ("Icon/<name>"). The only importer of Tabler.
 const icons = {
   inbox: IconInbox, search: IconSearch, archive: IconArchive, trash: IconTrash, pencil: IconPencil, "chevron-down": IconChevronDown,
   "chevron-left": IconChevronLeft, "chevron-right": IconChevronRight, star: IconStar, clock: IconClock, send: IconSend, folder: IconFolder,
@@ -18,6 +19,7 @@ const icons = {
   italic: IconItalic, underline: IconUnderline, "text-size": IconTextSize, list: IconList, "list-numbers": IconListNumbers, "align-left": IconAlignLeft,
   "indent-increase": IconIndentIncrease, "indent-decrease": IconIndentDecrease, quote: IconQuote, "clear-formatting": IconClearFormatting,
   "arrow-back-up": IconArrowBackUp, "arrow-down": IconArrowDown, "arrows-sort": IconArrowsSort, refresh: IconRefresh, "arrow-forward-up": IconArrowForwardUp, "text-color": IconTextColor,
+  video: IconVideo, "map-pin": IconMapPin,
 } as const;
 
 export type IconName = keyof typeof icons;
