@@ -1,0 +1,75 @@
+//! Calendar shapes shared with the interface. Field names are camelCase in JSON.
+
+use serde::{Deserialize, Serialize};
+
+/// A calendar of an account, as the calendar list shows it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarInfo {
+    pub id: i64,
+    pub account_id: i64,
+    pub name: String,
+    /// An index (0 to 5) into the interface's six calendar colour tokens.
+    pub color: u8,
+    pub read_only: bool,
+    /// Its events appear in the views.
+    pub shown: bool,
+    /// Events in it can have attendees.
+    pub can_invite: bool,
+}
+
+/// An answer to an invitation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "kebab-case")]
+pub enum EventResponse {
+    Accepted,
+    Tentative,
+    Declined,
+    NeedsAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Attendee {
+    pub address: String,
+    pub name: String,
+    pub response: EventResponse,
+    pub organizer: bool,
+}
+
+/// One instance of an event. A timed instance has `start_utc` and `end_utc` (Unix seconds);
+/// an all-day one has `start_date` and `end_date` (YYYY-MM-DD, the end exclusive).
+/// All-day rows from list ranges come widened by one day on each side, and the interface must drop those outside its local days; all-day `end_date` is exclusive.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEvent {
+    pub id: i64,
+    pub calendar_id: i64,
+    /// The same for every instance of a repeating event.
+    pub series_id: Option<String>,
+    pub title: String,
+    pub location: String,
+    pub description: String,
+    pub description_is_html: bool,
+    pub start_utc: Option<i64>,
+    pub end_utc: Option<i64>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    /// The event's IANA time zone, when the provider gives one.
+    pub zone: Option<String>,
+    #[cfg_attr(test, ts(type = "\"confirmed\" | \"tentative\" | \"cancelled\""))]
+    pub status: String,
+    pub busy: bool,
+    pub private: bool,
+    pub organizer: String,
+    /// The user's answer, when the event is an invitation.
+    pub my_response: Option<EventResponse>,
+    pub video_url: Option<String>,
+    pub reminder_minutes: Option<i64>,
+    /// Filled when one event is read; empty in a list of events.
+    pub attendees: Vec<Attendee>,
+}

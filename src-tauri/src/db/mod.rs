@@ -6,6 +6,7 @@ use rusqlite::Connection;
 
 mod accounts;
 mod ai;
+mod calendar;
 mod categories;
 mod contacts;
 mod drafts;
@@ -29,6 +30,10 @@ pub use ai::{
     ai_request_counts, ai_request_text, ai_requests, ai_summary, contact_notes,
     contacts_with_notes, known_names, log_ai_request, recent_subjects_from, save_ai_summary,
     set_contact_notes,
+};
+pub use calendar::{
+    calendars, event, events_between, replace_window, set_shown, upsert_calendars, CalendarRow,
+    EventRow,
 };
 pub use categories::{
     carrying_category, categories_of, message_header, reconcile_categories, server_categories,

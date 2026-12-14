@@ -5,6 +5,7 @@ pub mod app;
 pub mod attachments;
 pub mod autostart;
 pub mod blocked;
+pub mod calendar_model;
 pub mod certificate;
 pub mod commands;
 pub mod db;

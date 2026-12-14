@@ -168,6 +168,48 @@ systemFontLight: boolean, };
 
 export type Attachment = { name: string, mimeType: string, size: number, };
 
+export type Attendee = { address: string, name: string, response: EventResponse, organizer: boolean, };
+
+/**
+ * One instance of an event. A timed instance has `start_utc` and `end_utc` (Unix seconds);
+ * an all-day one has `start_date` and `end_date` (YYYY-MM-DD, the end exclusive).
+ * All-day rows from list ranges come widened by one day on each side, and the interface must drop those outside its local days; all-day `end_date` is exclusive.
+ */
+export type CalendarEvent = { id: number, calendarId: number, 
+/**
+ * The same for every instance of a repeating event.
+ */
+seriesId: string | null, title: string, location: string, description: string, descriptionIsHtml: boolean, startUtc: number | null, endUtc: number | null, startDate: string | null, endDate: string | null, 
+/**
+ * The event's IANA time zone, when the provider gives one.
+ */
+zone: string | null, status: "confirmed" | "tentative" | "cancelled", busy: boolean, private: boolean, organizer: string, 
+/**
+ * The user's answer, when the event is an invitation.
+ */
+myResponse: EventResponse | null, videoUrl: string | null, reminderMinutes: number | null, 
+/**
+ * Filled when one event is read; empty in a list of events.
+ */
+attendees: Array<Attendee>, };
+
+/**
+ * A calendar of an account, as the calendar list shows it.
+ */
+export type CalendarInfo = { id: number, accountId: number, name: string, 
+/**
+ * An index (0 to 5) into the interface's six calendar colour tokens.
+ */
+color: number, readOnly: boolean, 
+/**
+ * Its events appear in the views.
+ */
+shown: boolean, 
+/**
+ * Events in it can have attendees.
+ */
+canInvite: boolean, };
+
 export type Contact = { name: string, address: string, };
 
 /**
@@ -187,6 +229,11 @@ export type DraftContent = { to: string, cc: string, bcc: string, subject: strin
  * The quoted original of a reply or forward.
  */
 quote: string, inReplyTo: string | null, references: string | null, attachments: Array<string>, };
+
+/**
+ * An answer to an invitation.
+ */
+export type EventResponse = "accepted" | "tentative" | "declined" | "needs-action";
 
 export type Folder = { id: number, accountId: number, name: string, role: "inbox" | "drafts" | "sent" | "trash" | "junk" | "archive" | "custom", favorite: boolean, unread: number, };
 
