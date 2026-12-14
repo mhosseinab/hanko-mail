@@ -20,3 +20,4 @@
 - 2026-12-14: S4 round 1 PASS_WITH_ISSUES (MEDIUM no holiday event in the sample week; 3 LOW). Fixer 3b102a4; round 2 (driver, scoped) PASS. Merged cd95a7c. Record: steps/S4.md.
 - 2026-12-14: S0 fixer 89d6948 (rebased, R-7 baseline); round 2 PASS (2 new LOW). Merge with S4 present grew lib.rs/run by the handler list → R-9 (handler list counts as one line; baseline shrank). Merged a9d578b. Record: steps/S0.md.
 - 2026-12-14: DISPATCH S3 (worker 1, now unblocked by S0). DISPATCH P3 expansion planner (S11–S17 stubs; adviser approves per R-1).
+- 2026-12-14: S3 worker done (1d1ef34; 47 tests). Round 1 review dispatched (combined + date/DST lens).
