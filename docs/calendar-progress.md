@@ -60,9 +60,9 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
 |------|-------|--------|------|-----|--------|------|
-| S0 | Harness: UI port per worktree, bootstrap, tripwires, loop tooling, agents | pending | 0 | — | — | |
-| S1 | Calendar tables and DB layer | pending | 0 | — | — | adviser reviews plan |
-| S2 | iCalendar subset parse/write | pending | 0 | — | — | |
+| S0 | Harness: UI port per worktree, bootstrap, tripwires, loop tooling, agents | in_progress | 1 | — | — | |
+| S1 | Calendar tables and DB layer | in_progress | 1 | — | — | adviser reviews plan |
+| S2 | iCalendar subset parse/write | in_progress | 1 | — | — | |
 | S3 | Date and layout library | pending | 0 | — | — | |
 | S4 | Read commands, CalendarApi, sample data | pending | 0 | — | — | |
 | S5 | Mail/Calendar switch, shell, sidebar, toolbar | pending | 0 | — | — | |

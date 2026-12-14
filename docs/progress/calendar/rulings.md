@@ -9,3 +9,7 @@
   Microsoft Entra, the website) and the push at the end. Applies to: S11, S18, P3 expansion.
 - 2026-12-14 R-2: calendar/main starts from claude/google-verification-site-1797089079 (eb1490a),
   not from claude/busy-mayer-3d0bgx, which lacks origin/main's latest releases. Applies to: all.
+- 2026-12-14 R-3: S1 and S2 may start before S0 passes — their Edits share no file with S0 and
+  their Verify needs nothing S0 creates (plain cargo commands stand in for agent-check.sh). S3 waits
+  (it edits playwright.config.ts, which S0 also edits). S1's plan does not go to the adviser: the
+  schema is fully specified in the plan §4.3; the adviser stays on S11. Applies to: S1, S2, S3.

@@ -7,3 +7,4 @@
 - 2026-12-14: SETUP done — calendar/main at 9328870 from eb1490a; approval scope recorded; rulings
   R-1 (uninterrupted run; the adviser replaces mid-run human gates except S19) and R-2 (base
   branch). Worker slots 3. Installing webkit2gtk for engine checks. Next: S0.
+- 2026-12-14: DISPATCH S0 (worker, attempt 1). DISPATCH S1, S2 early under R-3.
