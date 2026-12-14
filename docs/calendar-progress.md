@@ -95,7 +95,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 1 / 8 · 
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
 - From S3 → later UI steps: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
 - From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
-- From S10 → S12B, S13B, S14B, S15B: draft contract — repeat None keeps the series rule; description None keeps an HTML description; test it per provider.
+- From S10 → S12B, S13B, S14B, S15B: draft contract — repeat None keeps the series rule; description, guests_can_invite, visibility and reminder None keep the provider's value (R-31); test it per provider.
 - From S9 → S15B: respond_to_event sends to the provider.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → later UI steps: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
@@ -110,6 +110,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 1 / 8 · 
 | Added by | What stays | Still needed by | Removed in |
 |---|---|---|---|
 | S12 | `#![cfg_attr(not(test), allow(dead_code))]` in the provider modules | S15 (callers) | S15 (`e26c464`) |
+| S12B | `cfg_attr(not(test), allow(dead_code))` in calendar/google/write.rs:4 and on remote.rs's Target, rrule, place_video_link | S15B (callers) | — |
 
 ## Learnings (≤ 15, curated)
 - Playwright reuses any server on port 1420; parallel worktrees must set `HANKOMAIL_UI_PORT` (S0).
