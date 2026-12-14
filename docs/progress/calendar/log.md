@@ -60,3 +60,6 @@
 - 2026-12-14: S16 round-1 fixes 5518e0a (3 MEDIUM, focus LOW, R-30); round 2 dispatched.
 - 2026-12-14: S12B round 2 PASS_WITH_ISSUES (1 MEDIUM from the fix: substring link check → S13B, R-34; 3 LOW). Merged d750793 (cargo lib 501; check ok; build 0). Record: steps/S12B.md. DISPATCH S13B (S14B follows, in order).
 - 2026-12-14: S16 round 2 PASS_WITH_ISSUES (LOW only). Merged c36c916 (cargo lib 501; check ok; build 0). Record: steps/S16.md. DISPATCH S17 beside S13B.
+- 2026-12-14: S13B worker done (6e534cb R-34, 1c9ba15 Graph writes); Question on UTC times → R-35 (jiff; Outlook events keep their zone) → c5f03e4. Round 1 combined dispatched.
+- 2026-12-14: S17 worker done (cc1bd5a). Round 1 PASS_WITH_ISSUES (MEDIUM reminders lost after sleep — monotonic sleep; MEDIUM details switch disabled while mail notices off; 3 LOW) → fixer dispatched.
+- 2026-12-14: stop-hook check.sh on calendar/main: composetools "signature button" failed once, then passed 3/3 alone (flake, mail test, not calendar).
