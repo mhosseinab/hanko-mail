@@ -5,10 +5,10 @@ import { IconButton } from "../ui/IconButton";
 import { SearchField } from "../ui/SearchField";
 import { Text } from "../ui/Text";
 
-/** The narrow window's top over the list: folders, the folder's name, the
+/** The narrow window's top over the list: folders, the folder's name (or "Calendar"), the
  * account; then the search row. */
 export function NarrowTop({ typed, onTyped, onSubmit, onEscape, onFolders, initials }: { typed: string; onTyped: (v: string) => void; onSubmit: (v: string) => void; onEscape: () => void; onFolders: () => void; initials: string }) {
-  const title = useApp((s) => currentFolder(s)?.name ?? "Mail");
+  const title = useApp((s) => (s.view === "calendar" ? "Calendar" : currentFolder(s)?.name ?? "Mail"));
   const setDialog = useApp((s) => s.setDialog);
   const field = useRef<HTMLInputElement>(null);
   return (

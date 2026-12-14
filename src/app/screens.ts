@@ -132,6 +132,8 @@ const screens: Record<string, Screen> = {
   source: { render: () => (sourceState(), createElement(SourceDialog)) },
   labels: { render: () => createElement(LabelsScreen) },
   "whats-new": { render: () => (whatsNewState(), createElement(WhatsNewDialog)) },
+  // Frame 32's sidebar and toolbar: the calendar in month view, on today.
+  "calendar-month": { render: () => (useApp.setState({ view: "calendar", calendarMode: "month" }), mailScreen()) },
   shortcuts: { render: () => createElement(ShortcutList, { open: true, onClose: () => {}, bindings: DRAWN_KEYS }) },
   states: { render: () => createElement(StatesBoard) },
   "header-mac": { render: () => createElement(HeaderScreen, { platform: "macos" }) },

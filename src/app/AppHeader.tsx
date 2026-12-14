@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Avatar } from "../ui/Avatar";
 import { BrandMark } from "../ui/BrandMark";
 import { Button } from "../ui/Button";
@@ -26,6 +26,8 @@ interface AppHeaderProps {
   searchRef?: Ref<HTMLInputElement>;
   /** Below 700 px: the mark without the name, Ask Hanko as an icon (until the narrow header of). */
   compact?: boolean;
+  /** The Mail | Calendar switch, when no sidebar shows it (two panes). */
+  viewSwitch?: ReactNode;
 }
 
 export function AppHeader(p: AppHeaderProps) {
@@ -43,11 +45,13 @@ export function AppHeader(p: AppHeaderProps) {
         <BrandMark size={28} />
         {!p.compact && <Text variant="heading">HankoMail</Text>}
       </div>
+      {p.viewSwitch}
       <div className={`w-[620px] min-w-0 shrink ${p.compact ? "overflow-hidden" : ""}`}>
         <SearchField ref={p.searchRef} value={p.query} onChange={p.onQuery} onSubmit={p.onSubmit} onEscape={p.onEscape} placeholder="Search mail or ask a question" />
       </div>
       <span data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
-      {p.compact ? (
+      {/* With the switch beside the mark, Ask Hanko keeps only its icon to leave the search room. */}
+      {p.compact || p.viewSwitch ? (
         <IconButton icon="sparkles" label="Ask Hanko" onClick={p.onAskHanko} />
       ) : (
         <Button variant="subtle" iconStart="sparkles" onClick={p.onAskHanko} width={124}>Ask Hanko</Button>

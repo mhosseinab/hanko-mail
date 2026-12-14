@@ -25,6 +25,8 @@ export const layoutFor = (width: number): Layout => (width >= 1100 ? "three" : w
 interface WorkspaceProps {
   header: ReactNode;
   folders: ReactNode;
+  /** The accessible name of the folder pane ("Folders", or "Calendars" in the calendar). */
+  foldersLabel?: string;
   list: ReactNode;
   main: ReactNode;
   /** Which main view is showing; with one pane, anything but "empty" replaces the list. */
@@ -43,7 +45,7 @@ interface WorkspaceProps {
   onFoldersClose?: () => void;
 }
 
-export function Workspace({ header, folders, list, main, slot, ask, askWide, wide, wideLabel = "Search", position = "right", foldersOpen, onFoldersClose }: WorkspaceProps) {
+export function Workspace({ header, folders, foldersLabel = "Folders", list, main, slot, ask, askWide, wide, wideLabel = "Search", position = "right", foldersOpen, onFoldersClose }: WorkspaceProps) {
   const layout = layoutFor(useWindowWidth());
   const showFolders = layout === "three" || foldersOpen;
   const showAsk = !!ask && layout === "three";
@@ -59,7 +61,7 @@ export function Workspace({ header, folders, list, main, slot, ask, askWide, wid
         {showFolders && layout !== "three" && <div aria-hidden="true" className="absolute inset-0 z-10" onClick={onFoldersClose} />}
         {showFolders && (
           <div className={layout === "three" ? "w-[220px] shrink-0" : "absolute inset-y-0 left-0 z-20 w-[220px]"}>
-            <Surface tone="canvas" label="Folders">{folders}</Surface>
+            <Surface tone="canvas" label={foldersLabel}>{folders}</Surface>
           </div>
         )}
         {wide ? (

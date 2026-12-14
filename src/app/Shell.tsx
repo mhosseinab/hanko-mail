@@ -10,7 +10,10 @@ import { SourceDialog } from "../features/reading/SourceDialog";
 import { RequestReview } from "../features/ai/RequestReview";
 import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
+import { CalendarNav } from "../features/calendar/CalendarNav";
+import { CalendarView } from "../features/calendar/CalendarView";
 import { ListKeys } from "./ListKeys";
+import { ViewSwitch } from "../patterns/ViewSwitch";
 import { detectPlatform } from "./platform";
 import { WindowControls, type Platform } from "../ui/WindowControls";
 import { backend } from "../backend";
@@ -43,6 +46,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const setQuery = useApp((s) => s.setQuery);
   const askOpen = useApp((s) => s.askOpen);
   const settingsOpen = useApp((s) => s.dialog === "settings");
+  const calendar = useApp((s) => s.view === "calendar");
   const setupOpen = useApp((s) => s.dialog === "add-account" || s.welcome);
   const aiAsk = useApp((s) => s.settings.ai_consent === "yes" && s.settings.ai_ask !== "off");
   const toggleAsk = useApp((s) => s.toggleAsk);
@@ -68,12 +72,19 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     search: focusSearch,
     focusSearch,
     shortcuts: () => setShortcuts(true),
-    newMessage: () => useApp.getState().compose(),
+    newMessage: () => (useApp.getState().setView("mail"), useApp.getState().compose()),
     reply: () => useApp.getState().detail && useApp.getState().openReply(false),
     replyAll: () => useApp.getState().detail && useApp.getState().openReply(true),
     forward: () => useApp.getState().detail && useApp.getState().forward(),
     checkMail: () => useApp.getState().syncNow(),
+    goCalendar: () => useApp.getState().setView("calendar"),
+    goMail: () => useApp.getState().setView("mail"),
   });
+  const cal = useApp.getState();
+  useKeymap("calendar", calendar && !settingsOpen ? {
+    calendarToday: cal.calendarToday, calendarNext: () => cal.stepCalendar(1), calendarPrevious: () => cal.stepCalendar(-1),
+    dayView: () => cal.setCalendarMode("day"), weekView: () => cal.setCalendarMode("week"), monthView: () => cal.setCalendarMode("month"), agendaView: () => cal.setCalendarMode("agenda"),
+  } : {});
   useKeymap("composer", { send: () => void useApp.getState().sendOpen() });
 
   const toasts = useApp((s) => s.toasts);
@@ -84,16 +95,20 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const resumeToast = useApp((s) => s.resumeToast);
   const checking = useApp((s) => s.checking);
   const outboxOpen = useApp((s) => (s.folderId === OUTBOX ? s.outboxOpen : null));
-  const wide = layoutFor(useWindowWidth()) === "three";
+  const layout = layoutFor(useWindowWidth());
+  const wide = layout === "three";
   const slotNow = draft ? "composer" : null;
   // In the composer the notices sit over it, above its instruction and Send, not over the list.
   const toastPlace = slotNow && wide && !composeMax ? { left: 220 + (askOpen ? 300 : 340), right: askOpen ? 340 : 0, bottom: 174 } : undefined;
   const slot: MainSlot = draft ? "composer" : selected.length > 1 || checking ? "selection" : messageId !== null || outboxOpen !== null ? "reading" : "empty";
   // One pane: Ask Hanko takes the whole window; the list's top is the narrow one.
   const narrowAsk = compact && askOpen && !draft && !!panes.ask;
-  const wideNow = settingsOpen && panes.settings ? panes.settings : query.trim() ? panes.search : undefined;
+  // The calendar takes the wide slot; settings and a search go over it.
+  const wideNow = settingsOpen && panes.settings ? panes.settings : query.trim() ? panes.search : calendar ? <CalendarView /> : undefined;
   const narrowList = compact && slot === "empty" && !narrowAsk && !wideNow;
-  const submit = (q: string) => (isQuestion(q) && aiAsk ? void useApp.getState().ask(q) : setQuery(q));
+  const narrowCalendar = compact && calendar && !narrowAsk && !settingsOpen && !query.trim();
+  // A search is of mail: it shows the mail view.
+  const submit = (q: string) => (isQuestion(q) && aiAsk ? void useApp.getState().ask(q) : (useApp.getState().setView("mail"), setQuery(q)));
   return (
     <>
     <SourceDialog />
@@ -115,7 +130,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <Workspace
       header={
         compact ? (
-          narrowList ? <NarrowTop typed={typed} onTyped={setTyped} onSubmit={submit} onEscape={() => (setTyped(""), setQuery(""))} onFolders={() => setFoldersOpen(true)} initials={initialsOf(accounts[0]?.displayName ?? "")} /> : null
+          narrowList || narrowCalendar ? <NarrowTop typed={typed} onTyped={setTyped} onSubmit={submit} onEscape={() => (setTyped(""), setQuery(""))} onFolders={() => setFoldersOpen(true)} initials={initialsOf(accounts[0]?.displayName ?? "")} /> : null
         ) : (
         <AppHeader
           platform={platform ?? detectPlatform()}
@@ -130,12 +145,14 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
           onWindow={windowAction}
           searchRef={search}
           compact={compact}
+          viewSwitch={layout === "two" && <ViewSwitch view={calendar ? "calendar" : "mail"} onChange={useApp.getState().setView} inline />}
         />
         )
       }
       foldersOpen={compact && foldersOpen}
       onFoldersClose={() => setFoldersOpen(false)}
-      folders={settingsOpen && panes.settingsNav ? panes.settingsNav : panes.folders}
+      folders={settingsOpen && panes.settingsNav ? panes.settingsNav : calendar ? <CalendarNav /> : panes.folders}
+      foldersLabel={calendar && !(settingsOpen && panes.settingsNav) ? "Calendars" : "Folders"}
       list={
         panes.list && (
           <>
@@ -147,7 +164,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
       main={narrowAsk ? panes.ask : panes.main?.[slot]}
       slot={narrowAsk ? "reading" : slot}
       wide={wideNow}
-      wideLabel={settingsOpen && panes.settings ? "Settings" : "Search"}
+      wideLabel={settingsOpen && panes.settings ? "Settings" : query.trim() ? "Search" : "Calendar"}
       ask={askOpen ? panes.ask : undefined}
       askWide={askMax}
       position={slot === "composer" && composeMax ? "full" : position}

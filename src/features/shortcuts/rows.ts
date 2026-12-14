@@ -3,7 +3,7 @@
 export interface ShortcutBinding {
   keys: string[];
   label: string;
-  group: "list" | "writing" | "everywhere";
+  group: "list" | "writing" | "everywhere" | "calendar";
   row?: string;
 }
 
@@ -17,6 +17,7 @@ export const GROUPS: [ShortcutBinding["group"], string][] = [
   ["list", "In the message list"],
   ["writing", "Writing"],
   ["everywhere", "Everywhere"],
+  ["calendar", "In the calendar"],
 ];
 
 const SHOWN: Record<string, string> = { Up: "↑", Down: "↓" };

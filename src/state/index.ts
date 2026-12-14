@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { createAccounts } from "./accounts";
 import { createAi } from "./ai";
+import { createCalendar } from "./calendar";
 import { createCompose } from "./compose";
 import { createOutbox } from "./outbox";
 import { createAssistant } from "./assistant";
@@ -36,6 +37,7 @@ export const createAppStore = () =>
     ...createAi(...a),
     ...createSettings(...a),
     ...createUi(...a),
+    ...createCalendar(...a),
   }));
 
 export const useApp = createAppStore();
@@ -51,4 +53,5 @@ export { selectAnswer, selectSendPreview } from "./ai";
 export { selectSetting, selectSettings } from "./settings";
 export { MARK_READ_DELAY_MS } from "./mail";
 export { REFRESH_DELAY_MS, selectDialog, selectToast } from "./ui";
+export { calendarLocale, calendarRange, currentDay, type CalendarMode } from "./calendar";
 export { replyDraft, replyRecipients } from "./quote";

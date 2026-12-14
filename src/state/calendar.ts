@@ -1,0 +1,131 @@
+// The calendar: the days shown and how (day, week, month or agenda), the calendars with their shown
+// flags, the events of those days, the selected event and how loading went. Date maths comes from
+// src/lib/calendar; the data from CalendarApi. Nothing here is saved in the settings.
+import { backend, errorText } from "../backend";
+import { addDays, firstDayOfWeek, monthWeeks, rangeWindow, today, weekDays, type Day } from "../lib/calendar/dates";
+import { dayLabel, rangeLabel } from "../lib/calendar/format";
+import type { CalendarEvent, CalendarInfo } from "../types";
+import type { Slice } from "./types";
+
+export type CalendarMode = "day" | "week" | "month" | "agenda";
+/** Agenda lists this many days from its first one. */
+const AGENDA_DAYS = 30;
+
+/** The computer's time zone and language, which the views are drawn in. */
+const calendarZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const calendarLocale = () => (typeof navigator === "undefined" ? "en-US" : navigator.language);
+/** The day it is now, in the computer's time zone. */
+export const currentDay = () => today(Date.now(), calendarZone());
+
+/** The same day of the month `by` months on, or the month's last day when it is shorter. */
+function addMonths(day: Day, by: number): Day {
+  const [y, m, d] = day.split("-").map(Number);
+  const first = new Date(Date.UTC(y, m - 1 + by, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return addDays(first.toISOString().slice(0, 10), Math.min(d, last) - 1);
+}
+
+/** The days a mode shows around `anchor`, and the toolbar's title for them. */
+export function calendarRange(mode: CalendarMode, anchor: Day, locale = calendarLocale()): { days: Day[]; title: string } {
+  const firstDay = firstDayOfWeek(locale);
+  if (mode === "day") return { days: [anchor], title: dayLabel(anchor, locale) };
+  if (mode === "week") {
+    const days = weekDays(anchor, firstDay);
+    return { days, title: rangeLabel(days[0], days[6], locale) };
+  }
+  if (mode === "month") {
+    const title = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${anchor}T00:00:00Z`));
+    return { days: monthWeeks(anchor, firstDay).flat(), title };
+  }
+  const days = Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(anchor, i));
+  return { days, title: rangeLabel(days[0], days[AGENDA_DAYS - 1], locale) };
+}
+
+/** The anchor one period later (`by` 1) or earlier (-1). */
+function stepped(mode: CalendarMode, anchor: Day, by: 1 | -1): Day {
+  if (mode === "month") return addMonths(anchor, by);
+  return addDays(anchor, by * (mode === "day" ? 1 : mode === "week" ? 7 : AGENDA_DAYS));
+}
+
+export interface CalendarSlice {
+  calendarMode: CalendarMode;
+  /** The day the shown range is built around; null until the calendar first opens on today. */
+  calendarAnchor: Day | null;
+  /** Every calendar of every account, shown or not. */
+  calendars: CalendarInfo[];
+  /** The events of the shown range, from the shown calendars. */
+  calendarEvents: CalendarEvent[];
+  selectedEvent: number | null;
+  calendarStatus: "idle" | "loading" | "ready" | "error";
+  /** Loads the calendars and the shown range's events; opens on today the first time. */
+  openCalendar: () => Promise<void>;
+  loadEvents: () => Promise<void>;
+  setCalendarMode: (mode: CalendarMode) => void;
+  /** One period later (1) or earlier (-1). */
+  stepCalendar: (by: 1 | -1) => void;
+  calendarToday: () => void;
+  /** Moves the range to the one holding `day`, in the same mode. */
+  showDay: (day: Day) => void;
+  setCalendarShown: (calendarId: number, shown: boolean) => Promise<void>;
+  selectEvent: (id: number | null) => void;
+}
+
+/** Answers to an older request are dropped when a newer one was made meanwhile. */
+let loads = 0;
+/** Listing the calendars failed: the events arriving later do not hide it. */
+let listFailed = false;
+
+export const createCalendar: Slice<CalendarSlice> = (set, get) => {
+  const moveTo = (calendarAnchor: Day, calendarMode = get().calendarMode) => {
+    set({ calendarAnchor, calendarMode, selectedEvent: null });
+    void get().loadEvents();
+  };
+  return {
+    calendarMode: "month",
+    calendarAnchor: null,
+    calendars: [],
+    calendarEvents: [],
+    selectedEvent: null,
+    calendarStatus: "idle",
+
+    openCalendar: async () => {
+      if (get().calendarAnchor === null) set({ calendarAnchor: currentDay() });
+      listFailed = false;
+      const list = backend.listCalendars().then((calendars) => set({ calendars }), () => ((listFailed = true), set({ calendarStatus: "error" })));
+      await Promise.all([list, get().loadEvents()]);
+    },
+
+    loadEvents: async () => {
+      const anchor = get().calendarAnchor ?? currentDay();
+      const { fromUtc, toUtc } = rangeWindow(calendarRange(get().calendarMode, anchor).days, calendarZone());
+      const load = ++loads;
+      set({ calendarStatus: listFailed ? "error" : "loading" });
+      try {
+        const calendarEvents = await backend.listEvents(fromUtc, toUtc);
+        if (load === loads) set({ calendarEvents, calendarStatus: listFailed ? "error" : "ready" });
+      } catch (e) {
+        console.error("list_events", errorText(e));
+        if (load === loads) set({ calendarStatus: "error" });
+      }
+    },
+
+    setCalendarMode: (mode) => moveTo(get().calendarAnchor ?? currentDay(), mode),
+    stepCalendar: (by) => moveTo(stepped(get().calendarMode, get().calendarAnchor ?? currentDay(), by)),
+    calendarToday: () => moveTo(currentDay()),
+    showDay: (day) => moveTo(day),
+
+    setCalendarShown: async (calendarId, shown) => {
+      const flip = (to: boolean) => set((s) => ({ calendars: s.calendars.map((c) => (c.id === calendarId ? { ...c, shown: to } : c)) }));
+      flip(shown);
+      try {
+        await backend.setCalendarShown(calendarId, shown);
+        await get().loadEvents();
+      } catch (e) {
+        flip(!shown);
+        get().showToast(errorText(e));
+      }
+    },
+
+    selectEvent: (selectedEvent) => set({ selectedEvent }),
+  };
+};

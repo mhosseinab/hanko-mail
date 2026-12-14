@@ -1,0 +1,70 @@
+// The calendar slice on the sample backend: moving the range, and the shown flags.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { backend } from "../backend";
+import { calendarRange, createAppStore } from "./index";
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("calendar slice", () => {
+  it("steps a month to the same day, or the month's last when it is shorter", () => {
+    const store = createAppStore();
+    store.setState({ calendarAnchor: "2027-01-31", calendarMode: "month" });
+    store.getState().stepCalendar(1);
+    expect(store.getState().calendarAnchor).toBe("2027-02-28");
+    store.getState().stepCalendar(-1);
+    expect(store.getState().calendarAnchor).toBe("2027-01-28");
+    store.setState({ calendarAnchor: "2026-12-10" });
+    store.getState().stepCalendar(1);
+    expect(store.getState().calendarAnchor).toBe("2027-01-10");
+  });
+
+  it("steps a day, a week and the agenda's 30 days", () => {
+    const store = createAppStore();
+    for (const [mode, next] of [["day", "2026-12-11"], ["week", "2026-12-17"], ["agenda", "2027-01-09"]] as const) {
+      store.setState({ calendarAnchor: "2026-12-10" });
+      store.getState().setCalendarMode(mode);
+      store.getState().stepCalendar(1);
+      expect(store.getState().calendarAnchor).toBe(next);
+    }
+  });
+
+  it("covers whole weeks in month view and 30 days in agenda", () => {
+    expect(calendarRange("month", "2026-12-10", "en-GB").days).toHaveLength(35);
+    expect(calendarRange("month", "2026-12-10", "en-GB").days[0]).toBe("2026-11-30");
+    expect(calendarRange("week", "2026-12-10", "en-GB").days).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+    expect(calendarRange("agenda", "2026-12-10", "en-GB").days).toHaveLength(30);
+  });
+
+  it("hiding a calendar tells the backend and lists the events again", async () => {
+    const shown = vi.spyOn(backend, "setCalendarShown");
+    const list = vi.spyOn(backend, "listEvents");
+    const store = createAppStore();
+    await store.getState().openCalendar();
+    const before = list.mock.calls.length;
+    await store.getState().setCalendarShown(2, false);
+    expect(shown).toHaveBeenCalledWith(2, false);
+    expect(store.getState().calendars.find((c) => c.id === 2)?.shown).toBe(false);
+    expect(list.mock.calls.length).toBe(before + 1);
+    await store.getState().setCalendarShown(2, true);
+  });
+
+  it("a failed change is undone and said", async () => {
+    vi.spyOn(backend, "setCalendarShown").mockRejectedValue("The calendar could not be changed.");
+    const store = createAppStore();
+    await store.getState().openCalendar();
+    await store.getState().setCalendarShown(1, false);
+    expect(store.getState().calendars.find((c) => c.id === 1)?.shown).toBe(true);
+    expect(store.getState().toast?.text).toBe("The calendar could not be changed.");
+  });
+
+  it("a failed list of calendars stays an error when the events arrive later", async () => {
+    vi.spyOn(backend, "listCalendars").mockRejectedValue("The calendars could not be listed.");
+    vi.spyOn(backend, "listEvents").mockImplementation(() => new Promise((done) => setTimeout(() => done([]), 20)));
+    const store = createAppStore();
+    await store.getState().openCalendar();
+    expect(store.getState().calendarStatus).toBe("error");
+    store.getState().stepCalendar(1);
+    await new Promise((done) => setTimeout(done, 40));
+    expect(store.getState().calendarStatus).toBe("error");
+  });
+});
