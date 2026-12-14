@@ -59,3 +59,4 @@
 - 2026-12-14: S12B R-31 blocked on S10's draft() helper literals → R-32, then R-32's reminder struct broke calendarWrites.test.ts:13 → R-33 (Reminder enum, "none" | number | null). Fixes cc8fd3f, e076e3f.
 - 2026-12-14: S16 round-1 fixes 5518e0a (3 MEDIUM, focus LOW, R-30); round 2 dispatched.
 - 2026-12-14: S12B round 2 PASS_WITH_ISSUES (1 MEDIUM from the fix: substring link check → S13B, R-34; 3 LOW). Merged d750793 (cargo lib 501; check ok; build 0). Record: steps/S12B.md. DISPATCH S13B (S14B follows, in order).
+- 2026-12-14: S16 round 2 PASS_WITH_ISSUES (LOW only). Merged c36c916 (cargo lib 501; check ok; build 0). Record: steps/S16.md. DISPATCH S17 beside S13B.
