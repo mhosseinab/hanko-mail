@@ -24,3 +24,4 @@
 - 2026-12-14: S3 round 1 PASS_WITH_ISSUES (MEDIUM dates.ts:86 skipped wall time goes backward west of UTC — LA 02:30 → 01:30 PST, Santiago midnight). Fixer dispatched with 4 cheap LOWs; LOW tests/ui/summary.ts project name → carried to S5.
 - 2026-12-14: S3 round 2 CHANGES_REQUESTED (MEDIUM layout.ts:41, introduced by the fix). Merged a94ff70 under the loop contract; MEDIUM carried to S7 (R-17). Record: steps/S3.md.
 - 2026-12-14: P3 expansion done (planner); adviser APPROVE_WITH_AMENDMENTS (9 amendments) → R-10..R-16. Steps-doc edit dispatched. DISPATCH S5 (worker 1).
+- 2026-12-14: steps doc expanded (3e8b239; 14 provider steps S11–S19 with S11B–S15B); identity match fixed to address-or-username; progress rows added. DISPATCH S11 (worker 1) beside S5.
