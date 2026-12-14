@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 7 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 138 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8, S14B 15, S15B 6) · Open MEDIUM: 1 (S15B → S18)
+Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 8 / 8 · Unapplied deploy deltas: 4 / 3 (R-18: collected for the end) · Deferred LOW: 140 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8, S14B 15, S15B 6, S18 2) · Open MEDIUM: 0
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -83,18 +83,15 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 7 / 8 · 
 | S15B | Writes go to the provider, then the cache | passed | 2 | `51ba2e7` | [S15B](progress/calendar/steps/S15B.md) | S14B MEDIUM closed; R-40; 1 MEDIUM → S18 (R-41); 6 LOW deferred |
 | S16 | Interface for connecting, status, live updates | passed | 2 | `c36c916` | [S16](progress/calendar/steps/S16.md) | 8 LOW deferred; R-30 applied |
 | S17 | Desktop reminders | passed | 2 | `4db4635` | [S17](progress/calendar/steps/S17.md) | R-36; 8 LOW deferred |
-| S18 | Privacy pages, site, setup docs | in_progress | 0 | — | — | wording go: adviser (R-1) |
+| S18 | Privacy pages, site, setup docs | passed | 1 | `15470db` | [S18](progress/calendar/steps/S18.md) | wording GO (adviser, R-1); R-41 closed; R-42; 2 LOW deferred |
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- **S18** — worker running; first fixes S15B's test (R-41).
+- **S19** — the human's live checklist; checkpoint review/calendar-3 first (8 / 8).
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
 - From S3 → later UI steps: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
-- From S15B → S18: R-41 — the R-40 UI test edits "Gym".
-- From S17 → S18: reword the notify_details label; it now also hides event titles.
-- From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → later UI steps: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
 
