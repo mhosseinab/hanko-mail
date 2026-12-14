@@ -13,8 +13,8 @@ Workers never edit this file; they report, and the driver writes.
 
 - Source script: `calendar-implementation-steps.md` (S0..S19, read-only). Plan:
   `calendar-plan.md`. Driver: `calendar-orchestrator-prompt.md`.
-- Integration branch: `calendar/main`, created at SETUP. Initial commit: — (set when the four
-  docs are committed).
+- Integration branch: `calendar/main`, created at SETUP from `eb1490a` (the PR #4 branch, which
+  contains origin/main 553fb0a). Initial commit: `9328870`.
 - Step records: `docs/progress/calendar/steps/` · Log: `docs/progress/calendar/log.md` ·
   Rulings: `docs/progress/calendar/rulings.md`.
 - Review routing: see the orchestrator prompt, SETUP step 2. It is confirmed at SETUP.
@@ -43,7 +43,11 @@ Workers never edit this file; they report, and the driver writes.
 - **Never:** push to main, force-push, release, or edit `CHANGELOG.md`.
 - **Window cap.** Pause at unapplied deploy deltas ≥ 3, or ≥ 8 steps since the last
   `review/calendar-<n>` tag.
-- **Approval scope in force:** none yet. Set at SETUP from the human's words.
+- **Approval scope in force (2026-12-14, the human):** "start implementing, keep picking up steps
+  until all done without interruption; take decisions based on your recommendations unless
+  extremely mission critical or costs money; use the adviser for hard decisions; do the paperwork;
+  never push until all done." Local commits on calendar branches are covered. Pushing is not,
+  until every step is done. See ruling R-1 for the gates this replaces.
 
 ## ⚠️ Deferred verification gate (before S19)
 - S11: live Google and Microsoft calendar consent, after the manual console deltas are applied.
