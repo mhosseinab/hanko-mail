@@ -252,6 +252,7 @@ pub fn run() {
             commands::calendar::connect_calendar,
             commands::calendar::disconnect_calendar,
             commands::calendar::calendar_status,
+            commands::calendar::refresh_calendars,
             commands::actions::block_sender,
             commands::folders::mark_folder_read,
             commands::compose::save_draft,

@@ -1,7 +1,5 @@
 //! What every calendar provider shares: the HTTP client, capped reads, the window of instances
 //! kept, colours, the result of a listing and the "reconnect" error.
-// The calendar task (S15) is the caller; until it lands only the tests use these.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use std::time::Duration;
 

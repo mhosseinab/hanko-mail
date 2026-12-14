@@ -3,7 +3,7 @@
 
 use tauri::{AppHandle, State};
 
-use crate::calendar::{connect, Runtime};
+use crate::calendar::{connect, task, Runtime};
 use crate::db;
 use crate::error::{Error, Result};
 use crate::model::{CalendarAccount, CalendarEvent, CalendarInfo};
@@ -42,12 +42,15 @@ pub async fn connect_calendar(
     request_id: String,
 ) -> Result<CalendarAccount> {
     use tauri_plugin_opener::OpenerExt;
+    let handle = app.clone();
     let open = move |url: String| {
         app.opener()
             .open_url(url, None::<&str>)
             .map_err(|e| Error(format!("Could not open the browser: {e}")))
     };
-    connect::connect(&state, &runtime, account_id, server, request_id, &open).await
+    let account = connect::connect(&state, &runtime, account_id, server, request_id, &open).await?;
+    task::spawn(&handle, account_id);
+    Ok(account)
 }
 
 /// Switch Calendar off for an account. Its mail and its sign-in stay.
@@ -56,7 +59,17 @@ pub fn disconnect_calendar(state: State<'_, AppState>, runtime: State<'_, Runtim
     connect::disconnect(&state, &runtime, account_id)
 }
 
-/// The accounts with Calendar switched on.
+/// Refresh one account's calendars now, or every account's. How it went comes as
+/// `calendar-status`.
+#[tauri::command]
+pub fn refresh_calendars(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, account_id: Option<i64>) {
+    for missing in task::without_task(&state, &runtime, account_id) {
+        task::spawn(&app, missing);
+    }
+    runtime.wake(account_id);
+}
+
+/// The accounts with Calendar switched on, with their stored status.
 #[tauri::command]
 pub fn calendar_status(state: State<'_, AppState>) -> Result<Vec<CalendarAccount>> {
     db::calendar_accounts(&state.conn())

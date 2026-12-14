@@ -1,3 +1,5 @@
+calendar-changed
+calendar-status
 mail-changed
 outbox-changed
 send-failed

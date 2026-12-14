@@ -72,7 +72,7 @@ pub(crate) async fn connect(
 
 /// The mail server whose sign-in the calendar server gets. An account without one has nothing
 /// to offer it.
-fn mail_server(settings: &AccountSettings) -> Result<&ServerSettings> {
+pub(crate) fn mail_server(settings: &AccountSettings) -> Result<&ServerSettings> {
     settings.imap.as_ref().or(settings.pop3.as_ref()).ok_or(Error(CALENDAR_NEEDS_CALDAV.into()))
 }
 
@@ -86,8 +86,7 @@ pub(crate) async fn connect_caldav(
     typed: Option<&str>,
     password: String,
 ) -> Result<CalendarAccount> {
-    let user = Some(mail.username.trim()).filter(|u| !u.is_empty()).unwrap_or(address);
-    let login = caldav::Login { user: user.to_string(), password };
+    let login = caldav_login(address, mail, password);
     let dav = caldav::discover(address, typed, login, Some(mail)).await?;
     dav.calendars().await?;
     let _saving = state.credentials.lock().await;
@@ -97,6 +96,12 @@ pub(crate) async fn connect_caldav(
     db::enable_calendar(&state.conn(), account_id, CalendarSource::Caldav, Some(dav.home()))?;
     db::calendar_account(&state.conn(), account_id)?
         .ok_or(Error("This account was removed.".into()))
+}
+
+/// The calendar server's sign-in: the mail username, or the address when there is none.
+pub(crate) fn caldav_login(address: &str, mail: &ServerSettings, password: String) -> caldav::Login {
+    let user = Some(mail.username.trim()).filter(|u| !u.is_empty()).unwrap_or(address);
+    caldav::Login { user: user.to_string(), password }
 }
 
 /// The browser half: open the consent page, wait for the code and trade it, refused unless the
@@ -181,7 +186,10 @@ fn same_account(state: &AppState, account_id: i64, address: &str, provider: Opti
 /// Nothing is revoked: mail uses the same grant.
 pub(crate) fn disconnect(state: &AppState, runtime: &Runtime, account_id: i64) -> Result<()> {
     runtime.tokens.lock().unwrap().remove(&account_id);
-    db::disable_calendar(&mut state.conn(), account_id)
+    db::disable_calendar(&mut state.conn(), account_id)?;
+    // Its task finds Calendar off and ends.
+    runtime.wake(Some(account_id));
+    Ok(())
 }
 
 #[cfg(test)]

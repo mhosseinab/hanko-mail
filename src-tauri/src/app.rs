@@ -281,6 +281,11 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
     for account in accounts {
         spawn_account(app.handle().clone(), account.id);
     }
+    // Calendar: a task per account that has it switched on.
+    let calendars = db::calendar_accounts(&app.state::<AppState>().conn()).unwrap_or_default();
+    for calendar in calendars {
+        crate::calendar::task::spawn(app.handle(), calendar.account_id);
+    }
 }
 
 #[cfg(test)]

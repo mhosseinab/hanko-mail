@@ -1,7 +1,5 @@
 //! Google Calendar API v3: the account's calendars and the instances in the window (read).
 //! Every function takes the API's base address; the app passes `API`, the tests a stand-in.
-// The calendar task (S15) is the caller; until it lands only the tests use these.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use reqwest::{StatusCode, Url};
 use serde_json::Value;

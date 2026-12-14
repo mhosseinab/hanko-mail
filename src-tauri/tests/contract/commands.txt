@@ -51,6 +51,7 @@ open_link
 open_picked_file
 pick_attachments
 pop3_settings
+refresh_calendars
 remove_account
 rename_account
 rename_label

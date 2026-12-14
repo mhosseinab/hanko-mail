@@ -5,7 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::model::Progress;
+use crate::model::{CalendarAccount, Progress};
 use crate::state::AppState;
 use crate::{db, sync, updates};
 
@@ -46,6 +46,16 @@ impl Events {
 
     pub fn sent_copy_failed(&self, failed: SendFailed) {
         let _ = self.0.emit("sent-copy-failed", failed);
+    }
+
+    /// The account's calendars or their instances changed.
+    pub fn calendar_changed(&self, account_id: i64) {
+        let _ = self.0.emit("calendar-changed", account_id);
+    }
+
+    /// How the account's calendars last synced, after every refresh.
+    pub fn calendar_status(&self, account: &CalendarAccount) {
+        let _ = self.0.emit("calendar-status", account);
     }
 
     pub fn update_available(&self, found: &Option<updates::Available>) {

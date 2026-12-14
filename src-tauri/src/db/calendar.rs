@@ -112,6 +112,44 @@ pub fn calendars(conn: &Connection) -> Result<Vec<CalendarInfo>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// An account's calendars as stored, hidden ones too: id, the provider's id and the change
+/// marker of the last listing.
+pub fn account_calendars(conn: &Connection, account_id: i64) -> Result<Vec<(i64, String, Option<String>)>> {
+    let mut stmt = conn.prepare("SELECT id, remote_id, change_marker FROM calendars WHERE account_id = ?1 ORDER BY id")?;
+    let rows = stmt.query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether `calendar_id` is still the account's calendar `remote_id`: ids are reused once a
+/// calendar is removed.
+pub fn calendar_of(conn: &Connection, calendar_id: i64, account_id: i64, remote_id: &str) -> Result<bool> {
+    Ok(conn
+        .query_row(
+            "SELECT 1 FROM calendars WHERE id = ?1 AND account_id = ?2 AND remote_id = ?3",
+            params![calendar_id, account_id, remote_id],
+            |_| Ok(()),
+        )
+        .optional()?
+        .is_some())
+}
+
+/// Keep the marker the provider gave with a calendar's listing; none makes the next refresh
+/// read the calendar in full.
+pub fn set_change_marker(conn: &Connection, calendar_id: i64, marker: Option<&str>) -> Result<()> {
+    conn.execute("UPDATE calendars SET change_marker = ?2 WHERE id = ?1", params![calendar_id, marker])?;
+    Ok(())
+}
+
+/// Remove the account's instances that ended before `from_utc` (a UTC midnight): timed ones by
+/// their end, all-day ones by their exclusive end date. Returns how many went.
+pub fn prune_before(conn: &Connection, account_id: i64, from_utc: i64) -> Result<usize> {
+    Ok(conn.execute(
+        "DELETE FROM events AS e WHERE e.calendar_id IN (SELECT id FROM calendars WHERE account_id = ?1)
+         AND ((e.end_utc <= ?2 AND e.start_utc < ?2) OR e.end_date <= date(?2, 'unixepoch'))",
+        params![account_id, from_utc],
+    )?)
+}
+
 pub fn set_shown(conn: &Connection, calendar_id: i64, shown: bool) -> Result<()> {
     conn.execute("UPDATE calendars SET shown = ?2 WHERE id = ?1", params![calendar_id, shown])?;
     Ok(())

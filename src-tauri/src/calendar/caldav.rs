@@ -4,8 +4,6 @@
 //! The password goes only over a connection whose certificate was accepted (the mail check in
 //! certificate.rs), and only to a server the user typed, to the address's own domain or a
 //! subdomain of it, or to this computer. Redirects and hrefs never leave the server's origin.
-// The calendar task (S15) is the caller; until it lands only the tests use these.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use std::time::Duration;
 

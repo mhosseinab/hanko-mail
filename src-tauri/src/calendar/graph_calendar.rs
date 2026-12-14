@@ -1,8 +1,6 @@
 //! Microsoft Graph calendars: the account's calendars and the instances in the window (read).
 //! Every function takes Graph's `/me` address; the app passes `ME`, the tests a stand-in.
 //! The access token is the calendar's own (`sessions::calendar_secret`), never the mail one.
-// The calendar task (S15) is the caller; until it lands only the tests use these.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use std::collections::HashSet;
 

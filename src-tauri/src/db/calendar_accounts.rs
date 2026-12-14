@@ -73,6 +73,24 @@ pub fn calendar_account(conn: &Connection, account_id: i64) -> Result<Option<Cal
         .optional()?)
 }
 
+/// How the account's calendars last synced: `synced` (Unix seconds) when the round worked,
+/// otherwise the time before stays; `error` for a failure or a notice; `reconnect` when only
+/// connecting again helps.
+pub fn set_calendar_sync(
+    conn: &Connection,
+    account_id: i64,
+    synced: Option<i64>,
+    error: Option<&str>,
+    reconnect: bool,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE calendar_accounts SET last_synced = coalesce(?2, last_synced), error = ?3, reconnect = ?4
+         WHERE account_id = ?1",
+        params![account_id, synced, error, reconnect],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

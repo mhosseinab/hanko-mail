@@ -33,10 +33,12 @@ pub use ai::{
     set_contact_notes,
 };
 pub use calendar::{
-    calendars, event, events_between, replace_window, set_shown, upsert_calendars, CalendarRow,
-    EventRow,
+    account_calendars, calendar_of, calendars, event, events_between, prune_before, replace_window,
+    set_change_marker, set_shown, upsert_calendars, CalendarRow, EventRow,
 };
-pub use calendar_accounts::{calendar_account, calendar_accounts, disable_calendar, enable_calendar};
+pub use calendar_accounts::{
+    calendar_account, calendar_accounts, disable_calendar, enable_calendar, set_calendar_sync,
+};
 pub use categories::{
     carrying_category, categories_of, message_header, reconcile_categories, server_categories,
     GMAIL_LABELS, GRAPH_CATEGORIES,
