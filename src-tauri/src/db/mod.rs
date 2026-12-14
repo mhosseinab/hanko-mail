@@ -33,7 +33,7 @@ pub use ai::{
     set_contact_notes,
 };
 pub use calendar::{
-    account_calendars, calendar_of, calendars, event, events_between, prune_before, replace_window,
+    account_calendars, calendar_of, calendars, event, events_between, prune_before, replace_window, respond,
     set_change_marker, set_shown, upsert_calendars, CalendarRow, EventRow,
 };
 pub use calendar_accounts::{

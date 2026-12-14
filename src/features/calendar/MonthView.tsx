@@ -8,6 +8,7 @@ import { MonthCell, MonthFrame, MonthWeek } from "../../patterns/MonthCell";
 import { Banner } from "../../ui/Banner";
 import { DateBadge } from "../../ui/DateBadge";
 import type { CalendarEvent } from "../../types";
+import { EventPopover } from "./EventPopover";
 import { UpNext } from "./UpNext";
 
 /** The computer's time zone, which the views are drawn in. */
@@ -23,8 +24,8 @@ const FIRST_LINES = 4;
 const linesFor = (height: number) => Math.max(1, Math.floor((height - CELL_TOP) / LINE));
 
 /** The month (frame 32): "Up next" over a grid of 5 or 6 weeks. A click on a day, its date or
- * "+N more" opens it in day view; a click on an event selects it. The arrow keys move between the
- * dates and Enter opens one. */
+ * "+N more" opens it in day view; a click on an event selects it and shows its details beside it.
+ * The arrow keys move between the dates and Enter opens one. */
 export function MonthView({ anchor }: { anchor: Day }) {
   const events = useApp((s) => s.calendarEvents);
   const calendars = useApp((s) => s.calendars);
@@ -126,6 +127,7 @@ export function MonthView({ anchor }: { anchor: Day }) {
           })}
         </MonthFrame>
       </div>
+      <EventPopover view="Month" />
     </div>
   );
 }

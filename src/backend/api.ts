@@ -11,8 +11,6 @@ import type {
   AiStatus,
   ContactNotes,
   AiRemembered,
-  CalendarEvent,
-  CalendarInfo,
   SearchPlan,
   Contact,
   Flags,
@@ -34,8 +32,10 @@ import type {
   Provider,
 } from "../types";
 import type { AppInfo, ListSort, ListSortBy, Pop3Settings, ServerCertificate, ServerSettings, UpdateAvailable } from "./generated";
+import type { CalendarApi } from "./calendarApi";
 
 export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
+export type { CalendarApi, Rsvp } from "./calendarApi";
 /** Narrows a list: unread, flagged, sent to me, or with files. */
 export type ListOnly = "unread" | "flagged" | "to_me" | "files";
 
@@ -232,14 +232,6 @@ export interface SystemApi {
   onOutboxChanged(listener: (id: number) => void): Unsubscribe;
   /** A message went out, but its copy could not be saved in the Sent folder. */
   onSentCopyFailed(listener: (failure: SendFailed) => void): Unsubscribe;
-}
-
-/** Calendars and their events, as kept on this computer. */
-export interface CalendarApi {
-  listCalendars(): Promise<CalendarInfo[]>;
-  /** Events of shown calendars overlapping [fromUtc, toUtc), by start; all-day ones come widened by a day on each side. */
-  listEvents(fromUtc: number, toUtc: number): Promise<CalendarEvent[]>;
-  setCalendarShown(calendarId: number, shown: boolean): Promise<void>;
 }
 
 /** Everything the interface asks of the mail engine. */

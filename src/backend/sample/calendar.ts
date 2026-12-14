@@ -4,12 +4,13 @@
 //
 // listEvents answers as the engine does (db/calendar.rs, events_between): only shown calendars,
 // timed events overlapping [fromUtc, toUtc), all-day events matched by their dates with the range's
-// UTC dates widened by a day on each side, without attendees. All-day endDate is exclusive. The
-// interface keeps only the local days it shows.
+// UTC dates widened by a day on each side, without attendees or descriptions. All-day endDate is exclusive. The
+// interface keeps only the local days it shows. getEvent gives one event with its guests; an answer
+// to an invitation changes the event here, as the engine changes its cache.
 import type { Backend, CalendarApi } from "../index";
 import type { Attendee, CalendarEvent, CalendarInfo } from "../../types";
 import { at, SAMPLE_NOW } from "./clock";
-import { PERSONAL, WORK } from "./data";
+import { accounts, PERSONAL, WORK } from "./data";
 
 const calendars: CalendarInfo[] = [
   { id: 1, accountId: PERSONAL, name: "Personal", color: 0, readOnly: false, shown: true, canInvite: true },
@@ -56,7 +57,13 @@ const guest = (name: string, address: string, response: Attendee["response"], or
 const events: CalendarEvent[] = [
   standup(3),
   timed(MINE, "Lunch with Priya", 3, 12, 30, 45),
-  timed(WORK_CAL, "Design review", 3, 14, 0, 60, work),
+  // Frame 35's selected event: a weekly review with four guests, the call link and its notes.
+  timed(WORK_CAL, "Design review", 3, 14, 0, 60, {
+    organizer: "nina.park@northstar.example", seriesId: "design-review", myResponse: "accepted", videoUrl: "https://meet.example.com/design-review",
+    description: "Agenda:\n1. Calendar panel\n2. Settings polish\n\nBring your open questions.",
+    attendees: [guest("Nina Park", "nina.park@northstar.example", "accepted", true), guest("Theo Grant", "theo.grant@northstar.example", "accepted"),
+      guest("Alex Morgan", "alex@northstar.example", "accepted"), guest("Sam Okafor", "sam.okafor@northstar.example", "needs-action")],
+  }),
   timed(WORK_CAL, "Focus: Q1 plan", 3, 16, 0, 30, { ...work, busy: false }),
   timed(MINE, "Gym", 3, 18, 30, 60),
   allDay(HOLIDAYS, "Lantern Day", 2, 1, { organizer: "" }),
@@ -107,10 +114,25 @@ export const calendar: Pick<Backend, keyof CalendarApi> = {
     return events
       .filter((e) => shown.has(e.calendarId) && overlaps(e, fromUtc, toUtc))
       .sort((a, b) => sortKey(a) - sortKey(b) || Number(a.startUtc !== null) - Number(b.startUtc !== null) || a.id - b.id)
-      .map((e) => ({ ...e, attendees: [] }));
+      .map((e) => ({ ...e, description: "", attendees: [] }));
   },
   setCalendarShown: async (calendarId, shown) => {
     const found = calendars.find((c) => c.id === calendarId);
     if (found) found.shown = shown;
+  },
+  getEvent: async (eventId) => {
+    const found = events.find((e) => e.id === eventId);
+    if (!found) throw new Error("This event is no longer in the calendar.");
+    return { ...found, attendees: found.attendees.map((a) => ({ ...a })) };
+  },
+  respondToEvent: async (eventId, response) => {
+    const found = events.find((e) => e.id === eventId);
+    const cal = calendars.find((c) => c.id === found?.calendarId);
+    if (!found || !cal) throw new Error("This event is no longer in the calendar.");
+    if (cal.readOnly) throw new Error("This calendar is read-only.");
+    if (found.myResponse === null) throw new Error("You are not a guest of this event.");
+    const me = accounts.find((a) => a.id === cal.accountId)?.address.toLowerCase();
+    found.myResponse = response;
+    found.attendees = found.attendees.map((a) => (a.address.toLowerCase() === me ? { ...a, response } : a));
   },
 };

@@ -1,18 +1,21 @@
 // The calendar: the days shown and how (day, week, month or agenda), the calendars with their shown
 // flags, the events of those days, the selected event and how loading went. Date maths comes from
 // src/lib/calendar; the data from CalendarApi. Nothing here is saved in the settings.
-import { backend, errorText } from "../backend";
+import { backend, errorText, type Rsvp } from "../backend";
 import { addDays, firstDayOfWeek, monthWeeks, rangeWindow, today, weekDays, type Day } from "../lib/calendar/dates";
 import { dayLabel, rangeLabel } from "../lib/calendar/format";
-import type { CalendarEvent, CalendarInfo } from "../types";
+import type { CalendarEvent, CalendarInfo, MessageSummary } from "../types";
 import type { Slice } from "./types";
 
 export type CalendarMode = "day" | "week" | "month" | "agenda";
+export type { Rsvp };
 /** Agenda lists this many days from its first one. */
 const AGENDA_DAYS = 30;
 /** "Up next" shows this many events, looked for this many days ahead. */
 const UP_NEXT = 4;
 const UP_NEXT_DAYS = 60;
+/** Related mail: from the organizer, naming the event in its subject, in the last this many days. */
+const RELATED_DAYS = 30;
 
 /** The computer's time zone and language, which the views are drawn in. */
 const calendarZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -66,6 +69,10 @@ export interface CalendarSlice {
   /** The events of the shown range, from the shown calendars. */
   calendarEvents: CalendarEvent[];
   selectedEvent: number | null;
+  /** The selected event with its guests; null until it has arrived. */
+  eventDetails: CalendarEvent | null;
+  /** Mail about the selected event: from its organizer, with its title in the subject, newest first. */
+  relatedMail: MessageSummary[];
   calendarStatus: "idle" | "loading" | "ready" | "error";
   /** The next timed events that start from now, whatever range is shown. */
   upNext: CalendarEvent[];
@@ -84,7 +91,10 @@ export interface CalendarSlice {
   setCalendarShown: (calendarId: number, shown: boolean) => Promise<void>;
   /** The agenda's "Load more": 30 days more after the last one listed. */
   loadMoreAgenda: () => Promise<void>;
+  /** Selects an event (null: none) and loads its details and related mail. */
   selectEvent: (id: number | null) => void;
+  /** Answers the selected event's invitation; the details and the views follow. */
+  respondToEvent: (response: Rsvp) => Promise<void>;
 }
 
 /** Answers to an older request are dropped when a newer one was made meanwhile. */
@@ -94,9 +104,23 @@ let upNextLoads = 0;
 /** Listing the calendars failed: the events arriving later do not hide it. */
 let listFailed = false;
 
+/** Mail from the organizer, in the event's account, from the last 30 days, whose subject holds the
+ * title, outside Junk and Trash. The title is searched as plain words: its colons and quotes are
+ * dropped, so "in:trash" or "from:" in it are text, not search operators. */
+async function relatedMail(e: CalendarEvent, accountId: number | null): Promise<MessageSummary[]> {
+  const title = e.title.trim().toLowerCase();
+  const from = e.organizer.toLowerCase();
+  const words = e.title.replace(/[:"]/g, " ").trim();
+  if (!title || !from || !words) return [];
+  const after = Math.floor(Date.now() / 1000) - RELATED_DAYS * 86400;
+  const [found, folders] = await Promise.all([backend.search(words, { accountId, hasAttachment: false, date: "custom", after, before: null }), backend.listFolders()]);
+  const away = new Set(folders.filter((f) => f.role === "junk" || f.role === "trash").map((f) => f.id));
+  return found.filter((m) => !away.has(m.folderId) && m.fromAddress.toLowerCase() === from && m.subject.toLowerCase().includes(title));
+}
+
 export const createCalendar: Slice<CalendarSlice> = (set, get) => {
   const moveTo = (calendarAnchor: Day, calendarMode = get().calendarMode) => {
-    set({ calendarAnchor, calendarMode, agendaDays: AGENDA_DAYS, selectedEvent: null });
+    set({ calendarAnchor, calendarMode, agendaDays: AGENDA_DAYS, selectedEvent: null, eventDetails: null, relatedMail: [] });
     void get().loadEvents();
   };
   return {
@@ -106,6 +130,8 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
     calendars: [],
     calendarEvents: [],
     selectedEvent: null,
+    eventDetails: null,
+    relatedMail: [],
     calendarStatus: "idle",
     upNext: [],
     upNextFailed: false,
@@ -171,6 +197,33 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
       return get().loadEvents();
     },
 
-    selectEvent: (selectedEvent) => set({ selectedEvent }),
+    selectEvent: (selectedEvent) => {
+      set({ selectedEvent, eventDetails: null, relatedMail: [] });
+      if (selectedEvent === null) return;
+      const still = () => get().selectedEvent === selectedEvent;
+      void backend.getEvent(selectedEvent).then(
+        async (eventDetails) => {
+          if (!still()) return;
+          set({ eventDetails });
+          const accountId = get().calendars.find((c) => c.id === eventDetails.calendarId)?.accountId ?? null;
+          const mail = await relatedMail(eventDetails, accountId).catch(() => []);
+          if (still()) set({ relatedMail: mail });
+        },
+        (e) => still() && (set({ selectedEvent: null }), get().showToast(errorText(e))),
+      );
+    },
+
+    respondToEvent: async (response) => {
+      const id = get().selectedEvent;
+      if (id === null) return;
+      try {
+        await backend.respondToEvent(id, response);
+        const eventDetails = await backend.getEvent(id);
+        if (get().selectedEvent === id) set({ eventDetails });
+        void get().loadEvents();
+      } catch (e) {
+        get().showToast(errorText(e));
+      }
+    },
   };
 };

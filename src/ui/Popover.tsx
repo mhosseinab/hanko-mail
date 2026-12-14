@@ -19,6 +19,10 @@ interface PopoverProps {
   children: ReactNode;
 }
 
+/** The open popovers, oldest first: Escape and a click outside reach only the newest one, so a menu
+ * opened from a popover closes alone, and a click in it is not outside the popover beneath. */
+const layers: HTMLElement[] = [];
+
 export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", inline, children }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null);
   // Who had the focus before it opened, read while rendering: a field inside that takes the focus
@@ -57,15 +61,19 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
     // one is open (counted: a popover can open from another).
     const html = document.documentElement;
     html.dataset.overlays = String(Number(html.dataset.overlays ?? 0) + 1);
+    const own = panel.current;
+    if (own) layers.push(own);
+    const newest = () => !own || layers[layers.length - 1] === own;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && newest()) {
         e.stopPropagation();
         onClose();
       }
     };
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose();
+      const above = own ? layers.slice(layers.indexOf(own) + 1) : [];
+      if (!panel.current?.contains(t) && !anchor.current?.contains(t) && !above.some((p) => p.contains(t))) onClose();
     };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("mousedown", onDown, true);
@@ -75,6 +83,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       const left = Number(html.dataset.overlays) - 1;
       if (left > 0) html.dataset.overlays = String(left);
       else delete html.dataset.overlays;
+      if (own && layers.includes(own)) layers.splice(layers.indexOf(own), 1);
       window.removeEventListener("blur", onClose);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("mousedown", onDown, true);

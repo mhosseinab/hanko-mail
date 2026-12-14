@@ -137,6 +137,14 @@ const screens: Record<string, Screen> = {
   // Frames 34 and 35: the sample week, and its Monday in day view.
   "calendar-week": { render: () => (useApp.setState({ view: "calendar", calendarMode: "week" }), mailScreen()) },
   "calendar-day": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-12-07" }), mailScreen()) },
+  // Frame 35 with its panel: Monday's design review selected, its details on the right.
+  "calendar-details": {
+    render: () => (
+      useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-12-07" }),
+      void backend.listEvents(0, 2 ** 31).then((all) => useApp.getState().selectEvent(all.find((e) => e.title === "Design review")?.id ?? null)),
+      mailScreen()
+    ),
+  },
   // The agenda: 30 days from today.
   "calendar-agenda": { render: () => (useApp.setState({ view: "calendar", calendarMode: "agenda" }), mailScreen()) },
   // Day view on the day Berlin's clocks go back (Sunday 25 October 2026), for the repeated hour.

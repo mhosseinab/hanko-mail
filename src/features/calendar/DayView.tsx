@@ -1,6 +1,8 @@
 import type { Day } from "../../lib/calendar/dates";
 import { coveredMinutes, dayEvents, daySegments } from "../../lib/calendar/layout";
+import { useRef } from "react";
 import { useApp } from "../../state";
+import { EventDetails } from "./EventDetails";
 import { TimeGrid } from "./TimeGrid";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -15,11 +17,32 @@ function summary(count: number, busy: number): string {
   return time ? `${plural(count, "event")} · ${time} busy` : plural(count, "event");
 }
 
-/** One day (frame 35): the time grid of `anchor`, with the day's summary in its head. */
+/** One day (frame 35): the time grid of `anchor`, with the day's summary in its head, and the selected
+ * event's details in a panel on the right. Escape or Close there closes it and puts the focus back
+ * on the event it was opened from. */
 export function DayView({ anchor }: { anchor: Day }) {
   const events = useApp((s) => s.calendarEvents);
+  const selected = useApp((s) => s.selectedEvent);
+  // What had the focus when an event was chosen (its block), read while rendering, before the panel takes it.
+  const opener = useRef<HTMLElement | null>(null);
+  const shown = useRef<number | null>(null);
+  if (selected !== shown.current) {
+    if (selected !== null && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
+    shown.current = selected;
+  }
+  const close = () => {
+    useApp.getState().selectEvent(null);
+    opener.current?.focus();
+  };
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const live = events.filter((e) => e.status !== "cancelled");
   const busy = coveredMinutes(daySegments(live, anchor, zone).filter((s) => s.event.busy !== false));
-  return <TimeGrid days={[anchor]} summary={summary(dayEvents(live, anchor, zone).length, busy)} />;
+  return (
+    <div className="flex h-full min-h-0 gap-4">
+      <div className="min-w-0 flex-1">
+        <TimeGrid days={[anchor]} summary={summary(dayEvents(live, anchor, zone).length, busy)} />
+      </div>
+      {selected !== null && <EventDetails onClose={close} />}
+    </div>
+  );
 }

@@ -249,6 +249,8 @@ pub fn run() {
             commands::calendar::list_calendars,
             commands::calendar::list_events,
             commands::calendar::set_calendar_shown,
+            commands::calendar::get_event,
+            commands::calendar::respond_to_event,
             commands::calendar::connect_calendar,
             commands::calendar::disconnect_calendar,
             commands::calendar::calendar_status,

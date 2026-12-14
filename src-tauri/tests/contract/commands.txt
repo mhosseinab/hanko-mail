@@ -25,6 +25,7 @@ delete_messages
 delete_rule
 delete_signature
 disconnect_calendar
+get_event
 get_message
 get_setting
 install_update
@@ -56,6 +57,7 @@ remove_account
 rename_account
 rename_label
 reorder_accounts
+respond_to_event
 retry_account
 save_attachment
 save_draft

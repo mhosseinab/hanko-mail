@@ -33,20 +33,29 @@ export interface Warnings {
   links: number;
 }
 
-export function useWarnings(m: MessageDetail): Warnings {
+/** HTML as mail is cleaned (trackers removed when that is on) and what its links give away: a link
+ * that shows one address and leads to another, or a look-alike name. The reading pane uses it for
+ * a message, the calendar for an event's description. `warn` is false when the warnings are off. */
+export function useCleanHtml(html: string | null) {
   const blockTrackers = useApp((s) => s.settings.block_trackers !== "off");
   const warn = useApp((s) => s.settings.phishing_warnings !== "off");
-  const authServer = useApp((s) => s.accounts.find((a) => a.id === m.accountId)?.authServer);
-  const stored = useApp((s) => s.settings.image_senders);
-  const cleaned = useMemo(() => (m.html ? cleanMail(m.html, blockTrackers) : null), [m.html, blockTrackers]);
-  const confirmed = senderConfirmed(m.auth, authServer);
-  const reasons = warn
+  const cleaned = useMemo(() => (html ? cleanMail(html, blockTrackers) : null), [html, blockTrackers]);
+  const linkReasons = warn
     ? [
-        authProblem(m.auth, authServer),
-        nameProblem(m.fromName, m.fromAddress),
         ...(cleaned?.mismatches ?? []).slice(0, 3).map((l) => `A link shows "${l.shown}" but leads to ${l.goes}.`),
         ...(cleaned?.lookAlikes ?? []).slice(0, 3).map((name) => `A link leads to ${name}, a name that uses look-alike letters from another alphabet.`),
-      ].filter((r): r is string => !!r)
+      ]
+    : [];
+  return { cleaned, linkReasons, warn };
+}
+
+export function useWarnings(m: MessageDetail): Warnings {
+  const authServer = useApp((s) => s.accounts.find((a) => a.id === m.accountId)?.authServer);
+  const stored = useApp((s) => s.settings.image_senders);
+  const { cleaned, linkReasons, warn } = useCleanHtml(m.html);
+  const confirmed = senderConfirmed(m.auth, authServer);
+  const reasons = warn
+    ? [authProblem(m.auth, authServer), nameProblem(m.fromName, m.fromAddress), ...linkReasons].filter((r): r is string => !!r)
     : [];
   const html = cleaned?.html ?? m.html;
   const pixels = cleaned?.pixels ?? 0;

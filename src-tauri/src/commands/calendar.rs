@@ -1,4 +1,5 @@
-//! The commands that read calendars and their events, and choose which calendars are shown.
+//! The commands that read calendars and their events, choose which calendars are shown, and
+//! answer invitations.
 //! What is read and written lives in `db/calendar.rs`.
 
 use tauri::{AppHandle, State};
@@ -6,7 +7,8 @@ use tauri::{AppHandle, State};
 use crate::calendar::{connect, task, Runtime};
 use crate::db;
 use crate::error::{Error, Result};
-use crate::model::{CalendarAccount, CalendarEvent, CalendarInfo};
+use crate::model::{CalendarAccount, CalendarEvent, CalendarInfo, EventResponse};
+use crate::parse;
 use crate::state::AppState;
 
 #[tauri::command]
@@ -15,14 +17,47 @@ pub fn list_calendars(state: State<'_, AppState>) -> Result<Vec<CalendarInfo>> {
 }
 
 /// The instances of shown calendars that overlap [from_utc, to_utc). All-day ones come widened
-/// by a day on each side; the interface keeps the days it shows.
+/// by a day on each side; the interface keeps the days it shows. They come without their
+/// descriptions, which only `get_event` gives, sanitised.
 #[tauri::command]
 pub fn list_events(state: State<'_, AppState>, from_utc: i64, to_utc: i64) -> Result<Vec<CalendarEvent>> {
     events_in(&state, from_utc, to_utc)
 }
 
 fn events_in(state: &AppState, from_utc: i64, to_utc: i64) -> Result<Vec<CalendarEvent>> {
-    db::events_between(&state.conn(), from_utc, to_utc)
+    let mut events = db::events_between(&state.conn(), from_utc, to_utc)?;
+    for event in &mut events {
+        event.description.clear();
+    }
+    Ok(events)
+}
+
+/// One event with its guests, organizer first. An HTML description comes sanitised as mail is;
+/// the interface still blocks its remote images and checks its links.
+#[tauri::command]
+pub fn get_event(state: State<'_, AppState>, event_id: i64) -> Result<CalendarEvent> {
+    event_in(&state, event_id)
+}
+
+fn event_in(state: &AppState, event_id: i64) -> Result<CalendarEvent> {
+    let found = db::event(&state.conn(), event_id)?;
+    let mut event = found.ok_or_else(|| Error("This event is no longer in the calendar.".into()))?;
+    if event.description_is_html {
+        event.description = parse::sanitize_html(&event.description);
+    }
+    Ok(event)
+}
+
+/// Answer an invitation: Yes, Maybe or No. The answer is recorded in the cache, on the event and
+/// on the account's own row among its guests; a read-only calendar is refused. Contract: S15B
+/// sends it to the provider.
+#[tauri::command]
+pub fn respond_to_event(state: State<'_, AppState>, event_id: i64, response: EventResponse) -> Result<()> {
+    respond(&state, event_id, response)
+}
+
+fn respond(state: &AppState, event_id: i64, response: EventResponse) -> Result<()> {
+    db::respond(&mut state.conn(), event_id, response)
 }
 
 /// Show a calendar's events in the views, or hide them.
@@ -81,6 +116,7 @@ mod tests {
 
     use super::*;
     use crate::db::{CalendarRow, EventRow};
+    use crate::model::{Attendee, EventResponse};
 
     /// 2027-02-01 00:00 UTC.
     const FEB: i64 = 1_801_440_000;
@@ -188,5 +224,89 @@ mod tests {
         assert_eq!(listed.iter().map(|a| a.account_id).collect::<Vec<_>>(), vec![1, 3]);
         assert_eq!(listed[1].source, crate::model::CalendarSource::Microsoft);
         assert!(!listed[0].reconnect && listed[0].error.is_none() && listed[0].reminders);
+    }
+
+    /// An account without a `calendar_accounts` row (Calendar never switched on), with one
+    /// invitation from made-up people in a calendar of `read_only`.
+    fn invited(read_only: bool) -> (AppState, i64) {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        conn.execute("INSERT INTO accounts (id, address, kind) VALUES (1, 'Sam@Example.com', 'imap')", []).unwrap();
+        let cal = CalendarRow { remote_id: "c".into(), name: "Home".into(), color: 1, read_only, can_invite: true };
+        let ids = db::upsert_calendars(&mut conn, 1, &[cal]).unwrap();
+        let mut invite = row("invite", FEB);
+        invite.organizer = "kim@example.org".into();
+        invite.my_response = Some(EventResponse::NeedsAction);
+        invite.attendees = vec![
+            Attendee { address: "kim@example.org".into(), name: "Kim".into(), response: EventResponse::Accepted, organizer: true },
+            Attendee { address: "sam@example.com".into(), name: "Sam".into(), response: EventResponse::NeedsAction, organizer: false },
+        ];
+        db::replace_window(&mut conn, ids[0], FEB - DAY, FEB + DAY, &[invite]).unwrap();
+        let state = state(conn);
+        let id = events_in(&state, FEB - DAY, FEB + DAY).unwrap()[0].id;
+        assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty(), "no calendar_accounts row");
+        (state, id)
+    }
+
+    #[test]
+    fn get_event_gives_the_guests_and_a_sanitised_html_description() {
+        let (state, id) = invited(false);
+        let hostile = "<p>Agenda</p><script>alert(1)</script><img src=\"https://pixel.example.net/t.gif\" onerror=\"alert(2)\"><a href=\"javascript:alert(3)\">Open</a>";
+        state.conn().execute("UPDATE events SET description = ?1, description_is_html = 1 WHERE id = ?2", rusqlite::params![hostile, id]).unwrap();
+        let event = event_in(&state, id).unwrap();
+        assert_eq!(event.attendees.len(), 2);
+        assert!(event.attendees[0].organizer);
+        assert!(event.description.contains("<p>Agenda</p>"));
+        for gone in ["<script", "alert(1)", "onerror", "javascript:"] {
+            assert!(!event.description.contains(gone), "{gone} is removed");
+        }
+    }
+
+    #[test]
+    fn get_event_keeps_a_plain_text_description_as_it_is() {
+        let (state, id) = invited(false);
+        let text = "Line one\nLine two <not a tag> & more";
+        state.conn().execute("UPDATE events SET description = ?1 WHERE id = ?2", rusqlite::params![text, id]).unwrap();
+        assert_eq!(event_in(&state, id).unwrap().description, text);
+        assert!(event_in(&state, id + 100).is_err(), "an event no longer cached is an error");
+    }
+
+    #[test]
+    fn respond_without_calendar_connected_records_the_answer_in_the_cache_only() {
+        let (state, id) = invited(false);
+        respond(&state, id, EventResponse::Declined).unwrap();
+        let event = event_in(&state, id).unwrap();
+        assert_eq!(event.my_response, Some(EventResponse::Declined));
+        assert_eq!(event.attendees[1].response, EventResponse::Declined, "the account's own guest row follows");
+        assert_eq!(event.attendees[0].response, EventResponse::Accepted, "other guests stay");
+        assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty(), "nothing is connected by answering");
+        respond(&state, id, EventResponse::Tentative).unwrap();
+        assert_eq!(event_in(&state, id).unwrap().my_response, Some(EventResponse::Tentative));
+    }
+
+    #[test]
+    fn respond_refuses_a_read_only_calendar_an_uninvited_event_and_no_answer() {
+        let (state, id) = invited(true);
+        assert!(respond(&state, id, EventResponse::Accepted).is_err());
+        assert_eq!(event_in(&state, id).unwrap().my_response, Some(EventResponse::NeedsAction));
+
+        let (state, id) = invited(false);
+        assert!(respond(&state, id, EventResponse::NeedsAction).is_err(), "only Yes, Maybe or No");
+        state.conn().execute("UPDATE events SET my_response = NULL WHERE id = ?1", [id]).unwrap();
+        assert!(respond(&state, id, EventResponse::Accepted).is_err(), "not invited");
+        assert!(respond(&state, id + 100, EventResponse::Accepted).is_err(), "not cached");
+    }
+
+    #[test]
+    fn list_events_carries_no_description_so_no_raw_html() {
+        let (state, id) = invited(false);
+        let hostile = "<iframe src=\"https://frame.example.net/\"></iframe><object data=\"x\"></object><form action=\"https://post.example.net/\"></form><meta http-equiv=\"refresh\" content=\"0\">";
+        state.conn().execute("UPDATE events SET description = ?1, description_is_html = 1 WHERE id = ?2", rusqlite::params![hostile, id]).unwrap();
+        let listed = events_in(&state, FEB - DAY, FEB + DAY).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].description, "", "the list leaves the description out");
+        let detail = event_in(&state, id).unwrap();
+        for gone in ["<iframe", "<object", "<form", "<meta"] {
+            assert!(!detail.description.contains(gone), "{gone} is removed from the details too");
+        }
     }
 }

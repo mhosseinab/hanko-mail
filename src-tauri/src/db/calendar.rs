@@ -2,7 +2,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::model::*;
 
 /// A calendar as the provider lists it.
@@ -279,6 +279,41 @@ pub fn event(conn: &Connection, id: i64) -> Result<Option<CalendarEvent>> {
     })?;
     event.attendees = rows.collect::<rusqlite::Result<_>>()?;
     Ok(Some(event))
+}
+
+/// Record the account's answer to an invitation in the cache: the event's own answer and the
+/// account's row among its guests. Refused for a read-only calendar, an event the account was
+/// not invited to, an event no longer cached, and anything but Yes, Maybe or No.
+pub fn respond(conn: &mut Connection, event_id: i64, response: EventResponse) -> Result<()> {
+    if response == EventResponse::NeedsAction {
+        return Err(Error("Answer Yes, Maybe or No.".into()));
+    }
+    let found = conn
+        .query_row(
+            "SELECT c.read_only, e.my_response IS NOT NULL, a.address FROM events e
+             JOIN calendars c ON c.id = e.calendar_id JOIN accounts a ON a.id = c.account_id
+             WHERE e.id = ?1",
+            [event_id],
+            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?, r.get::<_, String>(2)?)),
+        )
+        .optional()?;
+    let Some((read_only, invited, address)) = found else {
+        return Err(Error("This event is no longer in the calendar.".into()));
+    };
+    if read_only {
+        return Err(Error("This calendar is read-only.".into()));
+    }
+    if !invited {
+        return Err(Error("You are not a guest of this event.".into()));
+    }
+    let tx = conn.transaction()?;
+    tx.execute("UPDATE events SET my_response = ?2 WHERE id = ?1", params![event_id, response_text(response)])?;
+    tx.execute(
+        "UPDATE attendees SET response = ?2 WHERE event_id = ?1 AND lower(address) = lower(?3)",
+        params![event_id, response_text(response), address],
+    )?;
+    tx.commit()?;
+    Ok(())
 }
 
 #[cfg(test)]
