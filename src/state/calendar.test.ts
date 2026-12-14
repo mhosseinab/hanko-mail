@@ -140,3 +140,35 @@ describe("calendar slice", () => {
     }
   });
 });
+
+describe("calendar slice: the agenda's Load more", () => {
+  it("adds 30 days to the agenda and lists their events; a move starts again at 30", async () => {
+    const list = vi.spyOn(backend, "listEvents");
+    const store = createAppStore();
+    store.setState({ calendarAnchor: "2026-12-10", calendarMode: "agenda" });
+    expect(store.getState().agendaDays).toBe(30);
+    await store.getState().loadMoreAgenda();
+    expect(store.getState().agendaDays).toBe(60);
+    const [from, to] = list.mock.calls[list.mock.calls.length - 1];
+    expect(Math.round((to - from) / 86400)).toBe(60);
+    expect(calendarRange("agenda", "2026-12-10", "en-GB", 60).days).toHaveLength(60);
+    store.getState().stepCalendar(1);
+    expect(store.getState().agendaDays).toBe(30);
+    expect(store.getState().calendarAnchor).toBe("2027-01-09");
+  });
+});
+
+describe("calendar slice: a narrow window", () => {
+  it("lists the agenda's range, steps by 30 days and keeps the chosen mode", async () => {
+    const list = vi.spyOn(backend, "listEvents");
+    const store = createAppStore();
+    store.setState({ calendarAnchor: "2026-12-10", calendarMode: "week", narrow: true });
+    await store.getState().loadEvents();
+    const [from, to] = list.mock.calls[list.mock.calls.length - 1];
+    expect(Math.round((to - from) / 86400)).toBe(30);
+    store.getState().setCalendarMode("month");
+    expect(store.getState().calendarMode).toBe("week");
+    store.getState().stepCalendar(1);
+    expect(store.getState().calendarAnchor).toBe("2027-01-09");
+  });
+});

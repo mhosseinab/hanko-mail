@@ -203,7 +203,7 @@ test("calendar shell: at 600 px the top bar says Calendar and the title is whole
   await page.setViewportSize({ width: 600, height: 800 });
   await page.goto("/?screen=calendar-month&theme=light");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Calendar");
-  await expect(title(page)).toHaveText("December 2026");
+  await expect(title(page)).toHaveText("10 December 2026 – 8 January 2027");
   const whole = await title(page).evaluate((el) => {
     const box = el.getBoundingClientRect();
     const clipped = (n: Element | null): boolean => !!n && n !== document.body && ((n.scrollWidth > n.clientWidth && getComputedStyle(n).overflowX !== "visible") || clipped(n.parentElement));

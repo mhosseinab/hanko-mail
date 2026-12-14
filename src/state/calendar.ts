@@ -28,8 +28,8 @@ function addMonths(day: Day, by: number): Day {
   return addDays(first.toISOString().slice(0, 10), Math.min(d, last) - 1);
 }
 
-/** The days a mode shows around `anchor`, and the toolbar's title for them. */
-export function calendarRange(mode: CalendarMode, anchor: Day, locale = calendarLocale()): { days: Day[]; title: string } {
+/** The days a mode shows around `anchor`, and the toolbar's title for them; the agenda shows `agendaDays`. */
+export function calendarRange(mode: CalendarMode, anchor: Day, locale = calendarLocale(), agendaDays = AGENDA_DAYS): { days: Day[]; title: string } {
   const firstDay = firstDayOfWeek(locale);
   if (mode === "day") return { days: [anchor], title: dayLabel(anchor, locale) };
   if (mode === "week") {
@@ -40,9 +40,13 @@ export function calendarRange(mode: CalendarMode, anchor: Day, locale = calendar
     const title = new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${anchor}T00:00:00Z`));
     return { days: monthWeeks(anchor, firstDay).flat(), title };
   }
-  const days = Array.from({ length: AGENDA_DAYS }, (_, i) => addDays(anchor, i));
-  return { days, title: rangeLabel(days[0], days[AGENDA_DAYS - 1], locale) };
+  const days = Array.from({ length: agendaDays }, (_, i) => addDays(anchor, i));
+  return { days, title: rangeLabel(days[0], days[agendaDays - 1], locale) };
 }
+
+/** The mode the calendar shows: the chosen one, or the agenda in a narrow window, which keeps the
+ * chosen one for when the window is wide again. */
+export const shownCalendarMode = (s: { narrow: boolean; calendarMode: CalendarMode }): CalendarMode => (s.narrow ? "agenda" : s.calendarMode);
 
 /** The anchor one period later (`by` 1) or earlier (-1). */
 function stepped(mode: CalendarMode, anchor: Day, by: 1 | -1): Day {
@@ -51,9 +55,12 @@ function stepped(mode: CalendarMode, anchor: Day, by: 1 | -1): Day {
 }
 
 export interface CalendarSlice {
+  /** The mode chosen; a narrow window shows the agenda whatever it is (shownCalendarMode). */
   calendarMode: CalendarMode;
   /** The day the shown range is built around; null until the calendar first opens on today. */
   calendarAnchor: Day | null;
+  /** How many days the agenda lists from its anchor: 30, and 30 more for each "Load more". */
+  agendaDays: number;
   /** Every calendar of every account, shown or not. */
   calendars: CalendarInfo[];
   /** The events of the shown range, from the shown calendars. */
@@ -75,6 +82,8 @@ export interface CalendarSlice {
   /** Moves the range to the one holding `day`, in the same mode. */
   showDay: (day: Day) => void;
   setCalendarShown: (calendarId: number, shown: boolean) => Promise<void>;
+  /** The agenda's "Load more": 30 days more after the last one listed. */
+  loadMoreAgenda: () => Promise<void>;
   selectEvent: (id: number | null) => void;
 }
 
@@ -87,12 +96,13 @@ let listFailed = false;
 
 export const createCalendar: Slice<CalendarSlice> = (set, get) => {
   const moveTo = (calendarAnchor: Day, calendarMode = get().calendarMode) => {
-    set({ calendarAnchor, calendarMode, selectedEvent: null });
+    set({ calendarAnchor, calendarMode, agendaDays: AGENDA_DAYS, selectedEvent: null });
     void get().loadEvents();
   };
   return {
     calendarMode: "month",
     calendarAnchor: null,
+    agendaDays: AGENDA_DAYS,
     calendars: [],
     calendarEvents: [],
     selectedEvent: null,
@@ -109,7 +119,7 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
 
     loadEvents: async () => {
       const anchor = get().calendarAnchor ?? currentDay();
-      const { fromUtc, toUtc } = rangeWindow(calendarRange(get().calendarMode, anchor).days, calendarZone());
+      const { fromUtc, toUtc } = rangeWindow(calendarRange(shownCalendarMode(get()), anchor, undefined, get().agendaDays).days, calendarZone());
       const load = ++loads;
       set({ calendarStatus: listFailed ? "error" : "loading" });
       try {
@@ -138,8 +148,9 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
       }
     },
 
-    setCalendarMode: (mode) => moveTo(get().calendarAnchor ?? currentDay(), mode),
-    stepCalendar: (by) => moveTo(stepped(get().calendarMode, get().calendarAnchor ?? currentDay(), by)),
+    // A narrow window has no view switch: it shows the agenda only.
+    setCalendarMode: (mode) => void (!get().narrow && moveTo(get().calendarAnchor ?? currentDay(), mode)),
+    stepCalendar: (by) => moveTo(stepped(shownCalendarMode(get()), get().calendarAnchor ?? currentDay(), by)),
     calendarToday: () => moveTo(currentDay()),
     showDay: (day) => moveTo(day),
 
@@ -153,6 +164,11 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
         flip(!shown);
         get().showToast(errorText(e));
       }
+    },
+
+    loadMoreAgenda: () => {
+      set((s) => ({ agendaDays: s.agendaDays + AGENDA_DAYS }));
+      return get().loadEvents();
     },
 
     selectEvent: (selectedEvent) => set({ selectedEvent }),

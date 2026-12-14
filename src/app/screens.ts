@@ -19,7 +19,7 @@ import { whatsNewState, settingsState, rewriteAppliedState, rewriteState, aiRequ
 import { StatesBoard } from "../features/states/StatesBoard";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { setupState } from "./screenSetups";
-import { narrowComposeState, narrowInboxState, narrowReadState } from "./narrowSetups";
+import { narrowCalendarState, narrowComposeState, narrowInboxState, narrowReadState } from "./narrowSetups";
 import { askState as narrowAskState, outboxState as narrowOutboxState, newsletterState as narrowNewsletterState, sourceState as narrowSourceState } from "./screenSetups";
 import { SelectionReview } from "../features/mail-list/SelectionReview";
 import { SearchResults } from "../features/search/SearchResults";
@@ -137,6 +137,8 @@ const screens: Record<string, Screen> = {
   // Frames 34 and 35: the sample week, and its Monday in day view.
   "calendar-week": { render: () => (useApp.setState({ view: "calendar", calendarMode: "week" }), mailScreen()) },
   "calendar-day": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-12-07" }), mailScreen()) },
+  // The agenda: 30 days from today.
+  "calendar-agenda": { render: () => (useApp.setState({ view: "calendar", calendarMode: "agenda" }), mailScreen()) },
   // Day view on the day Berlin's clocks go back (Sunday 25 October 2026), for the repeated hour.
   "calendar-dst": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-10-25" }), mailScreen()) },
   shortcuts: { render: () => createElement(ShortcutList, { open: true, onClose: () => {}, bindings: DRAWN_KEYS }) },
@@ -152,6 +154,7 @@ const screens: Record<string, Screen> = {
   "narrow-newsletter": { render: () => (narrowNewsletterState(), narrowScreen()) },
   "narrow-source": { render: () => (narrowSourceState(), narrowScreen()) },
   "narrow-labels": { render: () => (narrowReadState(), createElement(Fragment, null, narrowScreen(), createElement(NarrowLabels))) },
+  "narrow-calendar": { render: () => (narrowCalendarState(), narrowScreen()) },
   "narrow-whats-new": { render: () => (narrowInboxState(), whatsNewState(), narrowScreen()) },
 };
 

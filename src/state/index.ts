@@ -53,5 +53,5 @@ export { selectAnswer, selectSendPreview } from "./ai";
 export { selectSetting, selectSettings } from "./settings";
 export { MARK_READ_DELAY_MS } from "./mail";
 export { REFRESH_DELAY_MS, selectDialog, selectToast } from "./ui";
-export { calendarLocale, calendarRange, currentDay, type CalendarMode } from "./calendar";
+export { calendarLocale, calendarRange, currentDay, shownCalendarMode, type CalendarMode } from "./calendar";
 export { replyDraft, replyRecipients } from "./quote";

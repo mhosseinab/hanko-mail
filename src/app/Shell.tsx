@@ -39,6 +39,9 @@ interface ShellPanes {
 
 const initialsOf = (name: string) => name.split(/\s+/).map((w) => w[0] ?? "").join("").slice(0, 2).toUpperCase() || "?";
 
+/** The calendar's view keys, which a narrow window (agenda only) leaves out. */
+const VIEW_KEYS: string[] = ["dayView", "weekView", "monthView", "agendaView"];
+
 export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?: Platform | "none" }) {
   const search = useRef<HTMLInputElement>(null);
   const [typed, setTyped] = useState("");
@@ -83,7 +86,8 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const cal = useApp.getState();
   useKeymap("calendar", calendar && !settingsOpen ? {
     calendarToday: cal.calendarToday, calendarNext: () => cal.stepCalendar(1), calendarPrevious: () => cal.stepCalendar(-1),
-    dayView: () => cal.setCalendarMode("day"), weekView: () => cal.setCalendarMode("week"), monthView: () => cal.setCalendarMode("month"), agendaView: () => cal.setCalendarMode("agenda"),
+    // A narrow window shows the agenda only: no view keys.
+    ...(compact ? {} : { dayView: () => cal.setCalendarMode("day"), weekView: () => cal.setCalendarMode("week"), monthView: () => cal.setCalendarMode("month"), agendaView: () => cal.setCalendarMode("agenda") }),
   } : {});
   useKeymap("composer", { send: () => void useApp.getState().sendOpen() });
 
@@ -114,7 +118,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <SourceDialog />
     <RequestReview />
     <WhatsNewDialog />
-    <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={KEYMAP} mac={isMac()} />
+    <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={compact ? KEYMAP.filter((b) => !VIEW_KEYS.includes(b.action)) : KEYMAP} mac={isMac()} />
     <ToastLayer toasts={toasts} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} place={toastPlace} />
     {setupOpen && panes.setup ? (
       <div className="relative flex h-screen w-full">

@@ -6,6 +6,11 @@ export function narrowInboxState() {
   useApp.setState({ folderId: -1, messageId: null, detail: null });
 }
 
+/** The calendar in a narrow window, opened on month view: the window shows the agenda instead. */
+export function narrowCalendarState() {
+  useApp.setState({ view: "calendar", calendarMode: "month" });
+}
+
 /** Lena's conversation in a narrow window. */
 export function narrowReadState() {
   useApp.setState({ folderId: -1 });
