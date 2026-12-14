@@ -28,6 +28,10 @@ export interface EventForm {
   description: string | null;
   visibility: Visibility;
   busy: boolean;
+  /** An edit's starting values of these fields: one left as it was is sent as null, so the
+   * provider keeps its own (a "public" event, guests who may invite others, the calendar's default
+   * reminder), which the form cannot show. */
+  kept?: Pick<EventForm, "guestsCanInvite" | "reminderMinutes" | "visibility">;
 }
 
 const MINUTE = 60_000;
@@ -56,6 +60,7 @@ export function formOf(e: CalendarEvent, systemZone: string): EventForm {
     guests: e.attendees.map((a) => (a.name ? `${a.name} <${a.address}>` : a.address)), guestsCanInvite: false,
     videoUrl: e.videoUrl ?? "", location: e.location, reminderMinutes: e.reminderMinutes,
     description: e.descriptionIsHtml ? null : e.description, visibility: e.private ? "private" : "default", busy: e.busy,
+    kept: { guestsCanInvite: false, reminderMinutes: e.reminderMinutes, visibility: e.private ? "private" : "default" },
   };
 }
 
@@ -85,6 +90,7 @@ export function durationText(f: EventForm): string {
 
 /** The draft the engine is sent. */
 export function toDraft(f: EventForm): EventDraft {
+  const same = (key: keyof NonNullable<EventForm["kept"]>) => f.kept !== undefined && f.kept[key] === f[key];
   const times = f.allDay
     ? { startUtc: null, endUtc: null, startDate: f.start.day, endDate: addDays(f.end.day, 1) }
     : { startUtc: instant(f.start, f.zone) / 1000, endUtc: instant(f.end, f.zone) / 1000, startDate: null, endDate: null };
@@ -95,8 +101,9 @@ export function toDraft(f: EventForm): EventDraft {
       const name = chipLabel(g);
       return { address, name: name === address ? "" : name };
     }),
-    guestsCanInvite: f.guestsCanInvite, videoUrl: f.videoUrl.trim(), location: f.location.trim(), reminderMinutes: f.reminderMinutes,
-    description: f.description, visibility: f.visibility, busy: f.busy,
+    guestsCanInvite: same("guestsCanInvite") ? null : f.guestsCanInvite, videoUrl: f.videoUrl.trim(), location: f.location.trim(),
+    reminderMinutes: same("reminderMinutes") ? null : (f.reminderMinutes ?? "none"),
+    description: f.description, visibility: same("visibility") ? null : f.visibility, busy: f.busy,
   };
 }
 

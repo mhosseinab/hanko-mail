@@ -146,7 +146,7 @@ fn check_draft(conn: &rusqlite::Connection, draft: &EventDraft) -> Result<Calend
     if !draft.video_url.is_empty() && !https_link(&draft.video_url) {
         return Err(Error("The video call link must be a secure https link.".into()));
     }
-    if draft.reminder_minutes.is_some_and(|m| m < 0) {
+    if matches!(draft.reminder_minutes, Some(crate::model::Reminder::Minutes(m)) if m < 0) {
         return Err(Error("A reminder comes before the start.".into()));
     }
     Ok(calendar)
@@ -424,12 +424,12 @@ mod tests {
             zone: "Europe/Berlin".into(),
             repeat: Some(Repeat::None),
             guests: vec![Guest { address: "kim@example.org".into(), name: "Kim".into() }],
-            guests_can_invite: true,
+            guests_can_invite: Some(true),
             video_url: String::new(),
             location: String::new(),
-            reminder_minutes: Some(10),
+            reminder_minutes: Some(crate::model::Reminder::Minutes(10)),
             description: Some(String::new()),
-            visibility: Visibility::Default,
+            visibility: Some(Visibility::Default),
             busy: true,
         }
     }
@@ -504,6 +504,19 @@ mod tests {
         }
         d.video_url = "https://meet.example.com/abc".into();
         assert_eq!(refused(create(&state, &d)), NOT_CONNECTED);
+    }
+
+    #[test]
+    fn a_negative_reminder_is_refused() {
+        use crate::model::Reminder;
+        let (state, id) = invited(false);
+        let mut d = draft(calendar_of(&state, id));
+        d.reminder_minutes = Some(Reminder::Minutes(-5));
+        assert_eq!(refused(create(&state, &d)), "A reminder comes before the start.");
+        for fine in [Some(Reminder::Minutes(0)), Some(Reminder::None), None] {
+            d.reminder_minutes = fine;
+            assert_eq!(refused(create(&state, &d)), NOT_CONNECTED, "{fine:?}");
+        }
     }
 
     #[test]

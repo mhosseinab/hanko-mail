@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use super::model::Repeat;
 use crate::error::{Error, Result};
 
 pub(crate) const DAY: i64 = 24 * 60 * 60;
@@ -63,7 +64,8 @@ impl Window {
     }
 }
 
-fn rfc3339(seconds: i64) -> String {
+/// Unix seconds as RFC 3339 in UTC (`2026-12-10T15:00:00Z`).
+pub(crate) fn rfc3339(seconds: i64) -> String {
     chrono::DateTime::from_timestamp(seconds, 0)
         .unwrap_or_default()
         .format("%Y-%m-%dT%H:%M:%SZ")
@@ -135,6 +137,57 @@ pub(crate) fn is_reconnect(error: &Error) -> bool {
     error.0.ends_with(RECONNECT) || error.0 == crate::sessions::CALENDAR_RECONNECT
 }
 
+/// The cached event a write is about: its calendar and its own id at the provider, the series
+/// it is an instance of, and the version the cache holds (none when not known).
+// The writes go out through S15B; until then only the tests use these.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) struct Target {
+    pub calendar_remote: String,
+    pub remote_id: String,
+    pub series_id: Option<String>,
+    pub etag: Option<String>,
+}
+
+/// The repeat rule (RFC 5545) of a preset, counted from the start; none for no repeat. `day` is
+/// the start's date where the event happens: an all-day event's own date. A timed start has
+/// none here, as the engine has no time-zone database: its rule names no day, and the provider
+/// takes the weekday or date from the start in the event's zone.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn rrule(preset: Repeat, day: Option<chrono::NaiveDate>) -> Option<String> {
+    use chrono::Datelike;
+    const DAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+    let rule = match (preset, day) {
+        (Repeat::None, _) => return None,
+        (Repeat::Daily, _) => "FREQ=DAILY".to_string(),
+        (Repeat::Weekdays, _) => "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR".to_string(),
+        (Repeat::Weekly, Some(d)) => format!("FREQ=WEEKLY;BYDAY={}", DAYS[d.weekday().num_days_from_monday() as usize]),
+        (Repeat::Monthly, Some(d)) => format!("FREQ=MONTHLY;BYMONTHDAY={}", d.day()),
+        (Repeat::Yearly, Some(d)) => format!("FREQ=YEARLY;BYMONTH={};BYMONTHDAY={}", d.month(), d.day()),
+        (Repeat::Weekly, None) => "FREQ=WEEKLY".to_string(),
+        (Repeat::Monthly, None) => "FREQ=MONTHLY".to_string(),
+        (Repeat::Yearly, None) => "FREQ=YEARLY".to_string(),
+    };
+    Some(format!("RRULE:{rule}"))
+}
+
+/// The location and description to write for a typed video link: the link goes in the location
+/// when that is empty, and otherwise on the description's first line. A description of none is
+/// kept as it is and never written, so the link is then left out. A link already in either is
+/// not added again.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn place_video_link(link: &str, location: &str, description: Option<&str>) -> (String, Option<String>) {
+    let unchanged = (location.to_string(), description.map(String::from));
+    if link.is_empty() || location.contains(link) || description.is_some_and(|d| d.contains(link)) {
+        return unchanged;
+    }
+    match description {
+        _ if location.is_empty() => (link.to_string(), unchanged.1),
+        Some("") => (unchanged.0, Some(link.to_string())),
+        Some(text) => (unchanged.0, Some(format!("{link}\n{text}"))),
+        None => unchanged,
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod stand_in {
     //! A stand-in HTTP server on 127.0.0.1 for the provider tests: it answers each connection
@@ -198,6 +251,7 @@ pub(crate) mod stand_in {
 mod tests {
     use super::stand_in::{ok, serve, Reply};
     use super::*;
+    use crate::calendar::model::Repeat;
 
     #[test]
     fn the_window_is_midnight_aligned() {
@@ -278,6 +332,54 @@ mod tests {
         assert!(is_reconnect(&Error(crate::sessions::CALENDAR_RECONNECT.into())));
         assert!(!is_reconnect(&Error("Google Calendar refused the request (500 Internal Server Error).".into())));
         assert!(!is_reconnect(&Error("Calendar was switched off for this account. Nothing was changed.".into())));
+    }
+
+    #[test]
+    fn presets_become_rrules() {
+        let thursday = chrono::NaiveDate::from_ymd_opt(2026, 12, 10);
+        assert_eq!(rrule(Repeat::None, thursday), None);
+        assert_eq!(rrule(Repeat::Daily, thursday).as_deref(), Some("RRULE:FREQ=DAILY"));
+        assert_eq!(rrule(Repeat::Weekdays, thursday).as_deref(), Some("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"));
+        assert_eq!(rrule(Repeat::Weekly, thursday).as_deref(), Some("RRULE:FREQ=WEEKLY;BYDAY=TH"));
+        assert_eq!(rrule(Repeat::Monthly, thursday).as_deref(), Some("RRULE:FREQ=MONTHLY;BYMONTHDAY=10"));
+        assert_eq!(rrule(Repeat::Yearly, thursday).as_deref(), Some("RRULE:FREQ=YEARLY;BYMONTH=12;BYMONTHDAY=10"));
+        let days = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
+        for (offset, day) in days.iter().enumerate() {
+            let date = chrono::NaiveDate::from_ymd_opt(2026, 12, 7 + offset as u32);
+            assert_eq!(rrule(Repeat::Weekly, date), Some(format!("RRULE:FREQ=WEEKLY;BYDAY={day}")));
+        }
+        let leap = chrono::NaiveDate::from_ymd_opt(2028, 2, 29);
+        assert_eq!(rrule(Repeat::Yearly, leap).as_deref(), Some("RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29"));
+        assert_eq!(rrule(Repeat::Monthly, chrono::NaiveDate::from_ymd_opt(2027, 1, 31)).as_deref(), Some("RRULE:FREQ=MONTHLY;BYMONTHDAY=31"));
+        // A timed start's own day is not known here: the provider counts from the start in the
+        // event's zone, so the rule names no day.
+        assert_eq!(rrule(Repeat::None, None), None);
+        assert_eq!(rrule(Repeat::Daily, None).as_deref(), Some("RRULE:FREQ=DAILY"));
+        assert_eq!(rrule(Repeat::Weekdays, None).as_deref(), Some("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"));
+        assert_eq!(rrule(Repeat::Weekly, None).as_deref(), Some("RRULE:FREQ=WEEKLY"));
+        assert_eq!(rrule(Repeat::Monthly, None).as_deref(), Some("RRULE:FREQ=MONTHLY"));
+        assert_eq!(rrule(Repeat::Yearly, None).as_deref(), Some("RRULE:FREQ=YEARLY"));
+    }
+
+    #[test]
+    fn a_video_link_goes_to_the_location_or_the_description() {
+        let link = "https://meet.example.com/abc-defg";
+        let placed = |location: &str, description: Option<&str>| place_video_link(link, location, description);
+        let owned = |location: &str, description: Option<&str>| (location.to_string(), description.map(String::from));
+        // No link: nothing changes.
+        assert_eq!(place_video_link("", "Room 4", Some("Agenda")), owned("Room 4", Some("Agenda")));
+        assert_eq!(place_video_link("", "", None), owned("", None));
+        // An empty location takes it; the description stays as it is.
+        assert_eq!(placed("", Some("Agenda")), owned(link, Some("Agenda")));
+        assert_eq!(placed("", None), owned(link, None));
+        // Otherwise it is the description's first line.
+        assert_eq!(placed("Room 4", Some("Agenda\nBring notes")), owned("Room 4", Some(&format!("{link}\nAgenda\nBring notes"))));
+        assert_eq!(placed("Room 4", Some("")), owned("Room 4", Some(link)));
+        // A description kept as it is (formatted, which the dialog cannot show) is never written.
+        assert_eq!(placed("Room 4", None), owned("Room 4", None));
+        // A link already there is not added again.
+        assert_eq!(placed(link, Some("Agenda")), owned(link, Some("Agenda")));
+        assert_eq!(placed("Room 4", Some(&format!("{link}\nAgenda"))), owned("Room 4", Some(&format!("{link}\nAgenda"))));
     }
 
     #[tokio::test]

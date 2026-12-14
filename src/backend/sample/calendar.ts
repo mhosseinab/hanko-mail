@@ -141,7 +141,7 @@ function fromDraft(d: EventDraft, id: number, seriesId: string | null, day: Day)
     : { startUtc: moved(d.startUtc as number), endUtc: moved(d.endUtc as number), startDate: null, endDate: null };
   return {
     ...base, id, calendarId: d.calendarId, seriesId, title: d.title, location: d.location, description: d.description ?? "", zone: d.zone, ...times,
-    busy: d.busy, private: d.visibility === "private", videoUrl: d.videoUrl || null, reminderMinutes: d.reminderMinutes,
+    busy: d.busy, private: d.visibility === "private", videoUrl: d.videoUrl || null, reminderMinutes: typeof d.reminderMinutes === "number" ? d.reminderMinutes : null,
     organizer: accounts.find((a) => a.id === calendars.find((c) => c.id === d.calendarId)?.accountId)?.address ?? "",
     attendees: d.guests.map((g) => ({ name: g.name, address: g.address, response: "needs-action", organizer: false })),
   };
@@ -208,8 +208,13 @@ export const calendar: Pick<Backend, keyof CalendarApi> = {
     const shift = daysBetween(dayOf(found, d.zone), startDay(d));
     const targets = scope === "series" ? events.filter((e) => e.seriesId === found.seriesId) : [found];
     for (const e of targets) {
-      const kept = { description: e.description, descriptionIsHtml: e.descriptionIsHtml };
-      Object.assign(e, fromDraft(d, e.id, e.seriesId, addDays(dayOf(e, d.zone), shift)), d.description === null ? kept : {});
+      // What the draft leaves as null stays as the event has it.
+      const kept = {
+        ...(d.description === null ? { description: e.description, descriptionIsHtml: e.descriptionIsHtml } : {}),
+        ...(d.visibility === null ? { private: e.private } : {}),
+        ...(d.reminderMinutes === null ? { reminderMinutes: e.reminderMinutes } : {}),
+      };
+      Object.assign(e, fromDraft(d, e.id, e.seriesId, addDays(dayOf(e, d.zone), shift)), kept);
     }
   },
   deleteEvent: async (eventId, scope) => {

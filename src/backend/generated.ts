@@ -270,20 +270,29 @@ zone: string,
  * None keeps the rule a repeating event has (its edit, where the rule is not known); a new
  * event with none does not repeat.
  */
-repeat: Repeat | null, guests: Array<Guest>, guestsCanInvite: boolean, 
+repeat: Repeat | null, guests: Array<Guest>, 
+/**
+ * None keeps what the event has (an edit that leaves it alone); a new event: false.
+ */
+guestsCanInvite: boolean | null, 
 /**
  * An https link to a video call, or empty.
  */
 videoUrl: string, location: string, 
 /**
- * Minutes before the start; none for no reminder.
+ * None keeps the event's reminder (a new event: the calendar's default); otherwise none or
+ * minutes before the start. On the wire "none", a number or null.
  */
-reminderMinutes: number | null, 
+reminderMinutes: number | "none" | null, 
 /**
  * Plain text; none keeps the event's description as it is (an edit that leaves a formatted
  * description alone, which the dialog cannot show).
  */
-description: string | null, visibility: Visibility, busy: boolean, };
+description: string | null, 
+/**
+ * None keeps what the event has; a new event: the calendar's default.
+ */
+visibility: Visibility | null, busy: boolean, };
 
 /**
  * An answer to an invitation.

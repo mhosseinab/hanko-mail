@@ -82,3 +82,24 @@ describe("event draft", () => {
     expect(["", "25:00", "12:60", "13pm", "abc"].map(parseTime)).toEqual([null, null, null, null, null]);
   });
 });
+
+describe("event draft: what an edit keeps", () => {
+  const event: CalendarEvent = { id: 9, calendarId: 4, seriesId: null, title: "Review", location: "", description: "", descriptionIsHtml: false, zone: null, status: "confirmed", busy: true, private: false,
+    organizer: "", myResponse: null, videoUrl: null, reminderMinutes: 30, attendees: [], startUtc: at("2026-12-16T14:00:00Z"), endUtc: at("2026-12-16T15:00:00Z"), startDate: null, endDate: null };
+
+  it("an edit sends null for the guests' right, the visibility and the reminder the user left alone", () => {
+    const f = formOf(event, BERLIN);
+    const d = toDraft({ ...f, title: "Review, renamed" });
+    expect([d.guestsCanInvite, d.visibility, d.reminderMinutes]).toEqual([null, null, null]);
+    const changed = toDraft({ ...f, guestsCanInvite: true, visibility: "private", reminderMinutes: null });
+    expect([changed.guestsCanInvite, changed.visibility, changed.reminderMinutes]).toEqual([true, "private", "none"]);
+    expect(toDraft({ ...f, reminderMinutes: 10 }).reminderMinutes).toBe(10);
+  });
+
+  it("a new event sends what the form shows", () => {
+    const f = blankForm({ day: "2026-12-16", minutes: 900 }, 60, BERLIN, 4);
+    const d = toDraft(f);
+    expect([d.guestsCanInvite, d.visibility, d.reminderMinutes]).toEqual([false, "default", 10]);
+    expect(toDraft({ ...f, reminderMinutes: null }).reminderMinutes).toBe("none");
+  });
+});

@@ -58,3 +58,17 @@ describe("sample calendar writes", () => {
     await expect(b.deleteEvent(before[1].id, "this")).rejects.toThrow("This event is no longer in the calendar.");
   });
 });
+
+describe("sample calendar writes: what an edit keeps", () => {
+  it("null keeps the visibility and the reminder; \"none\" removes the reminder", async () => {
+    await b.createEvent(draft({ title: "Kept fields", visibility: "private", reminderMinutes: 30 }));
+    const [made] = await find("Kept fields");
+    expect([made.private, made.reminderMinutes]).toEqual([true, 30]);
+    await b.updateEvent(made.id, draft({ title: "Kept fields, renamed", guestsCanInvite: null, visibility: null, reminderMinutes: null }), "this");
+    const [kept] = await find("Kept fields, renamed");
+    expect([kept.private, kept.reminderMinutes]).toEqual([true, 30]);
+    await b.updateEvent(made.id, draft({ title: "Kept fields, renamed", visibility: "default", reminderMinutes: "none" }), "this");
+    const [changed] = await find("Kept fields, renamed");
+    expect([changed.private, changed.reminderMinutes]).toEqual([false, null]);
+  });
+});

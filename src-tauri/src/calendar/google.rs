@@ -1,4 +1,5 @@
-//! Google Calendar API v3: the account's calendars and the instances in the window (read).
+//! Google Calendar API v3: the account's calendars and the instances in the window (read), and
+//! the writes in `write.rs`.
 //! Every function takes the API's base address; the app passes `API`, the tests a stand-in.
 
 use reqwest::{StatusCode, Url};
@@ -8,6 +9,8 @@ use super::model::{Attendee, EventResponse};
 use super::remote::{colour_index, read_capped, reconnect, send_failed, Fetched, Window, MAX_PAGES, MAX_PAGE_BYTES};
 use crate::db::{CalendarRow, EventRow};
 use crate::error::{Error, Result};
+
+pub(crate) mod write;
 
 pub(crate) const API: &str = "https://www.googleapis.com/calendar/v3";
 const NAME: &str = "Google Calendar";
@@ -49,12 +52,7 @@ async fn page(client: &reqwest::Client, url: &Url, token: &str, if_none_match: O
     match status {
         StatusCode::NOT_MODIFIED => return Ok(Page::NotModified),
         StatusCode::GONE => return Ok(Page::Gone),
-        StatusCode::UNAUTHORIZED => return Err(reconnect(NAME)),
-        StatusCode::FORBIDDEN => {
-            let body = read_capped(response, MAX_ERROR_BYTES).await.unwrap_or_default();
-            return Err(if lacks_scope(&body) { reconnect(NAME) } else { refused(status) });
-        }
-        _ if !status.is_success() => return Err(refused(status)),
+        _ if !status.is_success() => return Err(failure(response).await),
         _ => {}
     }
     let etag = response
@@ -65,6 +63,20 @@ async fn page(client: &reqwest::Client, url: &Url, token: &str, if_none_match: O
     let body = read_capped(response, MAX_PAGE_BYTES).await?;
     let json = serde_json::from_slice(&body).map_err(|_| Error(format!("{NAME} sent a reply this app cannot read.")))?;
     Ok(Page::Body(json, etag))
+}
+
+/// The error for a reply that is not a success: "reconnect" for a lost grant or a missing
+/// scope, otherwise the status.
+async fn failure(response: reqwest::Response) -> Error {
+    let status = response.status();
+    match status {
+        StatusCode::UNAUTHORIZED => reconnect(NAME),
+        StatusCode::FORBIDDEN => {
+            let body = read_capped(response, MAX_ERROR_BYTES).await.unwrap_or_default();
+            if lacks_scope(&body) { reconnect(NAME) } else { refused(status) }
+        }
+        _ => refused(status),
+    }
 }
 
 /// The provider's answer is never shown: it can hold the account's address.

@@ -164,15 +164,85 @@ pub struct EventDraft {
     /// event with none does not repeat.
     pub repeat: Option<Repeat>,
     pub guests: Vec<Guest>,
-    pub guests_can_invite: bool,
+    /// None keeps what the event has (an edit that leaves it alone); a new event: false.
+    pub guests_can_invite: Option<bool>,
     /// An https link to a video call, or empty.
     pub video_url: String,
     pub location: String,
-    /// Minutes before the start; none for no reminder.
-    pub reminder_minutes: Option<i64>,
+    /// None keeps the event's reminder (a new event: the calendar's default); otherwise none or
+    /// minutes before the start. On the wire "none", a number or null.
+    #[cfg_attr(test, ts(type = "number | \"none\" | null"))]
+    pub reminder_minutes: Option<Reminder>,
     /// Plain text; none keeps the event's description as it is (an edit that leaves a formatted
     /// description alone, which the dialog cannot show).
     pub description: Option<String>,
-    pub visibility: Visibility,
+    /// None keeps what the event has; a new event: the calendar's default.
+    pub visibility: Option<Visibility>,
     pub busy: bool,
+}
+
+/// A new or changed event's reminder: none, or minutes before the start. On the wire, the
+/// string "none" or a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "ReminderWire", into = "ReminderWire")]
+pub enum Reminder {
+    None,
+    Minutes(i64),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum ReminderWire {
+    Minutes(i64),
+    Word(NoReminder),
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum NoReminder {
+    None,
+}
+
+impl From<ReminderWire> for Reminder {
+    fn from(wire: ReminderWire) -> Reminder {
+        match wire {
+            ReminderWire::Minutes(minutes) => Reminder::Minutes(minutes),
+            ReminderWire::Word(NoReminder::None) => Reminder::None,
+        }
+    }
+}
+
+impl From<Reminder> for ReminderWire {
+    fn from(reminder: Reminder) -> ReminderWire {
+        match reminder {
+            Reminder::Minutes(minutes) => ReminderWire::Minutes(minutes),
+            Reminder::None => ReminderWire::Word(NoReminder::None),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reminder_is_none_a_number_or_null_on_the_wire() {
+        let read = |json: &str| serde_json::from_str::<Option<Reminder>>(json).unwrap();
+        assert_eq!(read("\"none\""), Some(Reminder::None));
+        assert_eq!(read("10"), Some(Reminder::Minutes(10)));
+        assert_eq!(read("0"), Some(Reminder::Minutes(0)));
+        assert_eq!(read("null"), None);
+        for value in [Some(Reminder::None), Some(Reminder::Minutes(10)), None] {
+            assert_eq!(read(&serde_json::to_string(&value).unwrap()), value);
+        }
+        assert_eq!(serde_json::to_string(&Some(Reminder::None)).unwrap(), "\"none\"");
+        assert_eq!(serde_json::to_string(&Some(Reminder::Minutes(10))).unwrap(), "10");
+        assert!(serde_json::from_str::<Option<Reminder>>("\"soon\"").is_err());
+        // In a draft: null keeps what the event has, as for the guests' right and the visibility.
+        let draft = r#"{ "calendarId": 1, "title": "", "startUtc": 0, "endUtc": 60, "startDate": null, "endDate": null,
+            "zone": "Europe/Berlin", "repeat": null, "guests": [], "guestsCanInvite": null, "videoUrl": "", "location": "",
+            "reminderMinutes": null, "description": null, "visibility": null, "busy": true }"#;
+        let draft: EventDraft = serde_json::from_str(draft).unwrap();
+        assert_eq!((draft.guests_can_invite, draft.visibility, draft.reminder_minutes), (None, None, None));
+    }
 }
