@@ -186,6 +186,7 @@ fn same_account(state: &AppState, account_id: i64, address: &str, provider: Opti
 /// Nothing is revoked: mail uses the same grant.
 pub(crate) fn disconnect(state: &AppState, runtime: &Runtime, account_id: i64) -> Result<()> {
     runtime.tokens.lock().unwrap().remove(&account_id);
+    super::write::forget(runtime, account_id);
     db::disable_calendar(&mut state.conn(), account_id)?;
     // Its task finds Calendar off and ends.
     runtime.wake(Some(account_id));

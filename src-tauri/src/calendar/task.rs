@@ -137,7 +137,6 @@ fn reminders_due(state: &AppState, now: i64, shown: &mut Shown, midnight: &dyn F
     reminders::due(&rows, now, details, shown, midnight)
 }
 
-/// The accounts with Calendar on that have no task.
 /// The accounts with Calendar on that have no task (one asked for, or all): a task that could
 /// not start, such as when the database could not be read at startup, starts on a refresh.
 pub(crate) fn without_task(state: &AppState, runtime: &Runtime, account_id: Option<i64>) -> Vec<i64> {

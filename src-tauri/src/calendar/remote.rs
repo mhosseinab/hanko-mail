@@ -36,9 +36,45 @@ pub(crate) async fn read_capped(mut response: reqwest::Response, limit: usize) -
     Ok(body)
 }
 
-/// A request that got no answer. The error names no address: it can hold a calendar's id.
+/// A request that got no answer. The error names no address: it can hold a calendar's id. One
+/// that found no connection (no network, or the name not found) says so: nothing was sent.
 pub(crate) fn send_failed(provider: &str, error: reqwest::Error) -> Error {
-    Error(format!("{provider} could not be reached ({}).", error.without_url()))
+    match no_connection(&error) {
+        true => Error(format!("{provider} could not be reached ({NO_CONNECTION}).")),
+        false => Error(format!("{provider} could not be reached ({}).", error.without_url())),
+    }
+}
+
+/// Whether the connection itself could not be opened: the name was not found (hyper's "dns
+/// error"), the address refused or could not be reached, or connecting timed out. Never a
+/// TLS error, such as a certificate that was not accepted.
+fn no_connection(error: &reqwest::Error) -> bool {
+    use std::io::ErrorKind::*;
+    let tls = |e: &(dyn std::error::Error + 'static)| e.is::<tokio_rustls::rustls::Error>();
+    let mut network = error.is_connect() && error.is_timeout();
+    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
+    while let Some(e) = source {
+        if tls(e) {
+            return false;
+        }
+        if let Some(io) = e.downcast_ref::<std::io::Error>() {
+            // An io::Error's source skips the error it wraps, where rustls puts its own.
+            if io.get_ref().is_some_and(|inner| tls(inner)) {
+                return false;
+            }
+            network |= matches!(io.kind(), ConnectionRefused | TimedOut | NetworkUnreachable | HostUnreachable | NetworkDown | AddrNotAvailable);
+        }
+        network |= e.to_string() == "dns error";
+        source = e.source();
+    }
+    error.is_connect() && network
+}
+
+const NO_CONNECTION: &str = "no connection";
+
+/// Whether a request failed before anything was sent: no connection could be opened.
+pub(crate) fn is_offline(error: &Error) -> bool {
+    error.0.ends_with(&format!("could not be reached ({NO_CONNECTION})."))
 }
 
 /// The instances kept: from UTC midnight 60 days back to UTC midnight 400 days ahead, in Unix
@@ -139,8 +175,7 @@ pub(crate) fn is_reconnect(error: &Error) -> bool {
 
 /// The cached event a write is about: its calendar and its own id at the provider, the series
 /// it is an instance of, and the version the cache holds (none when not known).
-// The writes go out through S15B; until then only the tests use these.
-#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Target {
     pub calendar_remote: String,
     pub remote_id: String,
@@ -152,7 +187,6 @@ pub(crate) struct Target {
 /// the start's date where the event happens: an all-day event's own date. A timed start has
 /// none here, as the engine has no time-zone database: its rule names no day, and the provider
 /// takes the weekday or date from the start in the event's zone.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn rrule(preset: Repeat, day: Option<chrono::NaiveDate>) -> Option<String> {
     use chrono::Datelike;
     const DAYS: [&str; 7] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
@@ -174,7 +208,6 @@ pub(crate) fn rrule(preset: Repeat, day: Option<chrono::NaiveDate>) -> Option<St
 /// when that is empty, and otherwise on the description's first line. A description of none is
 /// kept as it is and never written, so the link is then left out. A link already in either is
 /// not added again.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn place_video_link(link: &str, location: &str, description: Option<&str>) -> (String, Option<String>) {
     let unchanged = (location.to_string(), description.map(String::from));
     if link.is_empty() || has_link(location, link) || description.is_some_and(|d| has_link(d, link)) {
@@ -190,7 +223,6 @@ pub(crate) fn place_video_link(link: &str, location: &str, description: Option<&
 
 /// Whether `text` holds `link` as a whole link: a match counts only when it ends at the text's
 /// end, whitespace, `<`, `"` or `'`, so `…/abc-1234` does not hold `…/abc-123`.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn has_link(text: &str, link: &str) -> bool {
     !link.is_empty()
         && text.match_indices(link).any(|(at, _)| {
@@ -200,7 +232,6 @@ pub(crate) fn has_link(text: &str, link: &str) -> bool {
 
 /// The wall date and time in `zone` (an IANA name such as Europe/Berlin) of a UTC instant in
 /// Unix seconds; none for a zone the time-zone database does not know.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn local_time(seconds: i64, zone: &str) -> Option<chrono::NaiveDateTime> {
     let zone = jiff::tz::TimeZone::get(zone).ok()?;
     let wall = zone.to_datetime(jiff::Timestamp::from_second(seconds).ok()?);
@@ -447,6 +478,25 @@ mod tests {
         for zone in ["Mars/Olympus_Mons", "W. Europe Standard Time", ""] {
             assert_eq!(local_time(utc(2026, 12, 10, 8, 0, 0), zone), None, "{zone:?}");
         }
+    }
+
+    #[tokio::test]
+    async fn only_a_connection_that_could_not_open_counts_as_offline() {
+        let refused = http().unwrap().get("http://127.0.0.1:9/calendars").send().await.unwrap_err();
+        assert!(is_offline(&send_failed("Google Calendar", refused)));
+        // A server that answers in plain text where TLS was asked for: a TLS error, not offline.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n").await;
+        });
+        let tls = http().unwrap().get(format!("https://127.0.0.1:{port}/calendars")).send().await.unwrap_err();
+        assert!(tls.is_connect(), "reqwest counts a failed handshake as a connect error");
+        let shown = send_failed("Google Calendar", tls);
+        assert!(!is_offline(&shown), "{}", shown.0);
+        server.await.unwrap();
     }
 
     #[tokio::test]

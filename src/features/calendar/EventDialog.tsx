@@ -45,7 +45,7 @@ export function EventDialog() {
 
 /**
  * The title (focused), Event or Task (Task comes later), when, the calendar (writable ones; an
- * event being changed stays in its account), guests, the video link, place, reminder, description,
+ * event being changed stays in its own calendar, R-40), guests, the video link, place, reminder, description,
  * attachment (comes later) and who sees it. Save or Ctrl+Enter writes it; a change to a repeating
  * event asks "This event" or "All events". Close or Escape with changes asks before they are lost.
  */
@@ -66,8 +66,8 @@ function EventEditor({ eventId, repeating, initial }: { eventId: number | null; 
   const locale = calendarLocale();
   const hour12 = timeFormat === "12" ? true : timeFormat === "24" ? false : undefined;
   const calendar = calendars.find((c) => c.id === form.calendarId);
-  const home = calendars.find((c) => c.id === initial.calendarId)?.accountId;
-  const choices = calendars.filter((c) => !c.readOnly && (eventId === null || c.accountId === home));
+  // A change stays in the event's calendar: the providers cannot move it (R-40).
+  const choices = calendars.filter((c) => (eventId === null ? !c.readOnly : c.id === initial.calendarId));
   const accountOf = (accountId: number) => accounts.find((a) => a.id === accountId);
   const { closeEventDialog, saveEvent } = useApp.getState();
 

@@ -1011,7 +1011,7 @@ mod tests {
             assert_eq!(server.await.unwrap().len(), 1, "read, nothing written");
         }
         let (base, server) = serve(vec![got(&outlook_standup())]).await;
-        assert_eq!(delete(&dav(&base), DEC_22, None, WriteScope::This).await.err().unwrap().0, one_day);
+        assert_eq!(delete(&dav(&base), DEC_15, None, WriteScope::This).await.err().unwrap().0, one_day);
         assert_eq!(server.await.unwrap().len(), 1);
         // Without overrides, one day of such a series becomes an override of its own, in UTC.
         let plain = outlook_standup();
@@ -1024,6 +1024,73 @@ mod tests {
         for line in ["RECURRENCE-ID:20261222T080000Z", "DTSTART:20261222T090000Z", "DTEND:20261222T091500Z", "SUMMARY:Standup (late)"] {
             assert!(lines.iter().any(|l| l == line), "{line} in {added}");
         }
+    }
+
+    /// The standup whose only override (DEC_15) names its day in a way HankoMail cannot place.
+    fn unplaceable_override(floating: bool) -> String {
+        let placed = "RECURRENCE-ID;TZID=Europe/Berlin:20261215T090000";
+        let unplaced = if floating { "RECURRENCE-ID:20261215T090000" } else { "RECURRENCE-ID;TZID=W. Europe Standard Time:20261215T090000" };
+        standup().replace(placed, unplaced)
+    }
+
+    #[tokio::test]
+    async fn an_unplaceable_override_a_week_away_does_not_block_another_day() {
+        let one_day = "This event uses a time zone HankoMail cannot read, so one of its days cannot be changed or deleted here. Change it in the app that created it.";
+        for floating in [false, true] {
+            let object = unplaceable_override(floating);
+            // DEC_22 is a week from the override: deleted, and the override stays as it was.
+            let put = written(&object, async |dav| delete(dav, DEC_22, None, WriteScope::This).await).await;
+            let expected = object.replace("SEQUENCE:2\r\n", "SEQUENCE:2\r\nEXDATE;TZID=Europe/Berlin:20261222T090000\r\n");
+            assert_eq!(put, expected, "floating {floating}");
+            // Edited: a new override is added after the old one, which stays.
+            let edit = standup_draft(AT_22, AT_22 + 900, "Standup (one day)");
+            let put = written(&object, async |dav| update(dav, &seen(DEC_22, None), &edit, WriteScope::This, true).await).await;
+            assert!(put.starts_with(object.trim_end_matches("END:VCALENDAR\r\n")), "floating {floating}: {put}");
+            let added = unfolded(&put[object.len() - "END:VCALENDAR\r\n".len()..]);
+            for line in ["RECURRENCE-ID;TZID=Europe/Berlin:20261222T090000", "SUMMARY:Standup (one day)"] {
+                assert!(added.iter().any(|l| l == line), "{line} in {added:?}");
+            }
+            // DEC_15 itself could be that override: refused, read but nothing written.
+            for scope_edit in [true, false] {
+                let (base, server) = serve(vec![got(&object)]).await;
+                let title_only = EventDraft { location: String::new(), ..draft(AT_15 + 3600, AT_15 + 4500, "Standup (moved again)") };
+                let error = match scope_edit {
+                    true => update(&dav(&base), &seen(DEC_15, None), &title_only, WriteScope::This, true).await,
+                    false => delete(&dav(&base), DEC_15, None, WriteScope::This).await,
+                };
+                assert_eq!(error.err().unwrap().0, one_day, "floating {floating}");
+                assert_eq!(server.await.unwrap().len(), 1);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unplaceable_override_near_an_all_day_instance_blocks_only_that_day() {
+        let object = ics(&[
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//Example//Made-up//EN",
+            "BEGIN:VEVENT",
+            "UID:gym-1",
+            "DTSTART;VALUE=DATE:20261201",
+            "DTEND;VALUE=DATE:20261202",
+            "RRULE:FREQ=WEEKLY",
+            "SUMMARY:Gym",
+            "END:VEVENT",
+            "BEGIN:VEVENT",
+            "UID:gym-1",
+            "RECURRENCE-ID;TZID=W. Europe Standard Time:20261222T000000",
+            "DTSTART;VALUE=DATE:20261222",
+            "DTEND;VALUE=DATE:20261223",
+            "SUMMARY:Gym (moved)",
+            "END:VEVENT",
+            "END:VCALENDAR",
+        ]);
+        let (base, server) = serve(vec![got(&object)]).await;
+        assert!(delete(&dav(&base), "/dav/calendars/sam/work/gym.ics#20261222", None, WriteScope::This).await.is_err());
+        assert_eq!(server.await.unwrap().len(), 1, "read, nothing written");
+        let put = written(&object, async |dav| delete(dav, "/dav/calendars/sam/work/gym.ics#20261229", None, WriteScope::This).await).await;
+        assert!(put.contains("EXDATE;VALUE=DATE:20261229\r\n") && put.contains("SUMMARY:Gym (moved)"), "{put}");
     }
 
     #[tokio::test]

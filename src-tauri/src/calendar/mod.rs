@@ -21,6 +21,7 @@ pub(crate) mod reminders;
 pub(crate) mod remote;
 pub(crate) mod sync;
 pub(crate) mod task;
+pub(crate) mod write;
 
 /// Calendar state kept while the app runs, managed apart from `AppState`.
 #[derive(Default)]
@@ -32,6 +33,8 @@ pub struct Runtime {
     pub(crate) wakers: Mutex<HashMap<i64, Arc<Notify>>>,
     /// Wakes the reminder task (`task.rs`) when calendars or their events changed.
     pub(crate) reminders_wake: Notify,
+    /// The event whose details were shown last, as they were then (`write::opened`).
+    pub(crate) opened: write::Opened,
 }
 
 impl Runtime {

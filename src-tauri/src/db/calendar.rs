@@ -2,6 +2,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
+use crate::calendar::remote::Target;
 use crate::error::{Error, Result};
 use crate::model::*;
 
@@ -316,6 +317,61 @@ pub fn respond(conn: &mut Connection, event_id: i64, response: EventResponse) ->
     Ok(())
 }
 
+/// A cached instance as a write to its provider needs it: its account, where the account's
+/// calendars come from (none while Calendar is off for it), the provider's ids and version, its
+/// calendar's rights, and its cache key and times as cached (CalDAV names the object and the
+/// instance by the key, and tells a move by the times).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct EventTarget {
+    pub account_id: i64,
+    pub calendar_id: i64,
+    pub source: Option<CalendarSource>,
+    pub target: Target,
+    pub read_only: bool,
+    pub can_invite: bool,
+    pub key: String,
+    pub start_utc: Option<i64>,
+    pub end_utc: Option<i64>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+}
+
+/// The write target of the cached instance `id`; none when it is no longer cached.
+pub(crate) fn event_target(conn: &Connection, id: i64) -> Result<Option<EventTarget>> {
+    let found = conn
+        .query_row(
+            "SELECT c.account_id, c.id, c.remote_id, e.remote_id, e.series_id, e.etag, c.read_only, c.can_invite,
+               e.instance_key, e.start_utc, e.end_utc, e.start_date, e.end_date
+             FROM events e JOIN calendars c ON c.id = e.calendar_id WHERE e.id = ?1",
+            [id],
+            |r| {
+                let target = Target {
+                    calendar_remote: r.get(2)?,
+                    remote_id: r.get(3)?,
+                    series_id: r.get(4)?,
+                    etag: r.get::<_, String>(5).map(|e| Some(e).filter(|e| !e.is_empty()))?,
+                };
+                Ok(EventTarget {
+                    account_id: r.get(0)?,
+                    calendar_id: r.get(1)?,
+                    source: None,
+                    target,
+                    read_only: r.get(6)?,
+                    can_invite: r.get(7)?,
+                    key: r.get(8)?,
+                    start_utc: r.get(9)?,
+                    end_utc: r.get(10)?,
+                    start_date: r.get(11)?,
+                    end_date: r.get(12)?,
+                })
+            },
+        )
+        .optional()?;
+    let Some(mut found) = found else { return Ok(None) };
+    found.source = super::calendar_account(conn, found.account_id)?.map(|a| a.source);
+    Ok(Some(found))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -551,5 +607,38 @@ mod tests {
         assert!(insert(None, None).is_err());
         assert!(insert(Some(FEB), None).is_ok());
         assert!(insert(None, Some("2027-02-01")).is_ok());
+    }
+
+    #[test]
+    fn calendar_of_needs_the_same_account() {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'pat@example.com', 'imap');
+             INSERT INTO accounts (id, address, kind) VALUES (2, 'kim@example.com', 'imap');",
+        )
+        .unwrap();
+        let id = upsert_calendars(&mut conn, 2, &[calendar("shared-id", "Kim's")]).unwrap()[0];
+        assert!(calendar_of(&conn, id, 2, "shared-id").unwrap());
+        assert!(!calendar_of(&conn, id, 1, "shared-id").unwrap(), "the same provider id under another account");
+        assert!(!calendar_of(&conn, id, 2, "other-id").unwrap());
+    }
+
+    #[test]
+    fn event_target_names_the_instance_at_its_provider() {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        conn.execute("INSERT INTO accounts (id, address, kind) VALUES (1, 'pat@example.com', 'gmail')", []).unwrap();
+        let mut row = timed("k1", "Standup", FEB);
+        row.series_id = Some("series-1".into());
+        let cal = upsert_calendars(&mut conn, 1, &[CalendarRow { read_only: true, can_invite: false, ..calendar("cal-1", "Home") }]).unwrap()[0];
+        replace_window(&mut conn, cal, FEB - DAY, FEB + DAY, &[row, EventRow { etag: String::new(), ..timed("k2", "Lunch", FEB + 3600) }]).unwrap();
+        let ids: Vec<i64> = conn.prepare("SELECT id FROM events ORDER BY instance_key").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        let found = event_target(&conn, ids[0]).unwrap().unwrap();
+        let target = Target { calendar_remote: "cal-1".into(), remote_id: "r-k1".into(), series_id: Some("series-1".into()), etag: Some("e1".into()) };
+        assert_eq!((found.account_id, found.calendar_id, found.source, &found.target), (1, cal, None, &target));
+        assert_eq!((found.read_only, found.can_invite, found.key.as_str(), found.start_utc, found.end_utc), (true, false, "k1", Some(FEB), Some(FEB + 3600)));
+        assert_eq!(event_target(&conn, ids[1]).unwrap().unwrap().target.etag, None, "no version known");
+        super::super::enable_calendar(&conn, 1, CalendarSource::Google, None).unwrap();
+        assert_eq!(event_target(&conn, ids[0]).unwrap().unwrap().source, Some(CalendarSource::Google));
+        assert!(event_target(&conn, ids[1] + 100).unwrap().is_none());
     }
 }

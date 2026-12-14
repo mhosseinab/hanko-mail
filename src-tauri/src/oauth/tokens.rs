@@ -148,6 +148,15 @@ fn has_access(provider: Provider, purpose: Purpose, granted: Option<&str>) -> bo
     }
 }
 
+/// Sends a token request. A calendar renewal that finds no connection says so as the
+/// calendar's other requests do (`calendar::remote::send_failed`); mail sign-ins keep their text.
+async fn send(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<reqwest::Response> {
+    match (http()?.post(&config.token_url).form(form).send().await, purpose) {
+        (Err(e), Purpose::Calendar) => Err(crate::calendar::remote::send_failed(config.provider.name(), e)),
+        (sent, _) => Ok(sent?),
+    }
+}
+
 pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<Tokens> {
     check_token_endpoint(config)?;
     let mut form = form.to_vec();
@@ -155,7 +164,7 @@ pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpos
     if !config.client_secret.is_empty() {
         form.push(("client_secret", config.client_secret.as_str()));
     }
-    let mut response = http()?.post(&config.token_url).form(&form).send().await?;
+    let mut response = send(config, &form, purpose).await?;
     let status = response.status();
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await? {

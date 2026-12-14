@@ -36,6 +36,7 @@ pub use calendar::{
     account_calendars, calendar_of, calendars, event, events_between, prune_before, replace_window, respond,
     set_change_marker, set_shown, upsert_calendars, CalendarRow, EventRow,
 };
+pub(crate) use calendar::{event_target, EventTarget};
 pub use calendar_accounts::{
     calendar_account, calendar_accounts, disable_calendar, enable_calendar, reminder_rows, set_calendar_reminders,
     set_calendar_sync, ReminderRow,

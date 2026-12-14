@@ -16,12 +16,28 @@ pub(super) fn master<'a>(found: &'a [((usize, usize), Component, VEvent)], url: 
 }
 
 /// The override of the instance at `id`, if the object has one. Refused when an override's
-/// RECURRENCE-ID is in a zone HankoMail cannot read: any of them might be this instance.
+/// RECURRENCE-ID is in a zone HankoMail cannot read and could be this instance (R-38).
 pub(super) fn override_of(found: &[((usize, usize), Component, VEvent)], id: When) -> Result<Option<&((usize, usize), Component, VEvent)>> {
-    if found.iter().any(|(_, _, e)| e.recurrence_id.as_ref().is_some_and(|r| !patch::placed(r))) {
+    let unplaced = found.iter().filter_map(|(_, _, e)| e.recurrence_id.as_ref().filter(|r| !patch::placed(r)));
+    if unplaced.map(when).any(|r| could_be(r, id)) {
         return Err(Error(UNREADABLE_INSTANCE.into()));
     }
     Ok(found.iter().find(|(_, _, e)| e.recurrence_id.as_ref().map(when) == Some(id)))
+}
+
+/// Whether a RECURRENCE-ID HankoMail cannot place, read as UTC, could name the instance at `id`:
+/// a zone's offset is at most 14 hours, so it lies within 14 hours of a timed instance, or
+/// within a day of an all-day one's date.
+fn could_be(unplaced: When, id: When) -> bool {
+    const LIMIT: i64 = 14 * 60 * 60;
+    match (unplaced, id) {
+        (When::At(at), When::At(instance)) => (at - instance).abs() <= LIMIT,
+        (When::At(at), When::Day(day)) => {
+            chrono::DateTime::from_timestamp(at, 0).is_some_and(|t| (t.date_naive() - day).num_days().abs() <= 1)
+        }
+        // A date is always placed; compared as it is.
+        (When::Day(date), _) => id == When::Day(date),
+    }
 }
 
 /// Puts `event` in the place of the lines at `span`.

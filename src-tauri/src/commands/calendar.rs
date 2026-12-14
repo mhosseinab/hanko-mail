@@ -4,9 +4,11 @@
 
 use tauri::{AppHandle, State};
 
-use crate::calendar::{connect, task, Runtime};
+use crate::calendar::write::{self, NOT_CONNECTED};
+use crate::calendar::{connect, sync, task, Runtime};
 use crate::db;
 use crate::error::{Error, Result};
+use crate::events::Events;
 use crate::model::{CalendarAccount, CalendarEvent, CalendarInfo, EventDraft, EventResponse, WriteScope};
 use crate::parse;
 use crate::state::AppState;
@@ -33,10 +35,13 @@ fn events_in(state: &AppState, from_utc: i64, to_utc: i64) -> Result<Vec<Calenda
 }
 
 /// One event with its guests, organizer first. An HTML description comes sanitised as mail is;
-/// the interface still blocks its remote images and checks its links.
+/// the interface still blocks its remote images and checks its links. The edit form opens from
+/// these details, so a later change starts from the event as they show it.
 #[tauri::command]
-pub fn get_event(state: State<'_, AppState>, event_id: i64) -> Result<CalendarEvent> {
-    event_in(&state, event_id)
+pub fn get_event(state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64) -> Result<CalendarEvent> {
+    let event = event_in(&state, event_id)?;
+    write::opened(&state, &runtime, event_id);
+    Ok(event)
 }
 
 fn event_in(state: &AppState, event_id: i64) -> Result<CalendarEvent> {
@@ -48,48 +53,72 @@ fn event_in(state: &AppState, event_id: i64) -> Result<CalendarEvent> {
     Ok(event)
 }
 
-/// Answer an invitation: Yes, Maybe or No. The answer is recorded in the cache, on the event and
-/// on the account's own row among its guests; a read-only calendar is refused. Contract: S15B
-/// sends it to the provider.
+/// Answer an invitation: Yes, Maybe or No; a read-only calendar is refused. With Calendar on for
+/// the account, the answer goes to the provider first, which tells the organizer; then it is
+/// recorded in the cache and the calendar is read again ("calendar-changed"). Offline it fails
+/// with "You're offline. Nothing was changed." Without Calendar on, it is recorded in the cache
+/// only, on the event and on the account's own row among its guests.
 #[tauri::command]
-pub fn respond_to_event(state: State<'_, AppState>, event_id: i64, response: EventResponse) -> Result<()> {
-    respond(&state, event_id, response)
+pub async fn respond_to_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64, response: EventResponse) -> Result<()> {
+    if !write::connected(&state, event_id)? {
+        return respond(&state, event_id, response);
+    }
+    let account = write::respond(&state, &runtime, sync::live, (event_id, response), crate::now()).await?;
+    written(&app, &runtime, account);
+    Ok(())
+}
+
+/// A write went through: the interface reads the account's calendars again, and reminders are
+/// picked anew.
+fn written(app: &AppHandle, runtime: &Runtime, account_id: i64) {
+    Events::new(app).calendar_changed(account_id);
+    runtime.reminders_wake.notify_one();
 }
 
 fn respond(state: &AppState, event_id: i64, response: EventResponse) -> Result<()> {
     db::respond(&mut state.conn(), event_id, response)
 }
 
-/// What a write answers while it cannot reach the provider.
-const NOT_CONNECTED: &str = "Calendar is not connected";
-
 /// Create an event from the dialog's draft. The draft is checked first: the times (the end after
 /// the start; an all-day end exclusive), the guests' addresses, the video link, and a calendar that
-/// is writable and, with guests, can invite. Contract: a write on an account whose Calendar is not
-/// connected fails with "Calendar is not connected" and changes nothing; until S15B sends writes to
-/// the provider, every account answers so.
+/// is writable and, with guests, can invite. A write on an account whose Calendar is not connected
+/// fails with "Calendar is not connected" and changes nothing. Otherwise it goes to the provider
+/// at once, and then that calendar is read again ("calendar-changed"); offline it fails with
+/// "You're offline. Nothing was changed." and nothing is queued.
 #[tauri::command]
-pub fn create_event(state: State<'_, AppState>, draft: EventDraft) -> Result<()> {
-    create(&state, &draft)
+pub async fn create_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, draft: EventDraft) -> Result<()> {
+    create(&state, &draft)?;
+    let account = write::create(&state, &runtime, sync::live, &draft, crate::now()).await?;
+    written(&app, &runtime, account);
+    Ok(())
 }
 
 /// Change an event, this instance or its whole series, to the draft; checked and answered as
-/// `create_event`. The event stays in its account.
+/// `create_event`. The event stays in its calendar. The change starts from the event as its
+/// details showed it, so one changed meanwhile is refused, not moved back.
 #[tauri::command]
-pub fn update_event(state: State<'_, AppState>, event_id: i64, draft: EventDraft, scope: WriteScope) -> Result<()> {
-    update(&state, event_id, &draft, scope)
+pub async fn update_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64, draft: EventDraft, scope: WriteScope) -> Result<()> {
+    update(&state, event_id, &draft, scope)?;
+    let account = write::update(&state, &runtime, sync::live, (event_id, &draft, scope), crate::now()).await?;
+    written(&app, &runtime, account);
+    Ok(())
 }
 
 /// Delete an event, this instance or its whole series; a read-only calendar is refused. Answered as
 /// `create_event`.
 #[tauri::command]
-pub fn delete_event(state: State<'_, AppState>, event_id: i64, scope: WriteScope) -> Result<()> {
-    delete(&state, event_id, scope)
+pub async fn delete_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64, scope: WriteScope) -> Result<()> {
+    delete(&state, event_id, scope)?;
+    let account = write::delete(&state, &runtime, sync::live, (event_id, scope), crate::now()).await?;
+    written(&app, &runtime, account);
+    Ok(())
 }
 
+/// The checks before a create: the draft, and Calendar on for its account.
 fn create(state: &AppState, draft: &EventDraft) -> Result<()> {
-    check_draft(&state.conn(), draft)?;
-    Err(Error(NOT_CONNECTED.into()))
+    let conn = state.conn();
+    let calendar = check_draft(&conn, draft)?;
+    connected(&conn, calendar.account_id)
 }
 
 fn update(state: &AppState, event_id: i64, draft: &EventDraft, scope: WriteScope) -> Result<()> {
@@ -99,12 +128,21 @@ fn update(state: &AppState, event_id: i64, draft: &EventDraft, scope: WriteScope
     if target.account_id != current.account_id {
         return Err(Error("An event cannot move to another account's calendar.".into()));
     }
-    Err(Error(NOT_CONNECTED.into()))
+    connected(&conn, current.account_id)
 }
 
 fn delete(state: &AppState, event_id: i64, scope: WriteScope) -> Result<()> {
-    writable_event(&state.conn(), event_id, scope)?;
-    Err(Error(NOT_CONNECTED.into()))
+    let conn = state.conn();
+    let calendar = writable_event(&conn, event_id, scope)?;
+    connected(&conn, calendar.account_id)
+}
+
+/// A write goes ahead only for an account with Calendar on.
+fn connected(conn: &rusqlite::Connection, account_id: i64) -> Result<()> {
+    match db::calendar_account(conn, account_id)? {
+        Some(_) => Ok(()),
+        None => Err(Error(NOT_CONNECTED.into())),
+    }
 }
 
 /// The calendar of a cached event that may be changed in `scope`.

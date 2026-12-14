@@ -1,7 +1,5 @@
 //! Microsoft Graph calendar writes: create, change and delete an event, and answer an
 //! invitation. Graph sends the invitations, updates and cancellations to the guests itself.
-// The writes go out through S15B; until then only the tests use these.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use chrono::NaiveDate;
 use reqwest::{RequestBuilder, StatusCode, Url};

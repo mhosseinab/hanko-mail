@@ -1,7 +1,5 @@
 //! Google Calendar writes: create, change and delete an event, and answer an invitation. Google
 //! sends the invitations and updates to the guests (`sendUpdates=all`).
-// The writes go out through S15B; until then only the tests use these.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use reqwest::header::IF_MATCH;
 use reqwest::{RequestBuilder, StatusCode, Url};

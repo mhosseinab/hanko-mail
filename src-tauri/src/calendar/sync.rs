@@ -60,12 +60,8 @@ async fn dav(state: &AppState, account: &CalendarAccount) -> Result<caldav::Dav>
 /// otherwise the error, and whether only reconnecting helps.
 /// A round that finds Calendar off, or connected again, ends as `Gone` without writing.
 pub(crate) async fn refresh(state: &AppState, runtime: &Runtime, account_id: i64, access: Access, now: i64) -> Result<Refreshed> {
-    let owner = {
-        let conn = state.conn();
-        let Some(account) = db::calendar_account(&conn, account_id)? else {
-            return Ok(Refreshed::Gone);
-        };
-        Owner { address: db::account_settings(&conn, account_id)?.0, account }
+    let Some(owner) = Owner::now(&state.conn(), account_id)? else {
+        return Ok(Refreshed::Gone);
     };
     let window = Window::around(now);
     let mut changed = false;
@@ -87,14 +83,21 @@ pub(crate) async fn refresh(state: &AppState, runtime: &Runtime, account_id: i64
 
 /// The account a round began for: its Calendar connection and its address. Account and
 /// calendar ids are reused once removed, so every write checks this again, under the same
-/// database lock as the write.
-struct Owner {
-    account: CalendarAccount,
+/// database lock as the write. Writes from the event dialog (`write.rs`) check it the same way.
+pub(crate) struct Owner {
+    pub account: CalendarAccount,
     address: String,
 }
 
 impl Owner {
-    fn holds(&self, conn: &rusqlite::Connection) -> Result<bool> {
+    /// The account's Calendar connection and address now; none while Calendar is off for it.
+    pub(crate) fn now(conn: &rusqlite::Connection, account_id: i64) -> Result<Option<Owner>> {
+        let Some(account) = db::calendar_account(conn, account_id)? else { return Ok(None) };
+        Ok(Some(Owner { address: db::account_settings(conn, account_id)?.0, account }))
+    }
+
+    /// Whether the account is still the one the round or write began for.
+    pub(crate) fn holds(&self, conn: &rusqlite::Connection) -> Result<bool> {
         let id = self.account.account_id;
         let Some(now) = db::calendar_account(conn, id)? else { return Ok(false) };
         if now.source != self.account.source || now.server != self.account.server {
@@ -852,5 +855,56 @@ mod tests {
         assert!(matches!(result, Refreshed::Gone));
         let result = refresh(&state, &runtime, 7, lost_grant, NOW).await.unwrap();
         assert!(matches!(result, Refreshed::Gone), "no such account");
+    }
+
+    /// A stand-in like `serve`, which runs `meanwhile` once request `at` (from 0) has come in,
+    /// before it answers.
+    async fn serve_then(replies: Vec<Reply>, at: usize, meanwhile: impl FnOnce() + Send + 'static) -> (String, tokio::task::JoinHandle<usize>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let task = tokio::spawn(async move {
+            let mut meanwhile = Some(meanwhile);
+            for (n, reply) in replies.into_iter().enumerate() {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let mut buffer = [0u8; 4096];
+                    let read = stream.read(&mut buffer).await.unwrap();
+                    assert_ne!(read, 0);
+                    request.extend_from_slice(&buffer[..read]);
+                }
+                if n == at {
+                    meanwhile.take().unwrap()();
+                }
+                let head = format!("HTTP/1.1 {}\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n", reply.status, reply.body.len(), reply.headers);
+                let _ = stream.write_all(format!("{head}{}", reply.body).as_bytes()).await;
+            }
+            at
+        });
+        (base, task)
+    }
+
+    #[tokio::test]
+    async fn an_account_changed_before_the_prune_keeps_its_old_events() {
+        let (base, server) = serve(vec![ok(LIST), events_reply("\"etag-1\"", EVENTS)]).await;
+        let state = google(&base);
+        let runtime = Runtime::default();
+        round(&state, &runtime, google_access).await;
+        server.await.unwrap();
+        // An instance that ended before the window, which a round prunes.
+        let window = Window::around(NOW);
+        let id = db::account_calendars(&state.conn(), 1).unwrap()[0].0;
+        let old = event("old", window.from - 10 * DAY, window.from - 10 * DAY + 3600);
+        db::replace_window(&mut state.conn(), id, window.from - 20 * DAY, window.from, &[old]).unwrap();
+        // Unchanged, so only the prune is left to write; Calendar is connected again elsewhere first.
+        let db = state.db.clone();
+        let moved = move || db::enable_calendar(&db.lock().unwrap(), 1, CalendarSource::Google, Some("http://127.0.0.1:9/other")).unwrap();
+        let (base, server) = serve_then(vec![ok(LIST), answer("304 Not Modified", "")], 1, moved).await;
+        db::enable_calendar(&state.conn(), 1, CalendarSource::Google, Some(&base)).unwrap();
+        assert!(matches!(refresh(&state, &runtime, 1, google_access, NOW).await.unwrap(), Refreshed::Gone));
+        server.await.unwrap();
+        let kept: i64 = state.conn().query_row("SELECT count(*) FROM events WHERE instance_key = 'old'", [], |r| r.get(0)).unwrap();
+        assert_eq!(kept, 1, "nothing pruned for the account connected elsewhere");
     }
 }

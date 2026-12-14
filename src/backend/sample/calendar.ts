@@ -218,6 +218,7 @@ export const calendar: Pick<Backend, Exclude<keyof CalendarApi, Connect>> = {
     const d = checked(draft);
     const own = calendars.find((c) => c.id === found.calendarId)?.accountId;
     if (calendars.find((c) => c.id === d.calendarId)?.accountId !== own) throw new Error("An event cannot move to another account's calendar.");
+    if (d.calendarId !== found.calendarId) throw new Error("An event cannot move to another calendar here. Nothing was changed.");
     // The series moves by the same shift in days as this instance; each keeps its own day.
     const shift = daysBetween(dayOf(found, d.zone), startDay(d));
     const targets = scope === "series" ? events.filter((e) => e.seriesId === found.seriesId) : [found];
