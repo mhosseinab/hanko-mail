@@ -88,7 +88,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 
 ## Open work (steps not yet passed)
 - S6 — in review (round 1); carries S5's two MEDIUMs (R-22); fix pass adds two icons (R-23).
-- S12 — worker running.
+- S12 — in review (round 1).
 
 ## Active CARRY-FORWARD
 - From S5 → S6: open MEDIUMs — keymap.ts:113 keys pass through native <dialog> (selector `[role=dialog], dialog`); AppHeader.tsx:48 search 0 px at 700–720 px (min-width or icon button). Fix first, with tests.
@@ -117,3 +117,4 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 ## Promotions (review checkpoints — `review/calendar-<n>`; nothing merges to main in this run)
 | Tag | SHA | Steps | promote-check | Brief |
 |---|---|---|---|---|
+| review/calendar-1 | `b216519` | S0–S5, S11, S11B | PROMOTABLE (doc-truth after fixes) | local tag only; nothing pushed (R-18) |

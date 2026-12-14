@@ -36,3 +36,4 @@
 - 2026-12-14: S11B fixer a5cdb0c+622298d (same_account; calendar_secret gate; strict renew); round 2 security PASS_WITH_ISSUES (LOW only). Merged 669d5a4 (cargo lib 389; check ok; build 0). Record: steps/S11B.md. Window 8/8 → checkpoint review/calendar-1 (R-18). DISPATCH S12.
 - 2026-12-14: S6 worker done (c9122f1 carried S5 MEDIUMs; 6140704 month view + Up next; 34 calendar-month tests; check ok; build 0). R-23 (icon count). Round 1 review dispatched.
 - 2026-12-14: checkpoint 1: promote-check all PASS but doc-truth; doc-truth FAIL (ARCHITECTURE.md stale since S0; progress header counts; Open work; loop-contract refs to files not in repo). All fixed in this commit; tag review/calendar-1 on it.
+- 2026-12-14: tagged review/calendar-1 at b216519 (PROMOTABLE). S6 round 1 PASS_WITH_ISSUES (MEDIUM Up next stays empty after Retry; MEDIUM Up next icons → R-23). S12 worker done (b4cb787; lib 407). Fixer S6 and review S12 dispatched.
