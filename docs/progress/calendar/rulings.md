@@ -13,3 +13,8 @@
   their Verify needs nothing S0 creates (plain cargo commands stand in for agent-check.sh). S3 waits
   (it edits playwright.config.ts, which S0 also edits). S1's plan does not go to the adviser: the
   schema is fully specified in the plan §4.3; the adviser stays on S11. Applies to: S1, S2, S3.
+- 2026-12-14 R-4: review shape for this run — one combined reviewer per step covering test
+  integrity, spec conformance and code quality, plus the step's path lens (security for parsers,
+  credentials and sanitising; UI conformance with Figma screenshots for interface steps). A
+  separate security reviewer is added for S11 and S14. Why: the same lenses at about a third of
+  the agents; the severity gate and two-round budget are unchanged. Applies to: all steps.
