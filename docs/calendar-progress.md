@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 6 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 132 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8, S14B 15) · Open MEDIUM: 1 (S14B → S15B)
+Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 7 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 138 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8, S14B 15, S15B 6) · Open MEDIUM: 1 (S15B → S18)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -80,35 +80,30 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 6 / 8 · 
 | S14 | CalDAV read + connect for password accounts | passed | 1 | `4115fe9` | [S14](progress/calendar/steps/S14.md) | 10 LOW (4 → S14B, 1 → S15, 1 → S16); CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | passed | 2 | `b69160a` | [S14B](progress/calendar/steps/S14B.md) | HIGH fixed; 1 MEDIUM → S15B (R-38); 15 LOW deferred |
 | S15 | Calendar task, refresh, status and events | passed | 2 | `e26c464` | [S15](progress/calendar/steps/S15.md) | 6 LOW (2 → S15B) |
-| S15B | Writes go to the provider, then the cache | in_progress | 0 | — | — | |
+| S15B | Writes go to the provider, then the cache | passed | 2 | `51ba2e7` | [S15B](progress/calendar/steps/S15B.md) | S14B MEDIUM closed; R-40; 1 MEDIUM → S18 (R-41); 6 LOW deferred |
 | S16 | Interface for connecting, status, live updates | passed | 2 | `c36c916` | [S16](progress/calendar/steps/S16.md) | 8 LOW deferred; R-30 applied |
 | S17 | Desktop reminders | passed | 2 | `4db4635` | [S17](progress/calendar/steps/S17.md) | R-36; 8 LOW deferred |
-| S18 | Privacy pages, site, setup docs | pending | 0 | — | — | wording go: adviser (R-1) |
+| S18 | Privacy pages, site, setup docs | in_progress | 0 | — | — | wording go: adviser (R-1) |
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- **S15B** — round 2 review running.
+- **S18** — worker running; first fixes S15B's test (R-41).
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
 - From S3 → later UI steps: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
+- From S15B → S18: R-41 — the R-40 UI test edits "Gym".
 - From S17 → S18: reword the notify_details label; it now also hides event titles.
 - From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
-- From S10 → S12B, S13B, S14B, S15B: draft contract — repeat None keeps the series rule; description, guests_can_invite, visibility and reminder None keep the provider's value (R-31; reminder "none" removes it, R-33); test it per provider.
-- From S9 → S15B: respond_to_event sends to the provider.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → later UI steps: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
-- From S14B → S15B: R-38 first; Cached from the form's opening times and etag; reminder None for untouched CalDAV events; caldav_write::{create, update, delete, respond} with can_invite.
-- From S15 → S15B: tests for the prune guard and calendar_of's account check; delete task.rs:95; writes use the round identity guard.
-- From S13 → S13B: reuse graph_calendar's next-link and error helpers; tighten follow() to the base path prefix.
-- From S11B, S12 → S12B–S15B: calendar access only via sessions::calendar_secret and calendar::remote; never touch state.tokens.
 
 ## Deferred removals
 | Added by | What stays | Still needed by | Removed in |
 |---|---|---|---|
 | S12 | `#![cfg_attr(not(test), allow(dead_code))]` in the provider modules | S15 (callers) | S15 (`e26c464`) |
-| S12B | `cfg_attr(not(test), allow(dead_code))` in calendar/google/write.rs:4 and on remote.rs's Target, rrule, place_video_link | S15B (callers) | — |
-| S13B | same allow in graph_calendar/write.rs and on remote::has_link, remote::local_time | S15B (callers) | — |
+| S12B | `cfg_attr(not(test), allow(dead_code))` in calendar/google/write.rs:4 and on remote.rs's Target, rrule, place_video_link | S15B (callers) | S15B (`51ba2e7`) |
+| S13B | same allow in graph_calendar/write.rs and on remote::has_link, remote::local_time | S15B (callers) | S15B (`51ba2e7`) |
 
 ## Learnings (≤ 15, curated)
 - Playwright reuses any server on port 1420; parallel worktrees must set `HANKOMAIL_UI_PORT` (S0).
