@@ -46,4 +46,4 @@
 - 2026-12-14: S14 round 1 combined + security PASS_WITH_ISSUES (LOW only). Merged 4115fe9 (cargo lib 438; check ok; build 0). CI delta in DEPLOY_DELTAS.md. Record: steps/S14.md. Removed worktrees of merged steps (disk 4.5 → 30 GB free). S14B waits for S12B (S10).
 - 2026-12-14: DISPATCH S15 beside S8 (S12, S13, S14 passed).
 - 2026-12-14: S8 worker stopped on the narrow-window conflict with S5's 600 px test → R-26; worker resumed to finish. Removed the S14 worktree.
-- 2026-12-14: S8 round 2 PASS_WITH_ISSUES (LOW only). Merged daa7b7f (check ok; build 0). Record: steps/S8.md. DISPATCH S9.
+- 2026-12-14: S8 round 2 PASS_WITH_ISSUES (LOW only). Merged daa7b7f (check ok; build 0). Record: steps/S8.md. S9 ready but held: it shares lib.rs, commands/calendar.rs and commands.txt with S15 (serialize hotspots).

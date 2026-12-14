@@ -69,7 +69,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S6 | Month view + Up next | passed | 2 | `e266dda` | [S6](progress/calendar/steps/S6.md) | S5 MEDIUMs closed; 6 LOW deferred |
 | S7 | Week and day views | passed | 2 | `e2ac5fc` | [S7](progress/calendar/steps/S7.md) | S3 MEDIUM closed; 1 MEDIUM → S8 (R-25); 4 LOW deferred |
 | S8 | Agenda + narrow window | passed | 2 | `daa7b7f` | [S8](progress/calendar/steps/S8.md) | S7 MEDIUM closed; focus fixed app-wide; 5 LOW deferred |
-| S9 | Event details + RSVP | in_progress | 0 | — | — | |
+| S9 | Event details + RSVP | pending | 0 | — | — | waits for S15 (hotspots lib.rs, commands/calendar.rs, contract) |
 | S10 | New/edit event dialog | pending | 0 | — | — | |
 | S11 | Calendar consent and scopes | passed | 2 | `460a071` | [S11](progress/calendar/steps/S11.md) | 6 LOW deferred; 2 manual deltas |
 | S11B | Calendar switch per account: table, token, connect/disconnect/status | passed | 2 | `669d5a4` | [S11B](progress/calendar/steps/S11B.md) | 4 LOW deferred (1 pre-existing mail race) |
@@ -87,7 +87,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- S9 — worker running.
+- S9 — ready; waits for S15 to merge (shared hotspots lib.rs, commands/calendar.rs, commands.txt).
 - S15 — worker running (carries S12, S1, S11B and S14 items).
 
 ## Active CARRY-FORWARD
