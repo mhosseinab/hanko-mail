@@ -31,3 +31,4 @@
 - 2026-12-14: S11 fixer 1ec4fab (3 fail-closed LOWs); round 2 driver PASS. Merged 460a071 (cargo lib 365; check ok; build 0). Record: steps/S11.md. R-18 (window cap → local checkpoints; deltas collected for the end). DISPATCH S11B (worker 1, security reviewer at review).
 - 2026-12-14: S11B worker STOPPED before code: migration 0007 breaks S1's pinned schema_version 6; nOAuth fallback ineffective (no profile scope). Rulings R-19 (version literal 6→7), R-20 (Microsoft calendar token only from the mail refresh token), R-21 (calendar invalid_grant → CALENDAR_NOT_GRANTED). Spec note added; worker resumed. S5 fixer 7928644; round 2 dispatched.
 - 2026-12-14: S5 round 2 CHANGES_REQUESTED (2 MEDIUM from the fix). Merged e50463e (check ok; build 0); MEDIUMs carried to S6 (R-22). Record: steps/S5.md. DISPATCH S6.
+- 2026-12-14: S11B worker done (b413cfa; lib 383 passed; check.sh ok; build 0). Round 1: combined + security reviewers.
