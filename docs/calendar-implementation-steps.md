@@ -935,15 +935,16 @@ Spec:
    - pub fn calendar_config(mail: &Config) -> Config. Same client and endpoints.
      - Google: scope "openid email {GOOGLE_CALENDAR_SCOPE}", extra GOOGLE_CALENDAR_EXTRA.
      - Microsoft: scope "{MICROSOFT_CALENDAR_SCOPE} offline_access openid email", extra [].
-   - pub async fn exchange_calendar_code(config, code, verifier, redirect_uri, nonce, login: &str)
+   - pub async fn exchange_calendar_code(config, code, verifier, redirect_uri, nonce, logins: &[&str])
      -> Result<Tokens>:
      - Microsoft adds the form scope "{MICROSOFT_CALENDAR_SCOPE} offline_access openid email".
        Use Purpose::Calendar.
      - Validate the identity with validate_direct_id_token. A missing or invalid identity is
        refused ("HankoMail could not confirm which account you signed in to. Nothing was
        changed.").
-     - An identity whose address differs from `login` (case-insensitive) is refused
-       ("You signed in as {who}, but this account is {login}. Nothing was changed.").
+     - An identity whose address matches none of `logins` (case-insensitive) is refused
+       ("You signed in as {who}, but this account is {login}. Nothing was changed.", with
+       {login} the first of `logins`).
      - Google must return a refresh token.
    - pub async fn calendar_token(config, refresh_token) -> Result<Tokens>. Microsoft: a
      refresh grant for "{MICROSOFT_CALENDAR_SCOPE} offline_access", with Purpose::Calendar and
@@ -1089,7 +1090,7 @@ Spec:
        yet."). S14 replaces this branch; say so in the doc comment, as the contract.
      - Otherwise, the browser half: sign_ins.begin, Loopback::bind(calendar_config), PKCE and
        nonce, open, wait_for_code(300 s) under the attempt's cancellation, and
-       exchange_calendar_code with login = the account's IMAP username.
+       exchange_calendar_code with logins = [the account's address, its IMAP username].
      - Then the save half, under state.credentials and the account's renewal lock:
        - check account_exists;
        - attempt.start_saving;

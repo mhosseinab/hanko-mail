@@ -71,15 +71,20 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 | S8 | Agenda + narrow window | pending | 0 | — | — | |
 | S9 | Event details + RSVP | pending | 0 | — | — | |
 | S10 | New/edit event dialog | pending | 0 | — | — | |
-| S11 | Calendar consent and scopes | pending | 0 | — | — | STUB; human plan review |
-| S12 | Google Calendar client | pending | 0 | — | — | STUB |
-| S13 | Graph calendar client | pending | 0 | — | — | STUB |
-| S14 | CalDAV client | pending | 0 | — | — | STUB; CI delta |
-| S15 | Calendar task, writes, status | pending | 0 | — | — | STUB |
-| S16 | Tauri backend writes + connect flow | pending | 0 | — | — | STUB |
-| S17 | Desktop reminders | pending | 0 | — | — | STUB |
-| S18 | Privacy pages, site, setup docs | pending | 0 | — | — | STUB; wording go |
-| S19 | Live accounts checklist | pending | 0 | — | — | STUB; human runs |
+| S11 | Calendar consent and scopes | pending | 0 | — | — | adviser plan OK (R-16); security reviewer |
+| S11B | Calendar switch per account: table, token, connect/disconnect/status | pending | 0 | — | — | security reviewer |
+| S12 | Google Calendar read + shared provider helpers | pending | 0 | — | — | |
+| S12B | Google Calendar writes | pending | 0 | — | — | |
+| S13 | Graph calendar read | pending | 0 | — | — | |
+| S13B | Graph calendar writes | pending | 0 | — | — | |
+| S14 | CalDAV read + connect for password accounts | pending | 0 | — | — | security reviewer; CI delta |
+| S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
+| S15 | Calendar task, refresh, status and events | pending | 0 | — | — | |
+| S15B | Writes go to the provider, then the cache | pending | 0 | — | — | |
+| S16 | Interface for connecting, status, live updates | pending | 0 | — | — | |
+| S17 | Desktop reminders | pending | 0 | — | — | |
+| S18 | Privacy pages, site, setup docs | pending | 0 | — | — | wording go: adviser (R-1) |
+| S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
 - none
@@ -87,6 +92,8 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 ## Active CARRY-FORWARD
 - From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
+- From P3 → S9: move CalendarApi out of api.ts (246/250 lines) into src/backend/calendarApi.ts.
+- From S11B → S9, S10: write 'not connected'/'cache only' tests on an account with no calendar_accounts row.
 - From S1 → S5–S8: all-day rows from list_events come widened ±1 day; drop those outside local days; end_date exclusive.
 - From S1 → S15: midnight-aligned windows for replace_window; prune old instances; set change_marker.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
@@ -96,7 +103,6 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 ## Deferred removals
 | Added by | What stays | Still needed by | Removed in |
 |---|---|---|---|
-| S11 | `#[ignore = "un-ignored by S18"]` on the privacy-scope consistency test | S18 | S18 |
 
 ## Learnings (≤ 15, curated)
 - Playwright reuses any server on port 1420; parallel worktrees must set `HANKOMAIL_UI_PORT` (S0).
