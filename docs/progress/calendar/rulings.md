@@ -21,3 +21,8 @@
 - 2026-12-14 R-5: LOW findings are recorded in the step record's Deferred section, not as GitHub
   issues — filing issues is a remote write, and the human said nothing goes out until all is done.
   They are filed in one batch at the end. Applies to: all steps.
+- 2026-12-14 R-6: the calendar model types do not grow model.rs (584 lines, already over the
+  400-line limit and in S0's baseline). They move to a new `src-tauri/src/calendar_model.rs`,
+  re-exported by one `pub use` line in model.rs, and the TypeScript name `Response` becomes
+  `EventResponse` (Rust and TS), so it never hides the browser's fetch `Response`. Done in S1's
+  fix pass. Applies to: S1 and every later step that adds calendar types.

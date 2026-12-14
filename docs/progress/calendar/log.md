@@ -12,3 +12,4 @@
 - 2026-12-14: S2 worker done (dc6192c on calendar/S2; self-reported 13 tests). Round 1 review dispatched (combined + security lens, R-4).
 - 2026-12-14: S0 worker done (015c977 on calendar/S0). Round 1 review dispatched (combined + infra lens).
 - 2026-12-14: S2 round 1 CHANGES_REQUESTED (HIGH ical.rs:221 duration overflow panics; MEDIUM ical.rs:300 tab dropped on write; 5 LOW deferred). Fixer dispatched.
+- 2026-12-14: S1 worker done (8d7dfa1 on calendar/S1). Round 1 review dispatched (combined + migration/state lens). R-6 recorded.
