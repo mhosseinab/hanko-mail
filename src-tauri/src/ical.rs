@@ -229,7 +229,7 @@ fn add_seconds(time: &Time, seconds: i64) -> Option<Time> {
 }
 
 /// Content lines with folding undone (RFC 5545 §3.1). Accepts CRLF and bare LF.
-fn unfold(text: &str) -> Vec<String> {
+pub(crate) fn unfold(text: &str) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for raw in text.split('\n') {
         let raw = raw.strip_suffix('\r').unwrap_or(raw);
@@ -288,7 +288,7 @@ fn unescape(value: &str) -> String {
     out
 }
 
-fn escape(value: &str) -> String {
+pub(crate) fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.replace("\r\n", "\n").chars() {
         match c {
@@ -383,7 +383,7 @@ fn person_line(name: &str, person: &Attendee) -> String {
 }
 
 /// Folds a content line at 75 octets, splitting only between UTF-8 characters (RFC 5545 §3.1).
-fn fold(line: &str) -> String {
+pub(crate) fn fold(line: &str) -> String {
     let mut out = String::with_capacity(line.len() + line.len() / 37);
     let mut octets = 0;
     for c in line.chars() {

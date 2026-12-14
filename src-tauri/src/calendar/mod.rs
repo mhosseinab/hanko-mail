@@ -11,6 +11,7 @@ use crate::error::Result;
 use remote::{Fetched, Window};
 
 pub mod caldav;
+pub mod caldav_write;
 pub(crate) mod connect;
 mod dav_xml;
 pub(crate) mod google;

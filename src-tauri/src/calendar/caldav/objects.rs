@@ -46,9 +46,10 @@ impl Read {
 }
 
 /// Whether a VEVENT in the object still has RRULE or RDATE (a VTIMEZONE's rules do not count).
+/// Read unfolded, so a rule split over two lines still counts.
 fn repeats(text: &str) -> bool {
     let mut in_event = false;
-    for line in text.lines() {
+    for line in ical::unfold(text) {
         let name = line.split([':', ';']).next().unwrap_or_default().to_ascii_uppercase();
         let value = line.split_once(':').map(|(_, v)| v.trim().to_ascii_uppercase());
         match name.as_str() {
@@ -130,5 +131,53 @@ fn response(partstat: Option<&str>) -> EventResponse {
         Some("TENTATIVE") => EventResponse::Tentative,
         Some("DECLINED") => EventResponse::Declined,
         _ => EventResponse::NeedsAction,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RDATE: &str = include_str!("../../../tests/fixtures/calendar/caldav/objects/rdate.ics");
+    const ALL_DAY_RECURRENCE: &str = include_str!("../../../tests/fixtures/calendar/caldav/objects/all_day_recurrence.ics");
+    const MIXED: &str = include_str!("../../../tests/fixtures/calendar/caldav/objects/mixed.ics");
+    const FOLDED_RULE: &str = include_str!("../../../tests/fixtures/calendar/caldav/objects/folded_rule.ics");
+    const HREF: &str = "/dav/calendars/sam/work/object.ics";
+
+    fn read(text: &str) -> Read {
+        let mut read = Read::default();
+        read.object(text, HREF, "\"etag-1\"", &["sam@example.test".to_string()]);
+        read
+    }
+
+    #[test]
+    fn extra_dates_count_as_a_repeat() {
+        let read = read(RDATE);
+        assert!(read.not_expanded);
+        assert!(read.rows.is_empty());
+    }
+
+    #[test]
+    fn a_folded_rule_still_counts_as_a_repeat() {
+        let read = read(FOLDED_RULE);
+        assert!(read.not_expanded, "RRULE split over two lines");
+        assert!(read.rows.is_empty());
+    }
+
+    #[test]
+    fn an_all_day_instance_is_keyed_by_its_date() {
+        let read = read(ALL_DAY_RECURRENCE);
+        let row = &read.rows[0];
+        assert_eq!(row.instance_key, format!("{HREF}#20261219"));
+        assert_eq!(row.series_id.as_deref(), Some("retreat-1"));
+        assert_eq!((row.start_date.as_deref(), row.end_date.as_deref(), row.start_utc), (Some("2026-12-19"), Some("2026-12-20"), None));
+    }
+
+    #[test]
+    fn a_date_start_with_a_utc_end_is_skipped() {
+        let read = read(MIXED);
+        let titles: Vec<&str> = read.rows.iter().map(|r| r.title.as_str()).collect();
+        assert_eq!(titles, ["Fine"]);
+        assert_eq!(read.skipped, 1);
     }
 }

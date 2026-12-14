@@ -30,6 +30,7 @@ pub struct Login {
 pub const NOT_EXPANDED: &str = "This calendar server does not expand repeating events; they are not shown.";
 
 const MAX_REDIRECTS: usize = 3;
+const LOGIN_IN_ADDRESS: &str = "An address with a name or password in it is not used.";
 const XML: &str = "application/xml; charset=utf-8";
 const PRINCIPAL: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:current-user-principal/></d:prop></d:propfind>"#;
 const HOME_SET: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-home-set/></d:prop></d:propfind>"#;
@@ -38,6 +39,8 @@ const CALENDARS: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xml
 /// An account's calendar server, at its calendar home.
 pub struct Dav {
     client: reqwest::Client,
+    /// The same, following no redirect: for the writes.
+    writer: reqwest::Client,
     home: Url,
     login: Login,
     /// The account's address and username, lower case, to find the user among the attendees.
@@ -75,6 +78,11 @@ impl Instances {
 
 fn host(url: &Url) -> String {
     url.host_str().unwrap_or_default().to_ascii_lowercase()
+}
+
+/// An address with a name or password in it, which this app never sends.
+fn has_login(url: &Url) -> bool {
+    !url.username().is_empty() || url.password().is_some()
 }
 
 fn same_origin(a: &Url, b: &Url) -> bool {
@@ -127,9 +135,7 @@ fn client(url: &Url, mail: Option<&ServerSettings>, follow: bool) -> Result<reqw
         .no_proxy()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(30));
-    #[cfg(test)]
-    let builder = tests::routed(builder);
-    Ok(builder.build()?)
+    Ok(routed(builder).build()?)
 }
 
 /// A failed request names the host only: the path can hold the address.
@@ -176,7 +182,9 @@ fn typed_url(typed: &str) -> Result<Url> {
 async fn well_known(address: &str, mail: Option<&ServerSettings>) -> Result<Url> {
     let domain = address.rsplit_once('@').map(|(_, d)| d.trim().to_ascii_lowercase()).unwrap_or_default();
     let plain = |c: char| c.is_ascii_alphanumeric() || c == '.' || c == '-';
-    if domain.is_empty() || !domain.chars().all(plain) {
+    // A bare top-level domain (`sam@ai`) is no organisation's own: it must not be asked.
+    let labels = domain.split('.').collect::<Vec<_>>();
+    if labels.len() < 2 || labels.iter().any(|l| l.is_empty()) || !domain.chars().all(plain) {
         return Err(Error("Type the calendar server's address in the server field.".into()));
     }
     let mut url = Url::parse(&format!("https://{domain}/.well-known/caldav"))
@@ -214,37 +222,56 @@ impl Dav {
         let home = Url::parse(home).map_err(|_| Error("The calendar server's address is not valid.".into()))?;
         allowed(&home)?;
         let me = [address, login.user.as_str()].iter().map(|a| a.trim().to_lowercase()).filter(|a| !a.is_empty()).collect();
-        Ok(Dav { client: client(&home, mail, true)?, home, login, me })
+        Ok(Dav { client: client(&home, mail, true)?, writer: client(&home, mail, false)?, home, login, me })
     }
 
     pub fn home(&self) -> &str {
         self.home.as_str()
     }
 
+    /// The account's address and username, lower case.
+    pub(crate) fn me(&self) -> &[String] {
+        &self.me
+    }
+
+    /// `href` read against the calendar home, refused unless it is on this server.
+    pub(crate) fn on_server(&self, href: &str) -> Result<Url> {
+        self.resolve(&self.home, href)
+    }
+
     /// `href` read against `base`, refused unless it is on this server.
     fn resolve(&self, base: &Url, href: &str) -> Result<Url> {
         let url = base.join(href.trim()).map_err(|_| Error(format!("{} sent an address this app cannot read.", host(base))))?;
+        if has_login(&url) {
+            return Err(Error(LOGIN_IN_ADDRESS.into()));
+        }
         if !same_origin(&url, &self.home) {
             return Err(Error(format!("{} pointed to another server ({}), which this app does not follow.", host(&self.home), host(&url))));
         }
         Ok(url)
     }
 
-    /// Sends a request with the password and returns the 207 reply's body.
-    async fn send(&self, method: &[u8], url: &Url, depth: &str, body: String) -> Result<Vec<u8>> {
+    /// Sends a request with the password, to this server only. `follow` lets it follow
+    /// redirects within the server; a write never does.
+    pub(crate) async fn request(&self, method: Method, url: &Url, headers: &[(&str, &str)], body: String, follow: bool) -> Result<reqwest::Response> {
         if !same_origin(url, &self.home) {
             return Err(Error(format!("{} is not this account's calendar server.", host(url))));
         }
-        let response = self
-            .client
-            .request(Method::from_bytes(method).unwrap(), url.clone())
-            .basic_auth(&self.login.user, Some(&self.login.password))
-            .header("Depth", depth)
-            .header(CONTENT_TYPE, XML)
-            .body(body)
-            .send()
-            .await
-            .map_err(|e| send_error(url, e))?;
+        if has_login(url) {
+            return Err(Error(LOGIN_IN_ADDRESS.into()));
+        }
+        let client = if follow { &self.client } else { &self.writer };
+        let mut request = client.request(method, url.clone()).basic_auth(&self.login.user, Some(&self.login.password));
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        request.body(body).send().await.map_err(|e| send_error(url, e))
+    }
+
+    /// Sends a request with the password and returns the 207 reply's body.
+    async fn send(&self, method: &[u8], url: &Url, depth: &str, body: String) -> Result<Vec<u8>> {
+        let headers = [("Depth", depth), (CONTENT_TYPE.as_str(), XML)];
+        let response = self.request(Method::from_bytes(method).unwrap(), url, &headers, body, true).await?;
         match response.status() {
             StatusCode::MULTI_STATUS => read_capped(response, dav_xml::MAX_BYTES).await,
             StatusCode::UNAUTHORIZED => Err(Error(format!("{} did not accept this account's password.", host(url)))),
@@ -347,6 +374,15 @@ fn query(from: i64, to: i64) -> String {
         r#"<?xml version="1.0" encoding="utf-8"?><c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data><c:expand start="{start}" end="{end}"/></c:calendar-data></d:prop><c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT"><c:time-range start="{start}" end="{end}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>"#
     )
 }
+
+/// The app resolves host names as usual; the tests lead made-up ones to a stand-in.
+#[cfg(not(test))]
+fn routed(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    builder
+}
+
+#[cfg(test)]
+use tests::routed;
 
 #[cfg(test)]
 pub(crate) mod tests {
@@ -631,6 +667,56 @@ pub(crate) mod tests {
         // An href handed in from outside is checked as well.
         let error = dav.instances("https://elsewhere.test/work/", window.from, window.to, None, None).await.err().unwrap();
         assert!(error.0.contains("elsewhere.test"), "{}", error.0);
+    }
+
+    #[test]
+    fn every_line_before_the_tests_is_counted_by_the_size_check() {
+        // scripts/check-engine.mjs counts a file's lines up to its first test-only line.
+        let source = include_str!("caldav.rs");
+        let first = source.find("#[cfg(test)]").unwrap();
+        assert!(source[..first].contains("fn query("), "a test-only line sits inside the code");
+    }
+
+    #[tokio::test]
+    async fn an_address_on_a_bare_top_level_domain_needs_the_typed_address() {
+        let (port, der, requests) = tls_server(discovery_replies("ai")).await;
+        route("ai", port);
+        for address in ["sam@ai", "sam@.ai", "sam@ai.", "sam@a..ai"] {
+            let error = discover(address, None, login(), Some(&mail("ai", &der))).await.err().unwrap();
+            assert_eq!(error.0, "Type the calendar server's address in the server field.", "{address}");
+        }
+        assert!(seen(&requests).is_empty(), "the top-level domain was not asked");
+    }
+
+    #[tokio::test]
+    async fn a_request_goes_only_to_the_calendar_server() {
+        let (port, _, requests) = tls_server(vec![multi(PRINCIPAL_XML), status("204 No Content", "")]).await;
+        route("elsewhere.guard.test", port);
+        let (base, server) = serve(vec![]).await;
+        let dav = Dav::at(&format!("{base}/dav/calendars/sam/"), "sam@example.test", login(), None).unwrap();
+        let foreign = Url::parse("https://elsewhere.guard.test/dav/").unwrap();
+        let error = dav.send(b"PROPFIND", &foreign, "0", PRINCIPAL.to_string()).await.err().unwrap();
+        assert_eq!(error.0, "elsewhere.guard.test is not this account's calendar server.");
+        let write = dav.request(Method::PUT, &foreign.join("x.ics").unwrap(), &[], "BEGIN:VCALENDAR".into(), false).await;
+        assert_eq!(write.err().unwrap().0, "elsewhere.guard.test is not this account's calendar server.");
+        let port_url = Url::parse(&format!("{base}/dav/")).unwrap();
+        let other_port = Url::parse(&format!("http://127.0.0.1:{}/dav/", port_url.port().unwrap() + 1)).unwrap();
+        assert!(dav.request(Method::DELETE, &other_port, &[], String::new(), false).await.is_err());
+        assert!(seen(&requests).is_empty(), "nothing reached the other server");
+        assert!(server.await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_request_carries_no_name_or_password_in_its_address() {
+        let (base, server) = serve(vec![]).await;
+        let dav = Dav::at(&format!("{base}/dav/calendars/sam/"), "sam@example.test", login(), None).unwrap();
+        for login in ["x:y@", "x@", ":y@"] {
+            let url = Url::parse(&base.replace("http://", &format!("http://{login}"))).unwrap().join("/dav/calendars/sam/work/x.ics").unwrap();
+            let error = dav.request(Method::DELETE, &url, &[], String::new(), false).await.err().unwrap();
+            assert_eq!(error.0, "An address with a name or password in it is not used.", "{login}");
+            assert!(dav.on_server(url.as_str()).is_err(), "{login}");
+        }
+        assert!(server.await.unwrap().is_empty());
     }
 
     #[tokio::test]
