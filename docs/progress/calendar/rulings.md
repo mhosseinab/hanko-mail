@@ -29,3 +29,4 @@
 - 2026-12-14 R-7: S0's engine-limits baseline is computed on the tree S0 merges into (after S1 and
   S2), so model.rs's existing over-limit entry includes S1's single re-export line (R-6). This is a
   baseline of pre-existing debt, not a raised cap: new violations still fail. Applies to: S0.
+- 2026-12-14 R-8: the Verify path `tests/contract/commands.txt` in S4 is a typo for `src-tauri/tests/contract/commands.txt`; corrected in the steps doc (plan: commit). Applies to: S4.

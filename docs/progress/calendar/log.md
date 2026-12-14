@@ -16,3 +16,4 @@
 - 2026-12-14: S2 PASSED (2 rounds; 7 LOW deferred). Merged 3b12746. Record: steps/S2.md. S1 round 1 PASS_WITH_ISSUES (MEDIUM db/calendar.rs:121 zero-length instance never matches); fixer dispatched with R-6.
 - 2026-12-14: S1 PASSED (2 rounds; 4 LOW deferred). Merged 5410d6c. S0 round 1 PASS_WITH_ISSUES (MEDIUM check-engine.mjs:96 ';' in signature skips fn; MEDIUM check-hosts.sh:17 braces in strings keep skip mode); fixer dispatched (rebases on calendar/main, R-7).
 - 2026-12-14: DISPATCH S4 (worker 1) — eligible on S1 (its S3 edge was removed in planning).
+- 2026-12-14: S4 worker done (66390c6). Round 1 review dispatched (combined + contract lens). R-8 path fix.

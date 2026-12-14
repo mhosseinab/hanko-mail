@@ -481,7 +481,7 @@ Rules: R-engine, R-contract, R-backend, R-tests, R-style. Stay inside Edits. Run
 - `pnpm gen:types:check` → exit 0.
 - `pnpm typecheck && pnpm test` → exit 0.
 - `node scripts/check-ui.mjs && node scripts/unused-exports.mjs` → exit 0.
-- `git diff calendar/main -- tests/contract/commands.txt` → exactly 3 added lines.
+- `git diff calendar/main -- src-tauri/tests/contract/commands.txt` → exactly 3 added lines.
 
 ---
 
