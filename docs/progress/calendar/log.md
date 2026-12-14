@@ -63,3 +63,6 @@
 - 2026-12-14: S13B worker done (6e534cb R-34, 1c9ba15 Graph writes); Question on UTC times → R-35 (jiff; Outlook events keep their zone) → c5f03e4. Round 1 combined dispatched.
 - 2026-12-14: S17 worker done (cc1bd5a). Round 1 PASS_WITH_ISSUES (MEDIUM reminders lost after sleep — monotonic sleep; MEDIUM details switch disabled while mail notices off; 3 LOW) → fixer dispatched.
 - 2026-12-14: stop-hook check.sh on calendar/main: composetools "signature button" failed once, then passed 3/3 alone (flake, mail test, not calendar).
+- 2026-12-14: S13B round 1 PASS_WITH_ISSUES (MEDIUM series move by UTC seconds across DST; MEDIUM zones Graph may refuse; MEDIUM Teams body blob dropped; 8 LOW) → fixes bb4fa50 (UTC retry on TimeZoneNotSupportedException, Teams text prepended, attendees/subject omitted when unchanged, recurrence.rs split). Round 2 dispatched.
+- 2026-12-14: S17 fix 2 blocked by notifications.spec.ts:26 → R-36 (event-title switch in the reminders card). Fixes 0c8a036, 1b051a5. Round 2 dispatched.
+- 2026-12-14: stop-hook check.sh on calendar/main: actions "scrollbars fade" failed once, then 3/3 alone (second mail-test flake under parallel load; LOW, file at the end).

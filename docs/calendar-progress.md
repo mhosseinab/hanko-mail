@@ -87,8 +87,8 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 3 / 8 · 
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- **S17** — round-1 fixes running.
-- **S13B** — round 1 review running.
+- **S17** — round 2 review running.
+- **S13B** — round 2 review running.
 - **S14B** — waits for S13B (S12B, S13B, S14B run in order).
 
 ## Active CARRY-FORWARD
