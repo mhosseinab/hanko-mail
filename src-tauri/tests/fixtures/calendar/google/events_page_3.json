@@ -1,0 +1,31 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33c1list0000003\"",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3301000000000004\"",
+      "id": "hostile7g8h9i",
+      "status": "tentative",
+      "summary": "Vendor call",
+      "description": "<p>Hello</p><script>alert(1)</script><img src=\"https://tracker.example.com/pixel.gif\">",
+      "visibility": "private",
+      "start": { "dateTime": "2026-12-11T12:00:00Z" },
+      "end": { "dateTime": "2026-12-11T12:30:00Z" },
+      "organizer": { "email": "vendor@example.com" },
+      "hangoutLink": "http://meet.example.com/not-https",
+      "reminders": { "useDefault": true }
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3301000000000005\"",
+      "id": "standup4d5e6f_20261211T080000Z",
+      "status": "cancelled",
+      "summary": "Stand-up",
+      "start": { "dateTime": "2026-12-11T09:00:00+01:00", "timeZone": "Europe/Berlin" },
+      "end": { "dateTime": "2026-12-11T09:15:00+01:00", "timeZone": "Europe/Berlin" },
+      "recurringEventId": "standup4d5e6f",
+      "originalStartTime": { "dateTime": "2026-12-11T09:00:00+01:00", "timeZone": "Europe/Berlin" }
+    }
+  ]
+}

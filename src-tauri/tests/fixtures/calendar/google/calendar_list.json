@@ -1,0 +1,53 @@
+{
+  "kind": "calendar#calendarList",
+  "etag": "\"p32g9a1b2c3d4e0o\"",
+  "nextSyncToken": "made-up-sync-token",
+  "items": [
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "robin.example@gmail.com",
+      "summary": "robin.example@gmail.com",
+      "timeZone": "Europe/Berlin",
+      "backgroundColor": "#4986e7",
+      "foregroundColor": "#000000",
+      "accessRole": "owner",
+      "primary": true,
+      "defaultReminders": [
+        { "method": "email", "minutes": 30 },
+        { "method": "popup", "minutes": 10 }
+      ]
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "c_team0f1e2d3c4b5a@group.calendar.google.com",
+      "summary": "Team rota",
+      "summaryOverride": "Rota",
+      "backgroundColor": "#16a765",
+      "accessRole": "writer",
+      "defaultReminders": []
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "en.usa#holiday@group.v.calendar.google.com",
+      "summary": "Holidays in United States",
+      "backgroundColor": "#ffad46",
+      "accessRole": "reader",
+      "defaultReminders": []
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "sam.example@gmail.com",
+      "summary": "Sam Example",
+      "backgroundColor": "#cabdbf",
+      "accessRole": "freeBusyReader"
+    },
+    {
+      "kind": "calendar#calendarListEntry",
+      "id": "old-club@group.calendar.google.com",
+      "summary": "Old club",
+      "backgroundColor": "#a47ae2",
+      "accessRole": "owner",
+      "deleted": true
+    }
+  ]
+}

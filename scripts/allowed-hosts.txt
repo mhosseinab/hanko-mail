@@ -4,7 +4,7 @@
 accounts.google.com        # Google sign-in (the browser sign-in page; the ID token's issuer)
 oauth2.googleapis.com      # Google sign-in (token renewal; cancelling access when the account is removed)
 mail.google.com            # Google sign-in (the Gmail scope's name; mail itself goes over IMAP and SMTP)
-www.googleapis.com  # Google Calendar (only for accounts where you switched Calendar on): calendar scope names; API from S12; PRIVACY.md row added by S18
+www.googleapis.com  # Google Calendar (only for accounts where you switched Calendar on): calendar scope names; Google Calendar API, /calendar/v3 only (calendar/google.rs); PRIVACY.md row added by S18
 login.microsoftonline.com  # Microsoft sign-in (sign-in page, token renewal, the ID token's issuer)
 outlook.office.com         # Microsoft sign-in (the IMAP and SMTP scopes' names)
 outlook.office365.com      # Microsoft sign-in (the scope names an Exchange account returns)

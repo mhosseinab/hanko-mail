@@ -1,7 +1,9 @@
 //! Calendars: the shapes shared with the interface, and switching Calendar on and off per account.
 
 pub(crate) mod connect;
+pub(crate) mod google;
 pub mod model;
+pub(crate) mod remote;
 
 /// Calendar state kept while the app runs, managed apart from `AppState`.
 #[derive(Default)]

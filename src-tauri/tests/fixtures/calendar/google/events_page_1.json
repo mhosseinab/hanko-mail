@@ -1,0 +1,29 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33c1list0000001\"",
+  "summary": "robin.example@gmail.com",
+  "timeZone": "Europe/Berlin",
+  "defaultReminders": [{ "method": "popup", "minutes": 10 }],
+  "nextPageToken": "made-up-page-2",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3301000000000001\"",
+      "id": "planning1a2b3c",
+      "status": "confirmed",
+      "summary": "Planning with Kim",
+      "location": "Room 4",
+      "description": "Agenda in the doc.",
+      "start": { "dateTime": "2026-12-10T16:00:00+01:00", "timeZone": "Europe/Berlin" },
+      "end": { "dateTime": "2026-12-10T17:00:00+01:00", "timeZone": "Europe/Berlin" },
+      "organizer": { "email": "kim.example@gmail.com", "displayName": "Kim Example" },
+      "attendees": [
+        { "email": "kim.example@gmail.com", "displayName": "Kim Example", "organizer": true, "responseStatus": "accepted" },
+        { "email": "robin.example@gmail.com", "self": true, "responseStatus": "tentative" },
+        { "email": "lee.example@gmail.com", "responseStatus": "needsAction" }
+      ],
+      "hangoutLink": "https://meet.google.com/abc-defg-hij",
+      "reminders": { "useDefault": true }
+    }
+  ]
+}
