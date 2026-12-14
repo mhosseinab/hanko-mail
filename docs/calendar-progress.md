@@ -87,9 +87,9 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 1 / 8 · 
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- S12B — worker running.
-- S16 — worker running.
-- S17 — ready; waits for S16 (shared state and backend files).
+- **S12B** — worker running.
+- **S16** — worker running.
+- **S17** — ready; waits for S16 (shared state and backend files).
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
