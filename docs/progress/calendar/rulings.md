@@ -18,3 +18,6 @@
   credentials and sanitising; UI conformance with Figma screenshots for interface steps). A
   separate security reviewer is added for S11 and S14. Why: the same lenses at about a third of
   the agents; the severity gate and two-round budget are unchanged. Applies to: all steps.
+- 2026-12-14 R-5: LOW findings are recorded in the step record's Deferred section, not as GitHub
+  issues — filing issues is a remote write, and the human said nothing goes out until all is done.
+  They are filed in one batch at the end. Applies to: all steps.
