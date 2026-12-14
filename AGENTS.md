@@ -14,6 +14,7 @@ architecture. Read [src-tauri/CLAUDE.md](src-tauri/CLAUDE.md) before changing th
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Engine tests |
 | `pnpm gen:types` | Rewrites `src/backend/generated.ts` after an engine type changes |
 | `npx playwright test tests/ui/list.spec.ts -g "name"` | One UI test |
+| `HANKOMAIL_UI_PORT=<n> npx playwright test …` | UI tests on their own port (parallel worktrees) |
 
 CI runs `scripts/check.sh`, `pnpm build` and the engine tests. Run the ones your change touches
 before calling it done.
@@ -70,5 +71,6 @@ A backend change has to work in both `src/backend/tauri.ts` and the sample backe
 - Mail content must look as it does in Gmail.
 - Third-party credits go in `THIRD-PARTY-NOTICES.md`, not in the app.
 - Others may be working in the same tree. Stage files by name, and leave changes that are not yours.
+- While the calendar run is open, [docs/calendar-progress.md](docs/calendar-progress.md) holds its state and rules.
 - Commit, push and release only when asked. A commit message says what changed for the user, in plain
   words; `CHANGELOG.md` is updated at release.

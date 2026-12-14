@@ -32,6 +32,24 @@ sh tests/mail-server.sh
 HANKOMAIL_TEST_IMAP=127.0.0.1:3143 HANKOMAIL_TEST_SMTP=127.0.0.1:3025 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+UI tests reuse whatever answers on port 1420. To run them in several worktrees at once, give each
+its own port: with `HANKOMAIL_UI_PORT` set, `pnpm dev` and Playwright use that port, and Playwright
+starts its own dev server there (`--strictPort`) instead of reusing one.
+
+```bash
+scripts/calendar-init.sh    # installs dependencies; prints this worktree's port and engine status
+HANKOMAIL_UI_PORT=<n> npx playwright test tests/ui/shell.spec.ts
+```
+
+`scripts/calendar-init.sh` is idempotent. It runs `pnpm install --frozen-lockfile`, derives a port
+from 20000 to 29999 from the worktree's path, prints `export` lines for `HANKOMAIL_UI_PORT` and a
+shared `CARGO_TARGET_DIR` (`eval "$(scripts/calendar-init.sh | grep '^export ')"` sets both), and
+installs the engine's system libraries where `apt-get` runs without a prompt; otherwise it prints
+`engine: NOT RUN`. `scripts/check.sh` also runs `scripts/check-engine.mjs` (the engine's size limits
+in `src-tauri/CLAUDE.md`, over `scripts/engine-limits-baseline.txt`) and `scripts/check-hosts.sh`
+(every `https://` host in the engine must be in `scripts/allowed-hosts.txt`, each tied to a
+[PRIVACY.md](../PRIVACY.md) row).
+
 `scripts/bench.sh` runs the benchmarks; `node scripts/screenshots.mjs` regenerates screenshots from sample data.
 
 ## How it fits together
