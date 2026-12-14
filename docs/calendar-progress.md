@@ -94,6 +94,8 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 - From S5 → S6: open MEDIUMs — keymap.ts:113 keys pass through native <dialog> (selector `[role=dialog], dialog`); AppHeader.tsx:48 search 0 px at 700–720 px (min-width or icon button). Fix first, with tests.
 - From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
+- From S12 → S15: on a 401 drop the cached calendar token, renew and retry once before RECONNECT; treat the change marker (`from|etag`) as opaque; remove the dead_code allows.
+- From S12 → S9: Google descriptions are flagged HTML; render through the mail sanitiser with remote images blocked; keep plain-text newlines.
 - From S11B → S12–S15: calendar access only via sessions::calendar_secret; detect CALENDAR_RECONNECT / CALENDAR_OFF; never touch state.tokens.
 - From S11 → S11B: use exchange_calendar_code(…, logins = [address, IMAP username]); bind a Microsoft calendar grant to the mail sign-in's tid+oid (or prefer preferred_username) — Entra's `email` claim is unverified (nOAuth); handle the calendar invalid_grant wording (not "Remove the account").
 - From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
@@ -113,6 +115,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 - Playwright reuses any server on port 1420; parallel worktrees must set `HANKOMAIL_UI_PORT` (S0).
 - This cloud container has no webkit2gtk-4.1; `scripts/calendar-init.sh` installs it.
 - progress-lint errors on uncommitted tracked changes; run it after committing (S0).
+- Never run a filtered `cargo test` from src-tauri/: .cargo/config.toml sets TS_RS_EXPORT_DIR and ts-rs rewrites src/backend/generated.ts with only the matched types. Use --manifest-path from the root (S12).
 
 ## Promotions (review checkpoints — `review/calendar-<n>`; nothing merges to main in this run)
 | Tag | SHA | Steps | promote-check | Brief |
