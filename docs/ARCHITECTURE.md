@@ -21,7 +21,7 @@ checkpoint. If this file and the code disagree, the code is right and this file 
 | `src-tauri/src/sync_loop.rs`, `sync.rs`, `imap.rs`, `pop3_sync.rs` | one mail task per account | — | `sync_loop.rs:spawn_account` |
 | `src-tauri/src/graph.rs` | Outlook categories over Microsoft Graph | — | `graph.rs` |
 | `src-tauri/src/parse.rs` | MIME parsing and HTML sanitising (`ammonia`) | — | `parse.rs:sanitize_html` |
-| `src-tauri/src/calendar/` | the calendar switch per account and its runtime token cache (`mod.rs` `Runtime`, `connect.rs`), shared types (`model.rs`); *planned (S12–S14):* Google, Graph and CalDAV clients | `tauri` | `calendar/connect.rs` |
+| `src-tauri/src/calendar/` | the calendar switch per account and its runtime token cache (`mod.rs` `Runtime`, `connect.rs`), shared types (`model.rs`); provider clients: Google (`google.rs`), Graph (`graph_calendar.rs`), CalDAV (`caldav.rs`, `caldav/objects.rs`, `dav_xml.rs`) over shared helpers (`remote.rs`); one refresh (`sync.rs`, no `tauri`) and the task per account (`task.rs`) | `tauri` (except `task.rs`) | `calendar/sync.rs`, `calendar/connect.rs` |
 | `src-tauri/src/ical.rs` | iCalendar VEVENT parse and write (for CalDAV) | — | `ical::parse` |
 | `src-tauri/src/db/calendar.rs`, `calendar_accounts.rs` | calendars, events, attendees; which accounts have Calendar on | `tauri` | `db/mod.rs` |
 | `src/lib/calendar/` | date, layout and label rules for the calendar views (pure) | every other layer | `dates.ts`, `layout.ts`, `format.ts` |
@@ -34,8 +34,7 @@ checkpoint. If this file and the code disagree, the code is right and this file 
    server change → event. The same call in `pnpm dev` goes to `src/backend/sample/`.
 3. Showing mail: `parse.rs:sanitize_html` → sandboxed frame with scripts off and remote images
    blocked until "Show images".
-4. Calendar read path (built): `commands/calendar.rs` `list_calendars` / `list_events` → `db/calendar.rs`; access tokens only via `sessions::calendar_secret`, which requires Calendar on. *Planned (S12–S16):* calendar task per account (only if switched on) → provider client →
-   refresh window → calendar tables → event `calendar-changed` → read commands → calendar views.
+4. Calendar read path (built): calendar task per account (`calendar/task.rs`, only if switched on; every 10 minutes, on wake and on a network change) → `calendar/sync.rs` refresh → provider client (Google, Graph or CalDAV) → window replaced in the calendar tables, guarded by the round's account identity → events `calendar-changed` and `calendar-status` → `commands/calendar.rs` `list_calendars` / `list_events` / `get_event` → `db/calendar.rs` → calendar views. Access tokens only via `sessions::calendar_secret`, which requires Calendar on, cached in `calendar::Runtime`. Descriptions reach the interface only through `get_event` (mail sanitiser) and are shown through the reading pane's `useCleanHtml` and MailBody. *Planned (S12B–S15B):* writes go to the provider, then the cache.
    The mail path is not touched by it.
 
 ## Invariants (each enforced somewhere — name where)
