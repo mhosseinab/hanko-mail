@@ -52,3 +52,4 @@
 - 2026-12-14: checkpoint 2 doc-truth audit FAIL → fixed: S2 LOW count is 6 (log entry above said 7; total 83), S13 → S13B carry-forward restored, stale carry-forwards removed, Deferred removals row for S12's dead_code allow, S14 delta type codified, tag commit described. Test edits flagged by promote-check item 5 (commands.txt, events.txt, layout.test.ts import, state/calendar.test.ts additions, Icon.test.tsx count R-23, calendar-shell literal R-26) accepted by the driver: each is sanctioned by a ruling or is additions only.
 - 2026-12-14: checkpoint review/calendar-2 tagged at 8c0a21c (local). promote-check: all PASS except item 5 (sanctioned test edits; human to accept at the end). Window reset.
 - 2026-12-14: S10 worker done (49c178e, 4babe54, 969f133, 5c84f78). R-28 (panel header order; S9 Tab-count literal). Round 1 combined+UI dispatched.
+- 2026-12-14: S10 round-1 fixes 9b289c9; check.sh red only on S9's :229 More-absent proxy → R-29.
