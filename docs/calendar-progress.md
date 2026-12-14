@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 1 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 90 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7) · Open MEDIUM: 0
+Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 2 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 93 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3) · Open MEDIUM: 1 (S12B → S13B)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -74,9 +74,9 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 1 / 8 · 
 | S11 | Calendar consent and scopes | passed | 2 | `460a071` | [S11](progress/calendar/steps/S11.md) | 6 LOW deferred; 2 manual deltas |
 | S11B | Calendar switch per account: table, token, connect/disconnect/status | passed | 2 | `669d5a4` | [S11B](progress/calendar/steps/S11B.md) | 4 LOW deferred (1 pre-existing mail race) |
 | S12 | Google Calendar read + shared provider helpers | passed | 2 | `e9f2952` | [S12](progress/calendar/steps/S12.md) | 5 LOW deferred |
-| S12B | Google Calendar writes | in_progress | 0 | — | — | |
+| S12B | Google Calendar writes | passed | 2 | `d750793` | [S12B](progress/calendar/steps/S12B.md) | 1 MEDIUM → S13B (R-34); 3 LOW deferred |
 | S13 | Graph calendar read | passed | 1 | `b7e8bf6` | [S13](progress/calendar/steps/S13.md) | 4 LOW deferred |
-| S13B | Graph calendar writes | pending | 0 | — | — | |
+| S13B | Graph calendar writes | in_progress | 0 | — | — | fixes S12B's MEDIUM first (R-34) |
 | S14 | CalDAV read + connect for password accounts | passed | 1 | `4115fe9` | [S14](progress/calendar/steps/S14.md) | 10 LOW (4 → S14B, 1 → S15, 1 → S16); CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
 | S15 | Calendar task, refresh, status and events | passed | 2 | `e26c464` | [S15](progress/calendar/steps/S15.md) | 6 LOW (2 → S15B) |
@@ -87,15 +87,15 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 1 / 8 · 
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- **S12B** — worker running.
-- **S16** — worker running.
+- **S13B** — worker running; first fixes S12B's link check (R-34).
+- **S16** — round 2 review running.
 - **S17** — ready; waits for S16 (shared state and backend files).
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
 - From S3 → later UI steps: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
 - From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
-- From S10 → S12B, S13B, S14B, S15B: draft contract — repeat None keeps the series rule; description, guests_can_invite, visibility and reminder None keep the provider's value (R-31); test it per provider.
+- From S10 → S12B, S13B, S14B, S15B: draft contract — repeat None keeps the series rule; description, guests_can_invite, visibility and reminder None keep the provider's value (R-31; reminder "none" removes it, R-33); test it per provider.
 - From S9 → S15B: respond_to_event sends to the provider.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → later UI steps: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
@@ -103,6 +103,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 1 / 8 · 
 - From S14 → S16: reword CALENDAR_NEEDS_CALDAV.
 - From S15 → S15B: tests for the prune guard and calendar_of's account check; delete task.rs:95; writes use the round identity guard. From S15 → S16: replace the account's status entry on calendar-status.
 - From S2 → S14B: write CalDAV times in UTC.
+- From S12B → S13B: bounded link-present check in remote::place_video_link and google/write.rs (R-34).
 - From S13 → S13B: reuse graph_calendar's next-link and error helpers; tighten follow() to the base path prefix.
 - From S11B, S12 → S12B–S15B: calendar access only via sessions::calendar_secret and calendar::remote; never touch state.tokens.
 

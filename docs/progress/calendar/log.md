@@ -56,3 +56,6 @@
 - 2026-12-14: S10 round 2 PASS_WITH_ISSUES (LOW only). Merged 9157542 (cargo lib 483; check ok; build 0). Record: steps/S10.md. DISPATCH S12B (engine) and S16 (UI) in parallel; S17 held behind S16 (shared files).
 - 2026-12-14: S16 worker done (b2129ac); stopped on the CALENDAR_NEEDS_CALDAV literal pinned by S11B's test → R-30 (to apply in the fix pass). S16 round 1 combined+UI dispatched.
 - 2026-12-14: S12B round 1 PASS_WITH_ISSUES (3 MEDIUM: guestsCanInvite/visibility switched off by edits, video link dropped silently, all-day BYDAY rule stuck after a series day move) → R-31; fixer dispatched.
+- 2026-12-14: S12B R-31 blocked on S10's draft() helper literals → R-32, then R-32's reminder struct broke calendarWrites.test.ts:13 → R-33 (Reminder enum, "none" | number | null). Fixes cc8fd3f, e076e3f.
+- 2026-12-14: S16 round-1 fixes 5518e0a (3 MEDIUM, focus LOW, R-30); round 2 dispatched.
+- 2026-12-14: S12B round 2 PASS_WITH_ISSUES (1 MEDIUM from the fix: substring link check → S13B, R-34; 3 LOW). Merged d750793 (cargo lib 501; check ok; build 0). Record: steps/S12B.md. DISPATCH S13B (S14B follows, in order).
