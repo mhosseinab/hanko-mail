@@ -2,9 +2,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
+use super::calendar::CALENDAR_NOT_GRANTED;
 use super::config::{
-    Config, GMAIL_SCOPE, GOOGLE_TOKEN_URL, GRAPH_SCOPE, MICROSOFT_TOKEN_URL,
-    OUTLOOK_EXCHANGE_SCOPE, OUTLOOK_REFRESH_SCOPE,
+    Config, GMAIL_SCOPE, GOOGLE_CALENDAR_SCOPE, GOOGLE_TOKEN_URL, GRAPH_SCOPE,
+    MICROSOFT_TOKEN_URL, OUTLOOK_EXCHANGE_SCOPE, OUTLOOK_REFRESH_SCOPE,
 };
 use super::id_token::{validate_direct_id_token, Identity};
 use crate::error::{Error, Result};
@@ -51,6 +52,11 @@ impl Tokens {
     pub fn signed_in_name(&self) -> Option<String> {
         self.identity.as_ref().and_then(|i| i.name.clone())
     }
+
+    /// The scopes the provider says it granted, as it wrote them; none without a scope field.
+    pub(super) fn granted(&self) -> Option<&str> {
+        self.scope.as_deref()
+    }
 }
 
 fn http() -> Result<reqwest::Client> {
@@ -93,14 +99,56 @@ pub(super) fn check_token_endpoint(config: &Config) -> Result<()> {
     ))
 }
 
-/// What a token is for: the mail connections, or Outlook's categories over Graph.
+/// What a token is for: the mail connections, Outlook's categories over Graph, or the calendar.
 #[derive(Clone, Copy, PartialEq)]
-enum Purpose {
+pub(super) enum Purpose {
     Mail,
     Graph,
+    Calendar,
 }
 
-async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<Tokens> {
+/// Whether the granted scopes cover what the token is for. A mail or Graph reply without a
+/// scope field is accepted; a calendar one must name its grant, so this fails closed.
+fn has_access(provider: Provider, purpose: Purpose, granted: Option<&str>) -> bool {
+    let Some(scope) = granted else {
+        return purpose != Purpose::Calendar;
+    };
+    let granted: Vec<_> = scope.split_whitespace().collect();
+    match provider {
+        // Google: the mail scope too, so a refresh token that replaces the mail one keeps mail.
+        Provider::Google if purpose == Purpose::Calendar => std::iter::once(GMAIL_SCOPE)
+            .chain(GOOGLE_CALENDAR_SCOPE.split_whitespace())
+            .all(|required| granted.contains(&required)),
+        Provider::Microsoft if purpose == Purpose::Calendar => granted.iter().any(|scope| {
+            scope
+                .strip_prefix("https://graph.microsoft.com/")
+                .unwrap_or(scope)
+                == "Calendars.ReadWrite"
+        }),
+        Provider::Microsoft if purpose == Purpose::Graph => granted.iter().any(|scope| {
+            scope
+                .strip_prefix("https://graph.microsoft.com/")
+                .unwrap_or(scope)
+                == "Mail.ReadWrite"
+        }),
+        Provider::Google => granted.contains(&GMAIL_SCOPE),
+        Provider::Microsoft => ["IMAP.AccessAsUser.All", "SMTP.Send"]
+            .iter()
+            .all(|required| {
+                granted.iter().any(|scope| {
+                    // Both URLs identify Microsoft's Exchange service. Never accept a
+                    // Graph permission (Mail.Read/Mail.Send) as IMAP/SMTP authorization.
+                    let permission = scope
+                        .strip_prefix("https://outlook.office.com/")
+                        .or_else(|| scope.strip_prefix("https://outlook.office365.com/"))
+                        .unwrap_or(scope);
+                    permission == *required
+                })
+            }),
+    }
+}
+
+pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<Tokens> {
     check_token_endpoint(config)?;
     let mut form = form.to_vec();
     form.push(("client_id", config.client_id.as_str()));
@@ -145,36 +193,12 @@ async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose)
     if tokens.refresh_token.as_deref() == Some("") {
         tokens.refresh_token = None;
     }
-    if let Some(scope) = &tokens.scope {
-        let granted: Vec<_> = scope.split_whitespace().collect();
-        let has_mail_access = match config.provider {
-            Provider::Microsoft if purpose == Purpose::Graph => granted.iter().any(|scope| {
-                scope
-                    .strip_prefix("https://graph.microsoft.com/")
-                    .unwrap_or(scope)
-                    == "Mail.ReadWrite"
-            }),
-            Provider::Google => granted.contains(&GMAIL_SCOPE),
-            Provider::Microsoft => ["IMAP.AccessAsUser.All", "SMTP.Send"]
-                .iter()
-                .all(|required| {
-                    granted.iter().any(|scope| {
-                        // Both URLs identify Microsoft's Exchange service. Never accept a
-                        // Graph permission (Mail.Read/Mail.Send) as IMAP/SMTP authorization.
-                        let permission = scope
-                            .strip_prefix("https://outlook.office.com/")
-                            .or_else(|| scope.strip_prefix("https://outlook.office365.com/"))
-                            .unwrap_or(scope);
-                        permission == *required
-                    })
-                }),
-        };
-        if !has_mail_access {
-            return Err(Error(
-                "Mail access was not granted. Sign in again and allow reading and sending mail."
-                    .into(),
-            ));
-        }
+    if !has_access(config.provider, purpose, tokens.granted()) {
+        return Err(Error(match purpose {
+            Purpose::Calendar => CALENDAR_NOT_GRANTED.into(),
+            _ => "Mail access was not granted. Sign in again and allow reading and sending mail."
+                .into(),
+        }));
     }
     Ok(tokens)
 }

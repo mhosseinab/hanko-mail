@@ -16,6 +16,21 @@ pub const OUTLOOK_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.Al
 /// The code exchange keeps `openid email profile`, so the reply still names who signed in.
 pub(super) const OUTLOOK_EXCHANGE_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email profile";
 pub(super) const OUTLOOK_REFRESH_SCOPE: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access";
+/// Google Calendar: read and write the events on the user's calendars (calendar.events) and
+/// read the list of calendars they have (calendar.calendarlist.readonly). Asked for only when
+/// the user switches Calendar on for an account, never at mail sign-in.
+pub const GOOGLE_CALENDAR_SCOPE: &str = "https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/calendar.calendarlist.readonly";
+/// Outlook calendars over Microsoft Graph: read and write the events on the user's calendars
+/// (Calendars.ReadWrite). Asked for only when the user switches Calendar on for an account.
+pub const MICROSOFT_CALENDAR_SCOPE: &str = "https://graph.microsoft.com/Calendars.ReadWrite";
+/// Google's calendar consent: a refresh token, asked for again, added to the grant the mail
+/// sign-in already holds so the new token still reads and sends mail. Used only when the user
+/// switches Calendar on.
+pub(super) const GOOGLE_CALENDAR_EXTRA: &[(&str, &str)] = &[
+    ("access_type", "offline"),
+    ("prompt", "consent"),
+    ("include_granted_scopes", "true"),
+];
 
 pub(super) const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 pub(super) const MICROSOFT_TOKEN_URL: &str =
