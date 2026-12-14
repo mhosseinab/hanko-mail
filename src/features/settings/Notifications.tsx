@@ -1,11 +1,15 @@
+import { useEffect } from "react";
 import { Card } from "../../patterns/Card";
 import { SettingsPage } from "../../patterns/SettingsPage";
 import { useApp } from "../../state";
 import { SettingRow } from "../../ui/SettingRow";
 import { Switch } from "../../ui/Switch";
+import { Text } from "../../ui/Text";
 
 // Settings · Notifications. "notifications", "notify_details" and the
 // muted accounts ("notify_muted") decide what the engine announces (db::announcement).
+// Calendar reminders switch per account whose Calendar is on; their title follows "notify_details",
+// which the card's "Show the event title" also switches (R-36).
 
 const ids = (json: string | undefined): number[] => {
   try {
@@ -22,6 +26,8 @@ export function Notifications() {
   const flip = (key: string) => (v: boolean) => void s.setSetting(key, v ? "on" : "off");
   const muted = ids(s.settings.notify_muted);
   const all = on("notifications");
+  const calendars = (s.calendarAccounts ?? []).flatMap((c) => s.accounts.filter((a) => a.id === c.accountId).map((a) => ({ account: a, on: c.reminders })));
+  useEffect(() => void useApp.getState().loadCalendarAccounts(), []);
   return (
     <SettingsPage title="Notifications" subtitle="When HankoMail tells you about new mail, and what it does in the background.">
       <Card caption="New mail">
@@ -42,6 +48,21 @@ export function Notifications() {
           </SettingRow>
         ))}
       </Card>
+      {calendars.length > 0 && (
+        <Card caption="Calendar reminders">
+          <div className="py-3">
+            <Text tone="secondary">Reminders appear as a notice from your system before an event that has one. The event title shows only when “Show the event title” is on, the same setting as “Show the sender and subject”.</Text>
+          </div>
+          <SettingRow title="Show the event title" description="Off: the notice only says that an event is starting.">
+            <Switch label="Show the event title" checked={on("notify_details")} onChange={flip("notify_details")} />
+          </SettingRow>
+          {calendars.map(({ account: a, on: reminding }) => (
+            <SettingRow key={a.id} title={a.name} description={a.address}>
+              <Switch label={`Calendar reminders for ${a.name}`} checked={reminding} onChange={(v) => void s.setCalendarReminders(a.id, v)} />
+            </SettingRow>
+          ))}
+        </Card>
+      )}
       <Card caption="In the background">
         <SettingRow title="Keep running when the window is closed" description="HankoMail stays in the tray and keeps your mail in sync.">
           <Switch label="Keep running when the window is closed" checked={s.settings.close_to_tray === "on"} onChange={flip("close_to_tray")} />

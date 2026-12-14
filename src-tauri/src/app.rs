@@ -286,6 +286,7 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
     for calendar in calendars {
         crate::calendar::task::spawn(app.handle(), calendar.account_id);
     }
+    crate::calendar::task::spawn_reminders(app.handle());
 }
 
 #[cfg(test)]

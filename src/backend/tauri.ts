@@ -50,6 +50,7 @@ export const tauriBackend: Backend = {
   connectCalendar: (accountId, server, requestId) => invoke("connect_calendar", { accountId, server, requestId }),
   disconnectCalendar: (accountId) => invoke("disconnect_calendar", { accountId }),
   refreshCalendars: (accountId) => invoke("refresh_calendars", { accountId }),
+  setCalendarReminders: (accountId, on) => invoke("set_calendar_reminders", { accountId, on }),
   onCalendarChanged: (listener) => subscribe("calendar-changed", listener),
   onCalendarStatus: (listener) => subscribe("calendar-status", listener),
   markFolderRead: (folderId) => invoke("mark_folder_read", { folderId }),

@@ -37,7 +37,8 @@ pub use calendar::{
     set_change_marker, set_shown, upsert_calendars, CalendarRow, EventRow,
 };
 pub use calendar_accounts::{
-    calendar_account, calendar_accounts, disable_calendar, enable_calendar, set_calendar_sync,
+    calendar_account, calendar_accounts, disable_calendar, enable_calendar, reminder_rows, set_calendar_reminders,
+    set_calendar_sync, ReminderRow,
 };
 pub use categories::{
     carrying_category, categories_of, message_header, reconcile_categories, server_categories,

@@ -146,6 +146,12 @@ pub fn notifications_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "notifications")?.as_deref() != Some("off"))
 }
 
+/// Whether notices may show what they are about (a mail's sender and subject, an event's
+/// title): on unless the user switched it off.
+pub fn notify_details_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "notify_details")?.as_deref() != Some("off"))
+}
+
 /// Whether the welcome screen has been finished or skipped.
 pub fn onboarded(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "onboarded")?.as_deref() == Some("yes"))

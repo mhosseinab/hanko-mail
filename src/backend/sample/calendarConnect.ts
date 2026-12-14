@@ -4,6 +4,7 @@
 // a password account's CalDAV server is only reached by the desktop app. Switching it off takes the
 // account's calendars out of the list (sample/calendar.ts). A refresh sends "calendar-status" and
 // "calendar-changed" for each account, as the engine's calendar task does after every round.
+// Reminders switch per account, only where Calendar is on.
 import type { Backend } from "../index";
 import type { CalendarAccount } from "../generated";
 import { accountCalendars } from "./calendar";
@@ -11,7 +12,7 @@ import { at } from "./clock";
 import { accounts, PERSONAL, WORK } from "./data";
 import { desktopOnly } from "./state";
 
-type ConnectApi = Pick<Backend, "calendarStatus" | "connectCalendar" | "disconnectCalendar" | "refreshCalendars" | "onCalendarChanged" | "onCalendarStatus" | "oauthCancelSignIn">;
+type ConnectApi = Pick<Backend, "calendarStatus" | "connectCalendar" | "disconnectCalendar" | "refreshCalendars" | "setCalendarReminders" | "onCalendarChanged" | "onCalendarStatus" | "oauthCancelSignIn">;
 
 /** How long the sample's browser takes to allow calendar access. */
 const BROWSER_MS = 1500;
@@ -60,6 +61,11 @@ export const calendarConnect: ConnectApi = {
       statusListeners.forEach((l) => l({ ...a }));
       changed(a.accountId);
     }
+  },
+  setCalendarReminders: async (accountId, on) => {
+    const found = status.find((a) => a.accountId === accountId);
+    if (!found) throw new Error("Calendar is not on for this account.");
+    found.reminders = on;
   },
   onCalendarChanged: (listener) => (changedListeners.add(listener), () => void changedListeners.delete(listener)),
   onCalendarStatus: (listener) => (statusListeners.add(listener), () => void statusListeners.delete(listener)),

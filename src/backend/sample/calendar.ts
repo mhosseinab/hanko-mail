@@ -177,8 +177,8 @@ const dayOf = (e: CalendarEvent, zone: string) => e.startDate ?? wallClock((e.st
 
 const sortKey = (e: CalendarEvent) => e.startUtc ?? Date.parse(`${e.startDate}T00:00:00Z`) / 1000;
 
-/** Switching Calendar on and off, its status and events: sample/calendarConnect.ts. */
-type Connect = "calendarStatus" | "connectCalendar" | "disconnectCalendar" | "refreshCalendars" | "onCalendarChanged" | "onCalendarStatus";
+/** Switching Calendar on and off, its reminders, status and events: sample/calendarConnect.ts. */
+type Connect = "calendarStatus" | "connectCalendar" | "disconnectCalendar" | "refreshCalendars" | "setCalendarReminders" | "onCalendarChanged" | "onCalendarStatus";
 
 export const calendar: Pick<Backend, Exclude<keyof CalendarApi, Connect>> = {
   listCalendars: async () => calendars.map((c) => ({ ...c })),

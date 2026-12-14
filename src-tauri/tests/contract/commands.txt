@@ -71,6 +71,7 @@ search_server
 send_message
 send_now
 server_certificate
+set_calendar_reminders
 set_calendar_shown
 set_categories
 set_contact_notes

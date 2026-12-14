@@ -91,6 +91,73 @@ pub fn set_calendar_sync(
     Ok(())
 }
 
+/// Switch desktop reminders on or off for an account's calendars. Refused when Calendar is off
+/// for the account.
+pub fn set_calendar_reminders(conn: &Connection, account_id: i64, on: bool) -> Result<()> {
+    let changed = conn.execute(
+        "UPDATE calendar_accounts SET reminders = ?2 WHERE account_id = ?1",
+        params![account_id, on],
+    )?;
+    if changed == 0 {
+        return Err(crate::error::Error("Calendar is not on for this account.".into()));
+    }
+    Ok(())
+}
+
+/// An instance with a reminder, with what decides whether it shows (`calendar/reminders.rs`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReminderRow {
+    pub calendar_id: i64,
+    pub instance_key: String,
+    pub title: String,
+    pub start_utc: Option<i64>,
+    /// An all-day instance's first day (YYYY-MM-DD).
+    pub start_date: Option<String>,
+    pub minutes: i64,
+    /// The event has a video call link.
+    pub video: bool,
+    pub cancelled: bool,
+    pub declined: bool,
+    /// The calendar is shown in the views.
+    pub shown: bool,
+    /// Reminders are on for the account.
+    pub reminders: bool,
+}
+
+/// The instances of accounts with Calendar on whose reminder falls from a minute before `now`
+/// to 15 minutes after it. All-day instances come a day early on each side: their reminders
+/// count from local midnight, which the caller works out.
+pub fn reminder_rows(conn: &Connection, now: i64) -> Result<Vec<ReminderRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT e.calendar_id, e.instance_key, e.title, e.start_utc, e.start_date, e.reminder_minutes,
+           coalesce(e.video_url, '') != '', e.status = 'cancelled', coalesce(e.my_response = 'declined', 0),
+           c.shown, a.reminders
+         FROM events e JOIN calendars c ON c.id = e.calendar_id
+           JOIN calendar_accounts a ON a.account_id = c.account_id
+         WHERE e.reminder_minutes >= 0 AND (
+           (e.start_utc >= ?1 AND e.start_utc - e.reminder_minutes * 60 <= ?2)
+           OR (e.start_date >= date(?1, 'unixepoch', '-1 day')
+               AND CAST(strftime('%s', e.start_date) AS INTEGER) - e.reminder_minutes * 60 <= ?2 + 86400))
+         ORDER BY e.id",
+    )?;
+    let rows = stmt.query_map(params![now - 60, now + 15 * 60], |r| {
+        Ok(ReminderRow {
+            calendar_id: r.get(0)?,
+            instance_key: r.get(1)?,
+            title: r.get(2)?,
+            start_utc: r.get(3)?,
+            start_date: r.get(4)?,
+            minutes: r.get(5)?,
+            video: r.get(6)?,
+            cancelled: r.get(7)?,
+            declined: r.get(8)?,
+            shown: r.get(9)?,
+            reminders: r.get(10)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,5 +323,67 @@ mod tests {
         assert!(conn
             .execute("INSERT INTO calendar_accounts (account_id, source) VALUES (1, 'google')", [])
             .is_ok());
+    }
+
+    #[test]
+    fn reminders_switch_per_account_and_only_where_calendar_is_on() {
+        let conn = two_accounts();
+        enable_calendar(&conn, 1, CalendarSource::Google, None).unwrap();
+        enable_calendar(&conn, 2, CalendarSource::Microsoft, None).unwrap();
+        set_calendar_reminders(&conn, 1, false).unwrap();
+        assert!(!calendar_account(&conn, 1).unwrap().unwrap().reminders);
+        assert!(calendar_account(&conn, 2).unwrap().unwrap().reminders, "the other account keeps its own");
+        set_calendar_reminders(&conn, 1, true).unwrap();
+        assert!(calendar_account(&conn, 1).unwrap().unwrap().reminders);
+        let mut conn = conn;
+        disable_calendar(&mut conn, 2).unwrap();
+        assert!(set_calendar_reminders(&conn, 2, true).is_err(), "Calendar is off for it");
+        assert_eq!(calendar_account(&conn, 2).unwrap(), None);
+    }
+
+    #[test]
+    fn reminder_rows_carry_what_the_reminder_rules_need() {
+        let mut conn = two_accounts();
+        calendar_with_an_event(&mut conn, 1);
+        enable_calendar(&conn, 1, CalendarSource::Google, None).unwrap();
+        // No reminder minutes: nothing to remind of.
+        assert!(reminder_rows(&conn, FEB).unwrap().is_empty());
+        conn.execute_batch(
+            "UPDATE events SET reminder_minutes = 10, status = 'cancelled', my_response = 'declined',
+               video_url = 'https://meet.example.com/abc';
+             UPDATE calendars SET shown = 0;
+             UPDATE calendar_accounts SET reminders = 0;",
+        )
+        .unwrap();
+        let rows = reminder_rows(&conn, FEB + 3000).unwrap();
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        assert_eq!((row.instance_key.as_str(), row.title.as_str()), ("k", "Made-up lunch"));
+        assert_eq!((row.start_utc, row.start_date.as_deref(), row.minutes), (Some(FEB + 3600), None, 10));
+        assert!(row.video && row.cancelled && row.declined && !row.shown && !row.reminders);
+        // Long started, or not near yet: left out.
+        assert!(reminder_rows(&conn, FEB + 3600 + 61).unwrap().is_empty());
+        assert!(reminder_rows(&conn, FEB - 3600).unwrap().is_empty());
+        // An account with Calendar off has no rows.
+        disable_calendar(&mut conn, 1).unwrap();
+        assert!(reminder_rows(&conn, FEB + 3000).unwrap().is_empty());
+    }
+
+    #[test]
+    fn all_day_reminder_rows_come_with_their_date() {
+        let mut conn = two_accounts();
+        calendar_with_an_event(&mut conn, 2);
+        enable_calendar(&conn, 2, CalendarSource::Caldav, None).unwrap();
+        conn.execute(
+            "UPDATE events SET start_utc = NULL, end_utc = NULL, start_date = '2027-02-02',
+               end_date = '2027-02-03', reminder_minutes = 0",
+            [],
+        )
+        .unwrap();
+        let rows = reminder_rows(&conn, FEB + 86_400 - 600).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].start_utc, rows[0].start_date.as_deref()), (None, Some("2027-02-02")));
+        assert!(!rows[0].video && !rows[0].cancelled && !rows[0].declined && rows[0].shown && rows[0].reminders);
+        assert!(reminder_rows(&conn, FEB + 4 * 86_400).unwrap().is_empty(), "days ago");
     }
 }

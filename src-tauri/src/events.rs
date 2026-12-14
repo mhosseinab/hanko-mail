@@ -58,6 +58,12 @@ impl Events {
         let _ = self.0.emit("calendar-status", account);
     }
 
+    /// A calendar reminder: a notice from the system, not an event for the interface. The
+    /// reminder task picked what it says (`calendar/reminders.rs`).
+    pub fn calendar_reminder(&self, title: &str, body: &str) {
+        let _ = self.0.notification().builder().title(title).body(body).show();
+    }
+
     pub fn update_available(&self, found: &Option<updates::Available>) {
         let _ = self.0.emit("update-available", found);
     }

@@ -206,6 +206,12 @@ pub fn refresh_calendars(app: AppHandle, state: State<'_, AppState>, runtime: St
     runtime.wake(account_id);
 }
 
+/// Switch desktop reminders on or off for an account's calendars.
+#[tauri::command]
+pub fn set_calendar_reminders(state: State<'_, AppState>, account_id: i64, on: bool) -> Result<()> {
+    db::set_calendar_reminders(&state.conn(), account_id, on)
+}
+
 /// The accounts with Calendar switched on, with their stored status.
 #[tauri::command]
 pub fn calendar_status(state: State<'_, AppState>) -> Result<Vec<CalendarAccount>> {

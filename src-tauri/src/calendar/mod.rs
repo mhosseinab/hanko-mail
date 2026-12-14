@@ -16,6 +16,7 @@ mod dav_xml;
 pub(crate) mod google;
 pub(crate) mod graph_calendar;
 pub mod model;
+pub(crate) mod reminders;
 pub(crate) mod remote;
 pub(crate) mod sync;
 pub(crate) mod task;
@@ -28,6 +29,8 @@ pub struct Runtime {
     pub(crate) tokens: crate::sessions::TokenCache,
     /// Wakes an account's calendar task (`task.rs`) for a refresh now.
     pub(crate) wakers: Mutex<HashMap<i64, Arc<Notify>>>,
+    /// Wakes the reminder task (`task.rs`) when calendars or their events changed.
+    pub(crate) reminders_wake: Notify,
 }
 
 impl Runtime {

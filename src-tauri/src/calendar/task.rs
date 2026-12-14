@@ -2,6 +2,10 @@
 //! minutes, when woken (`Runtime::wake`) and when the network changes, and waits longer after
 //! each failure in a row, as the mail task does. It ends once Calendar is off or the account is
 //! gone, and drops the calendar's token then.
+//!
+//! The reminder task, one for the app, shows the desktop reminders `reminders.rs` picks from
+//! the cache. It sleeps until the next one may be due, a minute at most, and wakes when
+//! calendars or their events changed. It reads only this computer's cache.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,12 +13,13 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use tokio::sync::Notify;
 
+use super::reminders::{self, Notice, Shown};
 use super::sync::{self, Refreshed};
 use super::Runtime;
 use crate::events::Events;
 use crate::state::AppState;
 use crate::sync_loop::RETRY_DELAYS;
-use crate::{db, network};
+use crate::{db, network, settings};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(10 * 60);
 
@@ -52,6 +57,7 @@ async fn run(app: AppHandle, account_id: i64, wake: Arc<Notify>) {
                 let events = Events::new(&app);
                 if changed {
                     events.calendar_changed(account_id);
+                    runtime.reminders_wake.notify_one();
                 }
                 events.calendar_status(&status);
                 failed
@@ -91,6 +97,44 @@ fn ended(runtime: &Runtime, state: &AppState, account_id: i64, wake: &Arc<Notify
     }
     runtime.tokens.lock().unwrap().remove(&account_id);
     true
+}
+
+/// Start the reminder task.
+pub(crate) fn spawn_reminders(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut shown = Shown::default();
+        loop {
+            let (notices, sleep) = reminders_due(&app.state::<AppState>(), crate::now(), &mut shown, &reminders::local_midnight);
+            let events = Events::new(&app);
+            for notice in notices {
+                events.calendar_reminder(&notice.title, &notice.body);
+            }
+            let runtime = app.state::<Runtime>();
+            tokio::select! {
+                _ = tokio::time::sleep(reminder_wait(sleep)) => {}
+                _ = runtime.reminders_wake.notified() => {}
+            }
+        }
+    });
+}
+
+/// How long the reminder task sleeps when the next reminder is `next` seconds away: a minute at
+/// most, because its sleep stops while the computer sleeps, and a reminder due just after waking
+/// would otherwise be dropped as late.
+fn reminder_wait(next: u64) -> Duration {
+    Duration::from_secs(next.clamp(1, 60))
+}
+
+/// The reminders due at `now` from the cache, under the "notify_details" setting, and how many
+/// seconds to sleep. A database that cannot be read shows none and tries again in a minute.
+fn reminders_due(state: &AppState, now: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
+    let conn = state.conn();
+    let (Ok(rows), Ok(details)) = (db::reminder_rows(&conn, now), settings::notify_details_on(&conn)) else {
+        return (Vec::new(), 60);
+    };
+    drop(conn);
+    reminders::due(&rows, now, details, shown, midnight)
 }
 
 /// The accounts with Calendar on that have no task.
@@ -178,6 +222,60 @@ mod tests {
         assert_eq!(without_task(&state, &runtime, Some(2)), [2]);
         assert!(without_task(&state, &runtime, Some(1)).is_empty(), "running");
         assert!(without_task(&state, &runtime, Some(3)).is_empty(), "Calendar off");
+    }
+
+    #[test]
+    fn reminders_come_from_the_cache_under_the_details_setting() {
+        const FEB: i64 = 1_801_440_000;
+        let state = state();
+        db::enable_calendar(&state.conn(), 1, crate::model::CalendarSource::Google, None).unwrap();
+        state
+            .conn()
+            .execute_batch(
+                "INSERT INTO calendars (id, account_id, remote_id, name) VALUES (7, 1, 'c', 'Home');
+                 INSERT INTO events (calendar_id, remote_id, instance_key, title, start_utc, end_utc, reminder_minutes)
+                   VALUES (7, 'r', 'k1', 'Made-up review', 1801443600, 1801447200, 10),
+                          (7, 'r', 'k2', 'Made-up review', 1801447200, 1801450800, 10);",
+            )
+            .unwrap();
+        let utc = |d: chrono::NaiveDate| Some(d.and_hms_opt(0, 0, 0)?.and_utc().timestamp());
+        let mut shown = Shown::default();
+        let (notices, sleep) = reminders_due(&state, FEB + 3000, &mut shown, &utc);
+        assert_eq!(notices, [Notice { title: "Made-up review".into(), body: "Starts in 10 minutes".into() }]);
+        assert_eq!(sleep, 900, "the next is an hour away");
+        assert!(reminders_due(&state, FEB + 3000, &mut shown, &utc).0.is_empty(), "once");
+        db::set_setting(&state.conn(), "notify_details", "off").unwrap();
+        let (notices, _) = reminders_due(&state, FEB + 6600, &mut shown, &utc);
+        assert_eq!(notices[0].title, "Event");
+        assert!(!settings::notify_details_on(&state.conn()).unwrap());
+        db::set_setting(&state.conn(), "notify_details", "on").unwrap();
+        assert!(settings::notify_details_on(&state.conn()).unwrap());
+    }
+
+    #[test]
+    fn the_reminder_task_never_sleeps_more_than_a_minute() {
+        // Its sleep stops while the computer sleeps: a minute at most keeps a reminder due just
+        // after waking from being dropped as late.
+        for next in [1, 59, 60, 61, 900, 4 * 3600, u64::MAX] {
+            let wait = reminder_wait(next);
+            assert!(wait <= Duration::from_secs(60) && wait >= Duration::from_secs(1), "{next}");
+        }
+        assert_eq!(reminder_wait(30), Duration::from_secs(30), "a nearer reminder is waited for");
+        assert_eq!(reminder_wait(0), Duration::from_secs(1));
+        // The next reminder hours away: still a minute.
+        let state = state();
+        db::enable_calendar(&state.conn(), 1, crate::model::CalendarSource::Google, None).unwrap();
+        state
+            .conn()
+            .execute_batch(
+                "INSERT INTO calendars (id, account_id, remote_id, name) VALUES (7, 1, 'c', 'Home');
+                 INSERT INTO events (calendar_id, remote_id, instance_key, title, start_utc, end_utc, reminder_minutes)
+                   VALUES (7, 'r', 'k1', 'Made-up review', 1801443600, 1801447200, 10);",
+            )
+            .unwrap();
+        let utc = |d: chrono::NaiveDate| Some(d.and_hms_opt(0, 0, 0)?.and_utc().timestamp());
+        let (_, next) = reminders_due(&state, 1_801_443_600 - 5 * 3600, &mut Shown::default(), &utc);
+        assert_eq!(reminder_wait(next), Duration::from_secs(60));
     }
 
     #[tokio::test]

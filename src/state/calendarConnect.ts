@@ -29,6 +29,8 @@ export interface CalendarConnectSlice {
   cancelCalendarConnect: () => Promise<void>;
   /** Switches Calendar off: the account's calendars leave HankoMail; the server keeps them. */
   disconnectCalendar: (accountId: number) => Promise<void>;
+  /** Switches desktop reminders on or off for an account whose Calendar is on. */
+  setCalendarReminders: (accountId: number, on: boolean) => Promise<void>;
   /** Asks the engine for new events now: one account's, or every account's. */
   refreshCalendars: (accountId: number | null) => Promise<void>;
   /** The error banners' Retry: new events from the servers, and the shown range read again. */
@@ -124,6 +126,20 @@ export const createCalendarConnect: Slice<CalendarConnectSlice> = (set, get) => 
         };
       });
       reread();
+    },
+
+    setCalendarReminders: async (accountId, on) => {
+      const switched = (value: boolean) => (s: { calendarAccounts: CalendarAccount[] | null }) => ({
+        calendarAccounts: s.calendarAccounts?.map((a) => (a.accountId === accountId ? { ...a, reminders: value } : a)) ?? null,
+      });
+      // The switch moves at once and goes back if the engine refuses.
+      set(switched(on));
+      try {
+        await backend.setCalendarReminders(accountId, on);
+      } catch (e) {
+        set(switched(!on));
+        get().showToast(errorText(e));
+      }
     },
 
     refreshCalendars: async (accountId) => {

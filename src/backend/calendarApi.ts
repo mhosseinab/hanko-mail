@@ -33,6 +33,8 @@ export interface CalendarApi {
   connectCalendar(accountId: number, server: string | null, requestId: string): Promise<CalendarAccount>;
   /** Switches Calendar off and removes the account's calendars from this computer; the server keeps them. */
   disconnectCalendar(accountId: number): Promise<void>;
+  /** Switches desktop reminders on or off for an account whose Calendar is on. */
+  setCalendarReminders(accountId: number, on: boolean): Promise<void>;
   /** Refreshes one account's calendars now, or every account's; how it went comes as onCalendarStatus. */
   refreshCalendars(accountId: number | null): Promise<void>;
   /** An account's calendars or their events changed ("calendar-changed"). */
