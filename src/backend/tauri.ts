@@ -38,6 +38,9 @@ export const tauriBackend: Backend = {
 
   listFolders: () => invoke("list_folders"),
   setFavorite: (folderId, favorite) => invoke("set_favorite", { folderId, favorite }),
+  listCalendars: () => invoke("list_calendars"),
+  listEvents: (fromUtc, toUtc) => invoke("list_events", { fromUtc, toUtc }),
+  setCalendarShown: (calendarId, shown) => invoke("set_calendar_shown", { calendarId, shown }),
   markFolderRead: (folderId) => invoke("mark_folder_read", { folderId }),
   listMessages: (folderId, focused, limit, offset, only, sort, by) => invoke("list_messages", { folderId, focused, limit, offset, only, sort: sort ?? null, by: by ?? null }),
   listMessageIds: (folderId, focused, only) => invoke("list_message_ids", { folderId, focused, only }),

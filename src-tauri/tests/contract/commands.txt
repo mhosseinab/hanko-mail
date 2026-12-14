@@ -26,7 +26,9 @@ get_message
 get_setting
 install_update
 list_accounts
+list_calendars
 list_drafts
+list_events
 list_folders
 list_labels
 list_message_ids
@@ -61,6 +63,7 @@ search_server
 send_message
 send_now
 server_certificate
+set_calendar_shown
 set_categories
 set_contact_notes
 set_delete_from_server

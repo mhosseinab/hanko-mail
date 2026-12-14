@@ -11,6 +11,8 @@ import type {
   AiStatus,
   ContactNotes,
   AiRemembered,
+  CalendarEvent,
+  CalendarInfo,
   SearchPlan,
   Contact,
   Flags,
@@ -232,5 +234,13 @@ export interface SystemApi {
   onSentCopyFailed(listener: (failure: SendFailed) => void): Unsubscribe;
 }
 
+/** Calendars and their events, as kept on this computer. */
+export interface CalendarApi {
+  listCalendars(): Promise<CalendarInfo[]>;
+  /** Events of shown calendars overlapping [fromUtc, toUtc), by start; all-day ones come widened by a day on each side. */
+  listEvents(fromUtc: number, toUtc: number): Promise<CalendarEvent[]>;
+  setCalendarShown(calendarId: number, shown: boolean): Promise<void>;
+}
+
 /** Everything the interface asks of the mail engine. */
-export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, SystemApi {}
+export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, SystemApi, CalendarApi {}
