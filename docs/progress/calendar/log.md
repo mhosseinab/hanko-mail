@@ -47,3 +47,4 @@
 - 2026-12-14: DISPATCH S15 beside S8 (S12, S13, S14 passed).
 - 2026-12-14: S8 worker stopped on the narrow-window conflict with S5's 600 px test → R-26; worker resumed to finish. Removed the S14 worktree.
 - 2026-12-14: S8 round 2 PASS_WITH_ISSUES (LOW only). Merged daa7b7f (check ok; build 0). Record: steps/S8.md. S9 ready but held: it shares lib.rs, commands/calendar.rs and commands.txt with S15 (serialize hotspots).
+- 2026-12-14: S15 round 1 MEDIUM (stale round writes into reused ids) → fixed 3e9c7f9; round 2 PASS_WITH_ISSUES (LOW only). Merged e26c464 (cargo lib 464; check ok; build 0). Record: steps/S15.md. DISPATCH S9 (hotspots free).
