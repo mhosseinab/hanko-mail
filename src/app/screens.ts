@@ -24,6 +24,7 @@ import { askState as narrowAskState, outboxState as narrowOutboxState, newslette
 import { SelectionReview } from "../features/mail-list/SelectionReview";
 import { SearchResults } from "../features/search/SearchResults";
 import { SAMPLE_NOW } from "../backend/sample/clock";
+import { sampleImapAccount, sampleLostGrant } from "../backend/sample/calendarConnect";
 import { backend } from "../backend";
 import { useApp } from "../state";
 
@@ -162,6 +163,12 @@ const screens: Record<string, Screen> = {
   "calendar-agenda": { render: () => (useApp.setState({ view: "calendar", calendarMode: "agenda" }), mailScreen()) },
   // Day view on the day Berlin's clocks go back (Sunday 25 October 2026), for the repeated hour.
   "calendar-dst": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-10-25" }), mailScreen()) },
+  // No account's Calendar on: the calendar offers Connect calendar for each account.
+  "calendar-empty": { render: () => (void backend.disconnectCalendar(1), void backend.disconnectCalendar(2), useApp.setState({ view: "calendar", calendarMode: "month" }), mailScreen()) },
+  // Work's calendar access has ended: the sidebar offers Reconnect calendar.
+  "calendar-reconnect": { render: () => (sampleLostGrant(2), useApp.setState({ view: "calendar", calendarMode: "month" }), mailScreen()) },
+  // Settings · Accounts with Calendar on for Personal, Work's access ended, and an IMAP account with it off.
+  "settings-calendar-connect": { render: () => (sampleImapAccount(), sampleLostGrant(2), settingsState("accounts"), settingsScreen()) },
   shortcuts: { render: () => createElement(ShortcutList, { open: true, onClose: () => {}, bindings: DRAWN_KEYS }) },
   states: { render: () => createElement(StatesBoard) },
   "header-mac": { render: () => createElement(HeaderScreen, { platform: "macos" }) },

@@ -16,6 +16,8 @@ export function Accounts() {
   useEffect(() => {
     if (chosen === null && editing) setChosen(editing.id);
   }, [chosen, editing]);
+  // Each account's Calendar switch shows whether Calendar is on and how it last synced.
+  useEffect(() => void useApp.getState().loadCalendarAccounts(), []);
   return (
     <SettingsPage title="Accounts" subtitle="The mail accounts HankoMail keeps in sync on this computer.">
       <div className="flex h-10 items-center">

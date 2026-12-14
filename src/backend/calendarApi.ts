@@ -1,7 +1,9 @@
 // The interface to the engine's calendars: what is kept on this computer, answering invitations,
-// and creating, changing and deleting events. Part of Backend (api.ts).
+// creating, changing and deleting events, and switching Calendar on and off per account. Part of
+// Backend (api.ts).
 import type { CalendarEvent, CalendarInfo, EventDraft, WriteScope } from "../types";
-import type { EventResponse } from "./generated";
+import type { CalendarAccount, EventResponse } from "./generated";
+import type { Unsubscribe } from "./api";
 
 /** An answer to an invitation: Yes, Maybe or No. */
 export type Rsvp = Exclude<EventResponse, "needs-action">;
@@ -23,4 +25,18 @@ export interface CalendarApi {
   updateEvent(eventId: number, draft: EventDraft, scope: WriteScope): Promise<void>;
   /** Deletes this instance of an event, or its whole series; answered as createEvent. */
   deleteEvent(eventId: number, scope: WriteScope): Promise<void>;
+  /** The accounts with Calendar switched on, and how each last synced. */
+  calendarStatus(): Promise<CalendarAccount[]>;
+  /** Switches Calendar on: Google and Microsoft ask for the calendar in the browser, cancelled with
+   * oauthCancelSignIn(requestId); a password account finds its CalDAV server, at `server` when the
+   * user typed one. */
+  connectCalendar(accountId: number, server: string | null, requestId: string): Promise<CalendarAccount>;
+  /** Switches Calendar off and removes the account's calendars from this computer; the server keeps them. */
+  disconnectCalendar(accountId: number): Promise<void>;
+  /** Refreshes one account's calendars now, or every account's; how it went comes as onCalendarStatus. */
+  refreshCalendars(accountId: number | null): Promise<void>;
+  /** An account's calendars or their events changed ("calendar-changed"). */
+  onCalendarChanged(listener: (accountId: number) => void): Unsubscribe;
+  /** How an account's calendars last synced, after every refresh ("calendar-status"). */
+  onCalendarStatus(listener: (account: CalendarAccount) => void): Unsubscribe;
 }

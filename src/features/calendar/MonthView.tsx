@@ -32,7 +32,7 @@ export function MonthView({ anchor }: { anchor: Day }) {
   const status = useApp((s) => s.calendarStatus);
   const selected = useApp((s) => s.selectedEvent);
   const timeFormat = useApp((s) => s.settings.time_format);
-  const { showDay, setCalendarMode, selectEvent, openCalendar } = useApp.getState();
+  const { showDay, setCalendarMode, selectEvent, retryCalendar } = useApp.getState();
   const locale = calendarLocale();
   const zone = systemZone();
   const weeks = monthWeeks(anchor, firstDayOfWeek(locale));
@@ -85,7 +85,7 @@ export function MonthView({ anchor }: { anchor: Day }) {
   return (
     <div className="flex min-h-full flex-col gap-4">
       <UpNext />
-      {status === "error" && <Banner tone="danger" title="Events could not be loaded" text="The calendar shows what it last had." action={{ label: "Retry", onClick: () => void openCalendar() }} />}
+      {status === "error" && <Banner tone="danger" title="Events could not be loaded" text="The calendar shows what it last had." action={{ label: "Retry", onClick: retryCalendar }} />}
       <div ref={grid} className="flex min-h-0 flex-1 flex-col">
         <MonthFrame label={title} weekdays={weeks[0].map((d) => weekday.format(utc(d)))} busy={loading}>
           {weeks.map((week) => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { shownCalendarMode, useApp } from "../../state";
 import { AgendaView } from "./AgendaView";
+import { CalendarEmpty } from "./CalendarEmpty";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { DayView } from "./DayView";
 import { EventDialog } from "./EventDialog";
@@ -11,7 +12,7 @@ const NAMES = { day: "Day", week: "Week", month: "Month", agenda: "Agenda" } as 
 
 /** The calendar in the main area: the toolbar over the view of the chosen mode, or the agenda only
  * in a narrow window; widening brings back the chosen mode, which the narrow window leaves alone.
- * The event dialog opens over it. */
+ * The event dialog opens over it. With no account's Calendar on, Connect calendar takes its place. */
 export function CalendarView() {
   const mode = useApp(shownCalendarMode);
   const anchor = useApp((s) => s.calendarAnchor);
@@ -24,7 +25,10 @@ export function CalendarView() {
     wasNarrow.current = narrow;
     if (useApp.getState().calendarMode !== "agenda") void useApp.getState().loadEvents();
   }, [narrow]);
+  const none = useApp((s) => s.calendarAccounts?.length === 0);
   if (!anchor) return null;
+  // No account has Calendar on: each can be connected here.
+  if (none) return <div className="flex size-full min-h-0 overflow-auto"><CalendarEmpty /></div>;
   return (
     <div className="flex size-full min-h-0 flex-col">
       <CalendarToolbar mode={mode} anchor={anchor} narrow={narrow} />

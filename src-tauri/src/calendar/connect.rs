@@ -248,7 +248,7 @@ mod tests {
         let result = connect(&state, &runtime, 1, None, "req-1".into(), &*open).await;
         assert_eq!(
             result.unwrap_err().0,
-            "Calendar for this account needs its CalDAV server, which this build cannot reach yet."
+            "Calendar needs this account's incoming mail server. Add it in Settings first."
         );
         assert!(state.sign_ins.begin("req-2".into()).is_ok(), "no sign-in slot was taken");
         assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty());

@@ -78,7 +78,7 @@ export interface CalendarSlice {
   upNext: CalendarEvent[];
   /** The last listing for "Up next" failed. */
   upNextFailed: boolean;
-  /** Loads the calendars, the shown range's events and "Up next"; opens on today the first time. */
+  /** Loads the calendars, the shown range's events, "Up next" and each account's sync status; opens on today the first time. */
   openCalendar: () => Promise<void>;
   loadEvents: () => Promise<void>;
   loadUpNext: () => Promise<void>;
@@ -143,7 +143,7 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
       if (get().calendarAnchor === null) set({ calendarAnchor: currentDay() });
       listFailed = false;
       const list = backend.listCalendars().then((calendars) => set({ calendars }), () => ((listFailed = true), set({ calendarStatus: "error" })));
-      await Promise.all([list, get().loadEvents(), get().loadUpNext()]);
+      await Promise.all([list, get().loadEvents(), get().loadUpNext(), get().loadCalendarAccounts()]);
     },
 
     loadEvents: async () => {

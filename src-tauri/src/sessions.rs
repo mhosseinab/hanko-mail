@@ -131,9 +131,9 @@ pub(crate) async fn graph_secret(state: &AppState, account_id: i64) -> Result<St
 pub(crate) const CALENDAR_RECONNECT: &str =
     "The calendar's access for this account has ended. Reconnect calendar and allow it again.";
 
-/// What a password account's calendar says until CalDAV arrives.
+/// What Calendar says for an account with no incoming mail server, whose sign-in CalDAV would use.
 pub(crate) const CALENDAR_NEEDS_CALDAV: &str =
-    "Calendar for this account needs its CalDAV server, which this build cannot reach yet.";
+    "Calendar needs this account's incoming mail server. Add it in Settings first.";
 
 /// What a calendar request says once Calendar is off for the account, or the account is gone.
 const CALENDAR_OFF: &str = "Calendar was switched off for this account. Nothing was changed.";

@@ -23,6 +23,17 @@ const calendars: CalendarInfo[] = [
   { id: 5, accountId: WORK, name: "Team absences", color: 4, readOnly: true, shown: false, canInvite: false },
 ];
 const [MINE, FAMILY, HOLIDAYS, WORK_CAL, ABSENCES] = calendars.map((c) => c.id);
+/** The calendars of accounts whose Calendar is off, put back when it is switched on again. */
+const parked: CalendarInfo[] = [];
+
+/** Calendar switched off (false) or on again (true) for an account: its calendars leave or come back. */
+export function accountCalendars(accountId: number, on: boolean): void {
+  const [from, to] = on ? [parked, calendars] : [calendars, parked];
+  const moving = from.filter((c) => c.accountId === accountId);
+  from.splice(0, from.length, ...from.filter((c) => c.accountId !== accountId));
+  to.push(...moving);
+  to.sort((a, b) => a.id - b.id);
+}
 
 /** The local date `days` days before SAMPLE_NOW, as YYYY-MM-DD (the same count as at()). */
 function day(days: number): string {
@@ -166,7 +177,10 @@ const dayOf = (e: CalendarEvent, zone: string) => e.startDate ?? wallClock((e.st
 
 const sortKey = (e: CalendarEvent) => e.startUtc ?? Date.parse(`${e.startDate}T00:00:00Z`) / 1000;
 
-export const calendar: Pick<Backend, keyof CalendarApi> = {
+/** Switching Calendar on and off, its status and events: sample/calendarConnect.ts. */
+type Connect = "calendarStatus" | "connectCalendar" | "disconnectCalendar" | "refreshCalendars" | "onCalendarChanged" | "onCalendarStatus";
+
+export const calendar: Pick<Backend, Exclude<keyof CalendarApi, Connect>> = {
   listCalendars: async () => calendars.map((c) => ({ ...c })),
   listEvents: async (fromUtc, toUtc) => {
     const shown = new Set(calendars.filter((c) => c.shown).map((c) => c.id));

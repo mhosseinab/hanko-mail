@@ -27,7 +27,7 @@ export function AgendaView({ anchor }: { anchor: Day }) {
   const agendaDays = useApp((s) => s.agendaDays);
   const timeFormat = useApp((s) => s.settings.time_format);
   const narrow = useApp((s) => s.narrow);
-  const { selectEvent, loadMoreAgenda, openCalendar } = useApp.getState();
+  const { selectEvent, loadMoreAgenda, retryCalendar } = useApp.getState();
   const locale = calendarLocale();
   const zone = systemZone();
   const today = currentDay();
@@ -62,7 +62,7 @@ export function AgendaView({ anchor }: { anchor: Day }) {
 
   return (
     <div className="flex min-h-full flex-col gap-2">
-      {status === "error" && <Banner tone="danger" title="Events could not be loaded" text="The calendar shows what it last had." action={{ label: "Retry", onClick: () => void openCalendar() }} />}
+      {status === "error" && <Banner tone="danger" title="Events could not be loaded" text="The calendar shows what it last had." action={{ label: "Retry", onClick: retryCalendar }} />}
       <ListHeader title="Agenda" filters={[]} filter="" onFilter={() => {}}>
         <Text variant="small" tone="secondary">{`${count} ${count === 1 ? "event" : "events"}`}</Text>
       </ListHeader>

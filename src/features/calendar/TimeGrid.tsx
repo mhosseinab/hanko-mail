@@ -35,7 +35,7 @@ export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
   const status = useApp((s) => s.calendarStatus);
   const selected = useApp((s) => s.selectedEvent);
   const timeFormat = useApp((s) => s.settings.time_format);
-  const { selectEvent, openCalendar, openNewEvent } = useApp.getState();
+  const { selectEvent, retryCalendar, openNewEvent } = useApp.getState();
   const locale = calendarLocale();
   const zone = systemZone();
   // Today and the now line follow the same minute clock, so they move together at midnight.
@@ -103,7 +103,7 @@ export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
   const hours = Array.from({ length: 24 }, (_, h) => hourLabel.format(Date.UTC(2026, 0, 1, h)));
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      {status === "error" && <Banner tone="danger" title="Events could not be loaded" text="The calendar shows what it last had." action={{ label: "Retry", onClick: () => void openCalendar() }} />}
+      {status === "error" && <Banner tone="danger" title="Events could not be loaded" text="The calendar shows what it last had." action={{ label: "Retry", onClick: retryCalendar }} />}
       <div className="flex min-h-0 flex-1 flex-col">
         <TimeFrame busy={status === "loading"}>
           <DayHeads heads={heads} summary={summary} />
