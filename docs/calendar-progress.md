@@ -61,8 +61,8 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 | Step | Title | Status | Att. | SHA | Record | Note |
 |------|-------|--------|------|-----|--------|------|
 | S0 | Harness: UI port per worktree, bootstrap, tripwires, loop tooling, agents | in_progress | 1 | — | — | |
-| S1 | Calendar tables and DB layer | in_progress | 1 | — | — | adviser reviews plan |
-| S2 | iCalendar subset parse/write | in_progress | 1 | — | — | |
+| S1 | Calendar tables and DB layer | in_progress | 1 | — | — | round 1 done; fixer |
+| S2 | iCalendar subset parse/write | passed | 2 | `3b12746` | [S2](progress/calendar/steps/S2.md) | 7 LOW deferred |
 | S3 | Date and layout library | pending | 0 | — | — | |
 | S4 | Read commands, CalendarApi, sample data | pending | 0 | — | — | |
 | S5 | Mail/Calendar switch, shell, sidebar, toolbar | pending | 0 | — | — | |
@@ -85,7 +85,7 @@ Last review checkpoint: none · Steps since: 0 / 8 · Unapplied deploy deltas: 0
 - none
 
 ## Active CARRY-FORWARD
-- none
+- From S2 → S14: ical::parse fails the whole calendar on one bad VEVENT — decide skip-and-report; write CalDAV times in UTC.
 
 ## Deferred removals
 | Added by | What stays | Still needed by | Removed in |

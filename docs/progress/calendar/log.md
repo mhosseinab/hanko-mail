@@ -13,3 +13,4 @@
 - 2026-12-14: S0 worker done (015c977 on calendar/S0). Round 1 review dispatched (combined + infra lens).
 - 2026-12-14: S2 round 1 CHANGES_REQUESTED (HIGH ical.rs:221 duration overflow panics; MEDIUM ical.rs:300 tab dropped on write; 5 LOW deferred). Fixer dispatched.
 - 2026-12-14: S1 worker done (8d7dfa1 on calendar/S1). Round 1 review dispatched (combined + migration/state lens). R-6 recorded.
+- 2026-12-14: S2 PASSED (2 rounds; 7 LOW deferred). Merged 3b12746. Record: steps/S2.md. S1 round 1 PASS_WITH_ISSUES (MEDIUM db/calendar.rs:121 zero-length instance never matches); fixer dispatched with R-6.
