@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.2
+
+- Opening or saving a file from the viewer uses the copy that is already there; before, the whole message was downloaded again.
+- Opening an attached file after a quiet period no longer waits up to two minutes on a connection to the mail server that has died: HankoMail notices within seconds and connects again.
+- "Open in another app" is now called "Open in Default App".
+
 ## 0.8.1
 
 - In the dark theme, mail shown on a white sheet has space around it; before, its text touched the edges.
