@@ -11,17 +11,20 @@ checkpoint. If this file and the code disagree, the code is right and this file 
 | `src/design` | tokens (`tokens.css`) | any other layer | `src/design/tokens.css` |
 | `src/ui` | controls; the only raw `<button>`, `<input>`, `<a>` … | everything but `design` | `src/ui/Icon.tsx` |
 | `src/patterns` | compositions of controls | `features`, `state`, `backend`, `lib` | — |
-| `src/features` | screens: folders, list, reading, composer, search, settings | `backend`, `app` | `src/features/folders/FolderNav.tsx` |
-| `src/state` | zustand slices; the only consumer of `backend` | `design`, `ui`, `patterns`, `features` | `src/state/index.ts` |
+| `src/features` | screens: folders, list, reading, composer, search, settings, calendar | `backend`, `app` | `src/features/folders/FolderNav.tsx` |
+| `src/state` | zustand slices (calendar in `state/calendar.ts`); the only consumer of `backend` | `design`, `ui`, `patterns`, `features` | `src/state/index.ts` |
 | `src/backend` | the `Backend` API; Tauri calls only in `tauri.ts`; sample mail | everything but `lib` | `src/backend/api.ts`, `tauri.ts`, `sample/index.ts` |
 | `src/app` | shell, panes, keymap, `?screen=` test renders | — | `src/app/Shell.tsx`, `src/app/screens.ts` |
 | `src-tauri/src/commands` | commands the interface calls, one file per domain (body ≤ 25 lines) | the database except through `state.rs` | `lib.rs` handler list |
 | `src-tauri/src/db` | all SQL, one file per concern, re-exported by `db/mod.rs` | `tauri` | `db/mod.rs` |
-| `src-tauri/src/oauth` | Google and Microsoft sign-in, tokens, scopes | — | `oauth/config.rs`, `oauth/tokens.rs` |
+| `src-tauri/src/oauth` | Google and Microsoft sign-in, tokens, scopes; the separate calendar consent (`oauth/calendar.rs`) | — | `oauth/config.rs`, `oauth/tokens.rs` |
 | `src-tauri/src/sync_loop.rs`, `sync.rs`, `imap.rs`, `pop3_sync.rs` | one mail task per account | — | `sync_loop.rs:spawn_account` |
 | `src-tauri/src/graph.rs` | Outlook categories over Microsoft Graph | — | `graph.rs` |
 | `src-tauri/src/parse.rs` | MIME parsing and HTML sanitising (`ammonia`) | — | `parse.rs:sanitize_html` |
-| `src-tauri/src/calendar/` | *planned (S12–S14):* Google, Graph and CalDAV calendar clients | `tauri` | — |
+| `src-tauri/src/calendar/` | the calendar switch per account and its runtime token cache (`mod.rs` `Runtime`, `connect.rs`), shared types (`model.rs`); *planned (S12–S14):* Google, Graph and CalDAV clients | `tauri` | `calendar/connect.rs` |
+| `src-tauri/src/ical.rs` | iCalendar VEVENT parse and write (for CalDAV) | — | `ical::parse` |
+| `src-tauri/src/db/calendar.rs`, `calendar_accounts.rs` | calendars, events, attendees; which accounts have Calendar on | `tauri` | `db/mod.rs` |
+| `src/lib/calendar/` | date, layout and label rules for the calendar views (pure) | every other layer | `dates.ts`, `layout.ts`, `format.ts` |
 
 ## Data flow (the flows that matter)
 1. Mail sync: `sync_loop.rs:spawn_account` → push queued local changes → pull folders, headers and
@@ -31,7 +34,7 @@ checkpoint. If this file and the code disagree, the code is right and this file 
    server change → event. The same call in `pnpm dev` goes to `src/backend/sample/`.
 3. Showing mail: `parse.rs:sanitize_html` → sandboxed frame with scripts off and remote images
    blocked until "Show images".
-4. *Planned (S11–S16):* calendar task per account (only if switched on) → provider client →
+4. Calendar read path (built): `commands/calendar.rs` `list_calendars` / `list_events` → `db/calendar.rs`; access tokens only via `sessions::calendar_secret`, which requires Calendar on. *Planned (S12–S16):* calendar task per account (only if switched on) → provider client →
    refresh window → calendar tables → event `calendar-changed` → read commands → calendar views.
    The mail path is not touched by it.
 

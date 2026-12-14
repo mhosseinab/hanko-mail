@@ -3,10 +3,10 @@
 Every driver, `run-step`, `review-step`, the reviewer and fixer agents and the progress template
 point here. S0 copies this file verbatim into the target repo as `docs/loop-contract.md`, so agents
 that can read only their worktree and their brief can read it too. **Do not restate these rules elsewhere** — a second copy drifts, and a drifted copy is
-how a loop reopens. `harness-loop.md` describes the roles and the state; this file decides when a
+how a loop reopens. `docs/calendar-orchestrator-prompt.md` describes the roles and the state; this file decides when a
 finding stops a step, how many rounds a step gets, and what happens when the rounds run out.
 
-It exists because of two failures seen in real runs (`field-lessons.md` L1–L4): steps that looped
+It exists because of two failures seen in real runs (lessons from earlier orchestrated runs, not kept in this repo): steps that looped
 review → fix → review on findings nobody would have blocked a human PR for, and runs that drifted
 from the plan into side work. A round budget that was only a number did not stop either; the
 rules below are what the project that hit them adopted.
@@ -73,7 +73,7 @@ reported, not improvised. Its ruling is exactly one of:
   reviewer alone — not a new full review;
 - **(b) refuted or out of scope** → filed as an issue, merge;
 - **(c) `blocked`** → the human gets a **fix-versus-rescope** choice with a recommendation (the
-  script in `harness-loop.md` §7). Write the STOP entry in Open work *before* stopping.
+  script in `docs/calendar-orchestrator-prompt.md`). Write the STOP entry in Open work *before* stopping.
 
 Record why advice was needed and what was decided. In an unattended run (c) marks the step
 `blocked`, the run finishes independent steps and ends.

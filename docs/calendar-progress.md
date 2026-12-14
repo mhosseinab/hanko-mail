@@ -18,7 +18,7 @@ Workers never edit this file; they report, and the driver writes.
 - Step records: `docs/progress/calendar/steps/` · Log: `docs/progress/calendar/log.md` ·
   Rulings: `docs/progress/calendar/rulings.md`.
 - Review routing: see the orchestrator prompt, SETUP step 2. It is confirmed at SETUP.
-- Tripwire baselines: `check-hosts` — 9 hosts (`scripts/allowed-hosts.txt`). `check-engine` — 19 entries (`scripts/engine-limits-baseline.txt`, R-9).
+- Tripwire baselines: `check-hosts` — 10 hosts (`scripts/allowed-hosts.txt`). `check-engine` — 18 entries (`scripts/engine-limits-baseline.txt`, R-9).
 
 ## Gates and rules in force
 - **Dependency graph.** Start a step only when its prerequisites are `passed`. Run independent
@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: none · Steps since: 8 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 38 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S11 6, S11B 4) · Open MEDIUM: 3 (S3 → S7; S5 ×2 → S6)
+Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 0 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 38 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S11 6, S11B 4) · Open MEDIUM: 3 (S3 → S7; S5 ×2 → S6)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -87,7 +87,8 @@ Last review checkpoint: none · Steps since: 8 / 8 · Unapplied deploy deltas: 2
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- none
+- S6 — in review (round 1); carries S5's two MEDIUMs (R-22); fix pass adds two icons (R-23).
+- S12 — worker running.
 
 ## Active CARRY-FORWARD
 - From S5 → S6: open MEDIUMs — keymap.ts:113 keys pass through native <dialog> (selector `[role=dialog], dialog`); AppHeader.tsx:48 search 0 px at 700–720 px (min-width or icon button). Fix first, with tests.
