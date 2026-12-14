@@ -73,3 +73,30 @@ pub struct CalendarEvent {
     /// Filled when one event is read; empty in a list of events.
     pub attendees: Vec<Attendee>,
 }
+
+/// Where an account's calendar comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "lowercase")]
+pub enum CalendarSource {
+    Google,
+    Microsoft,
+    Caldav,
+}
+
+/// An account with Calendar switched on, and how its calendar last synced.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarAccount {
+    pub account_id: i64,
+    pub source: CalendarSource,
+    /// The CalDAV calendar home URL; none for Google and Microsoft.
+    pub server: Option<String>,
+    /// Unix seconds of the last complete refresh.
+    pub last_synced: Option<i64>,
+    pub error: Option<String>,
+    /// The provider no longer accepts the calendar's sign-in: the user reconnects it.
+    pub reconnect: bool,
+    pub reminders: bool,
+}

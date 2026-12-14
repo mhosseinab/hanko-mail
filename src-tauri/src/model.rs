@@ -582,4 +582,4 @@ impl Unsubscribe {
         )
     }
 }
-pub use crate::calendar_model::*;
+pub use crate::calendar::model::*;

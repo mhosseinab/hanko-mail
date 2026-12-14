@@ -173,6 +173,10 @@ pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpos
         if detail.get("error").and_then(|v| v.as_str()) == Some("invalid_grant")
             && form.contains(&("grant_type", "refresh_token"))
         {
+            // A lost calendar grant is reconnected; the mail account stays.
+            if purpose == Purpose::Calendar {
+                return Err(Error(CALENDAR_NOT_GRANTED.into()));
+            }
             return Err(Error(format!("{name} no longer accepts the saved sign-in for this account. Remove the account and add it again.")));
         }
         // Never expose arbitrary provider response bodies: they can contain credentials or PII.
@@ -289,4 +293,50 @@ pub async fn revoke(provider: Provider, token: &str) -> Result<()> {
 /// The SASL XOAUTH2 initial response for IMAP.
 pub fn xoauth2(user: &str, access_token: &str) -> String {
     format!("user={user}\x01auth=Bearer {access_token}\x01\x01")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// A stand-in token endpoint that answers every request with 400 invalid_grant.
+    async fn refusing_endpoint() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://127.0.0.1:{}/token", listener.local_addr().unwrap().port());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buffer = vec![0u8; 8192];
+                let _ = stream.read(&mut buffer).await;
+                let body = r#"{"error":"invalid_grant","error_description":"made-up detail"}"#;
+                let _ = stream
+                    .write_all(format!("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes())
+                    .await;
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn a_lost_calendar_grant_is_not_told_to_remove_the_account() {
+        for provider in [Provider::Google, Provider::Microsoft] {
+            let token_url = refusing_endpoint().await;
+            let config = Config {
+                token_url,
+                ..match provider {
+                    Provider::Google => Config::google("client-123".into(), "secret".into()),
+                    Provider::Microsoft => Config::microsoft("app-1".into()),
+                }
+            };
+            let calendar = super::super::calendar::calendar_token(&config, "1//made-up").await;
+            assert_eq!(calendar.err().unwrap().0, CALENDAR_NOT_GRANTED);
+            let name = provider.name();
+            let mail = format!("{name} no longer accepts the saved sign-in for this account. Remove the account and add it again.");
+            assert_eq!(refresh(&config, "1//made-up").await.err().unwrap().0, mail);
+            if provider == Provider::Microsoft {
+                assert_eq!(graph_token(&config, "1//made-up").await.err().unwrap().0, mail);
+            }
+        }
+    }
 }

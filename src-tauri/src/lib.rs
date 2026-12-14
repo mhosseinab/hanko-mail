@@ -5,7 +5,7 @@ pub mod app;
 pub mod attachments;
 pub mod autostart;
 pub mod blocked;
-pub mod calendar_model;
+pub mod calendar;
 pub mod certificate;
 pub mod commands;
 pub mod db;
@@ -249,6 +249,9 @@ pub fn run() {
             commands::calendar::list_calendars,
             commands::calendar::list_events,
             commands::calendar::set_calendar_shown,
+            commands::calendar::connect_calendar,
+            commands::calendar::disconnect_calendar,
+            commands::calendar::calendar_status,
             commands::actions::block_sender,
             commands::folders::mark_folder_read,
             commands::compose::save_draft,

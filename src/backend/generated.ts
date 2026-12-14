@@ -171,6 +171,23 @@ export type Attachment = { name: string, mimeType: string, size: number, };
 export type Attendee = { address: string, name: string, response: EventResponse, organizer: boolean, };
 
 /**
+ * An account with Calendar switched on, and how its calendar last synced.
+ */
+export type CalendarAccount = { accountId: number, source: CalendarSource, 
+/**
+ * The CalDAV calendar home URL; none for Google and Microsoft.
+ */
+server: string | null, 
+/**
+ * Unix seconds of the last complete refresh.
+ */
+lastSynced: number | null, error: string | null, 
+/**
+ * The provider no longer accepts the calendar's sign-in: the user reconnects it.
+ */
+reconnect: boolean, reminders: boolean, };
+
+/**
  * One instance of an event. A timed instance has `start_utc` and `end_utc` (Unix seconds);
  * an all-day one has `start_date` and `end_date` (YYYY-MM-DD, the end exclusive).
  * All-day rows from list ranges come widened by one day on each side, and the interface must drop those outside its local days; all-day `end_date` is exclusive.
@@ -209,6 +226,11 @@ shown: boolean,
  * Events in it can have attendees.
  */
 canInvite: boolean, };
+
+/**
+ * Where an account's calendar comes from.
+ */
+export type CalendarSource = "google" | "microsoft" | "caldav";
 
 export type Contact = { name: string, address: string, };
 

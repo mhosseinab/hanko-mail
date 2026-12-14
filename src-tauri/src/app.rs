@@ -244,6 +244,7 @@ fn manage_state(app: &tauri::App, conn: rusqlite::Connection) {
         renewals: Default::default(),
         credentials: Default::default(),
     });
+    app.manage(crate::calendar::Runtime::default());
 }
 
 fn show_tray_and_window(app: &tauri::App) {

@@ -7,6 +7,7 @@ use rusqlite::Connection;
 mod accounts;
 mod ai;
 mod calendar;
+mod calendar_accounts;
 mod categories;
 mod contacts;
 mod drafts;
@@ -35,6 +36,7 @@ pub use calendar::{
     calendars, event, events_between, replace_window, set_shown, upsert_calendars, CalendarRow,
     EventRow,
 };
+pub use calendar_accounts::{calendar_account, calendar_accounts, disable_calendar, enable_calendar};
 pub use categories::{
     carrying_category, categories_of, message_header, reconcile_categories, server_categories,
     GMAIL_LABELS, GRAPH_CATEGORIES,

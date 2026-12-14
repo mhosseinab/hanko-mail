@@ -1,11 +1,12 @@
 //! The commands that read calendars and their events, and choose which calendars are shown.
 //! What is read and written lives in `db/calendar.rs`.
 
-use tauri::State;
+use tauri::{AppHandle, State};
 
+use crate::calendar::{connect, Runtime};
 use crate::db;
-use crate::error::Result;
-use crate::model::{CalendarEvent, CalendarInfo};
+use crate::error::{Error, Result};
+use crate::model::{CalendarAccount, CalendarEvent, CalendarInfo};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -28,6 +29,37 @@ fn events_in(state: &AppState, from_utc: i64, to_utc: i64) -> Result<Vec<Calenda
 #[tauri::command]
 pub fn set_calendar_shown(state: State<'_, AppState>, calendar_id: i64, shown: bool) -> Result<()> {
     db::set_shown(&state.conn(), calendar_id, shown)
+}
+
+/// Switch Calendar on for an account: the provider's calendar consent in the browser.
+#[tauri::command]
+pub async fn connect_calendar(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    runtime: State<'_, Runtime>,
+    account_id: i64,
+    server: Option<String>,
+    request_id: String,
+) -> Result<CalendarAccount> {
+    use tauri_plugin_opener::OpenerExt;
+    let open = move |url: String| {
+        app.opener()
+            .open_url(url, None::<&str>)
+            .map_err(|e| Error(format!("Could not open the browser: {e}")))
+    };
+    connect::connect(&state, &runtime, account_id, server, request_id, &open).await
+}
+
+/// Switch Calendar off for an account. Its mail and its sign-in stay.
+#[tauri::command]
+pub fn disconnect_calendar(state: State<'_, AppState>, runtime: State<'_, Runtime>, account_id: i64) -> Result<()> {
+    connect::disconnect(&state, &runtime, account_id)
+}
+
+/// The accounts with Calendar switched on.
+#[tauri::command]
+pub fn calendar_status(state: State<'_, AppState>) -> Result<Vec<CalendarAccount>> {
+    db::calendar_accounts(&state.conn())
 }
 
 #[cfg(test)]
@@ -100,5 +132,48 @@ mod tests {
 
         db::set_shown(&state.conn(), ids[0], false).unwrap();
         assert!(events_in(&state, FEB, FEB + 7 * DAY).unwrap().is_empty(), "a hidden calendar lists nothing");
+    }
+
+    #[test]
+    fn disconnect_keeps_the_mail_token_and_drops_the_calendar_token() {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        conn.execute("INSERT INTO accounts (id, address, kind) VALUES (1, 'sam@example.com', 'gmail')", []).unwrap();
+        let cal = CalendarRow { remote_id: "c".into(), name: "Home".into(), color: 1, read_only: false, can_invite: true };
+        let ids = db::upsert_calendars(&mut conn, 1, &[cal]).unwrap();
+        db::replace_window(&mut conn, ids[0], FEB - DAY, FEB + DAY, &[row("a", FEB)]).unwrap();
+        db::enable_calendar(&conn, 1, crate::model::CalendarSource::Google, None).unwrap();
+        let state = state(conn);
+        let runtime = Runtime::default();
+        let later = crate::now() + 3600;
+        state.tokens.lock().unwrap().insert(1, ("mail-access".into(), later));
+        state.graph_tokens.lock().unwrap().insert(1, ("graph-access".into(), later));
+        runtime.tokens.lock().unwrap().insert(1, ("calendar-access".into(), later));
+
+        connect::disconnect(&state, &runtime, 1).unwrap();
+        assert!(runtime.tokens.lock().unwrap().is_empty());
+        assert_eq!(state.tokens.lock().unwrap().get(&1).unwrap().0, "mail-access");
+        assert_eq!(state.graph_tokens.lock().unwrap().get(&1).unwrap().0, "graph-access");
+        assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty());
+        assert!(db::calendars(&state.conn()).unwrap().is_empty());
+        assert!(events_in(&state, FEB - DAY, FEB + DAY).unwrap().is_empty());
+        assert!(db::account_exists(&state.conn(), 1).unwrap(), "the mail account stays");
+    }
+
+    #[test]
+    fn calendar_status_lists_connected_accounts() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'sam@example.com', 'gmail');
+             INSERT INTO accounts (id, address, kind) VALUES (2, 'kim@example.com', 'imap');
+             INSERT INTO accounts (id, address, kind) VALUES (3, 'pat@example.com', 'imap');",
+        )
+        .unwrap();
+        db::enable_calendar(&conn, 3, crate::model::CalendarSource::Microsoft, None).unwrap();
+        db::enable_calendar(&conn, 1, crate::model::CalendarSource::Google, None).unwrap();
+        let state = state(conn);
+        let listed = db::calendar_accounts(&state.conn()).unwrap();
+        assert_eq!(listed.iter().map(|a| a.account_id).collect::<Vec<_>>(), vec![1, 3]);
+        assert_eq!(listed[1].source, crate::model::CalendarSource::Microsoft);
+        assert!(!listed[0].reconnect && listed[0].error.is_none() && listed[0].reminders);
     }
 }
