@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Write the index files of a flat apt repository next to the .deb in a release folder.
+# Write the index files of a flat apt repository next to the .debs in a release folder.
 #
 #   HANKOMAIL_GPG_KEY=<key id or fingerprint> scripts/make-flat-apt-repo.sh <release-dir>
 #
@@ -21,8 +21,8 @@ fi
 cd "$1"
 shopt -s nullglob
 debs=(*.deb)
-if [ ${#debs[@]} -ne 1 ]; then
-  echo "$0: expected exactly one .deb in $1, found ${#debs[@]}" >&2
+if [ ${#debs[@]} -ne 2 ]; then
+  echo "$0: expected two .debs (amd64 and arm64) in $1, found ${#debs[@]}" >&2
   exit 1
 fi
 
@@ -36,7 +36,7 @@ trap 'rm -f "$release"' EXIT
 apt-ftparchive \
   -o "APT::FTPArchive::Release::Origin=HankoMail" \
   -o "APT::FTPArchive::Release::Label=HankoMail" \
-  -o "APT::FTPArchive::Release::Architectures=amd64" \
+  -o "APT::FTPArchive::Release::Architectures=amd64 arm64" \
   -o "APT::FTPArchive::Release::Description=HankoMail packages" \
   release . > "$release"
 install -m 644 "$release" Release

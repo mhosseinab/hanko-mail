@@ -303,9 +303,13 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
       <span id="dl-version">v0.4.0</span> ·
       <a data-os="mac" data-match="_universal.dmg" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_universal.dmg">macOS (universal, .dmg)</a> ·
       <a data-os="win" data-match="_x64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_x64-setup.exe">Windows installer</a> ·
+      <a data-match="_arm64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Windows on Arm</a> ·
       <a data-os="linux" data-match="_amd64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.deb">Debian/Ubuntu .deb</a> ·
+      <a data-os="linux-arm" data-match="_arm64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.deb for Arm</a> ·
       <a data-match=".x86_64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail-0.4.0-1.x86_64.rpm">Fedora .rpm</a> ·
+      <a data-match=".aarch64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.rpm for Arm</a> ·
       <a data-match="_amd64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.AppImage">AppImage</a> ·
+      <a data-match="_aarch64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/latest">AppImage for Arm</a> ·
       <a href="https://aur.archlinux.org/packages/hankomail-bin">Arch (AUR)</a> ·
       <a href="https://github.com/mhosseinab/hanko-mail/releases">All releases</a>
     </p>
@@ -327,10 +331,10 @@ sudo apt update &amp;&amp; sudo apt install hankomail</pre>
 <script>
 // Point the links at the newest release; the static links above are the fallback.
 (function () {
-  var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux/.test(navigator.platform) ? 'linux' : null;
+  var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux aarch64/.test(navigator.platform) ? 'linux-arm' : /Linux/.test(navigator.platform) ? 'linux' : null;
   function primary() {
     var link = os && document.querySelector('#downloads a[data-os="' + os + '"]');
-    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux' }[os]; }
+    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux', 'linux-arm': 'Linux on Arm' }[os]; }
   }
   primary();
   fetch('https://api.github.com/repos/mhosseinab/hanko-mail/releases/latest')

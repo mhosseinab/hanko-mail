@@ -35,11 +35,11 @@ Everything else is on the [latest release](https://github.com/mhosseinab/hanko-m
 
 | Platform | File |
 | --- | --- |
-| Debian / Ubuntu, without apt | `hankomail_<version>_amd64.deb` |
-| Fedora | `hankomail-<version>-1.x86_64.rpm` |
-| Any Linux | `hankomail_<version>_amd64.AppImage` |
+| Debian / Ubuntu, without apt | `hankomail_<version>_amd64.deb`, on Arm `_arm64.deb` |
+| Fedora | `hankomail-<version>-1.x86_64.rpm`, on Arm `.aarch64.rpm` |
+| Any Linux | `hankomail_<version>_amd64.AppImage`, on Arm `_aarch64.AppImage` |
 | Arch | AUR: [`hankomail-bin`](https://aur.archlinux.org/packages/hankomail-bin) |
-| Windows 10/11 | `HankoMail_<version>_x64-setup.exe` |
+| Windows 10/11 | `HankoMail_<version>_x64-setup.exe`, on Arm `_arm64-setup.exe` |
 | macOS 11+ | `HankoMail_<version>_universal.dmg` |
 
 The macOS app is signed. The Windows installer is not yet, so SmartScreen shows a warning on first run. [docs/install.md](docs/install.md) explains how to get past it, and also covers uninstalling.

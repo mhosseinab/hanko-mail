@@ -19,21 +19,21 @@ echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhoss
 sudo apt update && sudo apt install hankomail
 ```
 
-**Fedora / dnf**: download `hankomail-<version>-1.x86_64.rpm`, then run the command below. To update, install the newer rpm the same way.
+**Fedora / dnf**: download `hankomail-<version>-1.x86_64.rpm` (on Arm, `.aarch64.rpm`), then run the command below. To update, install the newer rpm the same way.
 
 ```bash
-sudo dnf install ./hankomail-*.x86_64.rpm
+sudo dnf install ./hankomail-*.rpm
 ```
 
-**AppImage** (self-updating): download `hankomail_<version>_amd64.AppImage` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest), `chmod +x`, run.
+**AppImage** (self-updating): download `hankomail_<version>_amd64.AppImage` (on Arm, `_aarch64.AppImage`) from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest), `chmod +x`, run.
 
 **Arch**: [hankomail-bin](https://aur.archlinux.org/packages/hankomail-bin) on the AUR (community-maintained).
 
 ## Windows
 
-Windows 10/11, 64-bit; tested on 11. Installs per user, no admin needed.
+Windows 10/11, x64 or Arm64; tested on 11 with x64. Installs per user, no admin needed.
 
-Run `HankoMail_<version>_x64-setup.exe` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest). The installer is unsigned, so SmartScreen may block it: **More info → Run anyway**.
+Run `HankoMail_<version>_x64-setup.exe` (on Arm, `_arm64-setup.exe`) from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest). The installer is unsigned, so SmartScreen may block it: **More info → Run anyway**.
 
 ## macOS
 

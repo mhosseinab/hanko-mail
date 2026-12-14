@@ -1,7 +1,7 @@
 # Packaging and releases
 
 A tag such as `v0.3.0` runs [.github/workflows/release.yml](../.github/workflows/release.yml). It builds
-HankoMail for Linux, Windows and macOS and publishes one GitHub Release with:
+HankoMail for Linux and Windows (x64 and Arm64) and macOS (universal) and publishes one GitHub Release with:
 
 - the installers and `SHA256SUMS`;
 - the signed update files and `latest.json`, which the in-app updater reads from the latest release;
@@ -10,13 +10,15 @@ HankoMail for Linux, Windows and macOS and publishes one GitHub Release with:
 
 The Microsoft Store package is not a release asset: it is kept as an artifact of the workflow run.
 
+Started by hand (Actions → Release → Run workflow), it builds the installers and publishes nothing.
+
 ## Making a release
 
 1. Bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, and
    refresh `src-tauri/Cargo.lock` (any `cargo` command does).
 2. Add the release to `CHANGELOG.md`.
 3. Commit, push `main`, then push the tag: `git tag v0.3.0 && git push origin v0.3.0`.
-4. For the Store: download `store-msix-x86_64` from the workflow run and submit it in Partner Center.
+4. For the Store: download `store-msix-x86_64` and `store-msix-aarch64` from the workflow run and submit both in Partner Center.
 
 ## Repository settings
 

@@ -4,9 +4,11 @@ name: Release
 # everything as a GitHub Release: the installers, SHA256SUMS, the signed update
 # files with latest.json, which the in-app updater reads from the latest release,
 # and the index files of a flat apt repository, which apt reads the same way.
+# Started by hand (Actions → Release → Run workflow), it builds everything and publishes nothing.
 # Setup (secrets, variables, signing key): docs/packaging.md
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - "v*"
@@ -24,14 +26,23 @@ jobs:
   # Rust crates, build scripts), so it gets no signing or publishing secrets and a
   # read-only token. Native OAuth credentials below are distributed in the binary.
   build-linux:
-    name: Build for Linux
-    runs-on: ubuntu-22.04
+    name: Build for Linux (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          # An AppImage for Arm can only be built on Arm.
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Check that the tag matches the app version
+        if: github.event_name == 'push'
         run: |
           version=$(jq -r .version src-tauri/tauri.conf.json)
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
@@ -78,18 +89,18 @@ jobs:
              src-tauri/target/release/bundle/appimage/*.AppImage \
              release/
           cd release
-          sha256sum -- *.deb *.rpm *.AppImage > SHA256SUMS.linux
-          cat SHA256SUMS.linux
+          sha256sum -- *.deb *.rpm *.AppImage > SHA256SUMS.linux-${{ matrix.arch }}
+          cat SHA256SUMS.linux-${{ matrix.arch }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: packages-linux
+          name: packages-linux-${{ matrix.arch }}
           path: release/
           if-no-files-found: error
           retention-days: 3
 
-  # Windows takes five jobs. The app and its installer are signed one after the
-  # other, because SignPath cannot open an installer to sign the app inside it:
+  # Windows takes five jobs, each run for x64 and for Arm64.
+  # The app and its installer are signed one after the other, because SignPath cannot open an installer to sign the app inside it:
   # build the app, sign it, wrap it in the installer, sign the installer, check.
   # The two signing jobs hold the SignPath token and run no build code: they only
   # hand a file of this run to SignPath and store what comes back. The other three
@@ -99,12 +110,18 @@ jobs:
   # ("release-signing"). While it is not set, the signing jobs do nothing and the
   # installer is published unsigned.
   build-windows-app:
-    name: Build the Windows app
+    name: Build the Windows app (${{ matrix.arch }})
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     runs-on: windows-latest
     permissions:
       contents: read
+    # One output per processor: the runs of a matrix share their outputs.
     outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      x86_64: ${{ steps.artifact.outputs.x86_64 }}
+      aarch64: ${{ steps.artifact.outputs.aarch64 }}
+    # Arm64 is built on x64 too: that machine has the Perl and the clang its libraries need.
     # The build must run in PowerShell: under Bash, "perl" is Git's cut-down Perl,
     # which cannot configure the OpenSSL that the encrypted database builds.
     steps:
@@ -114,6 +131,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          rustup target add ${{ matrix.arch }}-pc-windows-msvc
 
       # The encrypted database builds its own OpenSSL, which wants an assembler.
       - name: Install NASM
@@ -132,7 +150,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # cmd, because PowerShell drops the bare "--" and Tauri then rejects --locked.
-      - run: pnpm tauri build --no-bundle -- --locked
+      - run: pnpm tauri build --target ${{ matrix.arch }}-pc-windows-msvc --no-bundle -- --locked
         shell: cmd
         env:
           # Native desktop registrations owned by this repository's maintainer.
@@ -146,13 +164,21 @@ jobs:
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned-windows-app
-          path: src-tauri/target/release/hankomail.exe
+          name: unsigned-windows-app-${{ matrix.arch }}
+          path: src-tauri/target/${{ matrix.arch }}-pc-windows-msvc/release/hankomail.exe
           if-no-files-found: error
           retention-days: 1
 
+      - name: Note the artifact's id for the signing job
+        id: artifact
+        shell: bash
+        run: echo "${{ matrix.arch }}=${{ steps.upload.outputs.artifact-id }}" >> "$GITHUB_OUTPUT"
+
   sign-windows-app:
-    name: Sign the Windows app
+    name: Sign the Windows app (${{ matrix.arch }})
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     needs: build-windows-app
     runs-on: ubuntu-22.04
     permissions:
@@ -171,7 +197,7 @@ jobs:
           organization-id: 1d8f6b1b-0897-48a8-851a-a2bf4fa0d24b
           project-slug: hankomail
           signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
-          github-artifact-id: ${{ needs.build-windows-app.outputs.artifact-id }}
+          github-artifact-id: ${{ needs.build-windows-app.outputs[matrix.arch] }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed-app
@@ -179,19 +205,24 @@ jobs:
       - if: env.SIGNPATH_POLICY != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-windows-app
+          name: signed-windows-app-${{ matrix.arch }}
           path: signed-app/hankomail.exe
           if-no-files-found: error
           retention-days: 1
 
   bundle-windows:
-    name: Build the Windows installer
+    name: Build the Windows installer (${{ matrix.arch }})
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     needs: sign-windows-app
     runs-on: windows-latest
     permissions:
       contents: read
+    # One output per processor: the runs of a matrix share their outputs.
     outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      x86_64: ${{ steps.artifact.outputs.x86_64 }}
+      aarch64: ${{ steps.artifact.outputs.aarch64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -208,24 +239,32 @@ jobs:
       # The app goes where the bundler looks for the app it would have built.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ vars.SIGNPATH_POLICY != '' && 'signed-windows-app' || 'unsigned-windows-app' }}
-          path: src-tauri/target/release/
+          name: ${{ vars.SIGNPATH_POLICY != '' && 'signed' || 'unsigned' }}-windows-app-${{ matrix.arch }}
+          path: src-tauri/target/${{ matrix.arch }}-pc-windows-msvc/release/
 
       # --no-binary-patching: the bundler would otherwise rewrite the app and
       # break the signature it just received.
-      - run: pnpm tauri bundle --bundles nsis --no-binary-patching
+      - run: pnpm tauri bundle --target ${{ matrix.arch }}-pc-windows-msvc --bundles nsis --no-binary-patching
 
       - name: Upload the unsigned installer
         id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unsigned-windows-installer
-          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          name: unsigned-windows-installer-${{ matrix.arch }}
+          path: src-tauri/target/${{ matrix.arch }}-pc-windows-msvc/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
           retention-days: 1
 
+      - name: Note the artifact's id for the signing job
+        id: artifact
+        shell: bash
+        run: echo "${{ matrix.arch }}=${{ steps.upload.outputs.artifact-id }}" >> "$GITHUB_OUTPUT"
+
   sign-windows-installer:
-    name: Sign the Windows installer
+    name: Sign the Windows installer (${{ matrix.arch }})
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     needs: bundle-windows
     runs-on: ubuntu-22.04
     permissions:
@@ -244,7 +283,7 @@ jobs:
           organization-id: 1d8f6b1b-0897-48a8-851a-a2bf4fa0d24b
           project-slug: hankomail
           signing-policy-slug: ${{ env.SIGNPATH_POLICY }}
-          github-artifact-id: ${{ needs.bundle-windows.outputs.artifact-id }}
+          github-artifact-id: ${{ needs.bundle-windows.outputs[matrix.arch] }}
           wait-for-completion: true
           wait-for-completion-timeout-in-seconds: 3600
           output-artifact-directory: signed-installer
@@ -252,15 +291,22 @@ jobs:
       - if: env.SIGNPATH_POLICY != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: signed-windows-installer
+          name: signed-windows-installer-${{ matrix.arch }}
           path: signed-installer/*-setup.exe
           if-no-files-found: error
           retention-days: 1
 
   package-windows:
-    name: Check the Windows installer
+    name: Check the Windows installer (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: windows-latest
+          - arch: aarch64
+            runner: windows-11-arm
     needs: sign-windows-installer
-    runs-on: windows-latest
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
     env:
@@ -268,7 +314,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ vars.SIGNPATH_POLICY != '' && 'signed-windows-installer' || 'unsigned-windows-installer' }}
+          name: ${{ vars.SIGNPATH_POLICY != '' && 'signed' || 'unsigned' }}-windows-installer-${{ matrix.arch }}
           path: installer/
 
       # Installs the result and looks at both files. The release certificate must
@@ -298,12 +344,12 @@ jobs:
           mkdir release
           cp installer/*-setup.exe release/
           cd release
-          sha256sum -- *.exe > SHA256SUMS.windows
-          cat SHA256SUMS.windows
+          sha256sum -- *.exe > SHA256SUMS.windows-${{ matrix.arch }}
+          cat SHA256SUMS.windows-${{ matrix.arch }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: packages-windows
+          name: packages-windows-${{ matrix.arch }}
           path: release/
           if-no-files-found: error
           retention-days: 3
@@ -313,9 +359,16 @@ jobs:
   # Partner Center and its identity is set as the MSIX_* repository variables. The MSIX
   # is kept as a run artifact to upload to Partner Center; it is not a release asset.
   package-msix:
-    name: Package the Microsoft Store MSIX
+    name: Package the Microsoft Store MSIX (${{ matrix.arch }})
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            msix: x64
+          - arch: aarch64
+            msix: arm64
     needs: build-windows-app
-    if: ${{ vars.MSIX_IDENTITY_NAME != '' }}
+    if: ${{ github.event_name == 'push' && vars.MSIX_IDENTITY_NAME != '' }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -324,7 +377,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: unsigned-windows-app
+          name: unsigned-windows-app-${{ matrix.arch }}
           path: bin
 
       - name: Build the MSIX
@@ -353,17 +406,18 @@ jobs:
             Replace('__IDENTITY_NAME__', $env:MSIX_IDENTITY_NAME).
             Replace('__PUBLISHER_DISPLAY_NAME__', $env:MSIX_PUBLISHER_DISPLAY_NAME).
             Replace('__PUBLISHER__', $env:MSIX_PUBLISHER).
+            Replace('__ARCHITECTURE__', '${{ matrix.msix }}').
             Replace('__VERSION__', $version) | Set-Content "$stage/AppxManifest.xml" -Encoding utf8
 
           $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\makeappx.exe" |
             Sort-Object FullName -Descending | Select-Object -First 1
           if (-not $makeappx) { throw "makeappx.exe not found in the Windows SDK" }
-          & $makeappx.FullName pack /d $stage /p "out/hankomail-$env:TAG-windows-x86_64.msix" /o
+          & $makeappx.FullName pack /d $stage /p "out/hankomail-$env:TAG-windows-${{ matrix.arch }}.msix" /o
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: store-msix-x86_64
+          name: store-msix-${{ matrix.arch }}
           path: out/*.msix
           if-no-files-found: error
 
@@ -452,6 +506,7 @@ jobs:
   sign-updates:
     name: Sign the update files
     needs: [build-linux, package-windows, build-macos]
+    if: github.event_name == 'push'
     runs-on: ubuntu-22.04
     environment: release
     permissions:
@@ -472,7 +527,7 @@ jobs:
       - name: Check the packages against their checksums
         run: |
           cd release
-          for sums in SHA256SUMS.linux SHA256SUMS.windows SHA256SUMS.macos; do
+          for sums in SHA256SUMS.*; do
             sha256sum --check --strict "$sums"
           done
 
@@ -506,6 +561,7 @@ jobs:
   # key: the update signatures arrive ready-made from the job above.
   publish:
     needs: [build-linux, package-windows, build-macos, sign-updates]
+    if: github.event_name == 'push'
     runs-on: ubuntu-22.04
     environment: release
     permissions:
@@ -522,11 +578,11 @@ jobs:
       - name: Check the packages against their checksums
         run: |
           cd release
-          for sums in SHA256SUMS.linux SHA256SUMS.windows SHA256SUMS.macos; do
+          for sums in SHA256SUMS.*; do
             sha256sum --check --strict "$sums"
           done
-          cat SHA256SUMS.linux SHA256SUMS.windows SHA256SUMS.macos > SHA256SUMS
-          rm SHA256SUMS.linux SHA256SUMS.windows SHA256SUMS.macos
+          cat SHA256SUMS.* > SHA256SUMS
+          rm SHA256SUMS.*
           cat SHA256SUMS
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -548,7 +604,7 @@ jobs:
           printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
           gpg --batch --list-secret-keys "${{ vars.GPG_KEY_ID }}"
 
-      # Packages, Release and InRelease beside the .deb turn the release into a flat
+      # Packages, Release and InRelease beside the .debs turn the release into a flat
       # apt repository at releases/latest/download/, so apt upgrades find new versions.
       - name: Write the flat apt repository
         env:
