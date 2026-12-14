@@ -22,6 +22,8 @@ before calling it done.
 - Engine tests that need a mail server skip themselves unless `HANKOMAIL_TEST_IMAP` and
   `HANKOMAIL_TEST_SMTP` are set (see docs/development.md). A pass without them does not cover real
   sign-in, sync or sending.
+- The CalDAV tests skip themselves unless `HANKOMAIL_TEST_CALDAV` is set (a local Radicale, see
+  docs/development.md).
 - Playwright reuses whatever answers on port 1420. If UI tests fail with `ERR_CONNECTION_REFUSED`, or
   the run hangs at the end, start `pnpm dev` separately and run them again.
 
@@ -57,6 +59,7 @@ A backend change has to work in both `src/backend/tauri.ts` and the sample backe
 
 - Never weaken certificate checks, HTML sanitising, remote image blocking, link checks or the masking
   of AI requests. A password is sent only after the server's certificate is accepted.
+- Calendar data never goes to the AI model server.
 - The app connects only to what [PRIVACY.md](PRIVACY.md) lists. A new connection needs the user's
   agreement and an entry there.
 - Never log or print passwords, tokens or mail content. Use made-up data in tests.

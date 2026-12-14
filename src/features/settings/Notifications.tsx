@@ -34,7 +34,7 @@ export function Notifications() {
         <SettingRow title="Tell me about new mail" description="A notice from your system when mail arrives in an inbox.">
           <Switch label="Tell me about new mail" checked={all} onChange={flip("notifications")} />
         </SettingRow>
-        <SettingRow title="Show the sender and subject" description="Off: the notice only says that mail arrived, and in which account.">
+        <SettingRow title="Show the sender and subject" description="Off: the notice only says that mail arrived, and in which account. Calendar reminders then hide the event title too.">
           <Switch label="Show the sender and subject" checked={on("notify_details")} disabled={!all} onChange={flip("notify_details")} />
         </SettingRow>
         {s.accounts.map((a) => (

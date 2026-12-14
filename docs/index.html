@@ -232,6 +232,23 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   </div>
 </section>
 
+<section class="access" id="calendar">
+  <div class="wrap">
+    <span class="label">Calendar</span>
+    <h2>Your calendars beside your mail, if you want them.</h2>
+    <div class="intro">
+      <p>HankoMail shows the calendars of your Google, Outlook and other accounts in day, week, month and agenda views, lets you create, change and answer events, and reminds you before they start. Calendar is off for every account until you switch it on in Settings → Accounts. For a Gmail account, that opens Google's permission page once more, in your browser, and asks for:</p>
+    </div>
+    <ul>
+      <li><strong>View and edit events on all your calendars</strong> (<code>https://www.googleapis.com/auth/calendar.events</code>). HankoMail uses it to download your events to your computer and show them, to create, change and delete the events you choose, and to answer invitations.</li>
+      <li><strong>See the list of Google calendars you're subscribed to</strong> (<code>https://www.googleapis.com/auth/calendar.calendarlist.readonly</code>). It names and colours your calendars, including the ones you subscribed to, such as holidays.</li>
+    </ul>
+    <div class="intro">
+      <p style="margin-top:24px">Outlook calendars are read and written over Microsoft Graph with <code>Calendars.ReadWrite</code>. Other accounts use the CalDAV server their mail domain names, or one you type; the mail password goes to it only after its certificate is accepted. Events are stored in the same encrypted database as your mail, reminders are made on your computer from that copy, and calendar data never goes to an AI model. Switching Calendar off deletes the account's calendars from your computer. The Limited Use statement above applies to calendar data as well; details are in the <a href="privacy.html">Privacy Policy</a>.</p>
+    </div>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <span class="label">The mail client</span>

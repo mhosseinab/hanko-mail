@@ -18,7 +18,7 @@ test("calendar dialog: Edit offers only the event's own calendar, New offers eve
   await page.evaluate(async () => {
     const { store, backend } = (window as unknown as Win).hankomail;
     const all = await backend.listEvents(0, 2 ** 31);
-    store.getState().selectEvent(all.find((e) => e.title === "Standup")!.id);
+    store.getState().selectEvent(all.find((e) => e.title === "Gym")!.id);
   });
   await page.getByRole("dialog", { name: "Event details" }).getByRole("button", { name: "Edit event" }).click();
   const edit = page.getByRole("dialog", { name: "Edit event" });

@@ -32,6 +32,15 @@ sh tests/mail-server.sh
 HANKOMAIL_TEST_IMAP=127.0.0.1:3143 HANKOMAIL_TEST_SMTP=127.0.0.1:3025 cargo test --manifest-path src-tauri/Cargo.toml
 ```
 
+CalDAV against a local Radicale, which `tests/caldav-server.sh` installs at a pinned version into
+its own Python virtual environment and starts on 127.0.0.1:5232 with a made-up user. Without
+`HANKOMAIL_TEST_CALDAV` the CalDAV tests skip themselves.
+
+```bash
+sh tests/caldav-server.sh
+HANKOMAIL_TEST_CALDAV=127.0.0.1:5232 cargo test --manifest-path src-tauri/Cargo.toml --test caldav_sync
+```
+
 UI tests reuse whatever answers on port 1420. To run them in several worktrees at once, give each
 its own port: with `HANKOMAIL_UI_PORT` set, `pnpm dev` and Playwright use that port, and Playwright
 starts its own dev server there (`--strictPort`) instead of reusing one.
@@ -77,6 +86,7 @@ src-tauri/src/       Rust core
   db/                all SQL, one file per concern
   parse.rs           parsing and sanitising
   smtp.rs oauth/     sending; Google and Microsoft sign-in
+  calendar/          calendars: Google, Microsoft Graph and CalDAV clients, the sync task, reminders
 ```
 
 Stack: Rust, Tauri 2 (system WebView), SQLite + SQLCipher + FTS5, tokio, async-imap, lettre, mail-parser, ammonia, rustls, keyring; React 19, TypeScript, Vite, Tailwind 4, zustand, TipTap.

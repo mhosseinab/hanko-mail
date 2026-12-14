@@ -665,7 +665,6 @@ mod tests {
     /// Every scope the app asks for is named on both privacy pages: a Google scope by its full
     /// address, a Microsoft one by its permission name, the identity scopes by name.
     #[test]
-    #[ignore = "un-ignored by S18"]
     fn privacy_pages_name_every_scope() {
         let config = include_str!("config.rs");
         let pages = [
