@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 5 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 67 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10) · Open MEDIUM: 1 (S7 → S8)
+Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 6 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 72 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5) · Open MEDIUM: 0
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -68,8 +68,8 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S5 | Mail/Calendar switch, shell, sidebar, toolbar | passed | 2 | `e50463e` | [S5](progress/calendar/steps/S5.md) | 2 MEDIUM → S6; 6 LOW deferred |
 | S6 | Month view + Up next | passed | 2 | `e266dda` | [S6](progress/calendar/steps/S6.md) | S5 MEDIUMs closed; 6 LOW deferred |
 | S7 | Week and day views | passed | 2 | `e2ac5fc` | [S7](progress/calendar/steps/S7.md) | S3 MEDIUM closed; 1 MEDIUM → S8 (R-25); 4 LOW deferred |
-| S8 | Agenda + narrow window | in_progress | 0 | — | — | carries S7 MEDIUM + FOCUS fix (R-25) |
-| S9 | Event details + RSVP | pending | 0 | — | — | |
+| S8 | Agenda + narrow window | passed | 2 | `daa7b7f` | [S8](progress/calendar/steps/S8.md) | S7 MEDIUM closed; focus fixed app-wide; 5 LOW deferred |
+| S9 | Event details + RSVP | in_progress | 0 | — | — | |
 | S10 | New/edit event dialog | pending | 0 | — | — | |
 | S11 | Calendar consent and scopes | passed | 2 | `460a071` | [S11](progress/calendar/steps/S11.md) | 6 LOW deferred; 2 manual deltas |
 | S11B | Calendar switch per account: table, token, connect/disconnect/status | passed | 2 | `669d5a4` | [S11B](progress/calendar/steps/S11B.md) | 4 LOW deferred (1 pre-existing mail race) |
@@ -87,11 +87,11 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- S8 — worker running (carries S7's MEDIUM and the FOCUS fix, R-25).
+- S9 — worker running.
 - S15 — worker running (carries S12, S1, S11B and S14 items).
 
 ## Active CARRY-FORWARD
-- From S7 → S8: open MEDIUM DayView.tsx:22-24 — all-day events left out of "N events"; test Sun 13 Dec → "1 event". Also add focus-visible:outline-solid to the shared FOCUS classes, with a computed-style test (R-25).
+- From S8 → S9, S10: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
 - From S12 → S15: on a 401 drop the cached calendar token, renew and retry once before RECONNECT; treat the change marker (`from|etag`) as opaque; remove the dead_code allows.
 - From S12 → S9: Google descriptions are flagged HTML; render through the mail sanitiser with remote images blocked; keep plain-text newlines.
