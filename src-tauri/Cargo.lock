@@ -1806,6 +1806,7 @@ dependencies = [
  "mail-parser",
  "minisign-verify 0.2.5",
  "phonenumber",
+ "quick-xml 0.42.0",
  "rcgen",
  "regex",
  "reqwest",

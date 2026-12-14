@@ -1,6 +1,8 @@
 //! Calendars: the shapes shared with the interface, and switching Calendar on and off per account.
 
+pub mod caldav;
 pub(crate) mod connect;
+mod dav_xml;
 pub(crate) mod google;
 pub(crate) mod graph_calendar;
 pub mod model;

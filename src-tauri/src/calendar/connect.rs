@@ -1,15 +1,15 @@
 //! Switching Calendar on and off for an account. Google and Microsoft accounts give the
 //! separate calendar consent in the browser; nothing is revoked when Calendar is switched off,
-//! because mail uses the same grant.
+//! because mail uses the same grant. Password accounts reach their calendar over CalDAV.
 
 use std::time::Duration;
 
-use super::Runtime;
+use super::{caldav, Runtime};
 use crate::db;
 use crate::error::{Error, Result};
-use crate::model::{CalendarAccount, CalendarSource, Provider};
+use crate::model::{AccountSettings, CalendarAccount, CalendarSource, Provider, ServerSettings};
 use crate::oauth;
-use crate::sessions::{oauth_config, save_password, CALENDAR_NEEDS_CALDAV};
+use crate::sessions::{load_password, oauth_config, save_password, CALENDAR_NEEDS_CALDAV};
 use crate::signin::Attempt;
 use crate::state::AppState;
 
@@ -24,13 +24,13 @@ fn cancelled() -> Error {
 /// browser, owned by the sign-in slot `oauth_cancel_sign_in` cancels, and save it only once
 /// the provider confirmed the account's own login and the grant.
 ///
-/// A password (IMAP or POP3) account gets an error and the browser never opens: its calendar
-/// is reached over CalDAV at `server`, which S14 adds by replacing that branch.
+/// A password (IMAP or POP3) account never opens the browser: its calendar is found over CalDAV,
+/// at `server` when the user typed one, with the mail sign-in and its password.
 pub(crate) async fn connect(
     state: &AppState,
     runtime: &Runtime,
     account_id: i64,
-    _server: Option<String>,
+    server: Option<String>,
     request_id: String,
     open: &Open,
 ) -> Result<CalendarAccount> {
@@ -38,7 +38,9 @@ pub(crate) async fn connect(
     runtime.tokens.lock().unwrap().remove(&account_id);
     let (address, settings) = db::account_settings(&state.conn(), account_id)?;
     let Some(provider) = settings.provider() else {
-        return Err(Error(CALENDAR_NEEDS_CALDAV.into()));
+        let mail = mail_server(&settings)?;
+        let password = load_password(address.clone()).await?;
+        return connect_caldav(state, account_id, &address, mail, server.as_deref(), password).await;
     };
     let config = oauth::calendar_config(&oauth_config(state, provider)?);
     let user = settings.imap.map(|imap| imap.username).unwrap_or_default();
@@ -66,6 +68,35 @@ pub(crate) async fn connect(
         guard = state.credentials.lock() => guard,
     };
     save_consent(state, runtime, &attempt, account_id, &address, provider, tokens).await
+}
+
+/// The mail server whose sign-in the calendar server gets. An account without one has nothing
+/// to offer it.
+fn mail_server(settings: &AccountSettings) -> Result<&ServerSettings> {
+    settings.imap.as_ref().or(settings.pop3.as_ref()).ok_or(Error(CALENDAR_NEEDS_CALDAV.into()))
+}
+
+/// Finds the CalDAV calendar home (`caldav::discover`) and lists the calendars as proof that the
+/// sign-in works there, then switches Calendar on with that home as the account's `server`.
+pub(crate) async fn connect_caldav(
+    state: &AppState,
+    account_id: i64,
+    address: &str,
+    mail: &ServerSettings,
+    typed: Option<&str>,
+    password: String,
+) -> Result<CalendarAccount> {
+    let user = Some(mail.username.trim()).filter(|u| !u.is_empty()).unwrap_or(address);
+    let login = caldav::Login { user: user.to_string(), password };
+    let dav = caldav::discover(address, typed, login, Some(mail)).await?;
+    dav.calendars().await?;
+    let _saving = state.credentials.lock().await;
+    if !same_account(state, account_id, address, None)? {
+        return Err(Error("This account was removed. Nothing was changed.".into()));
+    }
+    db::enable_calendar(&state.conn(), account_id, CalendarSource::Caldav, Some(dav.home()))?;
+    db::calendar_account(&state.conn(), account_id)?
+        .ok_or(Error("This account was removed.".into()))
 }
 
 /// The browser half: open the consent page, wait for the code and trade it, refused unless the
@@ -110,7 +141,7 @@ pub(crate) async fn save_consent(
     attempt.start_saving()?;
     // The account may have been removed during the browser wait, and its id given to another
     // account: nothing comes back unless it is still the account the consent began for.
-    if !same_account(state, account_id, address, provider)? {
+    if !same_account(state, account_id, address, Some(provider))? {
         return Err(Error("This account was removed. Nothing was changed.".into()));
     }
     let source = match provider {
@@ -135,14 +166,15 @@ pub(crate) async fn save_consent(
         .ok_or(Error("This account was removed.".into()))
 }
 
-/// Whether `account_id` still has the address and provider captured when connect began.
-fn same_account(state: &AppState, account_id: i64, address: &str, provider: Provider) -> Result<bool> {
+/// Whether `account_id` still has the address and provider (none for a password account)
+/// captured when connect began.
+fn same_account(state: &AppState, account_id: i64, address: &str, provider: Option<Provider>) -> Result<bool> {
     let conn = state.conn();
     if !db::account_exists(&conn, account_id)? {
         return Ok(false);
     }
     let (now, settings) = db::account_settings(&conn, account_id)?;
-    Ok(now == address && settings.provider() == Some(provider))
+    Ok(now == address && settings.provider() == provider)
 }
 
 /// Switch Calendar off: the account's calendars and events go, and its calendar token.
@@ -284,5 +316,69 @@ mod tests {
         assert!(connect(&state, &runtime, 1, None, "req-1".into(), &*open).await.is_err());
         assert!(runtime.tokens.lock().unwrap().is_empty());
         assert_eq!(state.tokens.lock().unwrap().get(&1).unwrap().0, "mail", "the mail token stays");
+    }
+    fn password_account(address: &str) -> (AppState, ServerSettings) {
+        let conn = crate::store::open_in_memory().unwrap();
+        let imap = ServerSettings {
+            host: "imap.example.test".into(),
+            port: 993,
+            security: crate::model::Security::Tls,
+            username: "sam.login".into(),
+            trusted_certificate: None,
+        };
+        let settings = AccountSettings { imap: Some(imap.clone()), ..Default::default() };
+        let id = db::insert_account(&conn, address, "Made Up", settings.stored_kind(), &settings).unwrap();
+        assert_eq!(id, 1);
+        (state(conn), imap)
+    }
+
+    const PRINCIPAL: &str = include_str!("../../tests/fixtures/calendar/caldav/principal.xml");
+    const HOME_SET: &str = include_str!("../../tests/fixtures/calendar/caldav/home_set.xml");
+    const CALENDARS: &str = include_str!("../../tests/fixtures/calendar/caldav/calendars.xml");
+
+    fn caldav_replies() -> Vec<crate::calendar::remote::stand_in::Reply> {
+        use crate::calendar::remote::stand_in::{status, Reply};
+        let options = Reply { status: "200 OK", headers: "DAV: 1, calendar-access\r\n".into(), body: String::new() };
+        vec![status("207 Multi-Status", PRINCIPAL), status("207 Multi-Status", HOME_SET), status("207 Multi-Status", CALENDARS), options]
+    }
+
+    #[tokio::test]
+    async fn a_password_account_connects_to_its_caldav_server() {
+        let (state, imap) = password_account("sam@example.test");
+        let (base, server) = crate::calendar::remote::stand_in::serve(caldav_replies()).await;
+        let typed = format!("{base}/dav/");
+        let account = connect_caldav(&state, 1, "sam@example.test", &imap, Some(&typed), "made-up-pass".into()).await.unwrap();
+        assert_eq!(account.source, CalendarSource::Caldav);
+        let home = format!("{base}/dav/calendars/sam/");
+        assert_eq!(account.server.as_deref(), Some(home.as_str()));
+        assert_eq!(db::calendar_accounts(&state.conn()).unwrap().len(), 1);
+        // The mail sign-in's username goes with the password, to the typed server only.
+        let requests = server.await.unwrap();
+        assert_eq!(requests.len(), 4, "the calendars were listed as proof");
+        use base64::Engine;
+        let basic = base64::engine::general_purpose::STANDARD.encode("sam.login:made-up-pass");
+        assert!(requests.iter().all(|r| r.contains(&format!("Basic {basic}"))));
+    }
+
+    #[tokio::test]
+    async fn a_refused_caldav_sign_in_switches_nothing_on() {
+        let (state, imap) = password_account("sam@example.test");
+        let refused = vec![crate::calendar::remote::stand_in::status("401 Unauthorized", "")];
+        let (base, _server) = crate::calendar::remote::stand_in::serve(refused).await;
+        let typed = format!("{base}/dav/");
+        let error = connect_caldav(&state, 1, "sam@example.test", &imap, Some(&typed), "made-up-pass".into()).await.unwrap_err();
+        assert_eq!(error.0, "127.0.0.1 did not accept this account's password.");
+        assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_caldav_connect_for_a_removed_account_saves_nothing() {
+        let (state, imap) = password_account("sam@example.test");
+        db::delete_account(&state.conn(), 1).unwrap();
+        let (base, _server) = crate::calendar::remote::stand_in::serve(caldav_replies()).await;
+        let typed = format!("{base}/dav/");
+        let error = connect_caldav(&state, 1, "sam@example.test", &imap, Some(&typed), "made-up-pass".into()).await.unwrap_err();
+        assert_eq!(error.0, "This account was removed. Nothing was changed.");
+        assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty());
     }
 }

@@ -45,7 +45,11 @@ jobs:
           workspaces: src-tauri
       # A local Dovecot (IMAP) and a small SMTP sink, filled with test mail.
       - run: sh tests/mail-server.sh
+      # A local Radicale (CalDAV), at the version tests/caldav-server.sh pins, in its own virtual environment.
+      - run: python3 -m venv ~/.cache/hankomail-radicale && ~/.cache/hankomail-radicale/bin/pip install radicale==3.9.3
+      - run: sh tests/caldav-server.sh
       - run: cargo test --manifest-path src-tauri/Cargo.toml
         env:
           HANKOMAIL_TEST_IMAP: 127.0.0.1:3143
           HANKOMAIL_TEST_SMTP: 127.0.0.1:3025
+          HANKOMAIL_TEST_CALDAV: 127.0.0.1:5232

@@ -77,6 +77,8 @@ reqwest = { version = "0.13.3", default-features = false, features = [
     "form",
     "json",
 ] }
+# CalDAV replies (calendar/dav_xml.rs).
+quick-xml = "0.42"
 # What is masked before text goes to a model (guard.rs): patterns, a check that a phone
 # number is a real one, and a fast search for the names the mailbox already knows.
 regex = "1.13.1"
