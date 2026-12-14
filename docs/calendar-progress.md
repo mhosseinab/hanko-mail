@@ -70,7 +70,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 0 / 8 · 
 | S7 | Week and day views | passed | 2 | `e2ac5fc` | [S7](progress/calendar/steps/S7.md) | S3 MEDIUM closed; 1 MEDIUM → S8 (R-25); 4 LOW deferred |
 | S8 | Agenda + narrow window | passed | 2 | `daa7b7f` | [S8](progress/calendar/steps/S8.md) | S7 MEDIUM closed; focus fixed app-wide; 5 LOW deferred |
 | S9 | Event details + RSVP | passed | 2 | `1d68939` | [S9](progress/calendar/steps/S9.md) | HIGH fixed; 1 MEDIUM → S10 (R-27); 6 LOW deferred |
-| S10 | New/edit event dialog | pending | 0 | — | — | |
+| S10 | New/edit event dialog | in_progress | 1 | — | — | |
 | S11 | Calendar consent and scopes | passed | 2 | `460a071` | [S11](progress/calendar/steps/S11.md) | 6 LOW deferred; 2 manual deltas |
 | S11B | Calendar switch per account: table, token, connect/disconnect/status | passed | 2 | `669d5a4` | [S11B](progress/calendar/steps/S11B.md) | 4 LOW deferred (1 pre-existing mail race) |
 | S12 | Google Calendar read + shared provider helpers | passed | 2 | `e9f2952` | [S12](progress/calendar/steps/S12.md) | 5 LOW deferred |
