@@ -42,3 +42,4 @@
 - 2026-12-14: S6 round 2 PASS_WITH_ISSUES (2 LOW). Merged e266dda (check ok; build 0); S5's MEDIUMs closed. Record: steps/S6.md. DISPATCH S7 (carries S3 MEDIUM, R-17).
 - 2026-12-14: S13 worker done (6d303d9; 11 tests, 27 mutations caught; lib 419). Round 1 review dispatched. DISPATCH S14 beside S13 (plan: they run together).
 - 2026-12-14: S13 round 1 PASS_WITH_ISSUES (5 LOW). Merged b7e8bf6 (lib 419; check ok; build 0). Record: steps/S13.md. S12B waits for S10 (draft type).
+- 2026-12-14: S7 round 2 CHANGES_REQUESTED (MEDIUM all-day count, from the fix) → merged e2ac5fc per loop contract, MEDIUM carried to S8 (R-25); R-24 busy count. check ok; build 0. S14 worker done (cacf586); round 1 combined + security dispatched. DISPATCH S8.
