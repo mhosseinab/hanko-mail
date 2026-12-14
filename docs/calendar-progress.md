@@ -79,7 +79,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S13B | Graph calendar writes | pending | 0 | — | — | |
 | S14 | CalDAV read + connect for password accounts | passed | 1 | `4115fe9` | [S14](progress/calendar/steps/S14.md) | 10 LOW (4 → S14B, 1 → S15, 1 → S16); CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
-| S15 | Calendar task, refresh, status and events | pending | 0 | — | — | |
+| S15 | Calendar task, refresh, status and events | in_progress | 0 | — | — | |
 | S15B | Writes go to the provider, then the cache | pending | 0 | — | — | |
 | S16 | Interface for connecting, status, live updates | pending | 0 | — | — | |
 | S17 | Desktop reminders | pending | 0 | — | — | |
@@ -88,6 +88,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 
 ## Open work (steps not yet passed)
 - S8 — worker running (carries S7's MEDIUM and the FOCUS fix, R-25).
+- S15 — worker running (carries S12, S1, S11B and S14 items).
 
 ## Active CARRY-FORWARD
 - From S7 → S8: open MEDIUM DayView.tsx:22-24 — all-day events left out of "N events"; test Sun 13 Dec → "1 event". Also add focus-visible:outline-solid to the shared FOCUS classes, with a computed-style test (R-25).

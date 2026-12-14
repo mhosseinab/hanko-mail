@@ -44,3 +44,4 @@
 - 2026-12-14: S13 round 1 PASS_WITH_ISSUES (5 LOW). Merged b7e8bf6 (lib 419; check ok; build 0). Record: steps/S13.md. S12B waits for S10 (draft type).
 - 2026-12-14: S7 round 2 CHANGES_REQUESTED (MEDIUM all-day count, from the fix) → merged e2ac5fc per loop contract, MEDIUM carried to S8 (R-25); R-24 busy count. check ok; build 0. S14 worker done (cacf586); round 1 combined + security dispatched. DISPATCH S8.
 - 2026-12-14: S14 round 1 combined + security PASS_WITH_ISSUES (LOW only). Merged 4115fe9 (cargo lib 438; check ok; build 0). CI delta in DEPLOY_DELTAS.md. Record: steps/S14.md. Removed worktrees of merged steps (disk 4.5 → 30 GB free). S14B waits for S12B (S10).
+- 2026-12-14: DISPATCH S15 beside S8 (S12, S13, S14 passed).
