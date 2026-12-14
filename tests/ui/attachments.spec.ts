@@ -1,6 +1,6 @@
 // An attached file opens when its card is clicked, and can be saved from the button beside its name.
 // PDF, Word, Excel and web pages open inside HankoMail: pdfviewer.spec.ts and docviewer.spec.ts.
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 const FILE = "budget-2027.csv";
 type Detail = { id: number; fromName: string; attachments: { name: string }[] };
@@ -104,4 +104,25 @@ test("attachments: a file of an earlier message is opened from that message", as
   await pane(page).getByRole("button", { name: /Theo Grant/ }).and(pane(page).locator("[aria-expanded]")).click();
   await pane(page).getByRole("button", { name: /^DOC.*notes\.txt/ }).click();
   await expect.poll(() => asked(page)).toEqual([[theo, 1, "notes.txt"]]);
+});
+
+test("attachments: the files are in one row, above the message", async ({ page }) => {
+  await page.goto("/?screen=inbox&theme=light");
+  await expect(pane(page)).toBeVisible();
+  await page.evaluate(() => {
+    const { backend } = (window as unknown as Win).hankomail;
+    const read = backend.getMessage;
+    backend.getMessage = async (id) => {
+      const m = await read(id);
+      return m.fromName === "Theo Grant" ? { ...m, attachments: [{ name: "a.png", mimeType: "image/png", size: 2048 }, { name: "notes.txt", mimeType: "text/plain", size: 4096 }] } : m;
+    };
+  });
+  await page.getByRole("button", { name: /Theo Grant.*Release notes are approved/ }).first().click();
+  const box = async (of: Locator) => (await of.boundingBox())!;
+  const first = await box(pane(page).getByRole("button", { name: /^IMG.*a\.png/ }));
+  const second = await box(pane(page).getByRole("button", { name: /^DOC.*notes\.txt/ }));
+  const body = await box(pane(page).locator("iframe, p").first());
+  expect(second.y).toBe(first.y);
+  expect(second.x).toBeGreaterThan(first.x + first.width);
+  expect(body.y).toBeGreaterThan(first.y + first.height);
 });

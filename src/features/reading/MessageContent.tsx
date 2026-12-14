@@ -12,15 +12,19 @@ interface MessageContentProps {
   onShowImages: () => void;
 }
 
-/** A message under its sender line: its notices, its text and its attachments. */
+/** A message under its sender line: its notices, its attachments and its text. */
 export function MessageContent({ m, w, imagesShown, onShowImages }: MessageContentProps) {
   return (
     <>
       <Notices m={m} w={w} imagesShown={imagesShown} onShowImages={onShowImages} />
+      {m.attachments.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {m.attachments.map((a, i) => (
+            <Attachment key={i} messageId={m.id} index={i} file={a} />
+          ))}
+        </div>
+      )}
       <MailBody html={w.html} plain={m.plain} images={imagesShown || w.alwaysImages} />
-      {m.attachments.map((a, i) => (
-        <Attachment key={i} messageId={m.id} index={i} file={a} />
-      ))}
     </>
   );
 }
