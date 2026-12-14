@@ -97,6 +97,9 @@ export interface CalendarSlice {
   respondToEvent: (response: Rsvp) => Promise<void>;
 }
 
+/** An event without a title is shown as "(No title)", as Google shows it. */
+const named = (events: CalendarEvent[]) => events.map((e) => (e.title.trim() ? e : { ...e, title: "(No title)" }));
+
 /** Answers to an older request are dropped when a newer one was made meanwhile. */
 let loads = 0;
 /** The same for "Up next". */
@@ -149,7 +152,7 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
       const load = ++loads;
       set({ calendarStatus: listFailed ? "error" : "loading" });
       try {
-        const calendarEvents = await backend.listEvents(fromUtc, toUtc);
+        const calendarEvents = named(await backend.listEvents(fromUtc, toUtc));
         if (load === loads) set({ calendarEvents, calendarStatus: listFailed ? "error" : "ready" });
       } catch (e) {
         console.error("list_events", errorText(e));
@@ -161,7 +164,7 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
       const now = Math.floor(Date.now() / 1000);
       const load = ++upNextLoads;
       try {
-        const events = await backend.listEvents(now, now + UP_NEXT_DAYS * 86400);
+        const events = named(await backend.listEvents(now, now + UP_NEXT_DAYS * 86400));
         if (load !== upNextLoads) return;
         const upNext = events
           .filter((e) => e.startUtc !== null && e.startUtc >= now && e.status !== "cancelled")

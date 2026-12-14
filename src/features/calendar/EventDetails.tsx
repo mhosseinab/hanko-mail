@@ -15,6 +15,7 @@ import type { Attendee, CalendarEvent } from "../../types";
 import { initialsOf } from "../mail-list/rows";
 import { MailBody } from "../reading/MailBody";
 import { useCleanHtml } from "../reading/warnings";
+import { EventQuestion, scopeAsk, type Ask } from "./EventQuestions";
 import { RsvpChoice } from "./RsvpChoice";
 
 const providerOf = (kind: string) => (kind === "gmail" ? "Gmail" : kind === "outlook" ? "Microsoft" : "Email");
@@ -70,7 +71,9 @@ function whenText(e: CalendarEvent, locale: string, zone: string, hour12: boolea
  * The selected event (frame 35): its calendar and account with Edit, More and Close; the title,
  * the time and whether it repeats; the video call; the guests and "Going?"; the description,
  * sanitised as mail is and shown in the mail's frame with remote images blocked; related mail;
- * the reminder. A read-only calendar has no Edit and no "Going?". The focus stays on the event when
+ * the reminder. Edit (once the details have arrived) opens the event dialog; More holds Copy link
+ * (with a call link) and Delete, which asks first (for a series: this event or all). A read-only
+ * calendar has no Edit, Delete or "Going?", and no More without a call link. The focus stays on the event when
  * it opens (Tab goes on into it); `bare` draws it inside a popover, which handles Escape itself.
  */
 export function EventDetails({ bare, onClose }: { bare?: boolean; onClose: () => void }) {
@@ -81,9 +84,10 @@ export function EventDetails({ bare, onClose }: { bare?: boolean; onClose: () =>
   const calendars = useApp((s) => s.calendars);
   const accounts = useApp((s) => s.accounts);
   const timeFormat = useApp((s) => s.settings.time_format);
-  const { openLink, respondToEvent, setView, selectMessage, showToast } = useApp.getState();
+  const { openLink, respondToEvent, setView, selectMessage, showToast, openEditEvent, deleteEvent } = useApp.getState();
   const more = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
+  const [ask, setAsk] = useState<Ask | null>(null);
   // Beside the day, Escape closes the panel wherever the focus is, unless a window is open over it.
   useEffect(() => {
     if (bare) return;
@@ -121,17 +125,26 @@ export function EventDetails({ bare, onClose }: { bare?: boolean; onClose: () =>
     setMenu(false);
     void navigator.clipboard.writeText(url).then(() => showToast("Copied"), () => showToast("Could not copy the link."));
   };
+  // The question opens once the menu has gone and the focus is back on More, where it returns.
+  const remove = () => {
+    setMenu(false);
+    const ask: Ask = event.seriesId !== null
+      ? scopeAsk("Delete", (scope) => void deleteEvent(scope))
+      : { title: "Delete event", text: `Delete “${event.title || "(No title)"}”? This cannot be undone.`, choices: [{ label: "Delete", run: () => void deleteEvent("this") }] };
+    requestAnimationFrame(() => setAsk(ask));
+  };
 
   return (
     <EventPanel label="Event details" bare={bare}>
       <div className="flex items-center gap-1">
         <span className="min-w-0 flex-1"><Text variant="small" tone="secondary" truncate>{where}</Text></span>
-        {writable && <IconButton icon="pencil" label="Edit event" disabled />}
-        {video && (
+        {writable && <IconButton icon="pencil" label="Edit event" disabled={!loaded} onClick={openEditEvent} />}
+        {(video || writable) && (
           <div ref={more}>
             <IconButton icon="dots" label="More" open={menu} onClick={() => setMenu((m) => !m)} />
             <Menu anchor={more} open={menu} onClose={() => setMenu(false)} label="More" width={220} placement="bottom-end">
-              <MenuItem icon="link" label="Copy link" onSelect={() => copyLink(video)} />
+              {video && <MenuItem icon="link" label="Copy link" onSelect={() => copyLink(video)} />}
+              {writable && <MenuItem icon="trash" label="Delete event" onSelect={remove} />}
             </Menu>
           </div>
         )}
@@ -178,6 +191,7 @@ export function EventDetails({ bare, onClose }: { bare?: boolean; onClose: () =>
       {event.reminderMinutes !== null && (
         <span className="flex items-center gap-2"><Icon name="bell" size={20} tone="secondary" /><Text tone="secondary">{reminderText(event.reminderMinutes)}</Text></span>
       )}
+      <EventQuestion ask={ask} onCancel={() => setAsk(null)} />
     </EventPanel>
   );
 }

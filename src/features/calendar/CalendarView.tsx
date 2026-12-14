@@ -3,13 +3,15 @@ import { shownCalendarMode, useApp } from "../../state";
 import { AgendaView } from "./AgendaView";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { DayView } from "./DayView";
+import { EventDialog } from "./EventDialog";
 import { MonthView } from "./MonthView";
 import { WeekView } from "./WeekView";
 
 const NAMES = { day: "Day", week: "Week", month: "Month", agenda: "Agenda" } as const;
 
 /** The calendar in the main area: the toolbar over the view of the chosen mode, or the agenda only
- * in a narrow window; widening brings back the chosen mode, which the narrow window leaves alone. */
+ * in a narrow window; widening brings back the chosen mode, which the narrow window leaves alone.
+ * The event dialog opens over it. */
 export function CalendarView() {
   const mode = useApp(shownCalendarMode);
   const anchor = useApp((s) => s.calendarAnchor);
@@ -32,6 +34,7 @@ export function CalendarView() {
         {mode === "day" && <DayView anchor={anchor} />}
         {mode === "agenda" && <AgendaView anchor={anchor} />}
       </div>
+      <EventDialog />
     </div>
   );
 }

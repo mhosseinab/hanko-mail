@@ -5,6 +5,7 @@ import { createAccounts } from "./accounts";
 import { createAi } from "./ai";
 import { createCalendar } from "./calendar";
 import { createCompose } from "./compose";
+import { createEventDialog } from "./eventDialog";
 import { createOutbox } from "./outbox";
 import { createAssistant } from "./assistant";
 import { createRewrite } from "./rewrite";
@@ -38,6 +39,7 @@ export const createAppStore = () =>
     ...createSettings(...a),
     ...createUi(...a),
     ...createCalendar(...a),
+    ...createEventDialog(...a),
   }));
 
 export const useApp = createAppStore();

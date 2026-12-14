@@ -67,3 +67,20 @@ export function Field({ label, value, onChange, error, disabled, type = "text", 
     ),
   });
 }
+
+/** A title typed in place, at the title size with no box (the event dialog's title, frame 33); a
+ * 2 px brand line under it shows the focus, as a field's border does. */
+export function TitleField({ label, value, onChange, placeholder, autoFocus }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; autoFocus?: boolean }) {
+  return (
+    <span className="flex w-full border-b-2 border-transparent focus-within:border-brand">
+      <input
+        aria-label={label}
+        value={value}
+        placeholder={placeholder}
+        autoFocus={autoFocus}
+        onChange={(e) => onChange(e.target.value)}
+        className="w-full min-w-0 bg-transparent text-title text-primary outline-none placeholder:text-muted"
+      />
+    </span>
+  );
+}

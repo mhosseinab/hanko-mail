@@ -100,3 +100,79 @@ pub struct CalendarAccount {
     pub reconnect: bool,
     pub reminders: bool,
 }
+
+/// How a new or changed event repeats, counted from its start: every day, every weekday (Monday to
+/// Friday), every week on the start's weekday, every month on the start's date, or every year.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "lowercase")]
+pub enum Repeat {
+    None,
+    Daily,
+    Weekdays,
+    Weekly,
+    Monthly,
+    Yearly,
+}
+
+/// Who sees an event's details: as the calendar's default, everyone who sees the calendar, or
+/// only its owners (others see only that the time is taken).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "lowercase")]
+pub enum Visibility {
+    Default,
+    Public,
+    Private,
+}
+
+/// What a change to a repeating event reaches: this instance only, or the whole series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "lowercase")]
+pub enum WriteScope {
+    This,
+    Series,
+}
+
+/// Someone invited to a new or changed event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct Guest {
+    pub address: String,
+    pub name: String,
+}
+
+/// A new event, or the new state of one, as the event dialog sends it. A timed event has
+/// `start_utc` and `end_utc` (Unix seconds); an all-day one has `start_date` and `end_date`
+/// (YYYY-MM-DD, the end exclusive, as on the wire: the interface shows it inclusive).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct EventDraft {
+    pub calendar_id: i64,
+    /// May be empty: the event is then shown as "(No title)", as Google does.
+    pub title: String,
+    pub start_utc: Option<i64>,
+    pub end_utc: Option<i64>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    /// The IANA time zone the times were chosen in.
+    pub zone: String,
+    /// None keeps the rule a repeating event has (its edit, where the rule is not known); a new
+    /// event with none does not repeat.
+    pub repeat: Option<Repeat>,
+    pub guests: Vec<Guest>,
+    pub guests_can_invite: bool,
+    /// An https link to a video call, or empty.
+    pub video_url: String,
+    pub location: String,
+    /// Minutes before the start; none for no reminder.
+    pub reminder_minutes: Option<i64>,
+    /// Plain text; none keeps the event's description as it is (an edit that leaves a formatted
+    /// description alone, which the dialog cannot show).
+    pub description: Option<String>,
+    pub visibility: Visibility,
+    pub busy: bool,
+}

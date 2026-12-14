@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { today as dayOf, wallClock, type Day } from "../../lib/calendar/dates";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import { addDays, today as dayOf, wallClock, type Day } from "../../lib/calendar/dates";
 import { dayLabel, timeRange } from "../../lib/calendar/format";
 import { blockGeometry, daySegments, overlapColumns } from "../../lib/calendar/layout";
 import { calendarLocale, useApp } from "../../state";
@@ -18,12 +18,16 @@ const FIRST_HOUR = 7;
 const LABEL_ROOM = 8;
 /** A block shorter than this, in px, has room for one line only (two lines of small text, and padding). */
 const TWO_LINES = 38;
+/** A click or drag on empty time snaps to this many minutes; a drag is a move of more px than this. */
+const SNAP = 30;
+const DRAG_PX = 4;
 
 /**
  * The hours of `days` (frames 34 and 35): the day heads, the all-day row, and the time grid with
  * the events as blocks, side by side where they overlap, and the "now" line on today. The grid
  * scrolls inside the view and starts at 07:00. A click on a block selects it; the arrows move
- * between the blocks in time order and Enter selects one. `summary` follows the day head (day view).
+ * between the blocks in time order and Enter selects one. A click on empty time opens a new event
+ * at that half hour; a drag sets its end too. `summary` follows the day head (day view).
  */
 export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
   const events = useApp((s) => s.calendarEvents);
@@ -31,7 +35,7 @@ export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
   const status = useApp((s) => s.calendarStatus);
   const selected = useApp((s) => s.selectedEvent);
   const timeFormat = useApp((s) => s.settings.time_format);
-  const { selectEvent, openCalendar } = useApp.getState();
+  const { selectEvent, openCalendar, openNewEvent } = useApp.getState();
   const locale = calendarLocale();
   const zone = systemZone();
   // Today and the now line follow the same minute clock, so they move together at midnight.
@@ -76,6 +80,25 @@ export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
     if (body.current) body.current.scrollTop = FIRST_HOUR * HOUR_PX - LABEL_ROOM;
   }, []);
 
+  // Empty time: the half hour pressed starts a new event; let go elsewhere in the day, it ends there.
+  const onPress = (down: PointerEvent) => {
+    const target = down.target as HTMLElement;
+    const column = target.closest<HTMLElement>("[role=group]");
+    const day = days.find((d) => heads[days.indexOf(d)].name === column?.getAttribute("aria-label"));
+    if (down.button !== 0 || target.closest("button") || !column || !day) return;
+    down.preventDefault();
+    const minutesAt = (y: number) => Math.min(1440, Math.max(0, ((y - column.getBoundingClientRect().top) / HOUR_PX) * 60));
+    const pressed = minutesAt(down.clientY);
+    document.addEventListener("pointerup", (up) => {
+      // Up or down: the event spans the half hours between the press and where it was let go.
+      const released = minutesAt(up.clientY);
+      const from = Math.floor(Math.min(pressed, released) / SNAP) * SNAP;
+      if (Math.abs(up.clientY - down.clientY) <= DRAG_PX) return openNewEvent({ start: { day, minutes: from } });
+      const to = Math.max(from + SNAP, Math.ceil(Math.max(pressed, released) / SNAP) * SNAP);
+      openNewEvent({ start: { day, minutes: from }, end: to >= 1440 ? { day: addDays(day, 1), minutes: 0 } : { day, minutes: to } });
+    }, { once: true });
+  };
+
   const heads = days.map((day) => ({ weekday: weekdayUtc.format(utc(day)), day: String(Number(day.slice(8))), name: dayLabel(day, locale), today: day === today }));
   const hours = Array.from({ length: 24 }, (_, h) => hourLabel.format(Date.UTC(2026, 0, 1, h)));
   return (
@@ -85,6 +108,7 @@ export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
         <TimeFrame busy={status === "loading"}>
           <DayHeads heads={heads} summary={summary} />
           <AllDayRow days={days} events={events} locale={locale} hue={hue} selected={selected} onSelect={selectEvent} />
+          <div className="flex min-h-0 flex-1 flex-col" onPointerDown={onPress}>
           <TimeBody ref={body} hours={hours} columns={days.length} marker={<NowLine now={now} days={days} zone={zone} clock={clock} />}>
             {columns.map(({ day, blocks }) => (
               <DayColumn key={day} name={heads[days.indexOf(day)].name} weekend={[0, 6].includes(new Date(utc(day)).getUTCDay())}>
@@ -104,6 +128,7 @@ export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
               </DayColumn>
             ))}
           </TimeBody>
+          </div>
         </TimeFrame>
       </div>
     </div>

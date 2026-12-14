@@ -145,6 +145,19 @@ const screens: Record<string, Screen> = {
       mailScreen()
     ),
   },
+  // Frame 33: a new event over the month, from 15:00 on Wednesday 16 December.
+  "calendar-new-event": {
+    render: () => (
+      useApp.setState({ view: "calendar", calendarMode: "month" }),
+      void backend.listCalendars().then((calendars) => {
+        useApp.setState({ calendars });
+        useApp.getState().openNewEvent({ start: { day: "2026-12-16", minutes: 15 * 60 } });
+        const open = useApp.getState().eventDialog;
+        if (open) useApp.setState({ eventDialog: { ...open, form: { ...open.form, title: "Design alignment" } } });
+      }),
+      mailScreen()
+    ),
+  },
   // The agenda: 30 days from today.
   "calendar-agenda": { render: () => (useApp.setState({ view: "calendar", calendarMode: "agenda" }), mailScreen()) },
   // Day view on the day Berlin's clocks go back (Sunday 25 October 2026), for the repeated hour.

@@ -253,6 +253,39 @@ export type DraftContent = { to: string, cc: string, bcc: string, subject: strin
 quote: string, inReplyTo: string | null, references: string | null, attachments: Array<string>, };
 
 /**
+ * A new event, or the new state of one, as the event dialog sends it. A timed event has
+ * `start_utc` and `end_utc` (Unix seconds); an all-day one has `start_date` and `end_date`
+ * (YYYY-MM-DD, the end exclusive, as on the wire: the interface shows it inclusive).
+ */
+export type EventDraft = { calendarId: number, 
+/**
+ * May be empty: the event is then shown as "(No title)", as Google does.
+ */
+title: string, startUtc: number | null, endUtc: number | null, startDate: string | null, endDate: string | null, 
+/**
+ * The IANA time zone the times were chosen in.
+ */
+zone: string, 
+/**
+ * None keeps the rule a repeating event has (its edit, where the rule is not known); a new
+ * event with none does not repeat.
+ */
+repeat: Repeat | null, guests: Array<Guest>, guestsCanInvite: boolean, 
+/**
+ * An https link to a video call, or empty.
+ */
+videoUrl: string, location: string, 
+/**
+ * Minutes before the start; none for no reminder.
+ */
+reminderMinutes: number | null, 
+/**
+ * Plain text; none keeps the event's description as it is (an edit that leaves a formatted
+ * description alone, which the dialog cannot show).
+ */
+description: string | null, visibility: Visibility, busy: boolean, };
+
+/**
  * An answer to an invitation.
  */
 export type EventResponse = "accepted" | "tentative" | "declined" | "needs-action";
@@ -271,6 +304,11 @@ messageId: number,
  * Positions in its attachment list, as `MessageDetail::attachments` numbers them.
  */
 indexes: Array<number>, };
+
+/**
+ * Someone invited to a new or changed event.
+ */
+export type Guest = { address: string, name: string, };
 
 export type InlineImage = { cid: string, 
 /**
@@ -412,6 +450,12 @@ phase: "folders" | "headers" | "bodies" | "idle" | "error", done: number, total:
  */
 export type Provider = "google" | "microsoft";
 
+/**
+ * How a new or changed event repeats, counted from its start: every day, every weekday (Monday to
+ * Friday), every week on the start's weekday, every month on the start's date, or every year.
+ */
+export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
+
 export type Rule = { 
 /**
  * 0 for a rule that is not saved yet.
@@ -534,3 +578,14 @@ how: "system" | "install" | "download",
  * How it was installed: "deb", "rpm", "appimage", "dmg", "exe", "store" or "other".
  */
 package: string, };
+
+/**
+ * Who sees an event's details: as the calendar's default, everyone who sees the calendar, or
+ * only its owners (others see only that the time is taken).
+ */
+export type Visibility = "default" | "public" | "private";
+
+/**
+ * What a change to a repeating event reaches: this instance only, or the whole series.
+ */
+export type WriteScope = "this" | "series";

@@ -1,5 +1,5 @@
-//! The commands that read calendars and their events, choose which calendars are shown, and
-//! answer invitations.
+//! The commands that read calendars and their events, choose which calendars are shown, answer
+//! invitations, and create, change and delete events.
 //! What is read and written lives in `db/calendar.rs`.
 
 use tauri::{AppHandle, State};
@@ -7,7 +7,7 @@ use tauri::{AppHandle, State};
 use crate::calendar::{connect, task, Runtime};
 use crate::db;
 use crate::error::{Error, Result};
-use crate::model::{CalendarAccount, CalendarEvent, CalendarInfo, EventResponse};
+use crate::model::{CalendarAccount, CalendarEvent, CalendarInfo, EventDraft, EventResponse, WriteScope};
 use crate::parse;
 use crate::state::AppState;
 
@@ -58,6 +58,108 @@ pub fn respond_to_event(state: State<'_, AppState>, event_id: i64, response: Eve
 
 fn respond(state: &AppState, event_id: i64, response: EventResponse) -> Result<()> {
     db::respond(&mut state.conn(), event_id, response)
+}
+
+/// What a write answers while it cannot reach the provider.
+const NOT_CONNECTED: &str = "Calendar is not connected";
+
+/// Create an event from the dialog's draft. The draft is checked first: the times (the end after
+/// the start; an all-day end exclusive), the guests' addresses, the video link, and a calendar that
+/// is writable and, with guests, can invite. Contract: a write on an account whose Calendar is not
+/// connected fails with "Calendar is not connected" and changes nothing; until S15B sends writes to
+/// the provider, every account answers so.
+#[tauri::command]
+pub fn create_event(state: State<'_, AppState>, draft: EventDraft) -> Result<()> {
+    create(&state, &draft)
+}
+
+/// Change an event, this instance or its whole series, to the draft; checked and answered as
+/// `create_event`. The event stays in its account.
+#[tauri::command]
+pub fn update_event(state: State<'_, AppState>, event_id: i64, draft: EventDraft, scope: WriteScope) -> Result<()> {
+    update(&state, event_id, &draft, scope)
+}
+
+/// Delete an event, this instance or its whole series; a read-only calendar is refused. Answered as
+/// `create_event`.
+#[tauri::command]
+pub fn delete_event(state: State<'_, AppState>, event_id: i64, scope: WriteScope) -> Result<()> {
+    delete(&state, event_id, scope)
+}
+
+fn create(state: &AppState, draft: &EventDraft) -> Result<()> {
+    check_draft(&state.conn(), draft)?;
+    Err(Error(NOT_CONNECTED.into()))
+}
+
+fn update(state: &AppState, event_id: i64, draft: &EventDraft, scope: WriteScope) -> Result<()> {
+    let conn = state.conn();
+    let current = writable_event(&conn, event_id, scope)?;
+    let target = check_draft(&conn, draft)?;
+    if target.account_id != current.account_id {
+        return Err(Error("An event cannot move to another account's calendar.".into()));
+    }
+    Err(Error(NOT_CONNECTED.into()))
+}
+
+fn delete(state: &AppState, event_id: i64, scope: WriteScope) -> Result<()> {
+    writable_event(&state.conn(), event_id, scope)?;
+    Err(Error(NOT_CONNECTED.into()))
+}
+
+/// The calendar of a cached event that may be changed in `scope`.
+fn writable_event(conn: &rusqlite::Connection, event_id: i64, scope: WriteScope) -> Result<CalendarInfo> {
+    let event = db::event(conn, event_id)?.ok_or_else(|| Error("This event is no longer in the calendar.".into()))?;
+    let calendar = writable_calendar(conn, event.calendar_id)?;
+    if scope == WriteScope::Series && event.series_id.is_none() {
+        return Err(Error("This event does not repeat.".into()));
+    }
+    Ok(calendar)
+}
+
+fn writable_calendar(conn: &rusqlite::Connection, calendar_id: i64) -> Result<CalendarInfo> {
+    let found = db::calendars(conn)?.into_iter().find(|c| c.id == calendar_id);
+    let calendar = found.ok_or_else(|| Error("This calendar is no longer here.".into()))?;
+    if calendar.read_only {
+        return Err(Error("This calendar is read-only.".into()));
+    }
+    Ok(calendar)
+}
+
+/// The draft's calendar, once the draft may be written to it.
+fn check_draft(conn: &rusqlite::Connection, draft: &EventDraft) -> Result<CalendarInfo> {
+    let calendar = writable_calendar(conn, draft.calendar_id)?;
+    let order = match (draft.start_utc, draft.end_utc, day_of(&draft.start_date), day_of(&draft.end_date)) {
+        (Some(start), Some(end), None, None) if draft.start_date.is_none() && draft.end_date.is_none() => end.cmp(&start),
+        (None, None, Some(start), Some(end)) => end.cmp(&start),
+        _ => return Err(Error("Choose when the event starts and ends.".into())),
+    };
+    if order != std::cmp::Ordering::Greater {
+        return Err(Error("The end must be after the start.".into()));
+    }
+    if draft.guests.iter().any(|g| g.address.trim() != g.address || g.address.parse::<lettre::Address>().is_err()) {
+        return Err(Error("A guest's address is not valid.".into()));
+    }
+    if !draft.guests.is_empty() && !calendar.can_invite {
+        return Err(Error("Events in this calendar cannot have guests.".into()));
+    }
+    if !draft.video_url.is_empty() && !https_link(&draft.video_url) {
+        return Err(Error("The video call link must be a secure https link.".into()));
+    }
+    if draft.reminder_minutes.is_some_and(|m| m < 0) {
+        return Err(Error("A reminder comes before the start.".into()));
+    }
+    Ok(calendar)
+}
+
+/// A date as YYYY-MM-DD that exists in the calendar.
+fn day_of(value: &Option<String>) -> Option<chrono::NaiveDate> {
+    value.as_deref().and_then(|v| chrono::NaiveDate::parse_from_str(v, "%Y-%m-%d").ok())
+}
+
+/// An https link with a host and no name or password before it.
+fn https_link(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| !h.is_empty()) && u.username().is_empty() && u.password().is_none())
 }
 
 /// Show a calendar's events in the views, or hide them.
@@ -116,7 +218,7 @@ mod tests {
 
     use super::*;
     use crate::db::{CalendarRow, EventRow};
-    use crate::model::{Attendee, EventResponse};
+    use crate::model::{Attendee, EventDraft, EventResponse, Guest, Repeat, Visibility};
 
     /// 2027-02-01 00:00 UTC.
     const FEB: i64 = 1_801_440_000;
@@ -308,5 +410,150 @@ mod tests {
         for gone in ["<iframe", "<object", "<form", "<meta"] {
             assert!(!detail.description.contains(gone), "{gone} is removed from the details too");
         }
+    }
+
+    /// A draft of a one-hour event on 1 February 2027 in `calendar_id`, with made-up guests.
+    fn draft(calendar_id: i64) -> EventDraft {
+        EventDraft {
+            calendar_id,
+            title: "Planning".into(),
+            start_utc: Some(FEB + 9 * 3600),
+            end_utc: Some(FEB + 10 * 3600),
+            start_date: None,
+            end_date: None,
+            zone: "Europe/Berlin".into(),
+            repeat: Some(Repeat::None),
+            guests: vec![Guest { address: "kim@example.org".into(), name: "Kim".into() }],
+            guests_can_invite: true,
+            video_url: String::new(),
+            location: String::new(),
+            reminder_minutes: Some(10),
+            description: Some(String::new()),
+            visibility: Visibility::Default,
+            busy: true,
+        }
+    }
+
+    fn calendar_of(state: &AppState, id: i64) -> i64 {
+        event_in(state, id).unwrap().calendar_id
+    }
+
+    fn refused(result: Result<()>) -> String {
+        result.expect_err("refused").0
+    }
+
+    #[test]
+    fn writes_on_an_account_without_calendar_connected_say_so_after_checking_the_draft() {
+        let (state, id) = invited(false);
+        let cal = calendar_of(&state, id);
+        assert_eq!(refused(create(&state, &draft(cal))), NOT_CONNECTED);
+        assert_eq!(refused(update(&state, id, &draft(cal), WriteScope::This)), NOT_CONNECTED);
+        assert_eq!(refused(delete(&state, id, WriteScope::This)), NOT_CONNECTED);
+        let mut untitled = draft(cal);
+        untitled.title = "   ".into();
+        assert_eq!(refused(create(&state, &untitled)), NOT_CONNECTED, "no title is allowed: \"(No title)\" is shown");
+        assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty(), "nothing is connected by writing");
+        assert_eq!(event_in(&state, id).unwrap().title, "Event invite", "the cache is unchanged");
+    }
+
+    #[test]
+    fn a_draft_must_end_after_it_starts() {
+        let (state, id) = invited(false);
+        let mut d = draft(calendar_of(&state, id));
+        d.end_utc = d.start_utc;
+        assert_eq!(refused(create(&state, &d)), "The end must be after the start.");
+        d.end_utc = Some(FEB);
+        assert_eq!(refused(create(&state, &d)), "The end must be after the start.");
+        d.end_utc = None;
+        assert_eq!(refused(create(&state, &d)), "Choose when the event starts and ends.");
+    }
+
+    #[test]
+    fn an_all_day_draft_has_dates_with_an_exclusive_end() {
+        let (state, id) = invited(false);
+        let mut d = draft(calendar_of(&state, id));
+        (d.start_utc, d.end_utc) = (None, None);
+        (d.start_date, d.end_date) = (Some("2027-02-01".into()), Some("2027-02-02".into()));
+        assert_eq!(refused(create(&state, &d)), NOT_CONNECTED, "one day: the end is the next day");
+        d.end_date = Some("2027-02-01".into());
+        assert_eq!(refused(create(&state, &d)), "The end must be after the start.");
+        d.end_date = Some("2027-02-31".into());
+        assert_eq!(refused(create(&state, &d)), "Choose when the event starts and ends.");
+        d.start_utc = Some(FEB);
+        d.end_date = Some("2027-02-02".into());
+        assert_eq!(refused(create(&state, &d)), "Choose when the event starts and ends.", "timed or all day, not both");
+    }
+
+    #[test]
+    fn a_guest_address_must_be_valid() {
+        let (state, id) = invited(false);
+        let mut d = draft(calendar_of(&state, id));
+        for bad in ["kim", "kim@", "@example.org", "kim example@example.org", ""] {
+            d.guests = vec![Guest { address: bad.into(), name: String::new() }];
+            assert_eq!(refused(create(&state, &d)), "A guest's address is not valid.", "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_video_link_must_be_https_with_no_name_before_the_host() {
+        let (state, id) = invited(false);
+        let mut d = draft(calendar_of(&state, id));
+        for bad in ["http://meet.example.com/a", "javascript:alert(1)", "https://user@meet.example.com/a", "meet"] {
+            d.video_url = bad.into();
+            assert_eq!(refused(create(&state, &d)), "The video call link must be a secure https link.", "{bad:?}");
+        }
+        d.video_url = "https://meet.example.com/abc".into();
+        assert_eq!(refused(create(&state, &d)), NOT_CONNECTED);
+    }
+
+    #[test]
+    fn a_read_only_calendar_is_refused() {
+        let (state, id) = invited(true);
+        let cal = calendar_of(&state, id);
+        assert_eq!(refused(create(&state, &draft(cal))), "This calendar is read-only.");
+        assert_eq!(refused(update(&state, id, &draft(cal), WriteScope::This)), "This calendar is read-only.");
+        assert_eq!(refused(delete(&state, id, WriteScope::This)), "This calendar is read-only.");
+        assert_eq!(refused(create(&state, &draft(cal + 100))), "This calendar is no longer here.");
+    }
+
+    #[test]
+    fn guests_need_a_calendar_that_can_invite() {
+        let (state, id) = invited(false);
+        let cal = calendar_of(&state, id);
+        state.conn().execute("UPDATE calendars SET can_invite = 0 WHERE id = ?1", [cal]).unwrap();
+        assert_eq!(refused(create(&state, &draft(cal))), "Events in this calendar cannot have guests.");
+        let mut alone = draft(cal);
+        alone.guests.clear();
+        assert_eq!(refused(create(&state, &alone)), NOT_CONNECTED);
+    }
+
+    #[test]
+    fn a_series_change_needs_a_repeating_event_and_an_edit_stays_in_its_account() {
+        let (state, id) = invited(false);
+        let cal = calendar_of(&state, id);
+        assert_eq!(refused(update(&state, id, &draft(cal), WriteScope::Series)), "This event does not repeat.");
+        assert_eq!(refused(delete(&state, id, WriteScope::Series)), "This event does not repeat.");
+        state.conn().execute("UPDATE events SET series_id = 's1' WHERE id = ?1", [id]).unwrap();
+        assert_eq!(refused(update(&state, id, &draft(cal), WriteScope::Series)), NOT_CONNECTED);
+        assert_eq!(refused(delete(&state, id, WriteScope::Series)), NOT_CONNECTED);
+        assert_eq!(refused(update(&state, id + 100, &draft(cal), WriteScope::This)), "This event is no longer in the calendar.");
+
+        let mut conn = state.conn();
+        conn.execute("INSERT INTO accounts (id, address, kind) VALUES (2, 'kim@example.org', 'imap')", []).unwrap();
+        let other = CalendarRow { remote_id: "o".into(), name: "Other".into(), color: 2, read_only: false, can_invite: true };
+        let other = db::upsert_calendars(&mut conn, 2, &[other]).unwrap()[0];
+        drop(conn);
+        assert_eq!(refused(update(&state, id, &draft(other), WriteScope::This)), "An event cannot move to another account's calendar.");
+    }
+
+    #[test]
+    fn an_edit_may_keep_the_description_it_does_not_show() {
+        let (state, id) = invited(false);
+        let mut d = draft(calendar_of(&state, id));
+        d.description = None;
+        let wire = serde_json::to_value(&d).unwrap();
+        assert!(wire["description"].is_null(), "null on the wire keeps the description");
+        let back: EventDraft = serde_json::from_value(wire).unwrap();
+        assert_eq!(refused(update(&state, id, &back, WriteScope::This)), NOT_CONNECTED);
     }
 }

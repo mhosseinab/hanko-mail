@@ -31,6 +31,10 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
   const wasOpen = useRef(false);
   if (open && !wasOpen.current && typeof document !== "undefined") opener.current = document.activeElement as HTMLElement | null;
   wasOpen.current = open;
+  // The latest onClose, read when it fires: a new function on each render must not re-run the
+  // effect below, which would put this popover back on top of one opened from it.
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useLayoutEffect(() => {
     const a = anchor.current;
@@ -64,14 +68,23 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
     const own = panel.current;
     if (own) layers.push(own);
     const newest = () => !own || layers[layers.length - 1] === own;
+    const onClose = () => close.current();
+    // A window opened over this popover (asking first, or the event dialog) takes its own keys and clicks.
+    const overUs = (t: EventTarget | null) => {
+      const window = t instanceof Element ? t.closest("dialog[open]") : null;
+      return !!window && !!own && !window.contains(own);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && newest()) {
+      if (e.key === "Escape" && newest() && !overUs(e.target)) {
         e.stopPropagation();
+        // Inside a window, Escape would also close the window (its cancel is the key's default).
+        if (own?.closest("dialog")) e.preventDefault();
         onClose();
       }
     };
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
+      if (overUs(t)) return;
       const above = own ? layers.slice(layers.indexOf(own) + 1) : [];
       if (!panel.current?.contains(t) && !anchor.current?.contains(t) && !above.some((p) => p.contains(t))) onClose();
     };
@@ -94,7 +107,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
         if (!panel.current?.isConnected && lost && back?.isConnected) back.focus();
       });
     };
-  }, [open, onClose, anchor]);
+  }, [open, anchor]);
 
   if (!open) return null;
   const box = (

@@ -19,8 +19,10 @@ cancel_send
 check_update
 connect_calendar
 contacts_with_notes
+create_event
 create_label
 delete_draft
+delete_event
 delete_messages
 delete_rule
 delete_signature
@@ -91,4 +93,5 @@ thread_messages
 undo_moves
 unsubscribe
 update_account
+update_event
 update_status

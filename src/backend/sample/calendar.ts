@@ -6,9 +6,12 @@
 // timed events overlapping [fromUtc, toUtc), all-day events matched by their dates with the range's
 // UTC dates widened by a day on each side, without attendees or descriptions. All-day endDate is exclusive. The
 // interface keeps only the local days it shows. getEvent gives one event with its guests; an answer
-// to an invitation changes the event here, as the engine changes its cache.
+// to an invitation changes the event here, as the engine changes its cache. Created, changed and
+// deleted events are applied here, after the engine's checks (draftProblem).
 import type { Backend, CalendarApi } from "../index";
-import type { Attendee, CalendarEvent, CalendarInfo } from "../../types";
+import type { Attendee, CalendarEvent, CalendarInfo, EventDraft, Repeat, WriteScope } from "../../types";
+import { addDays, daysBetween, wallClock, zonedInstant, type Day } from "../../lib/calendar/dates";
+import { draftProblem } from "../../lib/calendar/draft";
 import { at, SAMPLE_NOW } from "./clock";
 import { accounts, PERSONAL, WORK } from "./data";
 
@@ -105,6 +108,62 @@ function overlaps(e: CalendarEvent, fromUtc: number, toUtc: number): boolean {
   return e.startDate! < utcDate(toUtc, 1) && e.endDate! > utcDate(fromUtc, -1);
 }
 
+/** A repeating event is laid out this many days ahead. */
+const HORIZON = 180;
+let nextSeries = 1;
+
+/** The days a preset repeats on from `first`, within HORIZON days. */
+function repeatDays(first: Day, repeat: Repeat | null): Day[] {
+  if (!repeat || repeat === "none") return [first];
+  const weekday = (d: Day) => new Date(`${d}T00:00:00Z`).getUTCDay();
+  const keep: Record<Exclude<Repeat, "none">, (d: Day, i: number) => boolean> = {
+    daily: () => true,
+    weekdays: (d) => weekday(d) > 0 && weekday(d) < 6,
+    weekly: (_, i) => i % 7 === 0,
+    monthly: (d) => d.slice(8) === first.slice(8),
+    yearly: (d) => d.slice(5) === first.slice(5),
+  };
+  return Array.from({ length: HORIZON }, (_, i) => addDays(first, i)).filter((d, i) => i === 0 || keep[repeat](d, i));
+}
+
+/** The day a draft starts on, in its zone. */
+const startDay = (d: EventDraft) => d.startDate ?? wallClock((d.startUtc as number) * 1000, d.zone).day;
+
+/** The draft's fields on an event; its times moved to `day` (the same clock time in its zone). */
+function fromDraft(d: EventDraft, id: number, seriesId: string | null, day: Day): CalendarEvent {
+  const shift = daysBetween(startDay(d), day);
+  const moved = (utc: number) => {
+    const w = wallClock(utc * 1000, d.zone);
+    return zonedInstant(addDays(w.day, shift), w.minutes, d.zone) / 1000;
+  };
+  const times = d.startDate
+    ? { startUtc: null, endUtc: null, startDate: addDays(d.startDate, shift), endDate: addDays(d.endDate as Day, shift) }
+    : { startUtc: moved(d.startUtc as number), endUtc: moved(d.endUtc as number), startDate: null, endDate: null };
+  return {
+    ...base, id, calendarId: d.calendarId, seriesId, title: d.title, location: d.location, description: d.description ?? "", zone: d.zone, ...times,
+    busy: d.busy, private: d.visibility === "private", videoUrl: d.videoUrl || null, reminderMinutes: d.reminderMinutes,
+    organizer: accounts.find((a) => a.id === calendars.find((c) => c.id === d.calendarId)?.accountId)?.address ?? "",
+    attendees: d.guests.map((g) => ({ name: g.name, address: g.address, response: "needs-action", organizer: false })),
+  };
+}
+
+function checked(d: EventDraft): EventDraft {
+  const problem = draftProblem(d, calendars.find((c) => c.id === d.calendarId));
+  if (problem) throw new Error(problem);
+  return d;
+}
+
+/** A cached event that may be changed in `scope`, in a writable calendar. */
+function writable(eventId: number, scope: WriteScope): CalendarEvent {
+  const found = events.find((e) => e.id === eventId);
+  if (!found) throw new Error("This event is no longer in the calendar.");
+  if (calendars.find((c) => c.id === found.calendarId)?.readOnly) throw new Error("This calendar is read-only.");
+  if (scope === "series" && found.seriesId === null) throw new Error("This event does not repeat.");
+  return found;
+}
+
+const dayOf = (e: CalendarEvent, zone: string) => e.startDate ?? wallClock((e.startUtc as number) * 1000, zone).day;
+
 const sortKey = (e: CalendarEvent) => e.startUtc ?? Date.parse(`${e.startDate}T00:00:00Z`) / 1000;
 
 export const calendar: Pick<Backend, keyof CalendarApi> = {
@@ -134,5 +193,28 @@ export const calendar: Pick<Backend, keyof CalendarApi> = {
     const me = accounts.find((a) => a.id === cal.accountId)?.address.toLowerCase();
     found.myResponse = response;
     found.attendees = found.attendees.map((a) => (a.address.toLowerCase() === me ? { ...a, response } : a));
+  },
+  createEvent: async (draft) => {
+    const d = checked(draft);
+    const seriesId = d.repeat && d.repeat !== "none" ? `sample-series-${nextSeries++}` : null;
+    for (const day of repeatDays(startDay(d), d.repeat)) events.push(fromDraft(d, nextId++, seriesId, day));
+  },
+  updateEvent: async (eventId, draft, scope) => {
+    const found = writable(eventId, scope);
+    const d = checked(draft);
+    const own = calendars.find((c) => c.id === found.calendarId)?.accountId;
+    if (calendars.find((c) => c.id === d.calendarId)?.accountId !== own) throw new Error("An event cannot move to another account's calendar.");
+    // The series moves by the same shift in days as this instance; each keeps its own day.
+    const shift = daysBetween(dayOf(found, d.zone), startDay(d));
+    const targets = scope === "series" ? events.filter((e) => e.seriesId === found.seriesId) : [found];
+    for (const e of targets) {
+      const kept = { description: e.description, descriptionIsHtml: e.descriptionIsHtml };
+      Object.assign(e, fromDraft(d, e.id, e.seriesId, addDays(dayOf(e, d.zone), shift)), d.description === null ? kept : {});
+    }
+  },
+  deleteEvent: async (eventId, scope) => {
+    const found = writable(eventId, scope);
+    const gone = new Set(events.filter((e) => (scope === "series" ? e.seriesId === found.seriesId : e === found)).map((e) => e.id));
+    events.splice(0, events.length, ...events.filter((e) => !gone.has(e.id)));
   },
 };

@@ -141,7 +141,7 @@ test("calendar details: in Week view the details are a popover beside the event;
   await page.keyboard.press("Tab");
   await expect.poll(() => details.evaluate((el) => el.contains(document.activeElement))).toBe(true);
   await page.keyboard.press("Tab");
-  await expect(details.getByRole("button", { name: "More" })).toBeFocused();
+  await expect(details.getByRole("button", { name: "Edit event" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
   await expect(block).toBeFocused();
@@ -226,7 +226,7 @@ test("calendar details: a call link with a name before an @ is not offered", asy
   await select(page, "Lunch with Priya");
   await expect(panel(page).getByRole("heading", { name: "Lunch with Priya" })).toBeVisible();
   await expect(panel(page).getByRole("button", { name: "Join video call" })).toHaveCount(0);
-  await expect(panel(page).getByRole("button", { name: "More" })).toHaveCount(0);
+  await panel(page).getByRole("button", { name: "More" }).click(); await expect(page.getByRole("menu", { name: "More" }).getByRole("menuitem", { name: "Copy link" })).toHaveCount(0); await page.keyboard.press("Escape"); await expect(page.getByRole("menu", { name: "More" })).toHaveCount(0);
   await expect(panel(page).getByText(/evil\.example/)).toHaveCount(0);
 });
 

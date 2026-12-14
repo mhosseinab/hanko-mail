@@ -17,11 +17,11 @@ export function CalendarNav() {
   const calendars = useApp((s) => s.calendars);
   const anchor = useApp((s) => s.calendarAnchor);
   const status = useApp((s) => s.calendarStatus);
-  const { setView, showDay, setCalendarShown, openCalendar } = useApp.getState();
+  const { setView, showDay, setCalendarShown, openCalendar, openNewEvent } = useApp.getState();
   return (
     <nav aria-label="Calendars" className="flex size-full flex-col gap-1 overflow-y-auto p-4">
       <ViewSwitch view="calendar" onChange={setView} />
-      <Button variant="primary" size={44} iconStart="plus" wide>New event</Button>
+      <Button variant="primary" size={44} iconStart="plus" wide onClick={() => openNewEvent()}>New event</Button>
       {anchor && <MiniMonth anchor={anchor} onDay={showDay} />}
       <div className="flex h-9 shrink-0 items-end px-2 pb-1"><Text variant="caption" tone="muted">CALENDARS</Text></div>
       {accounts.map((a) => {
