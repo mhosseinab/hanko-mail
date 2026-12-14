@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 1 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 43 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S11 6, S11B 4, S12 5) · Open MEDIUM: 3 (S3 → S7; S5 ×2 → S6)
+Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 2 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 49 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5) · Open MEDIUM: 1 (S3 → S7)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -66,8 +66,8 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S3 | Date and layout library | passed | 2 | `a94ff70` | [S3](progress/calendar/steps/S3.md) | 1 MEDIUM → S7; 3 LOW deferred |
 | S4 | Read commands, CalendarApi, sample data | passed | 2 | `cd95a7c` | [S4](progress/calendar/steps/S4.md) | 2 LOW deferred |
 | S5 | Mail/Calendar switch, shell, sidebar, toolbar | passed | 2 | `e50463e` | [S5](progress/calendar/steps/S5.md) | 2 MEDIUM → S6; 6 LOW deferred |
-| S6 | Month view + Up next | in_progress | 1 | — | — | |
-| S7 | Week and day views | pending | 0 | — | — | |
+| S6 | Month view + Up next | passed | 2 | `e266dda` | [S6](progress/calendar/steps/S6.md) | S5 MEDIUMs closed; 6 LOW deferred |
+| S7 | Week and day views | in_progress | 1 | — | — | |
 | S8 | Agenda + narrow window | pending | 0 | — | — | |
 | S9 | Event details + RSVP | pending | 0 | — | — | |
 | S10 | New/edit event dialog | pending | 0 | — | — | |
@@ -87,11 +87,10 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- S6 — in review (round 1); carries S5's two MEDIUMs (R-22); fix pass adds two icons (R-23).
+- S7 — worker running (carries S3's MEDIUM, R-17).
 - S13 — worker running.
 
 ## Active CARRY-FORWARD
-- From S5 → S6: open MEDIUMs — keymap.ts:113 keys pass through native <dialog> (selector `[role=dialog], dialog`); AppHeader.tsx:48 search 0 px at 700–720 px (min-width or icon button). Fix first, with tests.
 - From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
 - From S12 → S15: on a 401 drop the cached calendar token, renew and retry once before RECONNECT; treat the change marker (`from|etag`) as opaque; remove the dead_code allows.
