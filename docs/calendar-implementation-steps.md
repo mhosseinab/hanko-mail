@@ -1000,6 +1000,13 @@ Edits. Run the Verify block and paste the ACTUAL digests.
 manual deltas are in `DEPLOY_DELTAS.md`.
 
 ### S11B — Calendar switch per account: table, token, connect / disconnect / status
+> **Rulings applied at dispatch (2026-12-14):** R-19 — `db/calendar.rs:321` and `:352` pin
+> `schema_version == 6`; update both to exactly `7` for migration 0007 (no other test change).
+> R-20 — Microsoft: the consent's access token is not cached; the calendar token always comes
+> from the stored mail refresh token. R-21 — `oauth/tokens.rs` joins the Edits set for one change
+> only: in the `invalid_grant` branch, `Purpose::Calendar` returns `CALENDAR_NOT_GRANTED`
+> (mail and Graph text unchanged); `calendar_secret` maps it to a message containing
+> "Reconnect calendar". Security reviewer covers all three.
 **Goal:**
 - Migration 0007 adds `calendar_accounts`, one row per account with Calendar switched on.
   Absent means off, and existing accounts are unchanged. The row goes with the account (cascade).
@@ -1096,7 +1103,9 @@ Spec:
        - attempt.start_saving;
        - Google: save_password(address, refresh), then put the new access token in
          runtime.tokens;
-       - Microsoft: put the access token in runtime.tokens (the stored refresh token is kept);
+       - Microsoft: do NOT cache the consent's access token (R-20); the first calendar_secret gets it
+         from the stored mail refresh token, so calendar data never rests on an ID-token claim
+         (the stored refresh token is kept);
        - enable_calendar.
      - At the start of connect, and in disconnect, remove runtime.tokens[id] (account ids can be
        reused).
@@ -1629,7 +1638,8 @@ Rules: R-engine, R-security, R-tests, R-style. Run the Verify block.
   - say whether anything changed.
   - On a 401 only the `runtime.tokens` entry is dropped (never `state.tokens`), and the round is
     retried once.
-  - `CALENDAR_NOT_GRANTED` or `invalid_grant` from `calendar_secret` sets `reconnect`.
+  - `CALENDAR_NOT_GRANTED` from `calendar_secret` (S11B maps a calendar `invalid_grant` to it, R-21)
+    sets `reconnect`.
   - A partial fetch is an error, and the cache is kept.
 - `calendar/task.rs` (`tauri` allowed; added to `src-tauri/CLAUDE.md`):
   - one task per account with a row, started by `app.rs` at startup and by `connect_calendar`;
