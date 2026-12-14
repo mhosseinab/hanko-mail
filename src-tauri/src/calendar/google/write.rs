@@ -9,7 +9,7 @@ use serde_json::{json, Value};
 
 use super::{endpoint, failure, video, when, NAME};
 use crate::calendar::model::{EventDraft, EventResponse, Guest, Reminder, Visibility, WriteScope};
-use crate::calendar::remote::{place_video_link, read_capped, rfc3339, rrule, send_failed, Target, MAX_PAGE_BYTES};
+use crate::calendar::remote::{has_link, place_video_link, read_capped, rfc3339, rrule, send_failed, Target, MAX_PAGE_BYTES};
 use crate::error::{Error, Result};
 
 /// What a write answers when the event changed at Google since it was read.
@@ -165,7 +165,7 @@ fn changes(draft: &EventDraft, event: &Value, description: Option<&str>) -> Valu
     let link = if video(event).as_deref() == Some(draft.video_url.as_str()) { "" } else { draft.video_url.as_str() };
     let (location, mut description) = place_video_link(link, &draft.location, description);
     let own = event["description"].as_str().unwrap_or_default();
-    if description.is_none() && !link.is_empty() && !location.contains(link) && !own.contains(link) {
+    if description.is_none() && !link.is_empty() && !has_link(&location, link) && !has_link(own, link) {
         // Google descriptions may be HTML, where a newline is no line break.
         let gap = if own.contains('<') { "<br>" } else { "\n" };
         description = Some(if own.is_empty() { link.to_string() } else { format!("{link}{gap}{own}") });
@@ -658,6 +658,25 @@ mod tests {
         // Already on the event's description: nothing is written there.
         let with_link = INSTANCE.replace("\"location\": \"\"", &format!("\"location\": \"\", \"description\": \"Join: {link}\""));
         let (result, requests) = updated(vec![ok(&with_link), ok(&with_link)], &standup(), &d, WriteScope::This).await;
+        result.unwrap();
+        assert_eq!(body(&requests[1]).get("description"), None);
+    }
+
+    #[tokio::test]
+    async fn a_typed_link_is_not_mistaken_for_a_longer_one_on_the_event() {
+        // The description (kept, not shown in the dialog) holds a longer link that starts with
+        // the typed one: the typed link is still written, on its first line.
+        let typed = "https://video.example.com/room-9";
+        let notes = "Old call: https://video.example.com/room-99";
+        let instance = INSTANCE.replace("\"location\": \"\"", &format!("\"location\": \"\", \"description\": \"{notes}\""));
+        let d = EventDraft { description: None, location: "Room 4".into(), video_url: typed.into(), ..draft() };
+        let (result, requests) = updated(vec![ok(&instance), ok(&instance)], &standup(), &d, WriteScope::This).await;
+        result.unwrap();
+        assert_eq!(body(&requests[1])["description"], format!("{typed}\n{notes}"));
+        // In an HTML description, the typed link inside an attribute counts as present.
+        let html = format!("<a href='{typed}'>Join</a>");
+        let instance = INSTANCE.replace("\"location\": \"\"", &format!("\"location\": \"\", \"description\": \"{html}\""));
+        let (result, requests) = updated(vec![ok(&instance), ok(&instance)], &standup(), &d, WriteScope::This).await;
         result.unwrap();
         assert_eq!(body(&requests[1]).get("description"), None);
     }

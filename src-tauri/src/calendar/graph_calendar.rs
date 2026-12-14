@@ -1,4 +1,5 @@
-//! Microsoft Graph calendars: the account's calendars and the instances in the window (read).
+//! Microsoft Graph calendars: the account's calendars and the instances in the window (read),
+//! and the writes in `write.rs`.
 //! Every function takes Graph's `/me` address; the app passes `ME`, the tests a stand-in.
 //! The access token is the calendar's own (`sessions::calendar_secret`), never the mail one.
 
@@ -11,6 +12,9 @@ use super::model::{Attendee, EventResponse};
 use super::remote::{colour_index, read_capped, reconnect, send_failed, Fetched, Window, MAX_PAGES, MAX_PAGE_BYTES};
 use crate::db::{CalendarRow, EventRow};
 use crate::error::{Error, Result};
+
+mod recurrence;
+pub(crate) mod write;
 
 pub(crate) const ME: &str = "https://graph.microsoft.com/v1.0/me";
 const NAME: &str = "Outlook Calendar";
@@ -34,12 +38,14 @@ fn endpoint(base: &str, segments: &[&str]) -> Result<Url> {
     Ok(url)
 }
 
-/// A next link, followed only on the server of `base` (in the app, https://graph.microsoft.com):
-/// the same scheme, host and port, and no user name. The token is never sent anywhere else.
+/// A next link, followed only on the server of `base` (in the app, https://graph.microsoft.com)
+/// and under its path (`/v1.0/me`): the same scheme, host and port, and no user name. The token
+/// is never sent anywhere else.
 fn follow(base: &str, link: &str) -> Result<Url> {
     let base = Url::parse(base).map_err(|_| invalid_address())?;
+    let under = |path: &str| path == base.path() || path.strip_prefix(base.path()).is_some_and(|rest| rest.starts_with('/'));
     let next = Url::parse(link).ok().filter(|next| {
-        next.origin() == base.origin() && next.username().is_empty() && next.password().is_none()
+        next.origin() == base.origin() && next.username().is_empty() && next.password().is_none() && under(next.path())
     });
     next.ok_or_else(|| Error(format!("{NAME} pointed the next page to another server. It was not read.")))
 }
@@ -48,20 +54,30 @@ fn follow(base: &str, link: &str) -> Result<Url> {
 async fn page(client: &reqwest::Client, url: &Url, token: &str) -> Result<Value> {
     let request = client.get(url.clone()).bearer_auth(token).header("Prefer", PREFER_UTC);
     let response = request.send().await.map_err(|e| send_failed(NAME, e))?;
+    if !response.status().is_success() {
+        return Err(failure(response).await);
+    }
+    let body = read_capped(response, MAX_PAGE_BYTES).await?;
+    serde_json::from_slice(&body).map_err(|_| unreadable())
+}
+
+fn unreadable() -> Error {
+    Error(format!("{NAME} sent a reply this app cannot read."))
+}
+
+/// The error for a reply that is not a success: "reconnect" for a lost or withdrawn grant,
+/// otherwise the status.
+async fn failure(response: reqwest::Response) -> Error {
     let status = response.status();
     match status {
-        StatusCode::UNAUTHORIZED => return Err(reconnect(NAME)),
+        StatusCode::UNAUTHORIZED => reconnect(NAME),
         StatusCode::FORBIDDEN => {
             let body = read_capped(response, MAX_ERROR_BYTES).await.unwrap_or_default();
             let detail: Value = serde_json::from_slice(&body).unwrap_or_default();
-            let denied = detail["error"]["code"] == "ErrorAccessDenied";
-            return Err(if denied { reconnect(NAME) } else { refused(status) });
+            if detail["error"]["code"] == "ErrorAccessDenied" { reconnect(NAME) } else { refused(status) }
         }
-        _ if !status.is_success() => return Err(refused(status)),
-        _ => {}
+        _ => refused(status),
     }
-    let body = read_capped(response, MAX_PAGE_BYTES).await?;
-    serde_json::from_slice(&body).map_err(|_| Error(format!("{NAME} sent a reply this app cannot read.")))
 }
 
 /// The provider's answer is never shown: it can hold the account's address.
@@ -358,6 +374,23 @@ mod tests {
         ] {
             let error = next(link).err().unwrap_or_else(|| panic!("{link} was allowed"));
             assert!(!error.0.contains("evil") && !error.0.contains("made-up"), "{}", error.0);
+        }
+    }
+
+    #[test]
+    fn next_links_must_stay_under_the_base_path() {
+        let next = |link: &str| follow(ME, link);
+        assert!(next("https://graph.microsoft.com/v1.0/me/calendarView/delta?$skiptoken=1").is_ok());
+        assert!(next("https://graph.microsoft.com/v1.0/me?$skiptoken=1").is_ok());
+        for link in [
+            "https://graph.microsoft.com/v1.0/users/made-up-other/calendars?$skiptoken=1",
+            "https://graph.microsoft.com/beta/me/calendars?$skiptoken=1",
+            "https://graph.microsoft.com/v1.0/meeting/calendars",
+            "https://graph.microsoft.com/v1.0/me/../users/made-up-other/events",
+            "https://graph.microsoft.com/v1.0/me/%2e%2e/users/made-up-other/events",
+            "https://graph.microsoft.com/",
+        ] {
+            assert!(next(link).is_err(), "{link} was allowed");
         }
     }
 

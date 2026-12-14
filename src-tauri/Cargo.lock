@@ -1801,6 +1801,7 @@ dependencies = [
  "futures",
  "getrandom 0.3.4",
  "gio",
+ "jiff",
  "keyring",
  "lettre",
  "mail-parser",

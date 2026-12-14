@@ -177,7 +177,7 @@ pub(crate) fn rrule(preset: Repeat, day: Option<chrono::NaiveDate>) -> Option<St
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn place_video_link(link: &str, location: &str, description: Option<&str>) -> (String, Option<String>) {
     let unchanged = (location.to_string(), description.map(String::from));
-    if link.is_empty() || location.contains(link) || description.is_some_and(|d| d.contains(link)) {
+    if link.is_empty() || has_link(location, link) || description.is_some_and(|d| has_link(d, link)) {
         return unchanged;
     }
     match description {
@@ -186,6 +186,26 @@ pub(crate) fn place_video_link(link: &str, location: &str, description: Option<&
         Some(text) => (unchanged.0, Some(format!("{link}\n{text}"))),
         None => unchanged,
     }
+}
+
+/// Whether `text` holds `link` as a whole link: a match counts only when it ends at the text's
+/// end, whitespace, `<`, `"` or `'`, so `…/abc-1234` does not hold `…/abc-123`.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn has_link(text: &str, link: &str) -> bool {
+    !link.is_empty()
+        && text.match_indices(link).any(|(at, _)| {
+            text[at + link.len()..].chars().next().is_none_or(|c| c.is_whitespace() || matches!(c, '<' | '"' | '\''))
+        })
+}
+
+/// The wall date and time in `zone` (an IANA name such as Europe/Berlin) of a UTC instant in
+/// Unix seconds; none for a zone the time-zone database does not know.
+#[cfg_attr(not(test), allow(dead_code))]
+pub(crate) fn local_time(seconds: i64, zone: &str) -> Option<chrono::NaiveDateTime> {
+    let zone = jiff::tz::TimeZone::get(zone).ok()?;
+    let wall = zone.to_datetime(jiff::Timestamp::from_second(seconds).ok()?);
+    let date = chrono::NaiveDate::from_ymd_opt(wall.year().into(), wall.month() as u32, wall.day() as u32)?;
+    date.and_hms_opt(wall.hour() as u32, wall.minute() as u32, wall.second() as u32)
 }
 
 #[cfg(test)]
@@ -380,6 +400,53 @@ mod tests {
         // A link already there is not added again.
         assert_eq!(placed(link, Some("Agenda")), owned(link, Some("Agenda")));
         assert_eq!(placed("Room 4", Some(&format!("{link}\nAgenda"))), owned("Room 4", Some(&format!("{link}\nAgenda"))));
+    }
+
+    #[test]
+    fn a_longer_link_that_starts_with_the_typed_one_does_not_count_as_present() {
+        let typed = "https://meet.example.com/abc-123";
+        let longer = "https://meet.example.com/abc-1234";
+        let owned = |location: &str, description: Option<&str>| (location.to_string(), description.map(String::from));
+        // The longer link in the location: the typed one goes on the description's first line.
+        assert_eq!(place_video_link(typed, longer, Some("Agenda")), owned(longer, Some(&format!("{typed}\nAgenda"))));
+        // The longer link in the description: the typed one is still added.
+        let notes = format!("Old call: {longer}\nAgenda");
+        assert_eq!(place_video_link(typed, "Room 4", Some(&notes)), owned("Room 4", Some(&format!("{typed}\n{notes}"))));
+        assert_eq!(place_video_link(typed, "Room 4", Some(&format!("{longer}/x"))), owned("Room 4", Some(&format!("{typed}\n{longer}/x"))));
+        // The typed link itself, ended by the text's end, a space, a line break, `<` or a quote: present.
+        for ending in ["", " and more", "\nmore", "<br>", "\"", "'"] {
+            let notes = format!("Join: {typed}{ending}");
+            assert_eq!(place_video_link(typed, "Room 4", Some(&notes)), owned("Room 4", Some(&notes)), "{ending:?}");
+        }
+        // Found later in the text after a longer one: present.
+        let both = format!("{longer} or {typed}");
+        assert_eq!(place_video_link(typed, "Room 4", Some(&both)), owned("Room 4", Some(&both)));
+        assert!(has_link(&format!("<a href=\"{typed}\">join</a>"), typed));
+        assert!(!has_link(&format!("{typed}?pwd=1"), typed));
+        assert!(!has_link("", typed));
+    }
+
+    #[test]
+    fn local_time_follows_the_zone_and_its_changes() {
+        let utc = |y: i32, mo: u32, d: u32, h: u32, mi: u32, s: u32| {
+            chrono::NaiveDate::from_ymd_opt(y, mo, d).unwrap().and_hms_opt(h, mi, s).unwrap().and_utc().timestamp()
+        };
+        let wall = |text: &str| chrono::NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S").unwrap();
+        let berlin = |seconds: i64| local_time(seconds, "Europe/Berlin");
+        // Summer time starts on 29 March 2026 at 01:00 UTC (02:00 becomes 03:00).
+        assert_eq!(berlin(utc(2026, 3, 29, 0, 59, 59)), Some(wall("2026-03-29T01:59:59")));
+        assert_eq!(berlin(utc(2026, 3, 29, 1, 0, 0)), Some(wall("2026-03-29T03:00:00")));
+        // It ends on 25 October 2026 at 01:00 UTC (03:00 becomes 02:00).
+        assert_eq!(berlin(utc(2026, 10, 25, 0, 59, 59)), Some(wall("2026-10-25T02:59:59")));
+        assert_eq!(berlin(utc(2026, 10, 25, 1, 0, 0)), Some(wall("2026-10-25T02:00:00")));
+        assert_eq!(berlin(utc(2026, 12, 10, 8, 0, 0)), Some(wall("2026-12-10T09:00:00")));
+        // Los Angeles: eight hours behind in winter, seven in summer, and on the day before.
+        assert_eq!(local_time(utc(2026, 12, 9, 7, 30, 0), "America/Los_Angeles"), Some(wall("2026-12-08T23:30:00")));
+        assert_eq!(local_time(utc(2026, 7, 1, 15, 0, 0), "America/Los_Angeles"), Some(wall("2026-07-01T08:00:00")));
+        // An unknown zone has no wall time.
+        for zone in ["Mars/Olympus_Mons", "W. Europe Standard Time", ""] {
+            assert_eq!(local_time(utc(2026, 12, 10, 8, 0, 0), zone), None, "{zone:?}");
+        }
     }
 
     #[tokio::test]
