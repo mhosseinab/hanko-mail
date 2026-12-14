@@ -53,3 +53,4 @@
 - 2026-12-14: checkpoint review/calendar-2 tagged at 8c0a21c (local). promote-check: all PASS except item 5 (sanctioned test edits; human to accept at the end). Window reset.
 - 2026-12-14: S10 worker done (49c178e, 4babe54, 969f133, 5c84f78). R-28 (panel header order; S9 Tab-count literal). Round 1 combined+UI dispatched.
 - 2026-12-14: S10 round-1 fixes 9b289c9; check.sh red only on S9's :229 More-absent proxy → R-29.
+- 2026-12-14: S10 round 2 PASS_WITH_ISSUES (LOW only). Merged 9157542 (cargo lib 483; check ok; build 0). Record: steps/S10.md. DISPATCH S12B (engine) and S16 (UI) in parallel; S17 held behind S16 (shared files).
