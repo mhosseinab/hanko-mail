@@ -38,3 +38,4 @@
 - 2026-12-14: checkpoint 1: promote-check all PASS but doc-truth; doc-truth FAIL (ARCHITECTURE.md stale since S0; progress header counts; Open work; loop-contract refs to files not in repo). All fixed in this commit; tag review/calendar-1 on it.
 - 2026-12-14: tagged review/calendar-1 at b216519 (PROMOTABLE). S6 round 1 PASS_WITH_ISSUES (MEDIUM Up next stays empty after Retry; MEDIUM Up next icons → R-23). S12 worker done (b4cb787; lib 407). Fixer S6 and review S12 dispatched.
 - 2026-12-14: S12 round 1 PASS_WITH_ISSUES (7 LOW; vacuous cancelled test; generated.ts wipe is ts-rs + src-tauri/.cargo config, pre-existing). Small fix pass on the worker.
+- 2026-12-14: S12 fix 3e2fd07; round 2 driver PASS. Merged e9f2952 (lib 408; check ok; build 0). Record: steps/S12.md. S6 fixer c4621f2 → round 2 dispatched. DISPATCH S13.

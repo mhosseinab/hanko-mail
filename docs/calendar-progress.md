@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 0 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 38 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S11 6, S11B 4) · Open MEDIUM: 3 (S3 → S7; S5 ×2 → S6)
+Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 1 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 43 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S11 6, S11B 4, S12 5) · Open MEDIUM: 3 (S3 → S7; S5 ×2 → S6)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -73,9 +73,9 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S10 | New/edit event dialog | pending | 0 | — | — | |
 | S11 | Calendar consent and scopes | passed | 2 | `460a071` | [S11](progress/calendar/steps/S11.md) | 6 LOW deferred; 2 manual deltas |
 | S11B | Calendar switch per account: table, token, connect/disconnect/status | passed | 2 | `669d5a4` | [S11B](progress/calendar/steps/S11B.md) | 4 LOW deferred (1 pre-existing mail race) |
-| S12 | Google Calendar read + shared provider helpers | in_progress | 1 | — | — | |
+| S12 | Google Calendar read + shared provider helpers | passed | 2 | `e9f2952` | [S12](progress/calendar/steps/S12.md) | 5 LOW deferred |
 | S12B | Google Calendar writes | pending | 0 | — | — | |
-| S13 | Graph calendar read | pending | 0 | — | — | |
+| S13 | Graph calendar read | in_progress | 1 | — | — | |
 | S13B | Graph calendar writes | pending | 0 | — | — | |
 | S14 | CalDAV read + connect for password accounts | pending | 0 | — | — | security reviewer; CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
@@ -88,7 +88,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 
 ## Open work (steps not yet passed)
 - S6 — in review (round 1); carries S5's two MEDIUMs (R-22); fix pass adds two icons (R-23).
-- S12 — in review (round 1).
+- S13 — worker running.
 
 ## Active CARRY-FORWARD
 - From S5 → S6: open MEDIUMs — keymap.ts:113 keys pass through native <dialog> (selector `[role=dialog], dialog`); AppHeader.tsx:48 search 0 px at 700–720 px (min-width or icon button). Fix first, with tests.
@@ -96,6 +96,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
 - From S12 → S15: on a 401 drop the cached calendar token, renew and retry once before RECONNECT; treat the change marker (`from|etag`) as opaque; remove the dead_code allows.
 - From S12 → S9: Google descriptions are flagged HTML; render through the mail sanitiser with remote images blocked; keep plain-text newlines.
+- From S12 → S13, S14: reuse calendar::remote (http, read_capped, Window, colour_index, Fetched, reconnect, stand_in).
 - From S11B → S12–S15: calendar access only via sessions::calendar_secret; detect CALENDAR_RECONNECT / CALENDAR_OFF; never touch state.tokens.
 - From S11 → S11B: use exchange_calendar_code(…, logins = [address, IMAP username]); bind a Microsoft calendar grant to the mail sign-in's tid+oid (or prefer preferred_username) — Entra's `email` claim is unverified (nOAuth); handle the calendar invalid_grant wording (not "Remove the account").
 - From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
