@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 4 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 57 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4) · Open MEDIUM: 1 (S7 → S8)
+Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 5 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 67 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10) · Open MEDIUM: 1 (S7 → S8)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -77,7 +77,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S12B | Google Calendar writes | pending | 0 | — | — | |
 | S13 | Graph calendar read | passed | 1 | `b7e8bf6` | [S13](progress/calendar/steps/S13.md) | 4 LOW deferred |
 | S13B | Graph calendar writes | pending | 0 | — | — | |
-| S14 | CalDAV read + connect for password accounts | in_progress | 1 | — | — | security reviewer; CI delta |
+| S14 | CalDAV read + connect for password accounts | passed | 1 | `4115fe9` | [S14](progress/calendar/steps/S14.md) | 10 LOW (4 → S14B, 1 → S15, 1 → S16); CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
 | S15 | Calendar task, refresh, status and events | pending | 0 | — | — | |
 | S15B | Writes go to the provider, then the cache | pending | 0 | — | — | |
@@ -88,7 +88,6 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 
 ## Open work (steps not yet passed)
 - S8 — worker running (carries S7's MEDIUM and the FOCUS fix, R-25).
-- S14 — round 1: combined + security reviewers running (cacf586).
 
 ## Active CARRY-FORWARD
 - From S7 → S8: open MEDIUM DayView.tsx:22-24 — all-day events left out of "N events"; test Sun 13 Dec → "1 event". Also add focus-visible:outline-solid to the shared FOCUS classes, with a computed-style test (R-25).
@@ -105,7 +104,9 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 - From S1 → S15: midnight-aligned windows for replace_window; prune old instances; set change_marker.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → S5–S10: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
-- From S2 → S14: ical::parse fails the whole calendar on one bad VEVENT — decide skip-and-report; write CalDAV times in UTC.
+- From S14 → S14B: move caldav.rs's statement-level #[cfg(test)] out of client(); unfold before repeats(); require ≥ 2 domain labels; fixtures for RDATE, all-day RECURRENCE-ID, mixed date/UTC; test Dav::send's origin guard once writes use it.
+- From S14 → S15: on Unchanged keep the stored notice; include the window end in the marker (or derive it from `from`). From S14 → S16: reword CALENDAR_NEEDS_CALDAV.
+- From S2 → S14B: write CalDAV times in UTC.
 
 ## Deferred removals
 | Added by | What stays | Still needed by | Removed in |
