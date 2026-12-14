@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 5 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 117 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8) · Open MEDIUM: 0
+Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 6 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 132 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8, S14B 15) · Open MEDIUM: 1 (S14B → S15B)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -78,16 +78,16 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 5 / 8 · 
 | S13 | Graph calendar read | passed | 1 | `b7e8bf6` | [S13](progress/calendar/steps/S13.md) | 4 LOW deferred |
 | S13B | Graph calendar writes | passed | 2 | `f764ac0` | [S13B](progress/calendar/steps/S13B.md) | S12B MEDIUM closed; R-35 jiff; 8 LOW deferred |
 | S14 | CalDAV read + connect for password accounts | passed | 1 | `4115fe9` | [S14](progress/calendar/steps/S14.md) | 10 LOW (4 → S14B, 1 → S15, 1 → S16); CI delta |
-| S14B | CalDAV writes (patch, not rewrite) | in_progress | 0 | — | — | security reviewer |
+| S14B | CalDAV writes (patch, not rewrite) | passed | 2 | `b69160a` | [S14B](progress/calendar/steps/S14B.md) | HIGH fixed; 1 MEDIUM → S15B (R-38); 15 LOW deferred |
 | S15 | Calendar task, refresh, status and events | passed | 2 | `e26c464` | [S15](progress/calendar/steps/S15.md) | 6 LOW (2 → S15B) |
-| S15B | Writes go to the provider, then the cache | pending | 0 | — | — | |
+| S15B | Writes go to the provider, then the cache | in_progress | 0 | — | — | |
 | S16 | Interface for connecting, status, live updates | passed | 2 | `c36c916` | [S16](progress/calendar/steps/S16.md) | 8 LOW deferred; R-30 applied |
 | S17 | Desktop reminders | passed | 2 | `4db4635` | [S17](progress/calendar/steps/S17.md) | R-36; 8 LOW deferred |
 | S18 | Privacy pages, site, setup docs | pending | 0 | — | — | wording go: adviser (R-1) |
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- **S14B** — round-1 fixes running (HIGH: non-IANA TZID series edit).
+- **S15B** — worker running; first fixes S14B's MEDIUM (R-38).
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
@@ -98,10 +98,8 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 5 / 8 · 
 - From S9 → S15B: respond_to_event sends to the provider.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → later UI steps: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
-- From S14 → S14B: move caldav.rs's statement-level #[cfg(test)] out of client(); unfold before repeats(); require ≥ 2 domain labels; fixtures for RDATE, all-day RECURRENCE-ID, mixed date/UTC; test Dav::send's origin guard once writes use it.
+- From S14B → S15B: R-38 first; Cached from the form's opening times and etag; reminder None for untouched CalDAV events; caldav_write::{create, update, delete, respond} with can_invite.
 - From S15 → S15B: tests for the prune guard and calendar_of's account check; delete task.rs:95; writes use the round identity guard.
-- From S2 → S14B: write CalDAV times in UTC.
-- From S13B → S14B: use remote::local_time (R-35) so CalDAV rules follow the local weekday; remote::has_link for the link check.
 - From S13 → S13B: reuse graph_calendar's next-link and error helpers; tighten follow() to the base path prefix.
 - From S11B, S12 → S12B–S15B: calendar access only via sessions::calendar_secret and calendar::remote; never touch state.tokens.
 
