@@ -87,7 +87,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 5 / 8 · 
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- **S14B** — round 1 review running (security + combined).
+- **S14B** — round-1 fixes running (HIGH: non-IANA TZID series edit).
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).

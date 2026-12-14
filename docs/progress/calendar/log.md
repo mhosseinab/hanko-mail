@@ -70,3 +70,5 @@
 - 2026-12-14: cleanup — removed merged/stale worktrees and 19 empty worktree-agent-* branches (all at origin/main cb8c2a4). DISPATCH S14B; S17 round 2 re-dispatched after the restart.
 - 2026-12-14: S17 round 2 PASS_WITH_ISSUES (LOW only). Merged 4db4635 (cargo lib 536; check ok; build 0). Record: steps/S17.md.
 - 2026-12-14: S14B worker done (ed7ce13); Question on EXDATE/RECURRENCE-ID after a series move → R-37 → 06ebff3 (Radicale 2/2). Round 1 security + combined dispatched.
+- 2026-12-14: S14B round 1: security PASS_WITH_ISSUES (6 LOW: userinfo not refused, Minutes(i64::MIN) overflow, managed-alarm scope, weak ETags, params dropped on rewritten lines, origin not calendar-home); combined CHANGES_REQUESTED (HIGH: a title-only series edit on a non-IANA/floating TZID rewrites DTSTART in UTC and moves the series; 8 LOW). Fix brief: HIGH + userinfo + overflow.
+- 2026-12-14: stop-hook flake now also hit calendar-shell "g c, g m…" [tz-berlin] once; 5/5 alone (load ~12). Same parallel-load pattern; filed at the end with the mail-test flakes.
