@@ -48,3 +48,4 @@
 - 2026-12-14: S8 worker stopped on the narrow-window conflict with S5's 600 px test → R-26; worker resumed to finish. Removed the S14 worktree.
 - 2026-12-14: S8 round 2 PASS_WITH_ISSUES (LOW only). Merged daa7b7f (check ok; build 0). Record: steps/S8.md. S9 ready but held: it shares lib.rs, commands/calendar.rs and commands.txt with S15 (serialize hotspots).
 - 2026-12-14: S15 round 1 MEDIUM (stale round writes into reused ids) → fixed 3e9c7f9; round 2 PASS_WITH_ISSUES (LOW only). Merged e26c464 (cargo lib 464; check ok; build 0). Record: steps/S15.md. DISPATCH S9 (hotspots free).
+- 2026-12-14: S9 round 1 security CHANGES_REQUESTED (HIGH raw description) → fixed 2e39cbc; round 2 CHANGES_REQUESTED (MEDIUM popover stack re-order, from the fix) → merged 1d68939 per loop contract, MEDIUM carried to S10 (R-27). cargo lib 469; check ok; build 0. Steps since checkpoint 8/8 → checkpoint review/calendar-2 next.

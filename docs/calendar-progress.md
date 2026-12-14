@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 7 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 78 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6) · Open MEDIUM: 0
+Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 8 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 84 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6) · Open MEDIUM: 1 (S9 → S10)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -69,7 +69,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S6 | Month view + Up next | passed | 2 | `e266dda` | [S6](progress/calendar/steps/S6.md) | S5 MEDIUMs closed; 6 LOW deferred |
 | S7 | Week and day views | passed | 2 | `e2ac5fc` | [S7](progress/calendar/steps/S7.md) | S3 MEDIUM closed; 1 MEDIUM → S8 (R-25); 4 LOW deferred |
 | S8 | Agenda + narrow window | passed | 2 | `daa7b7f` | [S8](progress/calendar/steps/S8.md) | S7 MEDIUM closed; focus fixed app-wide; 5 LOW deferred |
-| S9 | Event details + RSVP | in_progress | 0 | — | — | |
+| S9 | Event details + RSVP | passed | 2 | `1d68939` | [S9](progress/calendar/steps/S9.md) | HIGH fixed; 1 MEDIUM → S10 (R-27); 6 LOW deferred |
 | S10 | New/edit event dialog | pending | 0 | — | — | |
 | S11 | Calendar consent and scopes | passed | 2 | `460a071` | [S11](progress/calendar/steps/S11.md) | 6 LOW deferred; 2 manual deltas |
 | S11B | Calendar switch per account: table, token, connect/disconnect/status | passed | 2 | `669d5a4` | [S11B](progress/calendar/steps/S11B.md) | 4 LOW deferred (1 pre-existing mail race) |
@@ -87,18 +87,17 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- S9 — worker running.
 
 ## Active CARRY-FORWARD
 - From S8 → S9, S10: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
-- From S12 → S9: Google descriptions are flagged HTML; render through the mail sanitiser with remote images blocked; keep plain-text newlines.
 - From S12 → S13, S14: reuse calendar::remote (http, read_capped, Window, colour_index, Fetched, reconnect, stand_in).
 - From S11B → S12–S15: calendar access only via sessions::calendar_secret; detect CALENDAR_RECONNECT / CALENDAR_OFF; never touch state.tokens.
 - From S11 → S11B: use exchange_calendar_code(…, logins = [address, IMAP username]); bind a Microsoft calendar grant to the mail sign-in's tid+oid (or prefer preferred_username) — Entra's `email` claim is unverified (nOAuth); handle the calendar invalid_grant wording (not "Remove the account").
 - From S11 → S18: the ignored `privacy_pages_name_every_scope` reads every *_SCOPE, so PRIVACY.md and docs/privacy.html must also name IMAP.AccessAsUser.All and SMTP.Send.
-- From P3 → S9: move CalendarApi out of api.ts (246/250 lines) into src/backend/calendarApi.ts.
-- From S11B → S9, S10: write 'not connected'/'cache only' tests on an account with no calendar_accounts row.
+- From S11B → S10: write the 'not connected' test for writes on an account with no calendar_accounts row (S9 wrote 'cache only').
+- From S9 → S10: open MEDIUM Popover.tsx layer stack re-orders on re-render (R-27) — fix first with a re-render test; Edit/Delete in the panel come alive.
+- From S9 → S15B: respond_to_event sends to the provider.
 - From S1 → S5–S8: all-day rows from list_events come widened ±1 day; drop those outside local days; end_date exclusive.
 - From S0 → all: run `scripts/calendar-init.sh` per worktree (sets HANKOMAIL_UI_PORT); new over-limit engine code fails check.sh.
 - From S4 → S5–S10: sample week Mon 7–Sun 13 Dec 2026 — overlap Thu 16:00/16:30, Lisbon Sat 12–Wed 16 excl., "Lantern Day" holiday Tue 8, busy Friday; account 2's Work calendar hidden.
