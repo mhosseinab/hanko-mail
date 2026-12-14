@@ -74,3 +74,4 @@
 - 2026-12-14: stop-hook flake now also hit calendar-shell "g c, g m…" [tz-berlin] once; 5/5 alone (load ~12). Same parallel-load pattern; filed at the end with the mail-test flakes.
 - 2026-12-14: S14B round 2 PASS_WITH_ISSUES (HIGH fixed; 1 MEDIUM from the fix → S15B, R-38; 3 LOW). Merged b69160a (cargo lib 569; check ok; build 0). Record: steps/S14B.md. DISPATCH S15B.
 - 2026-12-14: S15B stopped on R-38 vs S14B's own refusal test → R-39 (retarget the delete to DEC_15). Worker done 5a7f184 (lib 584; R-38; writes wired; opened snapshot; allows removed). Round 1 security + combined dispatched.
+- 2026-12-14: S15B round 1: security PASS_WITH_ISSUES (3 LOW); combined PASS_WITH_ISSUES (MEDIUM write refresh vs running round; MEDIUM calendar change on edit offered but refused → R-40; MEDIUM offline during token renewal shows raw text; 4 LOW). Fix brief sent (3 MEDIUM + 2 security LOW).
