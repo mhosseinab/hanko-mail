@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+
+- In the dark theme, mail shown on a white sheet has space around it; before, its text touched the edges.
+
 ## 0.8.0
 
 - Attached files open when clicked. PDF, Word, Excel and web page files open inside HankoMail, read by a separate process that the system cuts off from your files and the network. Scripts in them do not run and remote pictures stay hidden.
