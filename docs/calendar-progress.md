@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 2 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 49 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5) · Open MEDIUM: 1 (S3 → S7)
+Last review checkpoint: review/calendar-1 at the progress commit after S11B · Steps since: 3 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 53 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4) · Open MEDIUM: 1 (S3 → S7)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -75,7 +75,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S11B | Calendar switch per account: table, token, connect/disconnect/status | passed | 2 | `669d5a4` | [S11B](progress/calendar/steps/S11B.md) | 4 LOW deferred (1 pre-existing mail race) |
 | S12 | Google Calendar read + shared provider helpers | passed | 2 | `e9f2952` | [S12](progress/calendar/steps/S12.md) | 5 LOW deferred |
 | S12B | Google Calendar writes | pending | 0 | — | — | |
-| S13 | Graph calendar read | in_progress | 1 | — | — | |
+| S13 | Graph calendar read | passed | 1 | `b7e8bf6` | [S13](progress/calendar/steps/S13.md) | 4 LOW deferred |
 | S13B | Graph calendar writes | pending | 0 | — | — | |
 | S14 | CalDAV read + connect for password accounts | in_progress | 1 | — | — | security reviewer; CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
@@ -88,7 +88,6 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 
 ## Open work (steps not yet passed)
 - S7 — worker running (carries S3's MEDIUM, R-17).
-- S13 — in review (round 1).
 - S14 — worker running (security reviewer at review).
 
 ## Active CARRY-FORWARD
