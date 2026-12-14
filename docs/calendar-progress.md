@@ -77,7 +77,7 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 | S12B | Google Calendar writes | pending | 0 | — | — | |
 | S13 | Graph calendar read | in_progress | 1 | — | — | |
 | S13B | Graph calendar writes | pending | 0 | — | — | |
-| S14 | CalDAV read + connect for password accounts | pending | 0 | — | — | security reviewer; CI delta |
+| S14 | CalDAV read + connect for password accounts | in_progress | 1 | — | — | security reviewer; CI delta |
 | S14B | CalDAV writes (patch, not rewrite) | pending | 0 | — | — | security reviewer |
 | S15 | Calendar task, refresh, status and events | pending | 0 | — | — | |
 | S15B | Writes go to the provider, then the cache | pending | 0 | — | — | |
@@ -88,7 +88,8 @@ Last review checkpoint: review/calendar-1 at the progress commit after S11B · S
 
 ## Open work (steps not yet passed)
 - S7 — worker running (carries S3's MEDIUM, R-17).
-- S13 — worker running.
+- S13 — in review (round 1).
+- S14 — worker running (security reviewer at review).
 
 ## Active CARRY-FORWARD
 - From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
