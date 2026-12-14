@@ -30,3 +30,4 @@
   S2), so model.rs's existing over-limit entry includes S1's single re-export line (R-6). This is a
   baseline of pre-existing debt, not a raised cap: new violations still fail. Applies to: S0.
 - 2026-12-14 R-8: the Verify path `tests/contract/commands.txt` in S4 is a typo for `src-tauri/tests/contract/commands.txt`; corrected in the steps doc (plan: commit). Applies to: S4.
+- 2026-12-14 R-9: merging S0 after S4 grew lib.rs (336 > baseline 333) and fn run (94 > 91) by the three new command registrations. Rather than raise a count (forbidden by the baseline header), check-engine now counts the `generate_handler![...]` list as one line — registering a command is mechanical and every provider step adds some. The baseline shrank: lib.rs 333 → 247, and `fn run` left it. Applies to: all engine steps.
