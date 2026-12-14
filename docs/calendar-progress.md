@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-1 at `b216519` (docs commit after S6's dispatch) · Steps since: 8 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 83 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6) · Open MEDIUM: 1 (S9 → S10)
+Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 0 / 8 · Unapplied deploy deltas: 3 / 3 (R-18: collected for the end) · Deferred LOW: 83 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6) · Open MEDIUM: 1 (S9 → S10)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -119,3 +119,4 @@ Last review checkpoint: review/calendar-1 at `b216519` (docs commit after S6's d
 | Tag | SHA | Steps | promote-check | Brief |
 |---|---|---|---|---|
 | review/calendar-1 | `b216519` | S0–S5, S11, S11B | PROMOTABLE (doc-truth after fixes) | local tag only; nothing pushed (R-18) |
+| review/calendar-2 | `8c0a21c` | S6, S12, S13, S7, S14, S8, S15, S9 | NOT PROMOTABLE by the script: only item 5 (test edits) fails — commands.txt +3 / events.txt +2 (additions), layout.test.ts import (S7), state/calendar.test.ts additions, Icon.test.tsx count (R-23), calendar-shell literal (R-26); all sanctioned, needs the human's explicit acceptance before promotion. Doc-truth PASS after fixes. | local tag only; nothing pushed (R-18) |
