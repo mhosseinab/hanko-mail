@@ -21,3 +21,4 @@
 - 2026-12-14: S0 fixer 89d6948 (rebased, R-7 baseline); round 2 PASS (2 new LOW). Merge with S4 present grew lib.rs/run by the handler list → R-9 (handler list counts as one line; baseline shrank). Merged a9d578b. Record: steps/S0.md.
 - 2026-12-14: DISPATCH S3 (worker 1, now unblocked by S0). DISPATCH P3 expansion planner (S11–S17 stubs; adviser approves per R-1).
 - 2026-12-14: S3 worker done (1d1ef34; 47 tests). Round 1 review dispatched (combined + date/DST lens).
+- 2026-12-14: S3 round 1 PASS_WITH_ISSUES (MEDIUM dates.ts:86 skipped wall time goes backward west of UTC — LA 02:30 → 01:30 PST, Santiago midnight). Fixer dispatched with 4 cheap LOWs; LOW tests/ui/summary.ts project name → carried to S5.
