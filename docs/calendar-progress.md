@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: none · Steps since: 6 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 28 (S0 6, S1 4, S2 7, S3 3, S4 2, S11 6) · Open MEDIUM: 1 (S3 → S7)
+Last review checkpoint: none · Steps since: 7 / 8 · Unapplied deploy deltas: 2 / 3 · Deferred LOW: 34 (S0 6, S1 4, S2 7, S3 3, S4 2, S5 6, S11 6) · Open MEDIUM: 3 (S3 → S7; S5 ×2 → S6)
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -65,8 +65,8 @@ Last review checkpoint: none · Steps since: 6 / 8 · Unapplied deploy deltas: 2
 | S2 | iCalendar subset parse/write | passed | 2 | `3b12746` | [S2](progress/calendar/steps/S2.md) | 7 LOW deferred |
 | S3 | Date and layout library | passed | 2 | `a94ff70` | [S3](progress/calendar/steps/S3.md) | 1 MEDIUM → S7; 3 LOW deferred |
 | S4 | Read commands, CalendarApi, sample data | passed | 2 | `cd95a7c` | [S4](progress/calendar/steps/S4.md) | 2 LOW deferred |
-| S5 | Mail/Calendar switch, shell, sidebar, toolbar | in_progress | 1 | — | — | |
-| S6 | Month view + Up next | pending | 0 | — | — | |
+| S5 | Mail/Calendar switch, shell, sidebar, toolbar | passed | 2 | `e50463e` | [S5](progress/calendar/steps/S5.md) | 2 MEDIUM → S6; 6 LOW deferred |
+| S6 | Month view + Up next | in_progress | 1 | — | — | |
 | S7 | Week and day views | pending | 0 | — | — | |
 | S8 | Agenda + narrow window | pending | 0 | — | — | |
 | S9 | Event details + RSVP | pending | 0 | — | — | |
@@ -90,6 +90,7 @@ Last review checkpoint: none · Steps since: 6 / 8 · Unapplied deploy deltas: 2
 - none
 
 ## Active CARRY-FORWARD
+- From S5 → S6: open MEDIUMs — keymap.ts:113 keys pass through native <dialog> (selector `[role=dialog], dialog`); AppHeader.tsx:48 search 0 px at 700–720 px (min-width or icon button). Fix first, with tests.
 - From S3 → S7: open MEDIUM layout.ts:41 — block covering the whole repeated hour is over-extended; fix with a test.
 - From S3 → S5–S10: use src/lib/calendar/*; calendar UI specs are `calendar*.spec.ts` (run in tz-berlin and tz-la).
 - From S11 → S11B: use exchange_calendar_code(…, logins = [address, IMAP username]); bind a Microsoft calendar grant to the mail sign-in's tid+oid (or prefer preferred_username) — Entra's `email` claim is unverified (nOAuth); handle the calendar invalid_grant wording (not "Remove the account").
