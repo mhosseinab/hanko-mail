@@ -33,3 +33,4 @@
 - 2026-12-14: S5 round 2 CHANGES_REQUESTED (2 MEDIUM from the fix). Merged e50463e (check ok; build 0); MEDIUMs carried to S6 (R-22). Record: steps/S5.md. DISPATCH S6.
 - 2026-12-14: S11B worker done (b413cfa; lib 383 passed; check.sh ok; build 0). Round 1: combined + security reviewers.
 - 2026-12-14: S11B round 1: combined PASS_WITH_ISSUES (4 LOW); security PASS_WITH_ISSUES (MEDIUM save_consent lands on a reused account id; MEDIUM calendar_secret serves a stale token after remove/re-add or an in-flight renew; LOW pre-existing renewals-entry race, mail too). Fixer dispatched.
+- 2026-12-14: S11B fixer a5cdb0c+622298d (same_account; calendar_secret gate; strict renew); round 2 security PASS_WITH_ISSUES (LOW only). Merged 669d5a4 (cargo lib 389; check ok; build 0). Record: steps/S11B.md. Window 8/8 → checkpoint review/calendar-1 (R-18). DISPATCH S12.
