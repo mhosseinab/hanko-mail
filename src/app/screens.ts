@@ -134,6 +134,11 @@ const screens: Record<string, Screen> = {
   "whats-new": { render: () => (whatsNewState(), createElement(WhatsNewDialog)) },
   // Frame 32: the calendar in month view, on today, with "Up next" over the month.
   "calendar-month": { render: () => (useApp.setState({ view: "calendar", calendarMode: "month" }), mailScreen()) },
+  // Frames 34 and 35: the sample week, and its Monday in day view.
+  "calendar-week": { render: () => (useApp.setState({ view: "calendar", calendarMode: "week" }), mailScreen()) },
+  "calendar-day": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-12-07" }), mailScreen()) },
+  // Day view on the day Berlin's clocks go back (Sunday 25 October 2026), for the repeated hour.
+  "calendar-dst": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-10-25" }), mailScreen()) },
   shortcuts: { render: () => createElement(ShortcutList, { open: true, onClose: () => {}, bindings: DRAWN_KEYS }) },
   states: { render: () => createElement(StatesBoard) },
   "header-mac": { render: () => createElement(HeaderScreen, { platform: "macos" }) },

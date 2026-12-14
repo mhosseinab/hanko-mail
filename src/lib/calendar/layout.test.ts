@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockGeometry, dayEvents, daySegments, nowPosition, overflow, overlapColumns, weekRowSegments } from "./layout";
+import { blockGeometry, coveredMinutes, dayEvents, daySegments, nowPosition, overflow, overlapColumns, weekRowSegments } from "./layout";
 
 const BERLIN = "Europe/Berlin";
 const sec = (iso: string) => Date.parse(iso) / 1000;
@@ -90,4 +90,23 @@ describe("timed events on clock-change days", () => {
     expect(s).toMatchObject({ startMin: 150, endMin: 210 });
     expect(blockGeometry(s.startMin, s.endMin).compact).toBe(false);
   });
+});
+
+describe("an event covering the whole repeated hour (S3 carried MEDIUM)", () => {
+  it("on 25 October 01:00–04:00 is three wall-clock hours, not four", () => {
+    const [s] = daySegments([timed(1, "2026-10-24T23:00:00Z", "2026-10-25T03:00:00Z")], "2026-10-25", BERLIN);
+    expect(s).toMatchObject({ startMin: 60, endMin: 240 });
+  });
+  it("on 25 October an event from midnight to 22:00 ends at 22:00", () => {
+    const [s] = daySegments([timed(1, "2026-10-24T22:00:00Z", "2026-10-25T21:00:00Z")], "2026-10-25", BERLIN);
+    expect(s).toMatchObject({ startMin: 0, endMin: 1320 });
+  });
+});
+
+describe("the time a day's events cover", () => {
+  const seg = (startMin: number, endMin: number) => ({ startMin, endMin });
+  it("adds up events apart and counts overlaps once", () =>
+    expect(coveredMinutes([seg(570, 585), seg(600, 660), seg(960, 1020), seg(990, 1035)])).toBe(150));
+  it("counts an event inside another once", () => expect(coveredMinutes([seg(600, 720), seg(630, 660)])).toBe(120));
+  it("is 0 without events", () => expect(coveredMinutes([])).toBe(0));
 });

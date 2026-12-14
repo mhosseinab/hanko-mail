@@ -626,7 +626,8 @@ Rules: R-layers, R-tests, R-style. Run the Verify block.
 - overlapping events side by side;
 - the red "now" line with its dot and time label, on today's column only in week view, and across
   the column in day view;
-- Day view's header summary, e.g. "5 events · 3 hours 30 minutes busy".
+- Day view's header summary, e.g. "5 events · 3 hours busy".
+  busy:false events are not counted as busy (ruling at S7 review)
 
 Clicking empty time does nothing yet (S10). Clicking a block selects it, with the selected style
 of frame 35.

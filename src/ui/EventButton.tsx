@@ -20,7 +20,7 @@ export function EventButton({ hue, label, selected, muted, before, after, onClic
   const ends = `${before ? "rounded-l-none" : "rounded-l-1"} ${after ? "rounded-r-none" : "rounded-r-1"}`;
   return (
     <button type="button" aria-label={label} aria-pressed={!!selected} onClick={(e) => (e.stopPropagation(), onClick())}
-      className={`flex h-4.5 w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden whitespace-nowrap px-1.5 text-left text-small ${HUES[((hue % 6) + 6) % 6]} ${ends} ${muted ? "opacity-60" : ""} ${selected ? "outline-2 outline-offset-0 outline-focus" : ""} ${FOCUS}`}>
+      className={`flex h-4.5 w-full min-w-0 cursor-pointer items-center gap-1 overflow-hidden whitespace-nowrap px-1.5 text-left text-small ${HUES[((hue % 6) + 6) % 6]} ${ends} ${muted ? "opacity-60" : ""} ${selected ? "ring-2 ring-focus" : ""} ${FOCUS}`}>
       {children}
     </button>
   );

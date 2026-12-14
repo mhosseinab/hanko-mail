@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 import { useApp } from "../../state";
 import { CalendarToolbar } from "./CalendarToolbar";
+import { DayView } from "./DayView";
 import { MonthView } from "./MonthView";
+import { WeekView } from "./WeekView";
 
 const NAMES = { day: "Day", week: "Week", month: "Month", agenda: "Agenda" } as const;
 
@@ -16,6 +18,8 @@ export function CalendarView() {
       <CalendarToolbar mode={mode} anchor={anchor} />
       <div role="region" aria-label={`${NAMES[mode]} view`} className="min-h-0 flex-1 overflow-auto px-6 pb-6">
         {mode === "month" && <MonthView anchor={anchor} />}
+        {mode === "week" && <WeekView anchor={anchor} />}
+        {mode === "day" && <DayView anchor={anchor} />}
       </div>
     </div>
   );

@@ -37,9 +37,11 @@ export function daySegments<T extends EventTimes>(events: T[], day: Day, zone: s
     const inside = start === end ? start >= dayStart && start < dayEnd : start < dayEnd && end > dayStart;
     if (!inside) continue;
     const startMin = start <= dayStart ? 0 : wallClock(start, zone).minutes;
-    // In an hour a clock change repeats, the wall clock runs back: keep the block as long as the time that passes.
+    // In an hour a clock change repeats, the wall clock can run back to or before the start: then keep
+    // the block as long as the time that passes. Otherwise the wall clock places the end.
     const elapsed = Math.round((Math.min(end, dayEnd) - Math.max(start, dayStart)) / 60_000);
-    const endMin = end >= dayEnd ? DAY_MINUTES : Math.min(DAY_MINUTES, Math.max(wallClock(end, zone).minutes, startMin + elapsed));
+    const wallEnd = wallClock(end, zone).minutes;
+    const endMin = end >= dayEnd ? DAY_MINUTES : Math.min(DAY_MINUTES, wallEnd <= startMin ? startMin + elapsed : wallEnd);
     out.push({ event, startMin, endMin });
   }
   return out.sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
@@ -130,4 +132,16 @@ export function overflow(count: number, lines: number): { shown: number; more: n
 export function nowPosition(nowMs: number, day: Day, zone: string): number | null {
   const clock = wallClock(nowMs, zone);
   return clock.day === day ? clock.minutes / DAY_MINUTES : null;
+}
+
+/** The minutes of a day that its timed segments cover together, overlaps counted once. */
+export function coveredMinutes(segments: { startMin: number; endMin: number }[]): number {
+  let total = 0;
+  let until = -Infinity;
+  for (const s of [...segments].sort((a, b) => a.startMin - b.startMin)) {
+    const from = Math.max(s.startMin, until);
+    if (s.endMin > from) total += s.endMin - from;
+    until = Math.max(until, s.endMin);
+  }
+  return total;
 }
