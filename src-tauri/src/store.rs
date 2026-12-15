@@ -23,6 +23,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0008_remove_meaning.sql"),
     include_str!("../migrations/0009_calendar.sql"),
     include_str!("../migrations/0010_calendar_accounts.sql"),
+    include_str!("../migrations/0011_redownload_lost_pictures.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -152,6 +153,34 @@ mod tests {
         let mut conn = memory();
         migrate(&mut conn).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len() as i64);
+    }
+
+    /// Pictures written into a mail were once removed when it was saved: IMAP mail that lost one
+    /// is downloaded again; mail with its pictures, and POP3 mail, keep their saved copy.
+    #[test]
+    fn imap_mail_that_lost_a_picture_is_downloaded_again() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..10] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            r#"PRAGMA user_version = 10;
+             INSERT INTO accounts (id, address, kind) VALUES (1, 'a@example.com', 'imap'), (2, 'b@example.com', 'pop3');
+             INSERT INTO folders (id, account_id, path, name) VALUES (1, 1, 'INBOX', 'Inbox'), (2, 2, 'INBOX', 'Inbox');
+             INSERT INTO messages (id, account_id, date) VALUES (1, 1, 1), (2, 1, 1), (3, 1, 1), (4, 2, 1);
+             INSERT INTO message_folders (message_id, folder_id, uid) VALUES (1, 1, 11), (2, 1, 12), (3, 1, 13), (4, 2, NULL);
+             INSERT INTO pop3_messages (account_id, uid, message_id) VALUES (2, 'u4', 4);
+             INSERT INTO bodies (message_id, html) VALUES
+               (1, '<img alt="Logo"><p>Hi</p>'),
+               (2, '<img src="https://example.com/a.png"><img src="cid:x">'),
+               (3, '<p>No pictures</p>'),
+               (4, '<img alt="Logo">');"#,
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let mut stmt = conn.prepare("SELECT message_id FROM bodies ORDER BY message_id").unwrap();
+        let kept: Vec<i64> = stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(kept, [2, 3, 4]);
     }
 
     /// Builds that were never released had search by meaning as migration 7.

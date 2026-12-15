@@ -356,9 +356,14 @@ pub fn sanitize_html(html: &str) -> String {
         ])
         .rm_tags(["map", "area"])
         .add_clean_content_tags(["title"])
-        .add_url_schemes(["cid"])
+        .add_url_schemes(["cid", "data"])
         .link_rel(Some("noopener noreferrer"))
-        .attribute_filter(move |_, attribute, value| {
+        .attribute_filter(move |element, attribute, value| {
+            if value.trim_start().get(..5).is_some_and(|s| s.eq_ignore_ascii_case("data:"))
+                && !(element == "img" && attribute == "src" && is_picture_data(value))
+            {
+                return None;
+            }
             Some(if attribute == "style" {
                 without_positioning(value).into()
             } else if attribute == "class" {
@@ -369,6 +374,14 @@ pub fn sanitize_html(html: &str) -> String {
         })
         .clean(&body_style::with_body_style(html))
         .to_string()
+}
+
+/// A picture written into the mail as a `data:` URL: a common picture type, base64.
+/// It makes no network request, so it shows as Outlook and Apple Mail show it.
+fn is_picture_data(url: &str) -> bool {
+    ["png", "jpeg", "jpg", "gif", "webp"]
+        .iter()
+        .any(|kind| url.starts_with(&format!("data:image/{kind};base64,")))
 }
 
 /// An inline style without `position`. Comments are removed first, and declarations
@@ -783,6 +796,15 @@ List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nSubject: Deals\r\n\r\nHi";
             !clean.contains("color:red") && !clean.contains("x()"),
             "{clean}"
         );
+    }
+
+    #[test]
+    fn sanitizing_keeps_a_picture_written_into_the_mail() {
+        let clean = sanitize_html(
+            r#"<img src="data:image/png;base64,iVBORw==" alt="Logo"><img src="data:text/html;base64,PGI+" alt="x"><a href="data:text/html,<b>x</b>">link</a>"#,
+        );
+        assert!(clean.contains(r#"<img src="data:image/png;base64,iVBORw==" alt="Logo">"#), "{clean}");
+        assert!(!clean.contains("data:text/html"), "{clean}");
     }
 
     #[test]
