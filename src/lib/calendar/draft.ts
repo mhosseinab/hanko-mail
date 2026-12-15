@@ -96,15 +96,21 @@ export function toDraft(f: EventForm): EventDraft {
     : { startUtc: instant(f.start, f.zone) / 1000, endUtc: instant(f.end, f.zone) / 1000, startDate: null, endDate: null };
   return {
     calendarId: f.calendarId, title: f.title.trim(), ...times, zone: f.zone, repeat: f.repeat,
-    guests: f.guests.map((g) => {
+    guests: uniqueGuests(f.guests.map((g) => {
       const address = addressOf(g);
       const name = chipLabel(g);
       return { address, name: name === address ? "" : name };
-    }),
+    })),
     guestsCanInvite: same("guestsCanInvite") ? null : f.guestsCanInvite, videoUrl: f.videoUrl.trim(), location: f.location.trim(),
     reminderMinutes: same("reminderMinutes") ? null : (f.reminderMinutes ?? "none"),
     description: f.description, visibility: same("visibility") ? null : f.visibility, busy: f.busy,
   };
+}
+
+/** Each address once (in any case), as first listed; as the engine invites them. */
+export function uniqueGuests(guests: EventDraft["guests"]): EventDraft["guests"] {
+  const seen = new Set<string>();
+  return guests.filter((g) => !seen.has(g.address.toLowerCase()) && !!seen.add(g.address.toLowerCase()));
 }
 
 /** An https link with a host and no name or password before it. */
@@ -117,6 +123,14 @@ function httpsLink(value: string): boolean {
   }
 }
 
+/** A plain address the engine's check (lettre) also takes: no spaces around it, no brackets or
+ * backslash, and no empty part between dots or a host name part that starts or ends with "-". */
+function guestAddress(address: string): boolean {
+  const [user, host = ""] = address.split("@");
+  return address.trim() === address && validAddress(address) && !/[[\]\\]/.test(address)
+    && user.split(".").every(Boolean) && host.split(".").every((part) => /^[^-].*[^-]$|^[^-]$/.test(part));
+}
+
 /** Why `d` cannot be written to `calendar`, in the engine's words; null when it can. */
 export function draftProblem(d: EventDraft, calendar: CalendarInfo | undefined): string | null {
   if (!calendar) return "This calendar is no longer here.";
@@ -125,7 +139,7 @@ export function draftProblem(d: EventDraft, calendar: CalendarInfo | undefined):
   const allDay = d.startUtc === null && d.endUtc === null && !!d.startDate && !!d.endDate;
   if (!timed && !allDay) return "Choose when the event starts and ends.";
   if (timed ? (d.endUtc as number) <= (d.startUtc as number) : (d.endDate as Day) <= (d.startDate as Day)) return "The end must be after the start.";
-  if (d.guests.some((g) => !validAddress(g.address))) return "A guest's address is not valid.";
+  if (d.guests.some((g) => !guestAddress(g.address))) return "A guest's address is not valid.";
   if (d.guests.length > 0 && !calendar.canInvite) return "Events in this calendar cannot have guests.";
   if (d.videoUrl && !httpsLink(d.videoUrl)) return "The video call link must be a secure https link.";
   return null;

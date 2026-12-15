@@ -52,6 +52,22 @@ describe("event draft", () => {
     expect(toDraft(day).repeat).toBeNull();
   });
 
+  it("a guest listed twice (in any case) is sent once, as first listed", () => {
+    const f = { ...blankForm({ day: "2026-12-16", minutes: 900 }, 60, BERLIN, 4), guests: ["Kim <kim@example.org>", "lee@example.org", "KIM@Example.org", "Kim again <kim@example.org>"] };
+    expect(toDraft(f).guests).toEqual([{ name: "Kim", address: "kim@example.org" }, { name: "", address: "lee@example.org" }]);
+  });
+
+  it("checks a guest's address as the engine does (src-tauri/src/commands/calendar.rs)", async () => {
+    const fs = "node:fs";
+    const { readFileSync } = (await import(/* @vite-ignore */ fs)) as { readFileSync(path: string, enc: string): string };
+    const list = JSON.parse(readFileSync("src-tauri/tests/fixtures/calendar/guest_addresses.json", "utf8")) as Record<string, string[]>;
+    const d = toDraft(blankForm({ day: "2026-12-16", minutes: 900 }, 60, BERLIN, 4));
+    const problem = (address: string) => draftProblem({ ...d, guests: [{ name: "", address }] }, work);
+    for (const address of list.valid) expect(problem(address), address).toBeNull();
+    // The engine would take these; the dialog asks for an ordinary address.
+    for (const address of [...list.engineOnly, ...list.invalid]) expect(problem(address), address).toBe("A guest's address is not valid.");
+  });
+
   it("a formatted description is kept as it is (null) unless it is typed over", () => {
     const e: CalendarEvent = { id: 9, calendarId: 4, seriesId: null, title: "", location: "", description: "<p>Hi</p>", descriptionIsHtml: true, zone: null, status: "confirmed", busy: true, private: false,
       organizer: "", myResponse: null, videoUrl: null, reminderMinutes: null, attendees: [], startUtc: at("2026-12-16T14:00:00Z"), endUtc: at("2026-12-16T15:00:00Z"), startDate: null, endDate: null };

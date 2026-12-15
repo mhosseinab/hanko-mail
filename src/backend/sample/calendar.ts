@@ -11,7 +11,7 @@
 import type { Backend, CalendarApi } from "../index";
 import type { Attendee, CalendarEvent, CalendarInfo, EventDraft, Repeat, WriteScope } from "../../types";
 import { addDays, daysBetween, wallClock, zonedInstant, type Day } from "../../lib/calendar/dates";
-import { draftProblem } from "../../lib/calendar/draft";
+import { draftProblem, uniqueGuests } from "../../lib/calendar/draft";
 import { at, SAMPLE_NOW } from "./clock";
 import { accounts, PERSONAL, WORK } from "./data";
 
@@ -154,7 +154,7 @@ function fromDraft(d: EventDraft, id: number, seriesId: string | null, day: Day)
     ...base, id, calendarId: d.calendarId, seriesId, title: d.title, location: d.location, description: d.description ?? "", zone: d.zone, ...times,
     busy: d.busy, private: d.visibility === "private", videoUrl: d.videoUrl || null, reminderMinutes: typeof d.reminderMinutes === "number" ? d.reminderMinutes : null,
     organizer: accounts.find((a) => a.id === calendars.find((c) => c.id === d.calendarId)?.accountId)?.address ?? "",
-    attendees: d.guests.map((g) => ({ name: g.name, address: g.address, response: "needs-action", organizer: false })),
+    attendees: uniqueGuests(d.guests).map((g) => ({ name: g.name, address: g.address, response: "needs-action", organizer: false })),
   };
 }
 

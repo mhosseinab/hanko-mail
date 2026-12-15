@@ -221,13 +221,52 @@ pub(crate) fn place_video_link(link: &str, location: &str, description: Option<&
     }
 }
 
-/// Whether `text` holds `link` as a whole link: a match counts only when it ends at the text's
-/// end, whitespace, `<`, `"` or `'`, so `…/abc-1234` does not hold `…/abc-123`.
+/// Whether `text` holds `link` as a whole link: a match counts only when it ends where a link
+/// ends (`link_ends`), so `…/abc-1234` does not hold `…/abc-123`.
 pub(crate) fn has_link(text: &str, link: &str) -> bool {
-    !link.is_empty()
-        && text.match_indices(link).any(|(at, _)| {
-            text[at + link.len()..].chars().next().is_none_or(|c| c.is_whitespace() || matches!(c, '<' | '"' | '\''))
-        })
+    !link.is_empty() && text.match_indices(link).any(|(at, _)| link_ends(&text[at + link.len()..]))
+}
+
+/// Whether a link ends where `rest` begins: at the text's end, whitespace, `<`, `>` or a quote;
+/// an HTML entity other than `&amp;` (such as `&nbsp;`); or `.`, `,` or `)` that end a sentence.
+fn link_ends(rest: &str) -> bool {
+    let mut chars = rest.chars();
+    match chars.next() {
+        None => true,
+        Some('.' | ',' | ')') => link_ends(chars.as_str()),
+        Some('&') => chars.as_str().split_once(';').is_some_and(|(name, _)| {
+            !name.is_empty() && name != "amp" && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '#')
+        }),
+        Some(c) => c.is_whitespace() || matches!(c, '<' | '>' | '"' | '\''),
+    }
+}
+
+/// `text` with `link` on its first line; none when the link is already in it, as typed or
+/// HTML-escaped. In HTML (`html`) the link is escaped and ended by `<br>`, inside `<body>` when
+/// there is one; in plain text it is ended by a line break.
+pub(crate) fn link_first(link: &str, text: &str, html: bool) -> Option<String> {
+    let escaped = escape_html(link);
+    if has_link(text, link) || has_link(text, &escaped) {
+        return None;
+    }
+    let shown = if html { escaped } else { link.to_string() };
+    Some(match (html, text) {
+        (_, "") => shown,
+        (false, text) => format!("{shown}\n{text}"),
+        (true, text) => first_in_html(text, &format!("{shown}<br>")),
+    })
+}
+
+/// `html` with `first` inserted after its opening `<body …>` tag (in any case) when there is
+/// one, else first.
+pub(crate) fn first_in_html(html: &str, first: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let at = lower.find("<body").and_then(|b| lower[b..].find('>').map(|e| b + e + 1)).unwrap_or(0);
+    format!("{}{first}{}", &html[..at], &html[at..])
+}
+
+pub(crate) fn escape_html(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
 /// The wall date and time in `zone` (an IANA name such as Europe/Berlin) of a UTC instant in
@@ -237,6 +276,15 @@ pub(crate) fn local_time(seconds: i64, zone: &str) -> Option<chrono::NaiveDateTi
     let wall = zone.to_datetime(jiff::Timestamp::from_second(seconds).ok()?);
     let date = chrono::NaiveDate::from_ymd_opt(wall.year().into(), wall.month() as u32, wall.day() as u32)?;
     date.and_hms_opt(wall.hour() as u32, wall.minute() as u32, wall.second() as u32)
+}
+
+/// Whether the wall time in `zone` of a UTC instant comes twice, in the hour repeated when
+/// summer time ends; false for a zone the time-zone database does not know.
+pub(crate) fn wall_time_repeats(seconds: i64, zone: &str) -> bool {
+    let (Ok(zone), Ok(at)) = (jiff::tz::TimeZone::get(zone), jiff::Timestamp::from_second(seconds)) else {
+        return false;
+    };
+    zone.to_ambiguous_timestamp(zone.to_datetime(at)).is_ambiguous()
 }
 
 #[cfg(test)]
@@ -455,6 +503,36 @@ mod tests {
         assert!(has_link(&format!("<a href=\"{typed}\">join</a>"), typed));
         assert!(!has_link(&format!("{typed}?pwd=1"), typed));
         assert!(!has_link("", typed));
+    }
+
+    #[test]
+    fn a_link_ends_at_punctuation_a_closing_bracket_or_an_html_entity() {
+        let typed = "https://meet.example.com/abc-123";
+        for ending in [".", ",", ")", ").", "> more", "&nbsp;", "&#160;", ".<br>", ", or"] {
+            assert!(has_link(&format!("Join: {typed}{ending}"), typed), "{ending:?}");
+        }
+        // A longer link is still not the typed one.
+        for ending in [".html", ",x", ")x", "&amp;pwd=1", "&pwd=1", "&", "&;"] {
+            assert!(!has_link(&format!("Join: {typed}{ending}"), typed), "{ending:?}");
+        }
+    }
+
+    #[test]
+    fn a_link_goes_first_escaped_in_html_and_on_its_own_line_in_text() {
+        let link = "https://meet.example.com/j/1?pwd=made-up&from=app";
+        let escaped = "https://meet.example.com/j/1?pwd=made-up&amp;from=app";
+        assert_eq!(link_first(link, "<p>Agenda</p>", true).as_deref(), Some(format!("{escaped}<br><p>Agenda</p>").as_str()));
+        assert_eq!(link_first(link, "Agenda", false).as_deref(), Some(format!("{link}\nAgenda").as_str()));
+        assert_eq!(link_first(link, "", true).as_deref(), Some(escaped));
+        assert_eq!(link_first(link, "", false).as_deref(), Some(link));
+        // Inside the body of a whole document, in any case.
+        let page = "<HTML><BODY class=\"x\"><p>Agenda</p></BODY></HTML>";
+        assert_eq!(link_first(link, page, true), Some(format!("<HTML><BODY class=\"x\">{escaped}<br><p>Agenda</p></BODY></HTML>")));
+        // Already there, as typed or escaped: none, so a second save adds nothing.
+        for present in [format!("{escaped}<br><p>Agenda</p>"), format!("<a href=\"{escaped}\">Join</a>"), format!("{link}\nAgenda")] {
+            assert_eq!(link_first(link, &present, true), None, "{present}");
+            assert_eq!(link_first(link, &present, false), None, "{present}");
+        }
     }
 
     #[test]

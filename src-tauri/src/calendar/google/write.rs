@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use super::{endpoint, failure, video, when, NAME};
 use crate::calendar::model::{EventDraft, EventResponse, Guest, Reminder, Visibility, WriteScope};
-use crate::calendar::remote::{has_link, place_video_link, read_capped, rfc3339, rrule, send_failed, Target, MAX_PAGE_BYTES};
+use crate::calendar::remote::{has_link, link_first, place_video_link, read_capped, rfc3339, rrule, send_failed, Target, MAX_PAGE_BYTES};
 use crate::error::{Error, Result};
 
 /// What a write answers when the event changed at Google since it was read.
@@ -163,10 +163,10 @@ fn changes(draft: &EventDraft, event: &Value, description: Option<&str>) -> Valu
     let link = if video(event).as_deref() == Some(draft.video_url.as_str()) { "" } else { draft.video_url.as_str() };
     let (location, mut description) = place_video_link(link, &draft.location, description);
     let own = event["description"].as_str().unwrap_or_default();
-    if description.is_none() && !link.is_empty() && !has_link(&location, link) && !has_link(own, link) {
-        // Google descriptions may be HTML, where a newline is no line break.
-        let gap = if own.contains('<') { "<br>" } else { "\n" };
-        description = Some(if own.is_empty() { link.to_string() } else { format!("{link}{gap}{own}") });
+    if description.is_none() && !link.is_empty() && !has_link(&location, link) {
+        // Google descriptions may be HTML (they hold tags), where the link is escaped and a
+        // newline is no line break.
+        description = link_first(link, own, own.contains('<'));
     }
     let mut body = json!({
         "summary": draft.title,
@@ -677,6 +677,31 @@ mod tests {
         let (result, requests) = updated(vec![ok(&instance), ok(&instance)], &standup(), &d, WriteScope::This).await;
         result.unwrap();
         assert_eq!(body(&requests[1]).get("description"), None);
+    }
+
+    #[tokio::test]
+    async fn a_typed_link_with_an_ampersand_is_escaped_in_html_and_not_added_again() {
+        let link = "https://video.example.com/j/123?pwd=made-up&from=app";
+        let escaped = "https://video.example.com/j/123?pwd=made-up&amp;from=app";
+        let d = EventDraft { description: None, location: "Room 4".into(), video_url: link.into(), ..draft() };
+        let on = |description: &str| INSTANCE.replace("\"location\": \"\"", &format!("\"location\": \"\", \"description\": \"{description}\""));
+        // An HTML description: the link goes first, escaped, ended by a line break tag.
+        let instance = on("<p>Agenda</p>");
+        let (result, requests) = updated(vec![ok(&instance), ok(&instance)], &standup(), &d, WriteScope::This).await;
+        result.unwrap();
+        assert_eq!(body(&requests[1])["description"], format!("{escaped}<br><p>Agenda</p>"));
+        // A plain description keeps the link as typed, on its own line.
+        let instance = on("Plain notes");
+        let (result, requests) = updated(vec![ok(&instance), ok(&instance)], &standup(), &d, WriteScope::This).await;
+        result.unwrap();
+        assert_eq!(body(&requests[1])["description"], format!("{link}\nPlain notes"));
+        // Saved once, the event holds the escaped link: saving again adds nothing.
+        for saved in [format!("{escaped}<br><p>Agenda</p>"), format!("<p>Join: <a href=\\\"{escaped}\\\">{escaped}</a></p>"), format!("{link}\\nPlain notes")] {
+            let instance = on(&saved);
+            let (result, requests) = updated(vec![ok(&instance), ok(&instance)], &standup(), &d, WriteScope::This).await;
+            result.unwrap();
+            assert_eq!(body(&requests[1]).get("description"), None, "{saved}");
+        }
     }
 
     #[tokio::test]

@@ -1,0 +1,15 @@
+{
+  "valid": [
+    "kim@example.org", "kim.lee@example.org", "kim+calendar@example.co.uk", "o'neil@example.org",
+    "kim_lee-2@mail.example.org", "KIM@EXAMPLE.ORG", "1234@example.org", "kim@xn--exmple-cua.org",
+    "kim@exämple.org", "kïm@example.org", "kim{x}@example.org", "kim/x@example.org", "kim=x?y@example.org",
+    "kim@exa_mple.org", "kim@example.123"
+  ],
+  "engineOnly": ["\"kim\"@example.org", "\"kim lee\"@example.org", "kim@localhost", "kim@[127.0.0.1]", "kim@example.c"],
+  "invalid": [
+    "", "kim", "kim@", "@example.org", "kim lee@example.org", "kim@example .org", "two@@example.org",
+    "kim@example.org>", "kim[1]@example.org", ".kim@example.org", "kim.@example.org", "kim..lee@example.org",
+    "kim@example..org", "kim@.example.org", "kim@-example.org", "kim@example-.org", "kim@example.org.",
+    "kim\\lee@example.org", "kim@ex\tample.org", " kim@example.org"
+  ]
+}

@@ -111,6 +111,10 @@ pub(crate) async fn calendars(client: &reqwest::Client, base: &str, token: &str)
         if let Value::Array(list) = group["calendars"].take() {
             items.extend(list);
         }
+        // A group with more calendars than one page holds links to the rest.
+        if let Some(next) = group["calendars@odata.nextLink"].as_str() {
+            items.extend(every_item(client, base, follow(base, next)?, token, "calendars").await?);
+        }
     }
     let mut seen = HashSet::new();
     Ok(items.iter().filter_map(calendar_row).filter(|row| seen.insert(row.remote_id.clone())).collect())
@@ -356,6 +360,27 @@ mod tests {
         for request in &requests {
             assert_eq!(header(request, "authorization"), Some(format!("Bearer {TOKEN}").as_str()));
         }
+    }
+
+    #[tokio::test]
+    async fn a_groups_calendars_are_read_through_their_next_links() {
+        let only = r#"{ "value": [] }"#;
+        let groups = r#"{ "value": [{ "id": "AAMkAGgroup-other=", "name": "Other calendars",
+          "calendars": [{ "id": "AAMkAGcalendar-a=", "name": "Shared A", "canEdit": false }],
+          "calendars@odata.nextLink": "BASE/calendarGroups/AAMkAGgroup-other=/calendars?$skiptoken=made-up-group-2" }] }"#;
+        let more = r#"{ "value": [{ "id": "AAMkAGcalendar-b=", "name": "Shared B", "canEdit": false }] }"#;
+        let (base, server) = served(&[only, groups, more]).await;
+        let list = calendars(&http().unwrap(), &me(&base), TOKEN).await.unwrap();
+        let names: Vec<_> = list.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Shared A", "Shared B"]);
+        let requests = server.await.unwrap();
+        assert!(request_line(&requests[2]).starts_with("GET /v1.0/me/calendarGroups/AAMkAGgroup-other=/calendars?$skiptoken=made-up-group-2 "), "{}", requests[2]);
+        // A group's next link is followed only on Graph, as every other.
+        let elsewhere = groups.replace("BASE", "https://elsewhere.example.com/v1.0/me");
+        let (base, server) = served(&[only, &elsewhere]).await;
+        let error = calendars(&http().unwrap(), &me(&base), TOKEN).await.unwrap_err();
+        assert!(error.0.contains("another server"), "{}", error.0);
+        assert_eq!(server.await.unwrap().len(), 2);
     }
 
     #[test]

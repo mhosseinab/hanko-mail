@@ -24,6 +24,12 @@ describe("sample calendar writes", () => {
     expect(await find("")).toHaveLength(1);
   });
 
+  it("invites a guest listed twice (in any case) once", async () => {
+    await b.createEvent(draft({ title: "Twice invited", guests: [{ name: "Kim", address: "kim@example.org" }, { name: "", address: "KIM@example.org" }, { name: "Lee", address: "lee@example.org" }] }));
+    const [made] = await find("Twice invited");
+    expect((await b.getEvent(made.id)).attendees.map((a) => [a.name, a.address])).toEqual([["Kim", "kim@example.org"], ["Lee", "lee@example.org"]]);
+  });
+
   it("refuses what the engine refuses", async () => {
     await expect(b.createEvent(draft({ endUtc: start }))).rejects.toThrow("The end must be after the start.");
     await expect(b.createEvent(draft({ calendarId: 3 }))).rejects.toThrow("This calendar is read-only.");

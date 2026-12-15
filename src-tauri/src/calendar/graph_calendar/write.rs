@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use super::recurrence::{recurrence, shifted};
 use super::{endpoint, failure, is_iana, page, refused, unreadable, video, when, MAX_ERROR_BYTES, NAME};
 use crate::calendar::model::{EventDraft, EventResponse, Guest, Reminder, Repeat, Visibility, WriteScope};
-use crate::calendar::remote::{has_link, local_time, place_video_link, read_capped, send_failed, Target, MAX_PAGE_BYTES};
+use crate::calendar::remote::{escape_html, first_in_html, has_link, link_first, local_time, place_video_link, read_capped, send_failed, wall_time_repeats, Target, MAX_PAGE_BYTES};
 use crate::error::{Error, Result};
 
 /// What a write answers when the event changed in Outlook since it was read.
@@ -98,7 +98,8 @@ pub(crate) async fn update(client: &reqwest::Client, base: &str, token: &str, ta
         None => {
             let mut body = changes(draft, &instance, draft.description.as_deref());
             // An occurrence holds no pattern of its own; a single event may be made to repeat.
-            if let Some(preset) = draft.repeat.filter(|_| target.series_id.is_none()) {
+            // "Does not repeat" on a single event is no change: no recurrence is sent.
+            if let Some(preset) = draft.repeat.filter(|p| *p != Repeat::None && target.series_id.is_none()) {
                 body["recurrence"] = recurrence(preset, start_day(draft)?, zone(draft), &Value::Null);
             }
             Ok(body)
@@ -141,10 +142,17 @@ fn changes(draft: &EventDraft, event: &Value, description: Option<&str>) -> Valu
     let link = if video(event).as_deref() == Some(draft.video_url.as_str()) { "" } else { draft.video_url.as_str() };
     let (location, description) = place_video_link(link, &draft.location, description);
     let zone = zone(draft);
+    // A time in the hour repeated when summer time ends is written in UTC, so it means the
+    // instant chosen; a series keeps its zone, so it repeats at the same local time.
+    let repeats = draft.repeat.is_some_and(|p| p != Repeat::None);
+    let at = |utc: Option<i64>, date: Option<&str>| match utc {
+        Some(seconds) if !repeats && wall_time_repeats(seconds, zone) => time(utc, None, "UTC"),
+        _ => time(utc, date, zone),
+    };
     let mut body = json!({
         "subject": draft.title,
-        "start": time(draft.start_utc, draft.start_date.as_deref(), zone),
-        "end": time(draft.end_utc, draft.end_date.as_deref(), zone),
+        "start": at(draft.start_utc, draft.start_date.as_deref()),
+        "end": at(draft.end_utc, draft.end_date.as_deref()),
         "isAllDay": draft.start_utc.is_none(),
         "attendees": attendees(&draft.guests, &event["attendees"]),
     });
@@ -178,7 +186,7 @@ fn changes(draft: &EventDraft, event: &Value, description: Option<&str>) -> Valu
         // rest is kept as it is.
         (Some(""), Some(_)) => {}
         (Some(text), Some(own)) => {
-            let text = escape(text).replace("\r\n", "<br>").replace('\n', "<br>");
+            let text = escape_html(text).replace("\r\n", "<br>").replace('\n', "<br>");
             body["body"] = json!({ "contentType": "html", "content": first_in_html(own, &format!("{text}<br>")) });
         }
         (Some(text), None) => body["body"] = json!({ "contentType": "text", "content": text }),
@@ -217,23 +225,8 @@ fn with_link(link: &str, location: &str, own: &Value) -> Option<Value> {
         return None;
     }
     let html = own["contentType"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("html"));
-    let content = own["content"].as_str().unwrap_or_default();
-    let shown = if html { escape(link) } else { link.to_string() };
-    if has_link(content, link) || has_link(content, &shown) {
-        return None;
-    }
-    let content = match (html, content) {
-        (_, "") => shown,
-        (false, text) => format!("{shown}\n{text}"),
-        (true, text) => first_in_html(text, &format!("{shown}<br>")),
-    };
+    let content = link_first(link, own["content"].as_str().unwrap_or_default(), html)?;
     Some(json!({ "contentType": if html { "html" } else { "text" }, "content": content }))
-}
-
-/// `html` with `first` inserted after its opening `<body …>` tag when there is one, else first.
-fn first_in_html(html: &str, first: &str) -> String {
-    let at = html.find("<body").and_then(|b| html[b..].find('>').map(|e| b + e + 1)).unwrap_or(0);
-    format!("{}{first}{}", &html[..at], &html[at..])
 }
 
 /// The HTML body of an online (Teams) meeting; none for any other event.
@@ -241,10 +234,6 @@ fn meeting_html(event: &Value) -> Option<&str> {
     let online = event["onlineMeeting"].is_object() || event["isOnlineMeeting"] == true;
     let html = event["body"]["contentType"].as_str().is_some_and(|t| t.eq_ignore_ascii_case("html"));
     event["body"]["content"].as_str().filter(|_| online && html)
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&#39;")
 }
 
 /// The zone the times are written in: the event's IANA zone (Graph's dateTimeTimeZone takes
@@ -874,6 +863,36 @@ mod tests {
         let (result, requests) = updated(vec![ok(GYM), ok(GYM_MASTER)], &gym(), &timed, WriteScope::Series).await;
         assert!(result.unwrap_err().0.contains("all-day and timed"));
         assert_eq!(requests.len(), 2, "nothing written");
+    }
+
+    #[tokio::test]
+    async fn a_single_events_edit_sends_no_recurrence_unless_it_is_made_to_repeat() {
+        let single_event = OCCURRENCE.replace("\"type\": \"occurrence\", \"seriesMasterId\": \"AAMkAGevent-standup-master=\",", "\"type\": \"singleInstance\",");
+        // The dialog sends "does not repeat" for a single event it leaves as it is.
+        let d = EventDraft { repeat: Some(Repeat::None), title: "Stand-up again".into(), ..kept() };
+        let (result, requests) = updated(vec![ok(&single_event), ok(&single_event)], &single(), &d, WriteScope::This).await;
+        result.unwrap();
+        assert_eq!(keys(&body(&requests[1])), ["subject"]);
+        let weekly = EventDraft { repeat: Some(Repeat::Weekly), ..d };
+        let (_, requests) = updated(vec![ok(&single_event), ok(&single_event)], &single(), &weekly, WriteScope::This).await;
+        assert_eq!(body(&requests[1])["recurrence"]["pattern"]["daysOfWeek"], json!(["thursday"]));
+    }
+
+    #[tokio::test]
+    async fn a_time_in_the_repeated_autumn_hour_is_written_in_utc() {
+        // Berlin's clocks go back from 03:00 to 02:00 on 25 October 2026: 02:30 comes twice, at
+        // 00:30 and at 01:30 UTC. Written in UTC, the event keeps the instant chosen.
+        let (first, second) = (1_792_888_200, 1_792_891_800); // 2026-10-25 00:30 and 01:30 UTC
+        for (start, utc) in [(first, "2026-10-25T00:30:00"), (second, "2026-10-25T01:30:00")] {
+            let d = EventDraft { start_utc: Some(start), end_utc: Some(second + 3600), ..draft() };
+            let sent = body(&created(&d).await.1[0]);
+            assert_eq!(sent["start"], json!({ "dateTime": utc, "timeZone": "UTC" }));
+            assert_eq!(sent["end"], json!({ "dateTime": "2026-10-25T03:30:00", "timeZone": "Europe/Berlin" }), "not in the repeated hour");
+        }
+        // A series keeps its zone, so it repeats at the same local time.
+        let daily = EventDraft { start_utc: Some(second), end_utc: Some(second + 3600), repeat: Some(Repeat::Daily), ..draft() };
+        let sent = body(&created(&daily).await.1[0]);
+        assert_eq!(sent["start"], json!({ "dateTime": "2026-10-25T02:30:00", "timeZone": "Europe/Berlin" }));
     }
 
     #[tokio::test]

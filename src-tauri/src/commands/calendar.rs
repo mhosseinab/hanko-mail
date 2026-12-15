@@ -546,6 +546,24 @@ mod tests {
     }
 
     #[test]
+    fn guest_addresses_are_checked_as_the_dialog_checks_them() {
+        // The same list as src/lib/calendar/draft.test.ts. The dialog refuses a few the engine
+        // would take (a quoted name, a host with no dot); never the other way round.
+        let list: serde_json::Value = serde_json::from_str(include_str!("../../tests/fixtures/calendar/guest_addresses.json")).unwrap();
+        let (state, id) = invited(false);
+        let mut d = draft(calendar_of(&state, id));
+        let mut check = |key: &str, expected: &str| {
+            for address in list[key].as_array().unwrap() {
+                d.guests = vec![Guest { address: address.as_str().unwrap().into(), name: String::new() }];
+                assert_eq!(refused(create(&state, &d)), expected, "{key}: {address}");
+            }
+        };
+        check("valid", NOT_CONNECTED);
+        check("engineOnly", NOT_CONNECTED);
+        check("invalid", "A guest's address is not valid.");
+    }
+
+    #[test]
     fn a_video_link_must_be_https_with_no_name_before_the_host() {
         let (state, id) = invited(false);
         let mut d = draft(calendar_of(&state, id));
