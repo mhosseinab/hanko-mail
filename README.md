@@ -61,6 +61,23 @@ Ask Hanko answers questions from your whole mailbox. The model looks for the ans
   <img src="docs/assets/ask-hanko.svg" width="900" alt="A question goes from you, through masking, to your model, which uses tools on your computer until it can answer">
 </p>
 
+## Calendar, beside your mail
+
+Switch Calendar on for an account and its Google, Outlook or CalDAV calendars open next to your mail, in day, week, month and agenda views. It is off until you switch it on.
+
+<p align="center">
+  <img src="design/figma/calendar-week.png" width="720" alt="Week view with events from a work and a personal calendar side by side">
+</p>
+
+- **Make an event in one click.** Click an empty spot in the week or month and a new event opens at that time.
+- **See the day while you plan.** The new event dialog shows the day beside it, notes any overlap, and lets you drag the event to a new time.
+- **Answer without leaving the calendar.** An event shows its time, meeting link and guests. Answer Yes, Maybe or No, or reply to the organiser.
+- **Reminders on your computer.** Events are stored in the same encrypted database as your mail, and calendar data never goes to an AI model.
+
+<p align="center">
+  <img src="design/figma/calendar-new-event.png" width="720" alt="New event dialog with the day's other events beside it and an overlap note">
+</p>
+
 ## Attached files, opened in a sandbox
 
 An attached PDF is a stranger's file. Click one and HankoMail opens it itself, without trusting it: a process of its own draws each page and hands back a picture. Scripts in the file never run and its links lead nowhere. The viewer writes nothing to disk, and forgets the file when you close it.
