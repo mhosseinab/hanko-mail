@@ -8,7 +8,6 @@ import { MonthCell, MonthFrame, MonthWeek } from "../../patterns/MonthCell";
 import { Banner } from "../../ui/Banner";
 import { DateBadge } from "../../ui/DateBadge";
 import type { CalendarEvent } from "../../types";
-import { EventPopover } from "./EventPopover";
 import { UpNext } from "./UpNext";
 
 /** The computer's time zone, which the views are drawn in. */
@@ -33,7 +32,7 @@ export function MonthView({ anchor }: { anchor: Day }) {
   const status = useApp((s) => s.calendarStatus);
   const selected = useApp((s) => s.selectedEvent);
   const timeFormat = useApp((s) => s.settings.time_format);
-  const { showDay, setCalendarMode, selectEvent, retryCalendar } = useApp.getState();
+  const { showDay, setCalendarMode, selectEvent, retryCalendar, openNewEvent } = useApp.getState();
   const locale = calendarLocale();
   const zone = systemZone();
   const weeks = monthWeeks(anchor, firstDayOfWeek(locale));
@@ -73,6 +72,8 @@ export function MonthView({ anchor }: { anchor: Day }) {
     showDay(day);
     setCalendarMode("day");
   };
+  // A click on a day's empty space starts a new event that day, at the next whole hour.
+  const newOn = (day: Day) => openNewEvent({ start: { day, minutes: wallClock(Math.ceil(Date.now() / 3_600_000) * 3_600_000, zone).minutes } });
   const calendar = (e: CalendarEvent) => calendars.find((c) => c.id === e.calendarId);
   const hue = (e: CalendarEvent) => calendar(e)?.color ?? 0;
   // A chip's colour says its calendar; its name says it to assistive tech.
@@ -124,7 +125,7 @@ export function MonthView({ anchor }: { anchor: Day }) {
                       badge={<DateBadge label={outside && (day === days[0] || day.endsWith("-01")) ? short.format(utc(day)) : String(Number(day.slice(8)))} name={name} today={day === today} outside={outside}
                         focusable={day === current} onClick={() => openDay(day)} onMove={(by) => move(day, by)} onFocus={() => setFocused(day)} />}
                       lanes={lanes} chips={chips} more={more > 0 ? moreLabel(more) : undefined}
-                      moreName={`${moreLabel(more)} ${more === 1 ? "event" : "events"} on ${dayMonth.format(utc(day))}`} onMore={() => openDay(day)} onOpen={() => openDay(day)} />
+                      moreName={`${moreLabel(more)} ${more === 1 ? "event" : "events"} on ${dayMonth.format(utc(day))}`} onMore={() => openDay(day)} onOpen={() => newOn(day)} />
                   );
                 })}
               </MonthWeek>
@@ -132,7 +133,6 @@ export function MonthView({ anchor }: { anchor: Day }) {
           })}
         </MonthFrame>
       </div>
-      <EventPopover view="Month" />
     </div>
   );
 }

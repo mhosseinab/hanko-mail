@@ -87,9 +87,11 @@ export function CalendarNav() {
             </>
           ) : (
             <>
-              <Icon name="check" size={14} />
-              <Text variant="small" tone="secondary">All calendars up to date</Text>
-              {last !== null && <Text variant="small" tone="muted">{`· ${syncedAt(last)}`}</Text>}
+              <Icon name="check" size={14} tone="success" />
+              <span className="flex min-w-0 flex-col">
+                <Text variant="small" tone="secondary" truncate>All calendars up to date</Text>
+                {last !== null && <Text variant="small" tone="muted" truncate>{`Last synced ${syncedAt(last)}`}</Text>}
+              </span>
             </>
           )}
         </span>

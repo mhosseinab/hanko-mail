@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 // A labelled text input ("Field"): label small, box 40 high, padding 12/8, radius 8.
 // States: default, focused (2 px brand), error (1.5 px danger and a message), disabled.
@@ -83,15 +83,28 @@ export function Field({ label, value, onChange, error, disabled, type = "text", 
 /** A title typed in place, at the title size with no box (the event dialog's title, frame 33); a
  * 2 px brand line under it shows the focus, as a field's border does. */
 export function TitleField({ label, value, onChange, placeholder, autoFocus }: { label: string; value: string; onChange: (value: string) => void; placeholder: string; autoFocus?: boolean }) {
+  const box = useRef<HTMLTextAreaElement>(null);
+  // As tall as its lines (WebKitGTK has no field-sizing).
+  useLayoutEffect(() => {
+    const t = box.current;
+    if (!t) return;
+    t.style.height = "auto";
+    // Not yet drawn (its window opens after this): one row until it is.
+    if (t.scrollHeight > 0) t.style.height = `${t.scrollHeight}px`;
+  }, [value]);
   return (
     <span className="flex w-full border-b-2 border-transparent focus-within:border-brand">
-      <input
+      {/* One line of text that wraps (frame 33): Enter adds no line break, and the box grows with it. */}
+      <textarea
+        ref={box}
         aria-label={label}
         value={value}
+        rows={1}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        onChange={(e) => onChange(e.target.value)}
-        className="w-full min-w-0 bg-transparent text-title text-primary outline-none placeholder:text-muted"
+        onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={(e) => e.key === "Enter" && !e.ctrlKey && !e.metaKey && e.preventDefault()}
+        className="w-full min-w-0 resize-none bg-transparent text-title text-primary outline-none overflow-hidden placeholder:text-muted"
       />
     </span>
   );

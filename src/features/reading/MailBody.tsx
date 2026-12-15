@@ -13,7 +13,8 @@ import { Text } from "../../ui/Text";
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-export function MailBody({ html, plain, images }: { html: string | null; plain: string; images: boolean }) {
+/** `shortLinks` (an event's description): a long link is cut to one line; hovering shows its address. */
+export function MailBody({ html, plain, images, shortLinks }: { html: string | null; plain: string; images: boolean; shortLinks?: boolean }) {
   if (!html) {
     return (
       <div className="flex w-full select-text flex-col gap-3">
@@ -25,10 +26,10 @@ export function MailBody({ html, plain, images }: { html: string | null; plain: 
       </div>
     );
   }
-  return <MailFrame html={html} images={images} />;
+  return <MailFrame html={html} images={images} shortLinks={shortLinks} />;
 }
 
-function MailFrame({ html, images }: { html: string; images: boolean }) {
+function MailFrame({ html, images, shortLinks }: { html: string; images: boolean; shortLinks?: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const openLink = useApp((s) => s.openLink);
   const systemFont = useApp((s) => s.systemFont);
@@ -120,12 +121,13 @@ function MailFrame({ html, images }: { html: string; images: boolean }) {
   .hidden-image .what { font-size: 12px; }
   .hidden-image:has(.alt) .what { font-size: 14px; line-height: 20px; font-weight: 500; color: ${token("--color-sheet-secondary")}; }
   a { color: ${token(ink.link)}; }
+  ${shortLinks ? "a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }" : ""}
   blockquote { margin: 0 0 0 8px; padding-left: 10px; border-left: 3px solid ${token(ink.line)}; }
   /* Text the mail's own style sheet hid, such as a preheader (the engine marks it). */
   .hanko-hidden { display: none !important; }
 </style></head><body><div class="sheet">${framed}</div></body></html>`;
       // theme: the tokens read above change with it.
-  }, [framed, images, font, systemFont, textSize, authored, theme, narrow]);
+  }, [framed, images, font, systemFont, textSize, authored, theme, narrow, shortLinks]);
 
   function onLoad() {
     try {

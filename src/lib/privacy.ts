@@ -1,6 +1,7 @@
 import { getDomain, getDomainWithoutSuffix, getPublicSuffix } from "tldts";
 import { domainOf } from "./brands";
 import { impersonated, skeleton } from "./impersonated";
+import { unwrapped } from "./safelinks";
 
 /**
  * Checks that protect the reader. Everything here runs on this computer on the
@@ -289,12 +290,13 @@ export function cleanMail(html: string, blockTrackers = true): Cleaned {
     link.setAttribute("title", target.toString());
     const text = (link.textContent ?? "").trim();
     const shown = /^(https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/?#]\S*)?$/i.exec(text)?.[2];
-    if (shown && registrable(shown) !== registrable(target.hostname) && !mismatches.some((m) => m.shown === shown)) {
-      mismatches.push({ shown: shown.toLowerCase(), goes: target.hostname });
+    const goes = unwrapped(target).hostname;
+    if (shown && registrable(shown) !== registrable(goes) && !mismatches.some((m) => m.shown === shown)) {
+      mismatches.push({ shown: shown.toLowerCase(), goes });
       mark(link);
     }
-    if (lookAlike(target.hostname)) {
-      const name = readableHost(target.hostname);
+    if (lookAlike(goes)) {
+      const name = readableHost(goes);
       if (!lookAlikes.includes(name)) lookAlikes.push(name);
       mark(link);
     }

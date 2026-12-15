@@ -5,6 +5,7 @@ import { CalendarEmpty } from "./CalendarEmpty";
 import { CalendarNotices } from "./CalendarNotices";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { DayView } from "./DayView";
+import { EventPreview } from "./EventPreview";
 import { EventDialog } from "./EventDialog";
 import { MonthView } from "./MonthView";
 import { WeekView } from "./WeekView";
@@ -41,6 +42,7 @@ export function CalendarView() {
         {mode === "day" && <DayView anchor={anchor} />}
         {mode === "agenda" && <AgendaView anchor={anchor} />}
       </div>
+      <EventPreview />
       <EventDialog />
     </div>
   );

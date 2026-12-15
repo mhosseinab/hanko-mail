@@ -1,4 +1,4 @@
-// S10: the dialog for a new or changed event (frames 33 and 33b), and the details panel's popover
+// S10: the dialog for a new or changed event (frames 33 and 33b), and the event details
 // staying in order while the app re-renders (R-27). Runs in two time zones (tz-berlin, tz-la); the
 // sample "now" is Thursday 10 December 2026.
 import { test, expect, type Page } from "@playwright/test";
@@ -22,7 +22,7 @@ const rerender = (page: Page) => page.evaluate(() => {
   store.setState({ selected: [...store.getState().selected] });
 });
 
-test("calendar dialog: in Week view, a re-render with More open keeps the menu on top: Escape closes only the menu, and Copy link still copies", async ({ page }) => {
+test("calendar dialog: in Week view, a re-render keeps the details open, and Copy link still copies", async ({ page }) => {
   await open(page, "calendar-week");
   await page.evaluate(() => {
     const w = window as unknown as Win;
@@ -30,18 +30,10 @@ test("calendar dialog: in Week view, a re-render with More open keeps the menu o
   });
   await page.getByRole("region", { name: "Week view" }).getByRole("button", { name: "Design review, 14:00 – 15:00, Work", exact: true }).click();
   const details = page.getByRole("dialog", { name: "Event details" });
-  const menu = page.getByRole("menu", { name: "More" });
-  await details.getByRole("button", { name: "More" }).click();
-  await expect(menu).toBeVisible();
-  await rerender(page);
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
   await expect(details).toBeVisible();
-
-  await details.getByRole("button", { name: "More" }).click();
-  await expect(menu).toBeVisible();
   await rerender(page);
-  await page.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect(details).toBeVisible();
+  await details.getByRole("button", { name: "Copy link" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).copied)).toBe("https://meet.example.com/design-review");
   await expect(page.getByText("Copied", { exact: true })).toBeVisible();
 });
@@ -73,7 +65,7 @@ test("calendar dialog: New event opens frame 33 on the title, at the next whole 
   await expect(dialog(page).getByText("Ends · 1 hour", { exact: true })).toBeVisible();
   await expect(dialog(page).getByRole("group", { name: "Calendar" }).getByRole("button", { name: "Personal · Gmail" })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog(page).getByRole("group", { name: "Calendar" }).getByRole("button")).toHaveText(["Personal · Gmail", "Family · Gmail", "Work · Microsoft"]);
-  await expect(dialog(page).getByRole("button", { name: "Task" })).toBeDisabled();
+  await expect(dialog(page).getByRole("button", { name: "Task" })).toHaveCount(0);
   // The zone row is there only when asked for: the event is in this computer's zone.
   await expect(dialog(page).getByRole("button", { name: "Time zone", exact: true })).toHaveCount(0);
   await dialog(page).getByRole("button", { name: "Change time zone" }).click();
@@ -178,51 +170,20 @@ test("calendar dialog: Edit of a repeating event asks This event or All events, 
 
 
 const details = (page: Page) => page.getByRole("dialog", { name: "Event details" });
-/** Opens More in the details and chooses `item`. */
-async function more(page: Page, item: string) {
-  await details(page).getByRole("button", { name: "More" }).click();
-  await page.getByRole("menu", { name: "More" }).getByRole("menuitem", { name: item }).click();
-}
-
-test("calendar dialog: the details header is Edit, More, Close; More holds Delete, and Copy link only with a call link", async ({ page }) => {
-  await open(page, "calendar-week");
-  await select(page, "Design review");
-  await expect(details(page).getByRole("heading", { name: "Design review" })).toBeVisible();
-  const header = details(page).getByRole("button", { name: /^(Edit event|More|Close details|Delete event)$/ });
-  await expect(header).toHaveCount(3);
-  expect(await header.evaluateAll((b) => b.map((x) => x.getAttribute("aria-label")))).toEqual(["Edit event", "More", "Close details"]);
-  await details(page).getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("menu", { name: "More" }).getByRole("menuitem")).toHaveText(["Copy link", "Delete event"]);
-  await page.keyboard.press("Escape");
-  await select(page, "Gym");
-  await expect(details(page).getByRole("heading", { name: "Gym" })).toBeVisible();
-  await details(page).getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("menu", { name: "More" }).getByRole("menuitem")).toHaveText(["Delete event"]);
-});
-
-test("calendar dialog: Delete in More asks which events of a series, and All events removes them", async ({ page }) => {
-  await open(page, "calendar-week");
-  await select(page, "Standup");
-  await more(page, "Delete event");
-  await page.getByRole("dialog", { name: "Delete repeating event" }).getByRole("button", { name: "All events" }).click();
-  await expect(week(page).getByRole("button", { name: /^Standup,/ })).toHaveCount(0);
-  await expect(details(page)).toHaveCount(0);
-  await expect(page.getByText("Event deleted", { exact: true })).toBeVisible();
-});
 
 test("calendar dialog: Delete of a single event asks first; Escape closes only the question, and Cancel keeps it", async ({ page }) => {
   await open(page, "calendar-week");
   await select(page, "Gym");
-  await more(page, "Delete event");
+  await details(page).getByRole("button", { name: "Delete event" }).click();
   const ask = page.getByRole("dialog", { name: "Delete event" });
   await expect(ask).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(ask).toHaveCount(0);
   await expect(details(page).getByRole("heading", { name: "Gym" })).toBeVisible();
-  await more(page, "Delete event");
+  await details(page).getByRole("button", { name: "Delete event" }).click();
   await ask.getByRole("button", { name: "Cancel" }).click();
   await expect(details(page).getByRole("heading", { name: "Gym" })).toBeVisible();
-  await more(page, "Delete event");
+  await details(page).getByRole("button", { name: "Delete event" }).click();
   await ask.getByRole("button", { name: "Delete" }).click();
   await expect(week(page).getByRole("button", { name: /^Gym,/ })).toHaveCount(0);
 });

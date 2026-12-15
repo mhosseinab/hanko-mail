@@ -28,15 +28,19 @@ interface ButtonProps {
   /** A fixed width in px, content centred (the header's Ask Hanko is 124 wide). */
   width?: number;
   type?: "button" | "submit";
+  /** An accessible name that says more than the label ("Edit event" for "Edit"); starts with the label. */
+  label?: string;
+  /** A choice that is on (aria-pressed). */
+  pressed?: boolean;
   onClick?: () => void;
   children: ReactNode;
 }
 
-export function Button({ variant = "neutral", size = 36, iconStart, iconEnd, disabled, wide, width, type = "button", onClick, children }: ButtonProps) {
+export function Button({ variant = "neutral", size = 36, iconStart, iconEnd, disabled, wide, width, type = "button", label, pressed, onClick, children }: ButtonProps) {
   const [look, tone] = variants[variant];
   const cls = ["inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-3 px-3.5 text-label", heights[size], look, FOCUS, wide ? "w-full" : "", disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"];
   return (
-    <button type={type} disabled={disabled} onClick={disabled ? undefined : onClick} className={cls.filter(Boolean).join(" ")} style={width ? { width } : undefined}>
+    <button type={type} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={disabled ? undefined : onClick} className={cls.filter(Boolean).join(" ")} style={width ? { width } : undefined}>
       {iconStart && <Icon name={iconStart} size={16} tone={tone} />}
       {children}
       {iconEnd && <Icon name={iconEnd} size={16} tone={tone} />}

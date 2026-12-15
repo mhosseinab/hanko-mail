@@ -83,6 +83,7 @@ test("calendar a11y: on edit, the one calendar chip says events cannot move to a
   const chip = page.getByRole("dialog", { name: "Edit event" }).getByRole("group", { name: "Calendar" }).getByRole("button");
   await expect(chip).toHaveAccessibleDescription("Events cannot move to another calendar.");
   await page.getByRole("dialog", { name: "Edit event" }).getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("Escape");
   await nav(page).getByRole("button", { name: "New event" }).click();
   await expect(page.getByRole("dialog", { name: "New event" }).getByRole("group", { name: "Calendar" }).getByRole("button").first()).toHaveAccessibleDescription("");
 });

@@ -13,11 +13,13 @@ interface TimeFieldProps {
   onTime?: (typed: string) => boolean;
   /** YYYY-MM-DD. */
   date: string;
+  /** The date as people read it ("Wed, 16 Dec 2026"), shown over the date field. */
+  dateText: string;
   onDate: (day: string) => void;
   invalid?: boolean;
 }
 
-export function TimeField({ label, caption, time, onTime, date, onDate, invalid }: TimeFieldProps) {
+export function TimeField({ label, caption, time, onTime, date, dateText, onDate, invalid }: TimeFieldProps) {
   const id = useId();
   const [typed, setTyped] = useState(time ?? "");
   const [wrong, setWrong] = useState(false);
@@ -41,13 +43,18 @@ export function TimeField({ label, caption, time, onTime, date, onDate, invalid 
           className="w-full min-w-0 bg-transparent text-title text-primary tabular-nums outline-none"
         />
       )}
-      <input
-        type="date"
-        aria-label={`${label} date`}
-        value={date}
-        onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && onDate(e.target.value)}
-        className="w-full min-w-0 bg-transparent text-small text-secondary outline-none"
-      />
+      {/* The date written out; the date field lies unseen over it and opens its picker on a click. */}
+      <span className="relative flex">
+        <span aria-hidden="true" className="text-small text-secondary">{dateText}</span>
+        <input
+          type="date"
+          aria-label={`${label} date`}
+          value={date}
+          onClick={(e) => e.currentTarget.showPicker?.()}
+          onChange={(e) => /^\d{4}-\d{2}-\d{2}$/.test(e.target.value) && onDate(e.target.value)}
+          className="absolute inset-0 w-full cursor-pointer opacity-0"
+        />
+      </span>
     </div>
   );
 }

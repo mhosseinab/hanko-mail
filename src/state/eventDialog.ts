@@ -1,9 +1,9 @@
 // The event dialog (frames 33 and 33b): a new event, or a change to the selected one, and deleting
 // that one. The form's maths and checks are in src/lib/calendar/draft; the writes go to CalendarApi.
 import { backend, errorText } from "../backend";
-import { wallClock } from "../lib/calendar/dates";
+import { rangeWindow, wallClock, type Day } from "../lib/calendar/dates";
 import { blankForm, draftProblem, formOf, toDraft, type EventForm, type Slot } from "../lib/calendar/draft";
-import type { WriteScope } from "../types";
+import type { CalendarEvent, WriteScope } from "../types";
 import type { Slice } from "./types";
 
 /** A new event lasts an hour unless dragged longer. */
@@ -24,6 +24,8 @@ export interface EventDialogSlice {
   saveEvent: (form: EventForm, scope: WriteScope) => Promise<string | null>;
   /** Deletes the selected event, or its whole series. */
   deleteEvent: (scope: WriteScope) => Promise<void>;
+  /** The events of one day on a clock in `zone`, for the dialog's day panel; none when they cannot be listed. */
+  listDayEvents: (day: Day, zone: string) => Promise<CalendarEvent[]>;
 }
 
 export const createEventDialog: Slice<EventDialogSlice> = (set, get) => {
@@ -80,6 +82,12 @@ export const createEventDialog: Slice<EventDialogSlice> = (set, get) => {
       get().selectEvent(null);
       get().showToast("Event deleted");
       refresh();
+    },
+
+    listDayEvents: async (day, zone) => {
+      const { fromUtc, toUtc } = rangeWindow([day], zone);
+      const shown = new Set(get().calendars.filter((c) => c.shown).map((c) => c.id));
+      return backend.listEvents(fromUtc, toUtc).then((all) => all.filter((e) => shown.has(e.calendarId)), () => []);
     },
   };
 };

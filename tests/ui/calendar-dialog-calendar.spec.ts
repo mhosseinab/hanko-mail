@@ -27,6 +27,7 @@ test("calendar dialog: Edit offers only the event's own calendar, New offers eve
   await expect(chips.first()).toHaveAttribute("aria-pressed", "true");
   await edit.getByRole("button", { name: "Close" }).click();
   await expect(edit).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("navigation", { name: "Calendars" }).getByRole("button", { name: "New event" }).click();
   const created = page.getByRole("dialog", { name: "New event" });

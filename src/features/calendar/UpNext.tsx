@@ -12,6 +12,7 @@ const systemZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export function UpNext() {
   const events = useApp((s) => s.upNext);
   const failed = useApp((s) => s.upNextFailed);
+  const selected = useApp((s) => s.selectedEvent);
   const calendars = useApp((s) => s.calendars);
   const timeFormat = useApp((s) => s.settings.time_format);
   // Listed again when a calendar is shown or hidden. Opening the calendar, or a new list of
@@ -45,7 +46,8 @@ export function UpNext() {
             const label = day === today ? "Today" : day === addDays(today, 1) ? "Tomorrow" : dayName.format(start);
             const calendar = calendars.find((c) => c.id === e.calendarId);
             const where = e.videoUrl ? " · Video call" : e.location ? ` · ${e.location}` : "";
-            return <UpNextCard key={e.id} day={label} calendar={calendar?.name ?? ""} hue={calendar?.color ?? 0} title={e.title} when={eventTimes(start, end, locale, zone, hour12) + where} place={e.videoUrl ? "video" : e.location ? "location" : undefined} />;
+            return <UpNextCard key={e.id} day={label} calendar={calendar?.name ?? ""} hue={calendar?.color ?? 0} title={e.title} when={eventTimes(start, end, locale, zone, hour12) + where} place={e.videoUrl ? "video" : e.location ? "location" : undefined}
+              open={selected === e.id} onOpen={() => useApp.getState().selectEvent(e.id)} />;
           })}
         </ul>
       )}

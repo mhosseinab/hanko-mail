@@ -108,9 +108,19 @@ test("calendar month: the busy Friday shows +2 more, which opens the day", async
   await expect(title(page)).toHaveText("Friday, 11 December 2026");
 });
 
-test("calendar month: a click on a day opens it in day view", async ({ page }) => {
+test("calendar month: a click on a day's empty space opens New event on that day", async ({ page }) => {
   await openMonth(page);
   await cell(page, "Wednesday, 16 December 2026").click({ position: { x: 100, y: 100 } });
+  const dialog = page.getByRole("dialog", { name: "New event" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Starts date")).toHaveValue("2026-12-16");
+  await expect(dialog.getByRole("textbox", { name: "Starts time" })).toHaveValue("11:00");
+  await expect(page.getByRole("grid", { name: "December 2026" })).toBeVisible();
+});
+
+test("calendar month: a click on a day's number opens it in day view", async ({ page }) => {
+  await openMonth(page);
+  await cell(page, "Wednesday, 16 December 2026").getByRole("button", { name: "Wednesday, 16 December 2026" }).click();
   await expect(page.getByRole("region", { name: "Day view" })).toBeVisible();
   await expect(title(page)).toHaveText("Wednesday, 16 December 2026");
 });

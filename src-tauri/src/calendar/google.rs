@@ -73,7 +73,13 @@ async fn failure(response: reqwest::Response) -> Error {
         StatusCode::UNAUTHORIZED => reconnect(NAME),
         StatusCode::FORBIDDEN => {
             let body = read_capped(response, MAX_ERROR_BYTES).await.unwrap_or_default();
-            if lacks_scope(&body) { reconnect(NAME) } else { refused(status) }
+            if lacks_scope(&body) {
+                reconnect(NAME)
+            } else if has_reason(&body, &["accessNotConfigured", "SERVICE_DISABLED"]) {
+                Error(format!("{NAME} refused the request: the Google Calendar API is off in the Google Cloud project this app signs in with. Turn it on there."))
+            } else {
+                refused(status)
+            }
         }
         _ => refused(status),
     }
@@ -86,13 +92,18 @@ fn refused(status: StatusCode) -> Error {
 
 /// A 403 for a grant without the calendar scope, as against one for a rate limit.
 fn lacks_scope(body: &[u8]) -> bool {
+    has_reason(body, &["insufficientPermissions", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"])
+}
+
+/// Whether the error reply names one of `wanted` as a reason.
+fn has_reason(body: &[u8], wanted: &[&str]) -> bool {
     let detail: Value = serde_json::from_slice(body).unwrap_or_default();
     let error = &detail["error"];
     let reasons = ["errors", "details"]
         .iter()
         .flat_map(|key| error[key].as_array().into_iter().flatten())
         .filter_map(|e| e["reason"].as_str());
-    reasons.into_iter().any(|r| r == "insufficientPermissions" || r == "ACCESS_TOKEN_SCOPE_INSUFFICIENT")
+    reasons.into_iter().any(|r| wanted.contains(&r))
 }
 
 /// The account's calendars, with each one's default popup reminder in minutes. Subscribed
@@ -456,6 +467,16 @@ mod tests {
         let (base, _server) = serve(vec![status("403 Forbidden", insufficient)]).await;
         let error = calendars(&http().unwrap(), &api(&base), TOKEN).await.err().unwrap();
         assert!(is_reconnect(&error), "{}", error.0);
+    }
+
+    #[tokio::test]
+    async fn a_calendar_api_switched_off_says_so() {
+        let disabled = r#"{ "error": { "code": 403, "message": "Google Calendar API has not been used in project 123 before or it is disabled.", "errors": [{ "reason": "accessNotConfigured" }], "status": "PERMISSION_DENIED", "details": [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": "SERVICE_DISABLED" }] } }"#;
+        let (base, _server) = serve(vec![status("403 Forbidden", disabled)]).await;
+        let error = fetch(&base, "primary", None, None).await.err().unwrap();
+        assert!(!is_reconnect(&error), "{}", error.0);
+        assert!(error.0.contains("Google Calendar API is off"), "{}", error.0);
+        assert!(!error.0.contains("123"), "{}", error.0);
     }
 
     #[tokio::test]

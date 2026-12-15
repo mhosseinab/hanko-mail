@@ -16,6 +16,11 @@ interface PopoverProps {
   role?: "dialog" | "menu" | "listbox";
   /** Drawn where it stands instead of floating (the design's frames of a popover on its own). */
   inline?: boolean;
+  /** Centred over the dimmed window instead of beside the anchor (the event preview), its height
+   * capped by the window; the anchor still counts as inside and gets the focus back. */
+  centred?: boolean;
+  /** No padding of its own: what it holds sets its own (the event summary, frame 36a). */
+  flush?: boolean;
   children: ReactNode;
 }
 
@@ -23,7 +28,7 @@ interface PopoverProps {
  * opened from a popover closes alone, and a click in it is not outside the popover beneath. */
 const layers: HTMLElement[] = [];
 
-export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", inline, children }: PopoverProps) {
+export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", inline, centred, flush, children }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null);
   // Who had the focus before it opened, read while rendering: a field inside that takes the focus
   // on mount (autoFocus) does so before any effect runs.
@@ -39,12 +44,13 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
   useLayoutEffect(() => {
     const a = anchor.current;
     const p = panel.current;
-    if (!open || inline || !a || !p) return;
+    if (!open || inline || centred || !a || !p) return;
     return autoUpdate(a, p, () =>
       void computePosition(a, p, { placement, strategy: "fixed", middleware: [
         offset(4),
         flip(),
-        shift({ padding: 8 }),
+        // Slid sideways too: beside an anchor as wide as the window, it stays in the window.
+        shift({ padding: 8, crossAxis: true }),
         // Never taller than the window has room for; a long list scrolls inside it.
         size({ padding: 8, apply: ({ availableHeight }) => {
           const max = Math.max(160, availableHeight);
@@ -56,7 +62,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
         Object.assign(p.style, { left: `${x}px`, top: `${y}px` });
       }),
     );
-  }, [open, anchor, placement, inline]);
+  }, [open, anchor, placement, inline, centred]);
 
   useEffect(() => {
     if (!open) return;
@@ -115,12 +121,17 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       ref={panel}
       role={role}
       aria-label={label}
-      className={`${inline ? "relative" : "fixed z-50 max-w-[calc(100vw-16px)] [transform:translateZ(0)]"} flex flex-col gap-1 rounded-4 border border-border bg-surface p-2 shadow-overlay`}
-      style={inline ? { width } : { width, left: 0, top: 0 }}
+      className={centred
+        ? "fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-48px)] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-4 border border-border bg-surface shadow-overlay"
+        : `${inline ? "relative" : "fixed z-50 max-w-[calc(100vw-16px)] [transform:translateZ(0)]"} flex flex-col ${flush ? "" : "gap-1 p-2"} rounded-4 border border-border bg-surface shadow-overlay`}
+      style={inline || centred ? { width } : { width, left: 0, top: 0 }}
     >
       {children}
     </div>
   );
   // Inside a modal window the rest of the page is inert and drawn below it, so it opens there.
-  return inline ? box : createPortal(box, anchor.current?.closest("dialog") ?? document.body);
+  if (inline) return box;
+  // The dimmed window under a centred one: a click on it is a click outside.
+  const shown = centred ? <><div aria-hidden="true" className="fixed inset-0 z-50 bg-scrim" />{box}</> : box;
+  return createPortal(shown, anchor.current?.closest("dialog") ?? document.body);
 }

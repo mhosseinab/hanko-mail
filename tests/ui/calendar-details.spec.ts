@@ -1,4 +1,4 @@
-// S9: the event details (frame 35's right panel in Day view, a popover in Week and Month) and
+// S9: the event details (frame 36's card, centred over every view) and
 // "Going?". Runs in two time zones (tz-berlin, tz-la); the sample "now" is Thursday 10 December
 // 2026, and Monday 7's "Design review" is frame 35's selected event.
 import { test, expect, type Page } from "@playwright/test";
@@ -11,6 +11,8 @@ type Win = { hankomail: { store: Store; backend: Backend }; opened?: string; pwn
 test.use({ locale: "en-GB" });
 
 const panel = (page: Page) => page.getByRole("region", { name: "Event details" });
+/** The guests, the description and related mail are in the full details (frame 36b). */
+const full = (page: Page) => panel(page).getByRole("button", { name: "Open full details" }).click();
 const monday = (page: Page) => page.getByRole("group", { name: "Monday, 7 December 2026", exact: true });
 const review = (page: Page) => monday(page).getByRole("button", { name: "Design review, 14:00 – 15:00, Work", exact: true });
 
@@ -55,35 +57,9 @@ test("calendar details: Close puts the focus back on the event", async ({ page }
   await expect(review(page)).toBeFocused();
 });
 
-test("calendar details: the panel shows frame 35's parts beside the day", async ({ page }) => {
-  await open(page, "calendar-details");
-  const p = panel(page);
-  await expect(p.getByText("Work · Microsoft", { exact: true })).toBeVisible();
-  await expect(p.getByText("Monday 7 December · 14:00 – 15:00", { exact: true })).toBeVisible();
-  await expect(p.getByText("Repeats", { exact: true })).toBeVisible();
-  await expect(p.getByText("meet.example.com", { exact: true })).toBeVisible();
-  const guests = p.getByRole("region", { name: "Guests" });
-  await expect(guests.getByRole("heading")).toHaveText("GUESTS · 3 yes, 1 awaiting");
-  await expect(guests.getByRole("listitem")).toHaveText(["NPNina Park, organiser", "TGTheo Grant", "AMAlex Morgan (you)", "SOSam Okafor · awaiting"]);
-  await expect(p.getByRole("group", { name: "Going?" }).getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "true");
-  await expect(p.getByText("10 minutes before", { exact: true })).toBeVisible();
-  // A plain-text description keeps its lines.
-  const notes = p.getByRole("region", { name: "Description" });
-  await expect(notes.getByText("Agenda:")).toBeVisible();
-  expect(await notes.getByText("Agenda:").evaluate((el) => (el as HTMLElement).innerText)).toContain("Agenda:\n1. Calendar panel\n2. Settings polish");
-  await expect(notes.getByText("Bring your open questions.")).toBeVisible();
-  // Panel 360 wide, to the right of the grid.
-  const box = (await p.boundingBox())!;
-  const grid = (await monday(page).boundingBox())!;
-  expect(Math.round(box.width)).toBe(360);
-  expect(box.x).toBeGreaterThan(grid.x + grid.width);
-  // The call opens through the app's link check (openLink), not inside the app.
-  await p.getByRole("button", { name: "Join video call" }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as Win).opened)).toBe("https://meet.example.com/design-review");
-});
-
 test("calendar details: related mail opens the organizer's message about the event", async ({ page }) => {
   await open(page, "calendar-details");
+  await full(page);
   const related = panel(page).getByRole("region", { name: "Related mail" });
   await related.getByRole("button", { name: /^Design review moved to 14:00/ }).click();
   await expect(page.getByRole("region", { name: "Reading" }).getByRole("heading", { name: "Design review moved to 14:00" })).toBeVisible();
@@ -101,14 +77,15 @@ test("calendar details: an event without mail from its organizer has no related 
 
 test("calendar details: answering No updates the guest count and the pressed choice", async ({ page }) => {
   await open(page, "calendar-details");
+  await full(page);
   const going = panel(page).getByRole("group", { name: "Going?" });
   await going.getByRole("button", { name: "No" }).click();
   await expect(going.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
   await expect(going.getByRole("button", { name: "Yes" })).toHaveAttribute("aria-pressed", "false");
-  await expect(panel(page).getByRole("region", { name: "Guests" }).getByRole("heading")).toHaveText("GUESTS · 2 yes, 1 no, 1 awaiting");
-  await expect(panel(page).getByText("Alex Morgan (you) · not going")).toBeVisible();
+  await expect(panel(page).getByRole("region", { name: "Guests" }).getByText("1 going · 1 not going · 1 no answer")).toBeVisible();
+  await expect(panel(page).getByText("Alex Morgan (you)").locator("xpath=following-sibling::*[1]")).toHaveText("Not going");
   await going.getByRole("button", { name: "Maybe" }).click();
-  await expect(panel(page).getByRole("region", { name: "Guests" }).getByRole("heading")).toHaveText("GUESTS · 2 yes, 1 maybe, 1 awaiting");
+  await expect(panel(page).getByRole("region", { name: "Guests" }).getByText("1 going · 1 maybe · 1 no answer")).toBeVisible();
 });
 
 test("calendar details: a read-only calendar has no Edit and no Going?", async ({ page }) => {
@@ -116,7 +93,7 @@ test("calendar details: a read-only calendar has no Edit and no Going?", async (
   await page.getByRole("region", { name: "Week view" }).getByRole("button", { name: /^Lantern Day/ }).click();
   const details = page.getByRole("dialog", { name: "Event details" });
   await expect(details.getByRole("heading", { name: "Lantern Day" })).toBeVisible();
-  await expect(details.getByText("Tuesday 8 December · All day", { exact: true })).toBeVisible();
+  await expect(details.getByText("Tue, 8 Dec 2026 · All day", { exact: true })).toBeVisible();
   await expect(details.getByRole("button", { name: "Edit event" })).toHaveCount(0);
   await expect(details.getByRole("group", { name: "Going?" })).toHaveCount(0);
   // A calendar that can be written has Edit.
@@ -147,14 +124,14 @@ test("calendar details: in Week view the details are a popover beside the event;
   await expect(block).toBeFocused();
 });
 
-test("calendar details: in Month view a chip opens the popover, and a click outside closes it", async ({ page }) => {
+test("calendar details: in Month view a chip opens the preview, and a click outside closes it", async ({ page }) => {
   await open(page, "calendar-month");
   const chip = page.getByRole("gridcell", { name: "Thursday, 10 December 2026", exact: true }).getByRole("button", { name: /^Roadmap review/ });
   await chip.click();
   const details = page.getByRole("dialog", { name: "Event details" });
   await expect(details.getByRole("heading", { name: "Roadmap review" })).toBeVisible();
   await expect(details.getByText("Work · Microsoft", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Today" }).click();
+  await page.mouse.click(20, 20);
   await expect(details).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selectedEvent)).toBeNull();
 });
@@ -177,6 +154,7 @@ test("calendar details: a hostile description runs no script, loads no remote im
     });
   });
   await select(page, "Lunch with Priya");
+  await full(page);
   const frame = page.frameLocator("iframe[title=Message]");
   await expect(frame.getByText("Quarterly notes")).toBeVisible();
   await expect(frame.getByText("Image hidden").first()).toBeVisible();
@@ -217,6 +195,7 @@ test("calendar details: a description link that shows one address and leads to a
   await open(page, "calendar-day");
   await serve(page, { descriptionIsHtml: true, description: '<p>Join here: <a href="https://evil.example/login">https://teams.microsoft.com/l/meetup-join/abc</a></p>' });
   await select(page, "Lunch with Priya");
+  await full(page);
   await expect(panel(page).getByText(/leads to evil\.example/)).toBeVisible();
 });
 
@@ -226,7 +205,7 @@ test("calendar details: a call link with a name before an @ is not offered", asy
   await select(page, "Lunch with Priya");
   await expect(panel(page).getByRole("heading", { name: "Lunch with Priya" })).toBeVisible();
   await expect(panel(page).getByRole("button", { name: "Join video call" })).toHaveCount(0);
-  await panel(page).getByRole("button", { name: "More" }).click(); await expect(page.getByRole("menu", { name: "More" }).getByRole("menuitem", { name: "Copy link" })).toHaveCount(0); await page.keyboard.press("Escape"); await expect(page.getByRole("menu", { name: "More" })).toHaveCount(0);
+  await expect(panel(page).getByRole("button", { name: "Copy link" })).toHaveCount(0);
   await expect(panel(page).getByText(/evil\.example/)).toHaveCount(0);
 });
 
@@ -239,43 +218,13 @@ test("calendar details: a call link shows its host only, and a look-alike host i
   await expect(panel(page).getByText(/look-alike letters/)).toBeVisible();
 });
 
-test("calendar details: in Week view, More then Copy link copies the call link", async ({ page }) => {
-  await open(page, "calendar-week");
-  await page.evaluate(() => {
-    const w = window as unknown as Win & { copied?: string };
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: async (t: string) => void (w.copied = t) }, configurable: true });
-  });
-  await page.getByRole("region", { name: "Week view" }).getByRole("button", { name: "Design review, 14:00 – 15:00, Work", exact: true }).click();
-  const details = page.getByRole("dialog", { name: "Event details" });
-  await details.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Copy link" }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { copied?: string }).copied)).toBe("https://meet.example.com/design-review");
-  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
-});
-
-test("calendar details: in Week view, Escape closes the More menu first, then the details", async ({ page }) => {
+test("calendar details: in Week view, Escape closes the details and the focus goes back to the event", async ({ page }) => {
   await open(page, "calendar-week");
   const block = page.getByRole("region", { name: "Week view" }).getByRole("button", { name: "Design review, 14:00 – 15:00, Work", exact: true });
   await block.click();
   const details = page.getByRole("dialog", { name: "Event details" });
-  await details.getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("menu", { name: "More" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu", { name: "More" })).toHaveCount(0);
   await expect(details).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(details).toHaveCount(0);
   await expect(block).toBeFocused();
-});
-
-test("calendar details: in Day view, Escape closes the More menu and leaves the panel open", async ({ page }) => {
-  await open(page, "calendar-day");
-  await review(page).click();
-  await panel(page).getByRole("button", { name: "More" }).click();
-  await expect(page.getByRole("menu", { name: "More" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu", { name: "More" })).toHaveCount(0);
-  await expect(panel(page).getByRole("heading", { name: "Design review" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(panel(page)).toHaveCount(0);
 });

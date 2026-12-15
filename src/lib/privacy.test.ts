@@ -200,3 +200,23 @@ describe("cleanMail spacers", () => {
     expect(html).toContain("height:1px");
   });
 });
+
+describe("Outlook Safe Links", () => {
+  const wrap = (to: string, host = "na01.safelinks.protection.outlook.com") =>
+    `https://${host}/?url=${encodeURIComponent(to)}&data=05%7C02&reserved=0`;
+
+  it("compares a wrapped link with the address inside it", () => {
+    const html = `<a href="${wrap("https://teams.microsoft.com/l/meetup-join/x")}">teams.microsoft.com</a> <a href="${wrap("https://aka.ms/JoinTeamsMeeting")}">aka.ms</a>`;
+    expect(cleanMail(html).mismatches).toEqual([]);
+  });
+
+  it("still warns when the address inside leads elsewhere", () => {
+    const html = `<a href="${wrap("https://evil.example/login")}">www.paypal.com</a>`;
+    expect(cleanMail(html).mismatches).toEqual([{ shown: "www.paypal.com", goes: "evil.example" }]);
+  });
+
+  it("does not unwrap a look-alike of the Safe Links host", () => {
+    const html = `<a href="${wrap("https://www.paypal.com/", "na01.safelinks.protection.outlook.com.evil.example")}">www.paypal.com</a>`;
+    expect(cleanMail(html).mismatches).toHaveLength(1);
+  });
+});

@@ -11,6 +11,9 @@ const HUES = [
   "bg-cal-5-bg text-cal-5-ink border-cal-5",
 ];
 
+/** A calendar colour's ground, ink and left edge, for any hue number. */
+export const hueClasses = (hue: number) => HUES[((hue % 6) + 6) % 6];
+
 /** The arrow keys and the step they ask for: the next block in time order, or the one before. */
 const MOVES: Record<string, 1 | -1> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
@@ -35,7 +38,7 @@ export function BlockButton({ hue, label, selected, focusable, onClick, onMove, 
   return (
     <button type="button" aria-label={label} aria-pressed={!!selected} tabIndex={focusable ? 0 : -1}
       onClick={(e) => (e.stopPropagation(), onClick())} onKeyDown={key} onFocus={onFocus}
-      className={`flex size-full min-w-0 cursor-pointer flex-col items-stretch overflow-hidden rounded-1 border-l-3 px-1.5 text-left text-small ${HUES[((hue % 6) + 6) % 6]} ${selected ? "ring-2 ring-focus focus-visible:ring-0" : ""} ${FOCUS}`}>
+      className={`flex size-full min-w-0 cursor-pointer flex-col items-stretch overflow-hidden rounded-1 border-l-3 px-1.5 text-left text-small ${hueClasses(hue)} ${selected ? "ring-2 ring-focus focus-visible:ring-0" : ""} ${FOCUS}`}>
       {children}
     </button>
   );
