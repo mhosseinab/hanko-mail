@@ -1,5 +1,5 @@
 import { addDays, type Day } from "../../lib/calendar/dates";
-import { dayLabel, timeRange } from "../../lib/calendar/format";
+import { dayLabel, eventTimes } from "../../lib/calendar/format";
 import { dayEvents } from "../../lib/calendar/layout";
 import { calendarLocale, calendarRange, currentDay, useApp } from "../../state";
 import { EventChip } from "../../patterns/EventChip";
@@ -17,7 +17,8 @@ const utc = (day: Day) => Date.parse(`${day}T00:00:00Z`);
 /**
  * The agenda: the events of the listed days (30 from the anchor, 30 more for each "Load more"),
  * grouped by day under the mail list's group labels, all-day events first. Days without events are
- * left out. A row shows the time or "All day", the event in its calendar's colour, and the place.
+ * left out. A row shows the time (with both dates for an event over several days) or "All day", the
+ * event in its calendar's colour, and the place. Cancelled events are listed but not counted.
  */
 export function AgendaView({ anchor }: { anchor: Day }) {
   const events = useApp((s) => s.calendarEvents);
@@ -36,12 +37,13 @@ export function AgendaView({ anchor }: { anchor: Day }) {
   const days = calendarRange("agenda", anchor, locale, agendaDays).days
     .map((day) => ({ day, events: dayEvents(events, day, zone) }))
     .filter((d) => d.events.length > 0);
-  const count = new Set(days.flatMap((d) => d.events.map((e) => e.id))).size;
+  // Cancelled events are listed but not counted, as in the day view.
+  const count = new Set(days.flatMap((d) => d.events.filter((e) => e.status !== "cancelled").map((e) => e.id))).size;
   const loading = status === "loading";
 
   const row = (day: Day, e: CalendarEvent) => {
     const calendar = calendars.find((c) => c.id === e.calendarId);
-    const time = e.startUtc === null ? "All day" : timeRange(e.startUtc * 1000, (e.endUtc ?? e.startUtc) * 1000, locale, zone, hour12);
+    const time = e.startUtc === null ? "All day" : eventTimes(e.startUtc * 1000, (e.endUtc ?? e.startUtc) * 1000, locale, zone, hour12);
     const label = [e.title, time, calendar?.name, e.location].filter(Boolean).join(", ");
     const chip = <EventChip hue={calendar?.color ?? 0} title={e.title} label={label} selected={selected === e.id} onClick={() => selectEvent(e.id)} />;
     const place = e.location && <Text variant="small" tone="secondary" truncate>{e.location}</Text>;
@@ -52,9 +54,9 @@ export function AgendaView({ anchor }: { anchor: Day }) {
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">{chip}{place}</span>
       </div>
     ) : (
-      <div key={`${day}-${e.id}`} role="listitem" className="flex h-9 items-center gap-3 px-4">
+      <div key={`${day}-${e.id}`} role="listitem" className="flex min-h-9 items-center gap-3 px-4">
         <span className="flex w-32 shrink-0"><Text variant="small" tone="secondary">{time}</Text></span>
-        <span className="flex min-w-1/2 flex-1">{chip}</span>
+        <span className="flex min-w-[min(50%,480px)] max-w-[480px] flex-1">{chip}</span>
         {place && <span className="flex min-w-0 max-w-[40%] shrink">{place}</span>}
       </div>
     );

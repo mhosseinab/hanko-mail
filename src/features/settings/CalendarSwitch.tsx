@@ -11,7 +11,7 @@ import type { Account } from "../../types";
 
 // An account's "Calendar" switch in Settings · Accounts. Google and Microsoft ask for the calendar
 // in the browser; IMAP and POP3 find their CalDAV server, or use the one typed. Switching it off
-// asks first; a lost grant offers Reconnect calendar.
+// asks first; a lost grant offers Reconnect calendar. A sync error in the row is announced.
 
 const APP_PASSWORD = "iCloud, Fastmail and others need an app password: use it as this account's password.";
 
@@ -37,7 +37,7 @@ export function CalendarSwitch({ account }: { account: Account }) {
   const connect = () => void connectCalendar(account.id, server.trim() || null).then((on) => on && setForm(false));
   const description = !entry
     ? "Show this account's calendars beside its mail."
-    : entry.error ?? (entry.lastSynced === null ? "On · not synced yet" : `On · synced ${syncedAt(entry.lastSynced)}`);
+    : entry.error ? <span role="alert">{entry.error}</span> : (entry.lastSynced === null ? "On · not synced yet" : `On · synced ${syncedAt(entry.lastSynced)}`);
   return (
     <div ref={group} role="group" aria-label={name} className="flex flex-col gap-3 pb-4">
       <SettingRow title="Calendar" description={description} dense>

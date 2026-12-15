@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { addDays, wallClock } from "../../lib/calendar/dates";
-import { timeRange } from "../../lib/calendar/format";
+import { eventTimes } from "../../lib/calendar/format";
 import { calendarLocale, currentDay, useApp } from "../../state";
 import { UpNextCard } from "../../patterns/UpNextCard";
 import { Text } from "../../ui/Text";
@@ -38,7 +38,7 @@ export function UpNext() {
             const label = day === today ? "Today" : day === addDays(today, 1) ? "Tomorrow" : dayName.format(start);
             const calendar = calendars.find((c) => c.id === e.calendarId);
             const where = e.videoUrl ? " · Video call" : e.location ? ` · ${e.location}` : "";
-            return <UpNextCard key={e.id} day={label} calendar={calendar?.name ?? ""} hue={calendar?.color ?? 0} title={e.title} when={timeRange(start, end, locale, zone, hour12) + where} place={e.videoUrl ? "video" : e.location ? "location" : undefined} />;
+            return <UpNextCard key={e.id} day={label} calendar={calendar?.name ?? ""} hue={calendar?.color ?? 0} title={e.title} when={eventTimes(start, end, locale, zone, hour12) + where} place={e.videoUrl ? "video" : e.location ? "location" : undefined} />;
           })}
         </ul>
       )}

@@ -29,7 +29,7 @@ export function Notifications() {
   const calendars = (s.calendarAccounts ?? []).flatMap((c) => s.accounts.filter((a) => a.id === c.accountId).map((a) => ({ account: a, on: c.reminders })));
   useEffect(() => void useApp.getState().loadCalendarAccounts(), []);
   return (
-    <SettingsPage title="Notifications" subtitle="When HankoMail tells you about new mail, and what it does in the background.">
+    <SettingsPage title="Notifications" subtitle="When HankoMail tells you about new mail and calendar reminders, and what it does in the background.">
       <Card caption="New mail">
         <SettingRow title="Tell me about new mail" description="A notice from your system when mail arrives in an inbox.">
           <Switch label="Tell me about new mail" checked={all} onChange={flip("notifications")} />

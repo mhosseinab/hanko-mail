@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayLabel, moreLabel, rangeLabel, timeRange, zoneLabel } from "./format";
+import { dayLabel, eventTimes, moreLabel, rangeLabel, timeRange, zoneLabel } from "./format";
 
 const BERLIN = "Europe/Berlin";
 const at = (iso: string) => Date.parse(iso);
@@ -15,6 +15,23 @@ describe("labels", () => {
     expect(timeRange(at("2026-12-14T13:00:00Z"), at("2026-12-14T14:00:00Z"), "en-GB", BERLIN, true)).toBe("2:00 – 3:00 pm"));
   it("a time range across midnight shows times only", () =>
     expect(timeRange(at("2026-12-10T22:00:00Z"), at("2026-12-11T00:00:00Z"), "en-GB", BERLIN)).toBe("23:00 – 01:00"));
+  it("a time range in Japanese has the same form within a day and across midnight", () => {
+    expect(timeRange(at("2026-12-14T05:00:00Z"), at("2026-12-14T06:00:00Z"), "ja-JP", BERLIN)).toBe("6:00 – 7:00");
+    expect(timeRange(at("2026-12-14T13:00:00Z"), at("2026-12-14T14:00:00Z"), "ja-JP", BERLIN)).toBe("14:00 – 15:00");
+    expect(timeRange(at("2026-12-10T22:00:00Z"), at("2026-12-11T00:00:00Z"), "ja-JP", BERLIN)).toBe("23:00 – 1:00");
+  });
+  it("a time range in German keeps its form", () =>
+    expect(timeRange(at("2026-12-14T13:00:00Z"), at("2026-12-14T14:00:00Z"), "de-DE", BERLIN)).toBe("14:00 – 15:00 Uhr"));
+  it("an event's times within a day are its time range", () =>
+    expect(eventTimes(at("2026-12-14T13:00:00Z"), at("2026-12-14T14:00:00Z"), "en-GB", BERLIN)).toBe("14:00 – 15:00"));
+  it("an event's times up to midnight stay within its day", () =>
+    expect(eventTimes(at("2026-12-14T22:00:00Z"), at("2026-12-14T23:00:00Z"), "en-GB", BERLIN)).toBe("23:00 – 00:00"));
+  it("an event's times across midnight show both dates", () =>
+    expect(eventTimes(at("2026-12-10T22:00:00Z"), at("2026-12-11T00:00:00Z"), "en-GB", BERLIN)).toBe("Thu 10 Dec, 23:00 – Fri 11 Dec, 01:00"));
+  it("an event's times over several days show both dates", () => {
+    expect(eventTimes(at("2026-12-10T19:00:00Z"), at("2026-12-12T08:00:00Z"), "en-GB", BERLIN)).toBe("Thu 10 Dec, 20:00 – Sat 12 Dec, 09:00");
+    expect(eventTimes(at("2026-12-10T19:00:00Z"), at("2026-12-12T08:00:00Z"), "ja-JP", BERLIN)).toBe("12月10日(木) 20:00 – 12月12日(土) 9:00");
+  });
   it("more events", () => expect(moreLabel(2)).toBe("+2 more"));
 });
 

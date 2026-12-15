@@ -51,7 +51,8 @@ export function CalendarNav() {
             <TextButton label={connecting.cancelling ? "Cancelling…" : "Cancel"} onClick={() => cancel(connecting.accountId)} />
           </span>
         )}
-        {failed && (
+        {/* With no account's Calendar on, the empty calendar's own notice says why. */}
+        {failed && synced?.length !== 0 && (
           <span className="flex items-baseline gap-2 py-1">
             <Icon name="info-circle" size={14} tone="danger" />
             <Text variant="small" tone="secondary">{`${nameOf(failed.accountId)}: ${failed.text}`}</Text>
