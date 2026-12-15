@@ -1,0 +1,20 @@
+# Engine size-limit violations that predate scripts/check-engine.mjs (calendar S0), one path:item:count
+# per line. Shrink or delete a line when the code shrinks; never raise a count to make the check pass.
+src-tauri/src/ai/commands.rs:fn ai_run:91
+src-tauri/src/ai/commands.rs:command ai_run:91
+src-tauri/src/ai/text.rs:fn conversation:93
+src-tauri/src/commands/accounts.rs:lines before tests:464
+src-tauri/src/commands/actions.rs:command block_sender:33
+src-tauri/src/commands/actions.rs:command set_flags:41
+src-tauri/src/commands/compose.rs:fn send_message:73
+src-tauri/src/commands/compose.rs:command send_message:73
+src-tauri/src/commands/messages.rs:command search_server:40
+src-tauri/src/db/search.rs:fn search:67
+src-tauri/src/guard.rs:lines before tests:468
+src-tauri/src/lib.rs:lib.rs lines:249
+src-tauri/src/model.rs:lines before tests:609
+src-tauri/src/oauth/id_token.rs:fn validate_direct_id_token:94
+src-tauri/src/parse.rs:lines before tests:534
+src-tauri/src/sample_data.rs:fn fill:73
+src-tauri/src/signin.rs:lines before tests:406
+src-tauri/src/sync.rs:lines before tests:488

@@ -1,0 +1,30 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#users('made-up')/calendars",
+  "value": [
+    {
+      "id": "AAMkAGcalendar-main=",
+      "name": "Calendar",
+      "color": "auto",
+      "hexColor": "#4986e7",
+      "isDefaultCalendar": true,
+      "changeKey": "made-up-change-1",
+      "canShare": true,
+      "canViewPrivateItems": true,
+      "canEdit": true,
+      "owner": { "name": "Robin Example", "address": "robin.example@outlook.com" }
+    },
+    {
+      "id": "AAMkAGcalendar-birthdays=",
+      "name": "Birthdays",
+      "color": "lightGreen",
+      "hexColor": "#16a765",
+      "isDefaultCalendar": false,
+      "changeKey": "made-up-change-2",
+      "canShare": false,
+      "canViewPrivateItems": true,
+      "canEdit": true,
+      "owner": { "name": "Robin Example", "address": "robin.example@outlook.com" }
+    }
+  ],
+  "@odata.nextLink": "BASE/calendars?$skiptoken=made-up-calendars-2"
+}

@@ -53,6 +53,8 @@ keyring = { version = "3.6.3", features = [
     "windows-native",
 ] }
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+# Local wall times in a calendar event's IANA zone (the system's time-zone database; bundled on Windows).
+jiff = "0.2.43"
 tauri-plugin-opener = "2.5.5"
 lettre = { version = "0.11", default-features = false, features = [
     "builder",
@@ -91,6 +93,7 @@ phonenumber = "0.3.10"
 aho-corasick = "1.1.5"
 tauri-plugin-notification = "2.4.0"
 # Reading attached files (extract/): text encodings, web pages, Word and OpenDocument files, sheets and PDF.
+# quick-xml also reads CalDAV replies (calendar/dav_xml.rs).
 encoding_rs = "0.8"
 html5ever = "0.40"
 quick-xml = "0.42"

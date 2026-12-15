@@ -7,6 +7,8 @@ use rusqlite::Connection;
 mod accounts;
 mod ai;
 mod ask;
+mod calendar;
+mod calendar_accounts;
 mod categories;
 mod contacts;
 mod drafts;
@@ -36,6 +38,15 @@ pub use ai::{
     set_contact_notes, unlist_ai_request,
 };
 pub use ask::{ask_newest, ask_source, ask_summary, AskFilter, AskSource};
+pub use calendar::{
+    account_calendars, calendar_of, calendars, event, events_between, prune_before, replace_window, respond,
+    set_change_marker, set_shown, upsert_calendars, CalendarRow, EventRow,
+};
+pub(crate) use calendar::{event_target, EventTarget};
+pub use calendar_accounts::{
+    calendar_account, calendar_accounts, disable_calendar, enable_calendar, reminder_rows, set_calendar_reminders,
+    set_calendar_sync, ReminderRow,
+};
 pub use categories::{
     carrying_category, categories_of, message_header, reconcile_categories, server_categories,
     GMAIL_LABELS, GRAPH_CATEGORIES,

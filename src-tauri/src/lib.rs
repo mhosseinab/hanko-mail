@@ -5,6 +5,7 @@ pub mod app;
 pub mod attachments;
 pub mod autostart;
 pub mod blocked;
+pub mod calendar;
 pub mod certificate;
 pub mod commands;
 pub mod db;
@@ -14,6 +15,7 @@ pub mod events;
 pub mod extract;
 mod graph;
 pub mod guard;
+pub(crate) mod ical;
 pub mod imap;
 pub mod labels;
 pub mod model;
@@ -247,6 +249,19 @@ pub fn run() {
             commands::folders::list_folders,
             commands::messages::list_messages,
             commands::folders::set_favorite,
+            commands::calendar::list_calendars,
+            commands::calendar::list_events,
+            commands::calendar::set_calendar_shown,
+            commands::calendar::get_event,
+            commands::calendar::respond_to_event,
+            commands::calendar::create_event,
+            commands::calendar::update_event,
+            commands::calendar::delete_event,
+            commands::calendar::connect_calendar,
+            commands::calendar::disconnect_calendar,
+            commands::calendar::calendar_status,
+            commands::calendar::refresh_calendars,
+            commands::calendar::set_calendar_reminders,
             commands::actions::block_sender,
             commands::folders::mark_folder_read,
             commands::compose::save_draft,

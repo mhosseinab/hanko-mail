@@ -160,6 +160,7 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
             let dir = prepare_data_dir(app)?;
             let (state, accounts) = open_database(app, &dir)?;
             app.manage(state);
+            app.manage(crate::calendar::Runtime::default());
             show_tray_and_window(app);
             start_background_tasks(app, accounts);
             Ok(())
@@ -281,6 +282,13 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
     for account in accounts {
         spawn_account(app.handle().clone(), account.id);
     }
+    spawn_calendars(app);
+}
+
+/// Calendar: a task per account that has it switched on, and the reminders.
+fn spawn_calendars(app: &tauri::App) {
+    crate::calendar::task::spawn_all(app.handle());
+    crate::calendar::task::spawn_reminders(app.handle());
 }
 
 #[cfg(test)]

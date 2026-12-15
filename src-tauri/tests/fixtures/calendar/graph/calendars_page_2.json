@@ -1,0 +1,16 @@
+{
+  "value": [
+    {
+      "id": "AAMkAGcalendar-holidays=",
+      "name": "United States holidays",
+      "color": "lightOrange",
+      "hexColor": "#ffad46",
+      "isDefaultCalendar": false,
+      "changeKey": "made-up-change-3",
+      "canShare": false,
+      "canViewPrivateItems": false,
+      "canEdit": false,
+      "owner": { "name": "Robin Example", "address": "robin.example@outlook.com" }
+    }
+  ]
+}

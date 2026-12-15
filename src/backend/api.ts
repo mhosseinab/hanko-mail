@@ -36,7 +36,7 @@ import type {
   Provider,
 } from "../types";
 import type { AppInfo, ListSort, ListSortBy, Pop3Settings, ServerCertificate, ServerSettings, UpdateAvailable } from "./generated";
-
+import type { CalendarApi } from "./calendarApi";
 export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
 /** Narrows a list: unread, flagged, sent to me, or with files. */
 export type ListOnly = "unread" | "flagged" | "to_me" | "files";
@@ -247,4 +247,4 @@ export interface SystemApi {
 }
 
 /** Everything the interface asks of the mail engine. */
-export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, FilesApi, ChangesApi, SystemApi {}
+export interface Backend extends MailApi, AccountApi, ComposeApi, SettingsApi, AiApi, FilesApi, ChangesApi, SystemApi, CalendarApi {}

@@ -6,7 +6,10 @@ export default class Summary implements Reporter {
   onTestEnd(test: TestCase, result: TestResult) {
     const why = test.annotations.find((a) => a.type === "skip")?.description ?? "";
     const status = result.status === "skipped" ? (why.startsWith("to do") ? "to do" : `skipped ${why}`) : result.status === "passed" ? "pass" : "FAIL";
-    this.lines.push(`${test.title.padEnd(36)} ${status}`);
+    // Calendar specs run once per time-zone project: name the project so the two runs differ.
+    const project = test.parent.project()?.name;
+    const title = project ? `${test.title} [${project}]` : test.title;
+    this.lines.push(`${title.padEnd(36)} ${status}`);
   }
   onEnd() {
     console.log(this.lines.join("\n"));

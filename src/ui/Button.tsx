@@ -13,8 +13,9 @@ const variants: Record<ButtonVariant, [string, IconTone]> = {
   ai: ["bg-ai text-ai-ink hover:opacity-90 active:opacity-80", "ai"],
 };
 const heights: Record<ButtonSize, string> = { 28: "h-7 py-1", 32: "h-8 py-1.5", 36: "h-9 py-2", 40: "h-10 py-2.5", 44: "h-11 py-3", 48: "h-12 py-3" };
-/** The focus ring every control shares (token "focus", not in the design). */
-export const FOCUS = "outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+/** The focus ring every control shares (token "focus", not in the design). Not "outline-none": the
+ * unlayered rule for it in styles.css would remove the ring; the offset outranks the global :focus-visible. */
+export const FOCUS = "focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2! focus-visible:outline-focus";
 
 interface ButtonProps {
   variant?: ButtonVariant;

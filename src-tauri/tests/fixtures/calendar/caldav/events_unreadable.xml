@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/dav/calendars/sam/work/broken.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-broken"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:broken-1
+SUMMARY:No start
+END:VEVENT
+END:VCALENDAR
+</c:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/calendars/sam/work/local.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-local"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:local-1
+DTSTART;TZID=Europe/Berlin:20261218T090000
+DTEND;TZID=Europe/Berlin:20261218T100000
+SUMMARY:Local time
+END:VEVENT
+END:VCALENDAR
+</c:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/calendars/sam/work/fine.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-fine"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:fine-1
+DTSTART:20261218T120000Z
+DTEND:20261218T130000Z
+SUMMARY:Fine
+END:VEVENT
+END:VCALENDAR
+</c:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/calendars/sam/work/deleted.ics</d:href>
+    <d:status>HTTP/1.1 404 Not Found</d:status>
+  </d:response>
+</d:multistatus>

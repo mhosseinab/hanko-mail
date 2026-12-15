@@ -25,6 +25,9 @@ export interface UiSlice {
   /** The window shows one pane at a time (below 700 wide). Set by the shell. */
   narrow: boolean;
   dialog: "add-account" | "settings" | null;
+  /** Mail or the calendar: what the sidebar and the main area show. Mail when the app starts. */
+  view: "mail" | "calendar";
+  setView: (view: UiSlice["view"]) => void;
   /** The account being changed in the edit form, shown over Settings. */
   editingAccount: Account | null;
   /** True while the first-run welcome screens are showing. */
@@ -84,6 +87,8 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
   narrow: false,
   online: typeof navigator === "undefined" ? true : navigator.onLine,
   dialog: null,
+  view: "mail",
+  setView: (view) => set({ view }),
   editingAccount: null,
   welcome: false,
   welcomeAt: null,

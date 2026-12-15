@@ -19,6 +19,10 @@ interface PopoverProps {
   children: ReactNode;
 }
 
+/** The open popovers, oldest first: Escape and a click outside reach only the newest one, so a menu
+ * opened from a popover closes alone, and a click in it is not outside the popover beneath. */
+const layers: HTMLElement[] = [];
+
 export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", inline, children }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null);
   // Who had the focus before it opened, read while rendering: a field inside that takes the focus
@@ -27,6 +31,10 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
   const wasOpen = useRef(false);
   if (open && !wasOpen.current && typeof document !== "undefined") opener.current = document.activeElement as HTMLElement | null;
   wasOpen.current = open;
+  // The latest onClose, read when it fires: a new function on each render must not re-run the
+  // effect below, which would put this popover back on top of one opened from it.
+  const close = useRef(onClose);
+  close.current = onClose;
 
   useLayoutEffect(() => {
     const a = anchor.current;
@@ -57,15 +65,28 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
     // one is open (counted: a popover can open from another).
     const html = document.documentElement;
     html.dataset.overlays = String(Number(html.dataset.overlays ?? 0) + 1);
+    const own = panel.current;
+    if (own) layers.push(own);
+    const newest = () => !own || layers[layers.length - 1] === own;
+    const onClose = () => close.current();
+    // A window opened over this popover (asking first, or the event dialog) takes its own keys and clicks.
+    const overUs = (t: EventTarget | null) => {
+      const window = t instanceof Element ? t.closest("dialog[open]") : null;
+      return !!window && !!own && !window.contains(own);
+    };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && newest() && !overUs(e.target)) {
         e.stopPropagation();
+        // Inside a window, Escape would also close the window (its cancel is the key's default).
+        if (own?.closest("dialog")) e.preventDefault();
         onClose();
       }
     };
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!panel.current?.contains(t) && !anchor.current?.contains(t)) onClose();
+      if (overUs(t)) return;
+      const above = own ? layers.slice(layers.indexOf(own) + 1) : [];
+      if (!panel.current?.contains(t) && !anchor.current?.contains(t) && !above.some((p) => p.contains(t))) onClose();
     };
     document.addEventListener("keydown", onKey, true);
     document.addEventListener("mousedown", onDown, true);
@@ -75,6 +96,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       const left = Number(html.dataset.overlays) - 1;
       if (left > 0) html.dataset.overlays = String(left);
       else delete html.dataset.overlays;
+      if (own && layers.includes(own)) layers.splice(layers.indexOf(own), 1);
       window.removeEventListener("blur", onClose);
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("mousedown", onDown, true);
@@ -85,7 +107,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
         if (!panel.current?.isConnected && lost && back?.isConnected) back.focus();
       });
     };
-  }, [open, onClose, anchor]);
+  }, [open, anchor]);
 
   if (!open) return null;
   const box = (

@@ -1,0 +1,39 @@
+{
+  "kind": "calendar#events",
+  "etag": "\"p33c1list0000002\"",
+  "nextPageToken": "made-up-page-3",
+  "items": [
+    {
+      "kind": "calendar#event",
+      "etag": "\"3301000000000002\"",
+      "id": "lisbontrip9z8y7x",
+      "status": "confirmed",
+      "summary": "Trip to Lisbon",
+      "start": { "date": "2026-12-12" },
+      "end": { "date": "2026-12-16" },
+      "transparency": "transparent",
+      "organizer": { "email": "robin.example@gmail.com", "self": true },
+      "reminders": { "useDefault": false }
+    },
+    {
+      "kind": "calendar#event",
+      "etag": "\"3301000000000003\"",
+      "id": "standup4d5e6f_20261210T080000Z",
+      "status": "confirmed",
+      "summary": "Stand-up",
+      "start": { "dateTime": "2026-12-10T09:00:00+01:00", "timeZone": "Europe/Berlin" },
+      "end": { "dateTime": "2026-12-10T09:15:00+01:00", "timeZone": "Europe/Berlin" },
+      "recurringEventId": "standup4d5e6f",
+      "originalStartTime": { "dateTime": "2026-12-10T09:00:00+01:00", "timeZone": "Europe/Berlin" },
+      "organizer": { "email": "robin.example@gmail.com", "self": true },
+      "conferenceData": {
+        "entryPoints": [
+          { "entryPointType": "phone", "uri": "tel:+1-555-0100" },
+          { "entryPointType": "video", "uri": "http://video.example.com/plain" },
+          { "entryPointType": "video", "uri": "https://video.example.com/standup" }
+        ]
+      },
+      "reminders": { "useDefault": false, "overrides": [{ "method": "email", "minutes": 60 }, { "method": "popup", "minutes": 5 }] }
+    }
+  ]
+}

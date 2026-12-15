@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/dav/calendars/sam/work/planning.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-planning"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Made Up//Stand-in//EN
+BEGIN:VEVENT
+UID:planning-1
+DTSTAMP:20261201T080000Z
+DTSTART:20261215T090000Z
+DTEND:20261215T100000Z
+SUMMARY:Planning &amp; review
+LOCATION:Room 4
+DESCRIPTION:Bring the &lt;draft&gt;
+STATUS:TENTATIVE
+CLASS:PRIVATE
+ORGANIZER;CN=Lee:mailto:lee@example.test
+ATTENDEE;CN=Lee;PARTSTAT=ACCEPTED:mailto:lee@example.test
+ATTENDEE;CN=Sam;PARTSTAT=DECLINED:mailto:Sam@Example.test
+END:VEVENT
+END:VCALENDAR
+</c:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/calendars/sam/work/trip.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-trip"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:trip-1
+DTSTART;VALUE=DATE:20261219
+DTEND;VALUE=DATE:20261221
+SUMMARY:Lisbon
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR
+</c:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/calendars/sam/work/standup.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-standup"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:standup-1
+RECURRENCE-ID:20261214T100000Z
+DTSTART:20261214T100000Z
+DTEND:20261214T101500Z
+SUMMARY:Standup
+END:VEVENT
+BEGIN:VEVENT
+UID:standup-1
+RECURRENCE-ID:20261221T100000Z
+DTSTART:20261221T110000Z
+DTEND:20261221T111500Z
+SUMMARY:Standup (moved)
+END:VEVENT
+END:VCALENDAR
+</c:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+  <d:response>
+    <d:href>/dav/calendars/sam/work/called-off.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-off"</d:getetag>
+        <c:calendar-data>BEGIN:VCALENDAR
+VERSION:2.0
+BEGIN:VEVENT
+UID:off-1
+DTSTART:20261216T090000Z
+DTEND:20261216T100000Z
+SUMMARY:Called off
+STATUS:CANCELLED
+END:VEVENT
+END:VCALENDAR
+</c:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>

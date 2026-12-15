@@ -1,5 +1,6 @@
 import type { DragEvent, KeyboardEvent, ReactNode } from "react";
 import { ALL_INBOXES, OUTBOX, useApp } from "../../state";
+import { ViewSwitch } from "../../patterns/ViewSwitch";
 import { AccountRow } from "../../ui/AccountRow";
 import { Button } from "../../ui/Button";
 import type { IconName } from "../../ui/Icon";
@@ -80,6 +81,7 @@ export function FolderNav() {
   };
   return (
     <nav aria-label="Folders" onKeyDown={arrows} className="flex size-full flex-col gap-1 overflow-y-auto p-4">
+      <ViewSwitch view="mail" onChange={useApp.getState().setView} />
       <Button variant="primary" size={44} iconStart="pencil" wide onClick={() => compose()}>New message</Button>
       <div className="flex h-9 shrink-0 items-end px-3 pb-1"><Text variant="caption" tone="muted">FAVORITES</Text></div>
       {VIEWS.map((v) => {

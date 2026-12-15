@@ -14,6 +14,7 @@ architecture. Read [src-tauri/CLAUDE.md](src-tauri/CLAUDE.md) before changing th
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Engine tests |
 | `pnpm gen:types` | Rewrites `src/backend/generated.ts` after an engine type changes |
 | `npx playwright test tests/ui/list.spec.ts -g "name"` | One UI test |
+| `HANKOMAIL_UI_PORT=<n> npx playwright test …` | UI tests on their own port (parallel worktrees) |
 
 CI runs `scripts/check.sh`, `pnpm build` and the engine tests. Run the ones your change touches
 before calling it done.
@@ -21,6 +22,8 @@ before calling it done.
 - Engine tests that need a mail server skip themselves unless `HANKOMAIL_TEST_IMAP` and
   `HANKOMAIL_TEST_SMTP` are set (see docs/development.md). A pass without them does not cover real
   sign-in, sync or sending.
+- The CalDAV tests skip themselves unless `HANKOMAIL_TEST_CALDAV` is set (a local Radicale, see
+  docs/development.md).
 - Playwright reuses whatever answers on port 1420. If UI tests fail with `ERR_CONNECTION_REFUSED`, or
   the run hangs at the end, start `pnpm dev` separately and run them again.
 
@@ -56,6 +59,7 @@ A backend change has to work in both `src/backend/tauri.ts` and the sample backe
 
 - Never weaken certificate checks, HTML sanitising, remote image blocking, link checks or the masking
   of AI requests. A password is sent only after the server's certificate is accepted.
+- Calendar data never goes to the AI model server.
 - The app connects only to what [PRIVACY.md](PRIVACY.md) lists. A new connection needs the user's
   agreement and an entry there.
 - Never log or print passwords, tokens or mail content. Use made-up data in tests.

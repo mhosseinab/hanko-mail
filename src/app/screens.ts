@@ -19,11 +19,12 @@ import { whatsNewState, settingsState, rewriteAppliedState, rewriteState, aiRequ
 import { StatesBoard } from "../features/states/StatesBoard";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import { setupState } from "./screenSetups";
-import { narrowComposeState, narrowInboxState, narrowReadState } from "./narrowSetups";
+import { narrowCalendarState, narrowComposeState, narrowInboxState, narrowReadState } from "./narrowSetups";
 import { askState as narrowAskState, outboxState as narrowOutboxState, newsletterState as narrowNewsletterState, sourceState as narrowSourceState } from "./screenSetups";
 import { SelectionReview } from "../features/mail-list/SelectionReview";
 import { SearchResults } from "../features/search/SearchResults";
 import { SAMPLE_NOW } from "../backend/sample/clock";
+import { sampleImapAccount, sampleLostGrant } from "../backend/sample/calendarConnect";
 import { backend } from "../backend";
 import { useApp } from "../state";
 
@@ -132,6 +133,42 @@ const screens: Record<string, Screen> = {
   source: { render: () => (sourceState(), createElement(SourceDialog)) },
   labels: { render: () => createElement(LabelsScreen) },
   "whats-new": { render: () => (whatsNewState(), createElement(WhatsNewDialog)) },
+  // Frame 32: the calendar in month view, on today, with "Up next" over the month.
+  "calendar-month": { render: () => (useApp.setState({ view: "calendar", calendarMode: "month" }), mailScreen()) },
+  // Frames 34 and 35: the sample week, and its Monday in day view.
+  "calendar-week": { render: () => (useApp.setState({ view: "calendar", calendarMode: "week" }), mailScreen()) },
+  "calendar-day": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-12-07" }), mailScreen()) },
+  // Frame 35 with its panel: Monday's design review selected, its details on the right.
+  "calendar-details": {
+    render: () => (
+      useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-12-07" }),
+      void backend.listEvents(0, 2 ** 31).then((all) => useApp.getState().selectEvent(all.find((e) => e.title === "Design review")?.id ?? null)),
+      mailScreen()
+    ),
+  },
+  // Frame 33: a new event over the month, from 15:00 on Wednesday 16 December.
+  "calendar-new-event": {
+    render: () => (
+      useApp.setState({ view: "calendar", calendarMode: "month" }),
+      void backend.listCalendars().then((calendars) => {
+        useApp.setState({ calendars });
+        useApp.getState().openNewEvent({ start: { day: "2026-12-16", minutes: 15 * 60 } });
+        const open = useApp.getState().eventDialog;
+        if (open) useApp.setState({ eventDialog: { ...open, form: { ...open.form, title: "Design alignment" } } });
+      }),
+      mailScreen()
+    ),
+  },
+  // The agenda: 30 days from today.
+  "calendar-agenda": { render: () => (useApp.setState({ view: "calendar", calendarMode: "agenda" }), mailScreen()) },
+  // Day view on the day Berlin's clocks go back (Sunday 25 October 2026), for the repeated hour.
+  "calendar-dst": { render: () => (useApp.setState({ view: "calendar", calendarMode: "day", calendarAnchor: "2026-10-25" }), mailScreen()) },
+  // No account's Calendar on: the calendar offers Connect calendar for each account.
+  "calendar-empty": { render: () => (void backend.disconnectCalendar(1), void backend.disconnectCalendar(2), useApp.setState({ view: "calendar", calendarMode: "month" }), mailScreen()) },
+  // Work's calendar access has ended: the sidebar offers Reconnect calendar.
+  "calendar-reconnect": { render: () => (sampleLostGrant(2), useApp.setState({ view: "calendar", calendarMode: "month" }), mailScreen()) },
+  // Settings · Accounts with Calendar on for Personal, Work's access ended, and an IMAP account with it off.
+  "settings-calendar-connect": { render: () => (sampleImapAccount(), sampleLostGrant(2), settingsState("accounts"), settingsScreen()) },
   shortcuts: { render: () => createElement(ShortcutList, { open: true, onClose: () => {}, bindings: DRAWN_KEYS }) },
   states: { render: () => createElement(StatesBoard) },
   "header-mac": { render: () => createElement(HeaderScreen, { platform: "macos" }) },
@@ -145,6 +182,7 @@ const screens: Record<string, Screen> = {
   "narrow-newsletter": { render: () => (narrowNewsletterState(), narrowScreen()) },
   "narrow-source": { render: () => (narrowSourceState(), narrowScreen()) },
   "narrow-labels": { render: () => (narrowReadState(), createElement(Fragment, null, narrowScreen(), createElement(NarrowLabels))) },
+  "narrow-calendar": { render: () => (narrowCalendarState(), narrowScreen()) },
   "narrow-whats-new": { render: () => (narrowInboxState(), whatsNewState(), narrowScreen()) },
 };
 

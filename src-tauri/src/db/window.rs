@@ -466,6 +466,23 @@ mod tests {
         assert_eq!(ids(&window, "SELECT count(*) FROM mail"), [2], "and the window still works");
     }
 
+    /// Calendar data never goes to the model server: its tables are out of a query's reach.
+    #[test]
+    fn calendar_data_cannot_be_read() {
+        let conn = reader("calendar");
+        let window = Window::open(&conn, vec![], true, None, &[]).unwrap();
+        for sql in [
+            "SELECT * FROM calendars",
+            "SELECT title FROM events",
+            "SELECT count(*) FROM events",
+            "SELECT * FROM attendees",
+            "SELECT * FROM calendar_accounts",
+            "SELECT count(*) FROM main.events",
+        ] {
+            assert!(window.select(sql, 50).is_err(), "{sql}");
+        }
+    }
+
     #[test]
     fn a_query_that_never_ends_is_ended() {
         let conn = reader("ends");

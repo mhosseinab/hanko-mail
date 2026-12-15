@@ -21,6 +21,8 @@ const MIGRATIONS: &[&str] = &[
     // 7 was search by meaning, which was never released.
     "",
     include_str!("../migrations/0008_remove_meaning.sql"),
+    include_str!("../migrations/0009_calendar.sql"),
+    include_str!("../migrations/0010_calendar_accounts.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";

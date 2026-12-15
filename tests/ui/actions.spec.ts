@@ -119,12 +119,12 @@ test("actions: the app's scrollbars fade while a menu floats over them, and come
   const overlays = () => page.evaluate(() => document.documentElement.dataset.overlays ?? null);
   await page.getByRole("list", { name: "Message list" }).getByRole("listitem").filter({ hasText: "Launch checklist" }).click({ button: "right" });
   await expect(page.getByRole("menu", { name: "Message actions" })).toBeVisible();
-  expect(await overlays()).toBe("1");
-  const thumb = await page.evaluate(() => getComputedStyle(document.querySelector('[aria-label="Message list"]')!, "::-webkit-scrollbar-thumb").backgroundColor);
-  expect(thumb).toBe("rgba(0, 0, 0, 0)");
+  await expect.poll(overlays).toBe("1");
+  const thumb = () => page.evaluate(() => getComputedStyle(document.querySelector('[aria-label="Message list"]')!, "::-webkit-scrollbar-thumb").backgroundColor);
+  await expect.poll(thumb).toBe("rgba(0, 0, 0, 0)");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu", { name: "Message actions" })).toHaveCount(0);
-  expect(await overlays()).toBeNull();
+  await expect.poll(overlays).toBeNull();
 });
 
 test("actions: a row with the focus shows its quick actions in place of the time, not over it", async ({ page }) => {

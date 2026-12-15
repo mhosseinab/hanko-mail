@@ -1,5 +1,7 @@
 ai-review
 ai-step
+calendar-changed
+calendar-status
 files-progress
 mail-changed
 outbox-changed

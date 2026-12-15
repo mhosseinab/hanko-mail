@@ -140,6 +140,15 @@ where
     handshake(host, tcp, checked(trusted)?).await
 }
 
+/// TLS settings for an HTTPS client (CalDAV): the same check as `tls`, the public roots or
+/// exactly the one certificate the user trusted, offering HTTP/1.1. The caller passes a trusted
+/// certificate only for the host it was trusted for.
+pub(crate) fn client_config(trusted: Option<&str>) -> Result<ClientConfig> {
+    let mut client = config(checked(trusted)?)?;
+    client.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(client)
+}
+
 /// The certificate a server presents if it is not one the public roots vouch for, so the
 /// user can decide whether to trust it; `None` when it is publicly trusted.
 pub(crate) async fn untrusted<S>(host: &str, tcp: S) -> Result<Option<ServerCertificate>>

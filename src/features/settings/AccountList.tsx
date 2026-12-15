@@ -8,9 +8,10 @@ import { focusHeading, stillFocused } from "../../ui/focus";
 import { Tag, type TagTone } from "../../ui/Tag";
 import { Text } from "../../ui/Text";
 import type { Account } from "../../types";
+import { CalendarSwitch } from "./CalendarSwitch";
 
 // The accounts: name, address and provider, the sync status, Edit or Reconnect, Remove
-// (asked first). Rows can be dragged into another order.
+// (asked first), and the account's Calendar switch. Rows can be dragged into another order.
 
 const providerName = (a: Account) => (a.kind === "gmail" ? "Gmail" : a.kind === "outlook" ? "Microsoft 365" : "IMAP");
 
@@ -52,34 +53,36 @@ export function AccountList({ editing, onEdit }: { editing: number | null; onEdi
           const gone = s.removing.includes(a.id);
           const touch = s.narrow ? { size: 44, wide: true } as const : {};
           return (
-            <div
-              key={a.id}
-              ref={(el) => { if (el && a.id === confirmed.current) row.current = el; }}
-              tabIndex={-1}
-              onBlur={(e) => { if (!stillFocused(e)) confirmed.current = null; }}
-              draggable={!gone}
-              onDragStart={() => setDragged(a.id)}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={() => drop(a.id)}
-              aria-label={`${a.name}, ${a.address}`}
-              className={s.narrow ? "flex flex-col items-start gap-3 py-4" : "flex h-[76px] items-center gap-4"}
-            >
-              <div className={`flex min-w-0 items-center gap-4 ${s.narrow ? "w-full" : "flex-1"}`}>
-                <Avatar initials={(a.kind === "gmail" ? "G" : a.kind === "outlook" ? "M" : a.name[0] ?? "?").toUpperCase()} />
-                <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <Text variant="strong" truncate>{a.name}</Text>
-                  <Text tone="secondary" truncate>{`${a.address} · ${providerName(a)}`}</Text>
-                </span>
+            <div key={a.id} className="flex flex-col">
+              <div
+                ref={(el) => { if (el && a.id === confirmed.current) row.current = el; }}
+                tabIndex={-1}
+                onBlur={(e) => { if (!stillFocused(e)) confirmed.current = null; }}
+                draggable={!gone}
+                onDragStart={() => setDragged(a.id)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => drop(a.id)}
+                aria-label={`${a.name}, ${a.address}`}
+                className={s.narrow ? "flex flex-col items-start gap-3 py-4" : "flex h-[76px] items-center gap-4"}
+              >
+                <div className={`flex min-w-0 items-center gap-4 ${s.narrow ? "w-full" : "flex-1"}`}>
+                  <Avatar initials={(a.kind === "gmail" ? "G" : a.kind === "outlook" ? "M" : a.name[0] ?? "?").toUpperCase()} />
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <Text variant="strong" truncate>{a.name}</Text>
+                    <Text tone="secondary" truncate>{`${a.address} · ${providerName(a)}`}</Text>
+                  </span>
+                </div>
+                <Tag tone={st.tone} busy={st.busy}>{st.text}</Tag>
+                <div className={s.narrow ? "grid w-full grid-cols-2 gap-2" : "flex gap-4"}>
+                  {st.attention ? (
+                    <Button {...touch} onClick={() => (a.oauth ? void s.reconnectAccount(a.id) : onEdit(a.id))}>Reconnect</Button>
+                  ) : (
+                    <Button {...touch} onClick={() => onEdit(a.id)} disabled={gone || editing === a.id}>Edit</Button>
+                  )}
+                  <Button {...touch} variant="subtle" disabled={gone} onClick={() => setRemoving(a)}>Remove</Button>
+                </div>
               </div>
-              <Tag tone={st.tone} busy={st.busy}>{st.text}</Tag>
-              <div className={s.narrow ? "grid w-full grid-cols-2 gap-2" : "flex gap-4"}>
-                {st.attention ? (
-                  <Button {...touch} onClick={() => (a.oauth ? void s.reconnectAccount(a.id) : onEdit(a.id))}>Reconnect</Button>
-                ) : (
-                  <Button {...touch} onClick={() => onEdit(a.id)} disabled={gone || editing === a.id}>Edit</Button>
-                )}
-                <Button {...touch} variant="subtle" disabled={gone} onClick={() => setRemoving(a)}>Remove</Button>
-              </div>
+              <CalendarSwitch account={a} />
             </div>
           );
         })}

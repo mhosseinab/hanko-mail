@@ -29,6 +29,8 @@ fi
 step "pnpm test" pnpm test
 step "update manifest" tests/update-manifest.sh
 step "check-ui" node scripts/check-ui.mjs
+step "check-engine" node scripts/check-engine.mjs
+step "check-hosts" scripts/check-hosts.sh
 step "unused exports" node scripts/unused-exports.mjs
 if has_script test:ui; then step "pnpm test:ui" pnpm test:ui; else echo "skip  pnpm test:ui (added by R0-3)"; fi
 echo "check: ok"

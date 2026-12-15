@@ -14,6 +14,7 @@
 </p>
 
 - **All your mail in one place.** Gmail, Outlook and any IMAP or POP3 account, with a unified inbox.
+- **Your calendars beside your mail, if you want them.** Google, Outlook and CalDAV calendars, with reminders. Off until you switch it on for an account.
 - **Stays on your machine.** Encrypted local database, passwords in the system keyring, no HankoMail server.
 - **Blocks tracking and flags phishing.** Tracking pixels and link trackers are stripped; spoofed senders and misleading links get a warning.
 - **Opens attached files in a sandbox.** A separate, locked-down process reads PDF, Word, Excel and web pages. The window only ever gets pictures and cleaned text.
@@ -80,7 +81,7 @@ Prefer your own app? "Open in Default App" and "Save" are in the viewer. A web p
 
 ## Privacy
 
-HankoMail connects to your mail providers and to nothing else, with two exceptions: things you trigger yourself (loading remote images, signing in, unsubscribing) and an update check (a few times a day) that fetches a public `latest.json` and sends nothing about you. You can turn the update check off in Settings → About. The full list of connections is in [PRIVACY.md](PRIVACY.md).
+HankoMail connects to your mail providers (and their calendar servers, or the one you typed, for accounts where you switch Calendar on) and to nothing else, with two exceptions: things you trigger yourself (loading remote images, signing in, unsubscribing) and an update check (a few times a day) that fetches a public `latest.json` and sends nothing about you. You can turn the update check off in Settings → About. Calendar data never goes to the AI model server. The full list of connections is in [PRIVACY.md](PRIVACY.md).
 
 ## Known limitations
 

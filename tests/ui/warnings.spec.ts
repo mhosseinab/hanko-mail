@@ -46,6 +46,8 @@ test("warnings: Show images loads this message's images and no other's", async (
   // The forged copy also asks for a remote image: it stays hidden there.
   await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selectMessage(1));
   await expect(pane(page).getByText(hidden)).toBeVisible();
+  // Its body is in the frame, so its image was asked for if it ever would be; then a moment for the request to arrive.
+  await expect(page.frameLocator("iframe[title=Message]").getByText("Theo has approved the release notes")).toBeVisible();
   await page.waitForTimeout(300);
   expect(asked.filter((u) => u.includes("track.example"))).toEqual([]);
 });

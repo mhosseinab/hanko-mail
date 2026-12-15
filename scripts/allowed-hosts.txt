@@ -1,0 +1,13 @@
+# Hosts the engine may name in an https:// literal (scripts/check-hosts.sh), one per line, each with
+# the PRIVACY.md row ("Every network request the app makes") it belongs to. A new host needs the
+# user's agreement and a PRIVACY.md row first (AGENTS.md, Security and privacy).
+accounts.google.com        # Google sign-in (the browser sign-in page; the ID token's issuer)
+oauth2.googleapis.com      # Google sign-in (token renewal; cancelling access when the account is removed)
+mail.google.com            # Google sign-in (the Gmail scope's name; mail itself goes over IMAP and SMTP)
+www.googleapis.com         # Google Calendar (the Google Calendar API, /calendar/v3 only, calendar/google.rs); Google sign-in (the calendar scopes' names)
+login.microsoftonline.com  # Microsoft sign-in (sign-in page, token renewal, the ID token's issuer)
+outlook.office.com         # Microsoft sign-in (the IMAP and SMTP scopes' names)
+outlook.office365.com      # Microsoft sign-in (the scope names an Exchange account returns)
+graph.microsoft.com        # Reading and sending mail (Outlook's categories over Microsoft Graph); Microsoft sign-in (scope names, Calendars.ReadWrite included); Outlook calendars (/me/calendars, /me/calendarView, /me/calendarGroups, /me/events; calendar/graph_calendar.rs)
+github.com                 # Looking for a new version; Installing an update (this project's releases)
+api.example.com            # A summary, a draft, a rewrite or an answer from a model (only the example address in an error message; no request goes there)

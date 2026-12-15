@@ -32,16 +32,23 @@ Settings.
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create or pick
    a project.
-2. **APIs & Services → Library:** enable the **Gmail API**.
+2. **APIs & Services → Library:** enable the **Gmail API** and the **Google
+   Calendar API**.
 3. **OAuth consent screen:** set it up as *External* (or *Internal* for a Google
    Workspace organisation). Add the scopes `https://mail.google.com/`, `openid`,
    `email` and `profile`: the last three give HankoMail the account's address and
-   name, so the user never types them. While the app is in *Testing*, add each Google
+   name, so the user never types them. Also add the calendar scopes
+   `https://www.googleapis.com/auth/calendar.events` and
+   `https://www.googleapis.com/auth/calendar.calendarlist.readonly`: HankoMail asks
+   for them, in a second consent, only when the user switches Calendar on for the
+   account. While the app is in *Testing*, add each Google
    account that will sign in as a test user.
    For verification, the consent screen's app home page, privacy policy and terms
-   of service must sit on a domain you have verified. HankoMail's own client uses
-   `https://mhosseinab.github.io/hanko-mail/`, `…/privacy.html` and `…/terms.html`;
-   a fork that publishes to everyone needs its own.
+   of service must sit on a domain you have verified in Search Console as a
+   *Domain* property, which takes a DNS record. That cannot be done for
+   `github.io`, so HankoMail's site needs its own domain first: see
+   [Website for Google's review](#website-for-googles-review). A fork that
+   publishes to everyone needs its own.
 4. **Credentials → Create credentials → OAuth client ID**, with application
    type **Desktop app**.
 5. Copy the client ID and the client secret.
@@ -70,7 +77,9 @@ in at build time.
 
    Also add `offline_access`, `openid`, `email`, `profile`, `Mail.ReadWrite`
    and `MailboxSettings.Read` (delegated, Microsoft Graph). The last two carry
-   Outlook's categories, which IMAP does not.
+   Outlook's categories, which IMAP does not. For the calendar, add
+   `Calendars.ReadWrite` (delegated, Microsoft Graph); HankoMail asks for it only
+   when the user switches Calendar on for the account.
 5. Copy the **Application (client) ID**. No secret is needed.
 
 ## Using the client
@@ -100,10 +109,47 @@ process.
   mode, only listed test users can sign in, and Google expires their refresh
   tokens after 7 days. To publish to everyone, the app has to pass Google's
   OAuth verification, including the restricted-scope security assessment.
+  The verification must also name the two calendar scopes, with a video of the
+  calendar consent and of how the app uses it; `calendar.events` is a
+  *sensitive* scope.
 - **Microsoft:** personal accounts can sign in straight away. Work or school
   tenants may answer "needs admin approval": an administrator grants consent
   once, or the user enters a client registered in their own tenant. Some
   tenants turn off SMTP AUTH, which HankoMail uses to send mail.
+
+## Website for Google's review
+
+The site is `docs/`, published by GitHub Pages: `docs/index.html` is the home
+page, `docs/privacy.html` the privacy policy and `docs/terms.html` the terms.
+What Google checks:
+
+- The home page names the app as the consent screen does, says what it does,
+  explains why it asks for Gmail access (section `#gmail`) and Calendar access
+  (section `#calendar`), and links the privacy policy.
+- The privacy policy says what Google data is read, used, stored and shared, and
+  carries the Limited Use statement. `docs/privacy.html` must say what
+  `PRIVACY.md` says, and both must list exactly the scopes
+  `src-tauri/src/oauth/config.rs` requests, calendar scopes included: change
+  them together. The engine test `privacy_pages_name_every_scope` checks it.
+
+Moving the site to its own domain, here `hankomail.app`:
+
+1. Verify the domain for GitHub Pages in the account's Settings → Pages, then set
+   it as the repository's *Custom domain* in Settings → Pages. GitHub commits a
+   `docs/CNAME` file.
+2. At the registrar: `A` records for `@` to `185.199.108.153`,
+   `185.199.109.153`, `185.199.110.153` and `185.199.111.153`; `AAAA` records to
+   `2606:50c0:8000::153` through `2606:50c0:8003::153`; `CNAME www` to
+   `mhosseinab.github.io`. Turn on *Enforce HTTPS* once the certificate is
+   issued.
+3. Replace `https://mhosseinab.github.io/hanko-mail/` with
+   `https://hankomail.app/` in the pages' canonical, Open Graph and structured
+   data tags, and in `docs/sitemap.xml` and `docs/robots.txt`.
+4. In Search Console, signed in as an Owner of the Cloud project, add a *Domain*
+   property for `hankomail.app` and verify it with its TXT record.
+5. In Google Auth Platform → Branding: home page `https://hankomail.app/`,
+   privacy policy `https://hankomail.app/privacy.html`, terms
+   `https://hankomail.app/terms.html`, authorized domain `hankomail.app`.
 
 ## Testing
 
@@ -112,6 +158,8 @@ process.
    page, and after you consent the browser tab tells you to go back to
    HankoMail.
 3. Check that mail loads and that a test message sends.
+4. Switch Calendar on for the account in Settings → Accounts. The browser asks
+   for calendar access; check that the calendars and their events appear.
 
 Refresh tokens are stored in the system keyring and access tokens stay in
 memory. To start over, remove the account in Settings.

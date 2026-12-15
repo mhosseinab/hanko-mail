@@ -19,7 +19,9 @@
 
 Commands in `commands/<domain>.rs` plus one line in the handler list in `lib.rs` and in
 `tests/contract/commands.txt`; queries in the `db/` file for the concern; events as a method on
-`Events` in `events.rs`; settings as a reader in `settings.rs`.
+`Events` in `events.rs`; settings as a reader in `settings.rs`. `calendar/` holds the calendar
+providers' clients, one file each (`google.rs`, `graph_calendar.rs`, `caldav.rs`); a refresh is
+`calendar/sync.rs`, and the task per account that runs it is `calendar/task.rs`.
 
 ## Rules
 
@@ -30,7 +32,7 @@ Commands in `commands/<domain>.rs` plus one line in the handler list in `lib.rs`
 - A command body is at most 25 lines: inputs, one call, report the change.
 - No file over 400 lines before its tests; no function over 60 lines.
 - `tauri` only in `lib.rs`, `app.rs`, `events.rs`, `state.rs`, `commands/`, `ai/commands.rs`,
-  `autostart.rs`, `outbox.rs`, `sync_loop.rs`.
+  `autostart.rs`, `outbox.rs`, `sync_loop.rs`, `calendar/task.rs`.
 - `lib.rs` at most 150 lines (module list, handler list, `run()`).
 - `db/` and `ai/` re-export what callers use; everything else private.
 - No trait, generic or macro with one user; no new dependency without a reason.

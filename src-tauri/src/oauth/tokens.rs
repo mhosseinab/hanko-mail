@@ -2,9 +2,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
+use super::calendar::CALENDAR_NOT_GRANTED;
 use super::config::{
-    Config, GMAIL_SCOPE, GOOGLE_TOKEN_URL, GRAPH_SCOPE, MICROSOFT_TOKEN_URL,
-    OUTLOOK_EXCHANGE_SCOPE, OUTLOOK_REFRESH_SCOPE,
+    Config, GMAIL_SCOPE, GOOGLE_CALENDAR_SCOPE, GOOGLE_TOKEN_URL, GRAPH_SCOPE,
+    MICROSOFT_TOKEN_URL, OUTLOOK_EXCHANGE_SCOPE, OUTLOOK_REFRESH_SCOPE,
 };
 use super::id_token::{validate_direct_id_token, Identity};
 use crate::error::{Error, Result};
@@ -51,6 +52,11 @@ impl Tokens {
     pub fn signed_in_name(&self) -> Option<String> {
         self.identity.as_ref().and_then(|i| i.name.clone())
     }
+
+    /// The scopes the provider says it granted, as it wrote them; none without a scope field.
+    pub(super) fn granted(&self) -> Option<&str> {
+        self.scope.as_deref()
+    }
 }
 
 fn http() -> Result<reqwest::Client> {
@@ -93,21 +99,82 @@ pub(super) fn check_token_endpoint(config: &Config) -> Result<()> {
     ))
 }
 
-/// What a token is for: the mail connections, or Outlook's categories over Graph.
+/// What a token is for: the mail connections, Outlook's categories over Graph, or the calendar.
 #[derive(Clone, Copy, PartialEq)]
-enum Purpose {
+pub(super) enum Purpose {
     Mail,
     Graph,
+    Calendar,
 }
 
-async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<Tokens> {
+/// Whether the granted scopes cover what the token is for. A mail or Graph reply without a
+/// scope field is accepted; a calendar one must name its grant, so this fails closed.
+fn has_access(provider: Provider, purpose: Purpose, granted: Option<&str>) -> bool {
+    let Some(scope) = granted else {
+        return purpose != Purpose::Calendar;
+    };
+    let granted: Vec<_> = scope.split_whitespace().collect();
+    match provider {
+        // Google: the mail scope too, so a refresh token that replaces the mail one keeps mail.
+        Provider::Google if purpose == Purpose::Calendar => std::iter::once(GMAIL_SCOPE)
+            .chain(GOOGLE_CALENDAR_SCOPE.split_whitespace())
+            .all(|required| granted.contains(&required)),
+        Provider::Microsoft if purpose == Purpose::Calendar => granted.iter().any(|scope| {
+            scope
+                .strip_prefix("https://graph.microsoft.com/")
+                .unwrap_or(scope)
+                == "Calendars.ReadWrite"
+        }),
+        Provider::Microsoft if purpose == Purpose::Graph => granted.iter().any(|scope| {
+            scope
+                .strip_prefix("https://graph.microsoft.com/")
+                .unwrap_or(scope)
+                == "Mail.ReadWrite"
+        }),
+        Provider::Google => granted.contains(&GMAIL_SCOPE),
+        Provider::Microsoft => ["IMAP.AccessAsUser.All", "SMTP.Send"]
+            .iter()
+            .all(|required| {
+                granted.iter().any(|scope| {
+                    // Both URLs identify Microsoft's Exchange service. Never accept a
+                    // Graph permission (Mail.Read/Mail.Send) as IMAP/SMTP authorization.
+                    let permission = scope
+                        .strip_prefix("https://outlook.office.com/")
+                        .or_else(|| scope.strip_prefix("https://outlook.office365.com/"))
+                        .unwrap_or(scope);
+                    permission == *required
+                })
+            }),
+    }
+}
+
+/// The name a sign-in error shows: the calendar's, as its other requests say, for a calendar
+/// token; else the provider's.
+fn shown_name(provider: Provider, purpose: Purpose) -> &'static str {
+    match (purpose, provider) {
+        (Purpose::Calendar, Provider::Google) => "Google Calendar",
+        (Purpose::Calendar, Provider::Microsoft) => "Outlook Calendar",
+        _ => provider.name(),
+    }
+}
+
+/// Sends a token request. A calendar renewal that finds no connection says so as the
+/// calendar's other requests do (`error::send_failed`); mail sign-ins keep their text.
+async fn send(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<reqwest::Response> {
+    match (http()?.post(&config.token_url).form(form).send().await, purpose) {
+        (Err(e), Purpose::Calendar) => Err(crate::error::send_failed(shown_name(config.provider, purpose), e)),
+        (sent, _) => Ok(sent?),
+    }
+}
+
+pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<Tokens> {
     check_token_endpoint(config)?;
     let mut form = form.to_vec();
     form.push(("client_id", config.client_id.as_str()));
     if !config.client_secret.is_empty() {
         form.push(("client_secret", config.client_secret.as_str()));
     }
-    let mut response = http()?.post(&config.token_url).form(&form).send().await?;
+    let mut response = send(config, &form, purpose).await?;
     let status = response.status();
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await? {
@@ -120,11 +187,15 @@ async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose)
     }
     if !status.is_success() {
         let detail: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
-        let name = config.provider.name();
+        let name = shown_name(config.provider, purpose);
         // The saved sign-in was cancelled: a changed password, access removed, or months without use.
         if detail.get("error").and_then(|v| v.as_str()) == Some("invalid_grant")
             && form.contains(&("grant_type", "refresh_token"))
         {
+            // A lost calendar grant is reconnected; the mail account stays.
+            if purpose == Purpose::Calendar {
+                return Err(Error(CALENDAR_NOT_GRANTED.into()));
+            }
             return Err(Error(format!("{name} no longer accepts the saved sign-in for this account. Remove the account and add it again.")));
         }
         // Never expose arbitrary provider response bodies: they can contain credentials or PII.
@@ -145,36 +216,12 @@ async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose)
     if tokens.refresh_token.as_deref() == Some("") {
         tokens.refresh_token = None;
     }
-    if let Some(scope) = &tokens.scope {
-        let granted: Vec<_> = scope.split_whitespace().collect();
-        let has_mail_access = match config.provider {
-            Provider::Microsoft if purpose == Purpose::Graph => granted.iter().any(|scope| {
-                scope
-                    .strip_prefix("https://graph.microsoft.com/")
-                    .unwrap_or(scope)
-                    == "Mail.ReadWrite"
-            }),
-            Provider::Google => granted.contains(&GMAIL_SCOPE),
-            Provider::Microsoft => ["IMAP.AccessAsUser.All", "SMTP.Send"]
-                .iter()
-                .all(|required| {
-                    granted.iter().any(|scope| {
-                        // Both URLs identify Microsoft's Exchange service. Never accept a
-                        // Graph permission (Mail.Read/Mail.Send) as IMAP/SMTP authorization.
-                        let permission = scope
-                            .strip_prefix("https://outlook.office.com/")
-                            .or_else(|| scope.strip_prefix("https://outlook.office365.com/"))
-                            .unwrap_or(scope);
-                        permission == *required
-                    })
-                }),
-        };
-        if !has_mail_access {
-            return Err(Error(
-                "Mail access was not granted. Sign in again and allow reading and sending mail."
-                    .into(),
-            ));
-        }
+    if !has_access(config.provider, purpose, tokens.granted()) {
+        return Err(Error(match purpose {
+            Purpose::Calendar => CALENDAR_NOT_GRANTED.into(),
+            _ => "Mail access was not granted. Sign in again and allow reading and sending mail."
+                .into(),
+        }));
     }
     Ok(tokens)
 }
@@ -265,4 +312,87 @@ pub async fn revoke(provider: Provider, token: &str) -> Result<()> {
 /// The SASL XOAUTH2 initial response for IMAP.
 pub fn xoauth2(user: &str, access_token: &str) -> String {
     format!("user={user}\x01auth=Bearer {access_token}\x01\x01")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// A stand-in token endpoint that answers every request with 400 invalid_grant.
+    async fn refusing_endpoint() -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://127.0.0.1:{}/token", listener.local_addr().unwrap().port());
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut buffer = vec![0u8; 8192];
+                let _ = stream.read(&mut buffer).await;
+                let body = r#"{"error":"invalid_grant","error_description":"made-up detail"}"#;
+                let _ = stream
+                    .write_all(format!("HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes())
+                    .await;
+            }
+        });
+        url
+    }
+
+    #[tokio::test]
+    async fn a_lost_calendar_grant_is_not_told_to_remove_the_account() {
+        for provider in [Provider::Google, Provider::Microsoft] {
+            let token_url = refusing_endpoint().await;
+            let config = Config {
+                token_url,
+                ..match provider {
+                    Provider::Google => Config::google("client-123".into(), "secret".into()),
+                    Provider::Microsoft => Config::microsoft("app-1".into()),
+                }
+            };
+            let calendar = super::super::calendar::calendar_token(&config, "1//made-up").await;
+            assert_eq!(calendar.err().unwrap().0, CALENDAR_NOT_GRANTED);
+            let name = provider.name();
+            let mail = format!("{name} no longer accepts the saved sign-in for this account. Remove the account and add it again.");
+            assert_eq!(refresh(&config, "1//made-up").await.err().unwrap().0, mail);
+            if provider == Provider::Microsoft {
+                assert_eq!(graph_token(&config, "1//made-up").await.err().unwrap().0, mail);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_calendar_renewal_that_finds_no_connection_names_the_calendar() {
+        for (provider, shown) in [(Provider::Google, "Google Calendar"), (Provider::Microsoft, "Outlook Calendar")] {
+            // Nothing listens on the discard port.
+            let token_url = "http://127.0.0.1:9/token".to_string();
+            let config = Config {
+                token_url,
+                ..match provider {
+                    Provider::Google => Config::google("client-123".into(), "secret".into()),
+                    Provider::Microsoft => Config::microsoft("app-1".into()),
+                }
+            };
+            let calendar = super::super::calendar::calendar_token(&config, "1//made-up").await.err().unwrap();
+            assert_eq!(calendar.0, format!("{shown} could not be reached (no connection)."));
+            let mail = refresh(&config, "1//made-up").await.err().unwrap();
+            assert!(!mail.0.contains("Calendar"), "{}", mail.0);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_mail_or_graph_renewal_that_finds_no_connection_keeps_its_wording() {
+        for provider in [Provider::Google, Provider::Microsoft] {
+            let config = Config {
+                token_url: "http://127.0.0.1:9/token".to_string(),
+                ..match provider {
+                    Provider::Google => Config::google("client-123".into(), "secret".into()),
+                    Provider::Microsoft => Config::microsoft("app-1".into()),
+                }
+            };
+            let wording = "error sending request for url (http://127.0.0.1:9/token)";
+            assert_eq!(refresh(&config, "1//made-up").await.err().unwrap().0, wording);
+            if provider == Provider::Microsoft {
+                assert_eq!(graph_token(&config, "1//made-up").await.err().unwrap().0, wording);
+            }
+        }
+    }
 }

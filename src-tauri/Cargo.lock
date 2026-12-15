@@ -2079,6 +2079,7 @@ dependencies = [
  "hayro-interpret",
  "hayro-syntax",
  "html5ever 0.40.1",
+ "jiff",
  "keyring",
  "kurbo",
  "landlock",

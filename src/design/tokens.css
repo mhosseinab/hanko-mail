@@ -42,6 +42,27 @@
   /* The same scrim as a layer: black, drawn at 40 % opacity (the sheets' scrim element). */
   --color-shade: #000000;
 
+  /* Not in Figma: the six calendar colours (0 blue, 1 green, 2 orange, 3 purple, 4 red, 5 teal), each
+     solid (tick box, event edge), as a soft ground and as text on it. Work and Personal are apart. */
+  --color-cal-0: #2563d9;
+  --color-cal-0-bg: #e3ecfd;
+  --color-cal-0-ink: #1d4fae;
+  --color-cal-1: #1d8556;
+  --color-cal-1-bg: #e1f4ea;
+  --color-cal-1-ink: #17663f;
+  --color-cal-2: #c2600a;
+  --color-cal-2-bg: #fdeedd;
+  --color-cal-2-ink: #8a4a0a;
+  --color-cal-3: #7c4dda;
+  --color-cal-3-bg: #efe8fc;
+  --color-cal-3-ink: #5b33ad;
+  --color-cal-4: #d23f37;
+  --color-cal-4-bg: #fde8e6;
+  --color-cal-4-ink: #a12f29;
+  --color-cal-5: #0f8585;
+  --color-cal-5-bg: #ddf3f2;
+  --color-cal-5-ink: #0d6262;
+
   /* Radius 4, 6, 8, 12, 16, 24 as rounded-1 … rounded-6; 999 is rounded-pill. */
   --radius-1: 4px;
   --radius-2: 6px;
@@ -117,6 +138,24 @@
     --color-avatar: #253856;
       --color-highlight: #5c4a00;
       --color-focus: #7da7ff;
+      --color-cal-0: #6f9dff;
+      --color-cal-0-bg: #1d2e55;
+      --color-cal-0-ink: #a9c4ff;
+      --color-cal-1: #4cc48d;
+      --color-cal-1-bg: #183a2b;
+      --color-cal-1-ink: #93e0bc;
+      --color-cal-2: #f0a150;
+      --color-cal-2-bg: #3e2c18;
+      --color-cal-2-ink: #f7c995;
+      --color-cal-3: #a98bff;
+      --color-cal-3-bg: #2f2552;
+      --color-cal-3-ink: #cfc0ff;
+      --color-cal-4: #f07a72;
+      --color-cal-4-bg: #452224;
+      --color-cal-4-ink: #f8b4ae;
+      --color-cal-5: #3cc6c2;
+      --color-cal-5-bg: #163b3b;
+      --color-cal-5-ink: #8fe2df;
     }
   }
 
@@ -144,5 +183,23 @@
   --color-avatar: #253856;
     --color-highlight: #5c4a00;
     --color-focus: #7da7ff;
+    --color-cal-0: #6f9dff;
+    --color-cal-0-bg: #1d2e55;
+    --color-cal-0-ink: #a9c4ff;
+    --color-cal-1: #4cc48d;
+    --color-cal-1-bg: #183a2b;
+    --color-cal-1-ink: #93e0bc;
+    --color-cal-2: #f0a150;
+    --color-cal-2-bg: #3e2c18;
+    --color-cal-2-ink: #f7c995;
+    --color-cal-3: #a98bff;
+    --color-cal-3-bg: #2f2552;
+    --color-cal-3-ink: #cfc0ff;
+    --color-cal-4: #f07a72;
+    --color-cal-4-bg: #452224;
+    --color-cal-4-ink: #f8b4ae;
+    --color-cal-5: #3cc6c2;
+    --color-cal-5-bg: #163b3b;
+    --color-cal-5-ink: #8fe2df;
   }
 }

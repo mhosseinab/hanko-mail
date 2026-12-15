@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::{Error, Result};
 use crate::events::Events;
@@ -322,9 +322,7 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
     {
         let _removing = state.credentials.lock().await;
         state.write(move |conn| db::delete_account(conn, id)).await?;
-        state.tokens.lock().unwrap().remove(&id);
-        state.graph_tokens.lock().unwrap().remove(&id);
-        state.renewals.lock().unwrap().remove(&id);
+        crate::sessions::forget_tokens(state, &app.state::<crate::calendar::Runtime>(), id);
         forget_password(address).await;
     }
     // Its background task notices the account is gone and stops, even from a wait after a failure.

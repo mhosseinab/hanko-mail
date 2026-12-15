@@ -293,6 +293,70 @@ note: string,
  */
 openable: boolean, };
 
+export type Attendee = { address: string, name: string, response: EventResponse, organizer: boolean, };
+
+/**
+ * An account with Calendar switched on, and how its calendar last synced.
+ */
+export type CalendarAccount = { accountId: number, source: CalendarSource, 
+/**
+ * The CalDAV calendar home URL; none for Google and Microsoft.
+ */
+server: string | null, 
+/**
+ * Unix seconds of the last complete refresh.
+ */
+lastSynced: number | null, error: string | null, 
+/**
+ * The provider no longer accepts the calendar's sign-in: the user reconnects it.
+ */
+reconnect: boolean, reminders: boolean, };
+
+/**
+ * One instance of an event. A timed instance has `start_utc` and `end_utc` (Unix seconds);
+ * an all-day one has `start_date` and `end_date` (YYYY-MM-DD, the end exclusive).
+ * All-day rows from list ranges come widened by one day on each side, and the interface must drop those outside its local days; all-day `end_date` is exclusive.
+ */
+export type CalendarEvent = { id: number, calendarId: number, 
+/**
+ * The same for every instance of a repeating event.
+ */
+seriesId: string | null, title: string, location: string, description: string, descriptionIsHtml: boolean, startUtc: number | null, endUtc: number | null, startDate: string | null, endDate: string | null, 
+/**
+ * The event's IANA time zone, when the provider gives one.
+ */
+zone: string | null, status: "confirmed" | "tentative" | "cancelled", busy: boolean, private: boolean, organizer: string, 
+/**
+ * The user's answer, when the event is an invitation.
+ */
+myResponse: EventResponse | null, videoUrl: string | null, reminderMinutes: number | null, 
+/**
+ * Filled when one event is read; empty in a list of events.
+ */
+attendees: Array<Attendee>, };
+
+/**
+ * A calendar of an account, as the calendar list shows it.
+ */
+export type CalendarInfo = { id: number, accountId: number, name: string, 
+/**
+ * An index (0 to 5) into the interface's six calendar colour tokens.
+ */
+color: number, readOnly: boolean, 
+/**
+ * Its events appear in the views.
+ */
+shown: boolean, 
+/**
+ * Events in it can have attendees.
+ */
+canInvite: boolean, };
+
+/**
+ * Where an account's calendar comes from.
+ */
+export type CalendarSource = "google" | "microsoft" | "caldav";
+
 export type Contact = { name: string, address: string, };
 
 /**
@@ -312,6 +376,53 @@ export type DraftContent = { to: string, cc: string, bcc: string, subject: strin
  * The quoted original of a reply or forward.
  */
 quote: string, inReplyTo: string | null, references: string | null, attachments: Array<string>, };
+
+/**
+ * A new event, or the new state of one, as the event dialog sends it. A timed event has
+ * `start_utc` and `end_utc` (Unix seconds); an all-day one has `start_date` and `end_date`
+ * (YYYY-MM-DD, the end exclusive, as on the wire: the interface shows it inclusive).
+ */
+export type EventDraft = { calendarId: number, 
+/**
+ * May be empty: the event is then shown as "(No title)", as Google does.
+ */
+title: string, startUtc: number | null, endUtc: number | null, startDate: string | null, endDate: string | null, 
+/**
+ * The IANA time zone the times were chosen in.
+ */
+zone: string, 
+/**
+ * None keeps the rule a repeating event has (its edit, where the rule is not known); a new
+ * event with none does not repeat.
+ */
+repeat: Repeat | null, guests: Array<Guest>, 
+/**
+ * None keeps what the event has (an edit that leaves it alone); a new event: false.
+ */
+guestsCanInvite: boolean | null, 
+/**
+ * An https link to a video call, or empty.
+ */
+videoUrl: string, location: string, 
+/**
+ * None keeps the event's reminder (a new event: the calendar's default); otherwise none or
+ * minutes before the start. On the wire "none", a number or null.
+ */
+reminderMinutes: number | "none" | null, 
+/**
+ * Plain text; none keeps the event's description as it is (an edit that leaves a formatted
+ * description alone, which the dialog cannot show).
+ */
+description: string | null, 
+/**
+ * None keeps what the event has; a new event: the calendar's default.
+ */
+visibility: Visibility | null, busy: boolean, };
+
+/**
+ * An answer to an invitation.
+ */
+export type EventResponse = "accepted" | "tentative" | "declined" | "needs-action";
 
 /**
  * How far the reading of attached files has come, for all accounts together.
@@ -336,6 +447,11 @@ messageId: number,
  * Positions in its attachment list, as `MessageDetail::attachments` numbers them.
  */
 indexes: Array<number>, };
+
+/**
+ * Someone invited to a new or changed event.
+ */
+export type Guest = { address: string, name: string, };
 
 export type InlineImage = { cid: string, 
 /**
@@ -494,6 +610,12 @@ phase: "folders" | "headers" | "bodies" | "idle" | "error", done: number, total:
  */
 export type Provider = "google" | "microsoft";
 
+/**
+ * How a new or changed event repeats, counted from its start: every day, every weekday (Monday to
+ * Friday), every week on the start's weekday, every month on the start's date, or every year.
+ */
+export type Repeat = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
+
 export type Rule = { 
 /**
  * 0 for a rule that is not saved yet.
@@ -598,3 +720,14 @@ how: "system" | "install" | "download",
  * How it was installed: "deb", "rpm", "appimage", "dmg", "exe", "store" or "other".
  */
 package: string, };
+
+/**
+ * Who sees an event's details: as the calendar's default, everyone who sees the calendar, or
+ * only its owners (others see only that the time is taken).
+ */
+export type Visibility = "default" | "public" | "private";
+
+/**
+ * What a change to a repeating event reaches: this instance only, or the whole series.
+ */
+export type WriteScope = "this" | "series";
