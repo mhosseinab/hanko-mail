@@ -1,8 +1,20 @@
-# S19 — Live accounts checklist (the human runs this)
+# Calendar — live accounts checklist
 
-Run it after the manual deltas in `DEPLOY_DELTAS.md` (Google Cloud S11, Entra S11, website S18), on a
-build of `calendar/main`. Record each result (pass / fail + note) here, then copy the outcome and the
-`Decision:` lines into `docs/calendar-plan.md`, as S19's Verify asks. A written go/no-go closes it.
+Run it on a build of the calendar branch, after the setup steps below. Record each result (pass /
+fail + note) here; a written go/no-go closes it.
+
+## Setup steps outside the code (pending)
+- **Google Cloud** (APIs & Services): enable the Google Calendar API; add
+  `https://www.googleapis.com/auth/calendar.events` and
+  `https://www.googleapis.com/auth/calendar.calendarlist.readonly` to the consent screen's data
+  access; add test users while in Testing.
+- **Microsoft Entra** (App registrations → API permissions → Microsoft Graph): delegated
+  `Calendars.ReadWrite` (no admin consent for personal accounts).
+- **Website**: publish `docs/` (site and `privacy.html`); point the Google verification form and the
+  consent screen's privacy-policy link at it; add both calendar scopes to the verification, with a
+  consent video.
+- **CI**: the engine job installs Radicale 3.9.3 and sets `HANKOMAIL_TEST_CALDAV`
+  (`.github/workflows/ci.yml`); check the first CI run after the push.
 
 Accounts: **G** Google (test user until verification) · **M** Outlook personal · **W** Outlook work/school
 (if available) · **F** Fastmail or iCloud (app password) · **R** self-hosted Radicale.
@@ -26,7 +38,7 @@ Accounts: **G** Google (test user until verification) · **M** Outlook personal 
 | 15 | The mail of each account is unaffected | | | | | |
 | 16 | Mail keeps syncing during a calendar 401 or Reconnect state | | | | | |
 
-## Gathered from the step records (not verifiable without live accounts)
+## Not verifiable without live accounts
 - Google: keys omitted from a PATCH are kept; `useDefault:true` on create; bare rules expand from the start; `<br>` in a description renders as a line break; the 304 path ([Inferred]).
 - Graph: IANA zones outside its list are accepted; `recurrence:null` on a master; omitted PATCH keys kept; whether sending attendees mails guests; DST-gap local times; live `@odata.nextLink` shapes; calendar groups, all-day UTC and delete notifications ([Inferred]).
 - CalDAV: a scheduling server sending invitations and replies; a server other than Radicale; real Outlook/Exchange-origin objects; `expand` on Radicale and the second server ([Inferred]).
@@ -34,7 +46,7 @@ Accounts: **G** Google (test user until verification) · **M** Outlook personal 
 - Reminders: a real desktop notice; real suspend and resume on Linux, macOS and Windows.
 - Consent and site: Google's sensitivity rating of `calendar.events` and `calendar.calendarlist.readonly`; the live consent screens' wording; the published website renders.
 
-## [Inferred] items to resolve (one `Decision:` line each)
+## Assumptions to confirm (one `Decision:` line each)
 - Google 304.
 - Graph calendar groups, all-day UTC and IANA zones, delete notifications.
 - Radicale and the second server's `expand`.

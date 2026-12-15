@@ -1,9 +1,7 @@
 # Architecture map — HankoMail
 
-The map, not the manual. Maintained by the calendar run's loop; every edit ships in the same
-commit as the code it describes; `doc-truth-checker` samples claims against code at every review
-checkpoint. If this file and the code disagree, the code is right and this file is a bug. Sources:
-`docs/calendar-plan.md` §2 (current state) and §3 (target); rows marked *planned* do not exist yet.
+The map, not the manual. Update it in the same commit as the code it describes. If this file and
+the code disagree, the code is right and this file is a bug.
 
 ## Modules and boundaries
 | Module | Owns | Must not import | Entry points |
@@ -34,11 +32,12 @@ checkpoint. If this file and the code disagree, the code is right and this file 
    server change → event. The same call in `pnpm dev` goes to `src/backend/sample/`.
 3. Showing mail: `parse.rs:sanitize_html` → sandboxed frame with scripts off and remote images
    blocked until "Show images".
-4. Calendar read path (built): calendar task per account (`calendar/task.rs`, only if switched on; every 10 minutes, on wake and on a network change) → `calendar/sync.rs` refresh → provider client (Google, Graph or CalDAV) → window replaced in the calendar tables, guarded by the round's account identity → events `calendar-changed` and `calendar-status` → `commands/calendar.rs` `list_calendars` / `list_events` / `get_event` → `db/calendar.rs` → calendar views. Access tokens only via `sessions::calendar_secret`, which requires Calendar on, cached in `calendar::Runtime`. Descriptions reach the interface only through `get_event` (mail sanitiser) and are shown through the reading pane's `useCleanHtml` and MailBody. *Planned (S12B–S15B):* writes go to the provider, then the cache.
+4. Calendar read path (built): calendar task per account (`calendar/task.rs`, only if switched on; every 10 minutes, on wake and on a network change) → `calendar/sync.rs` refresh → provider client (Google, Graph or CalDAV) → window replaced in the calendar tables, guarded by the round's account identity → events `calendar-changed` and `calendar-status` → `commands/calendar.rs` `list_calendars` / `list_events` / `get_event` → `db/calendar.rs` → calendar views. Access tokens only via `sessions::calendar_secret`, which requires Calendar on, cached in `calendar::Runtime`. Descriptions reach the interface only through `get_event` (mail sanitiser) and are shown through the reading pane's `useCleanHtml` and MailBody.
    The mail path is not touched by it.
+5. Calendar writes: `commands/calendar.rs` → `calendar/write.rs` → the provider (`google/write.rs`, `graph_calendar/write.rs`, `caldav_write.rs`); the cache is written only after the provider accepts, then the calendar is refreshed and `calendar-changed` sent. Reminders: `calendar/task.rs` reads `db::reminder_rows` and shows the notice locally (`calendar/reminders.rs`), with no request.
 
 ## Invariants (each enforced somewhere — name where)
-- Mail scope strings — tests in `src-tauri/src/oauth/mod.rs` (read-only for the calendar run).
+- Mail scope strings — tests in `src-tauri/src/oauth/mod.rs`.
 - Command, event and setting contracts — `src-tauri/tests/contract/*.txt`, checked by
   `src-tauri/tests/contract.rs`.
 - Generated types match the engine — `pnpm gen:types:check`.
@@ -46,7 +45,7 @@ checkpoint. If this file and the code disagree, the code is right and this file 
 - Engine size limits — `scripts/check-engine.mjs` with `scripts/engine-limits-baseline.txt`.
 - The engine names only hosts PRIVACY.md lists — `scripts/check-hosts.sh` with
   `scripts/allowed-hosts.txt`.
-- Migrations are append-only — `src-tauri/src/store.rs` `MIGRATIONS`; `scripts/promote-check.sh`.
+- Migrations are append-only — `src-tauri/src/store.rs` `MIGRATIONS`.
 
 ## Risk areas (where a change needs a flagged review)
 - Sign-in, scopes and tokens — `src-tauri/src/oauth/`, `src-tauri/src/sessions.rs`, `signin.rs`.
@@ -59,8 +58,3 @@ checkpoint. If this file and the code disagree, the code is right and this file 
   `HANKOMAIL_UI_PORT=<n> npx playwright test tests/ui/<spec> --trace off`.
 - Engine: `cargo test --manifest-path src-tauri/Cargo.toml --lib <module>`; a sync error shows as
   the account's status in the app.
-- Rollback: within the run, `git revert` of a step's squash commit on `calendar/main`; nothing
-  reaches `main` before the human's final PR.
-
-## Decisions
-See `docs/decisions/` — one ADR per plan §4 fork and per worker edge-case decision.
