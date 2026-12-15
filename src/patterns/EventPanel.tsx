@@ -1,20 +1,18 @@
-import { forwardRef, type KeyboardEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { Avatar } from "../ui/Avatar";
 import { Text } from "../ui/Text";
 
 /** The event details (frame 35): a 360-wide bordered panel beside the day, or, `bare`, the same
  * content inside a popover. It takes the focus when it opens (tabIndex -1), and shows the shared
  * focus outline when the keyboard brought it there. */
-export const EventPanel = forwardRef<HTMLElement, { label: string; bare?: boolean; onKeyDown?: (e: KeyboardEvent) => void; children: ReactNode }>(
-  function EventPanel({ label, bare, onKeyDown, children }, ref) {
-    const frame = bare ? "w-full p-3" : "h-full w-[360px] shrink-0 overflow-y-auto rounded-4 border border-border bg-surface p-5";
-    return (
-      <section ref={ref} aria-label={label} tabIndex={-1} onKeyDown={onKeyDown} className={`flex min-h-0 flex-col gap-5 ${frame}`}>
-        {children}
-      </section>
-    );
-  },
-);
+export function EventPanel({ label, bare, children }: { label: string; bare?: boolean; children: ReactNode }) {
+  const frame = bare ? "w-full p-3" : "h-full w-[360px] shrink-0 overflow-y-auto rounded-4 border border-border bg-surface p-5";
+  return (
+    <section aria-label={label} tabIndex={-1} className={`flex min-h-0 flex-col gap-5 ${frame}`}>
+      {children}
+    </section>
+  );
+}
 
 /** A part of the panel under its caption: "GUESTS · 3 yes, 1 awaiting", "GOING?", "RELATED MAIL". */
 export function PanelSection({ label, caption, children }: { label: string; caption: string; children: ReactNode }) {

@@ -21,17 +21,17 @@ export function CalendarEmpty() {
       <Text variant="title" as="h2">Connect a calendar</Text>
       <Text tone="secondary" as="p">Switch Calendar on for an account to see its events here. Nothing changes on the server.</Text>
       <div ref={list} className="flex w-full">
-      <Card>
-        {accounts.map((a) => (
-          <div key={a.id} role="group" aria-label={a.name} data-account={a.id} className="flex h-[76px] items-center gap-4">
-            <span className="flex min-w-0 flex-1 flex-col gap-1">
-              <Text variant="strong">{a.name}</Text>
-              <Text tone="secondary" truncate>{a.address}</Text>
-            </span>
-            <Button disabled={connecting !== null} onClick={() => void connectCalendar(a.id, null)}>{connecting?.accountId === a.id ? "Connecting…" : "Connect calendar"}</Button>
-          </div>
-        ))}
-      </Card>
+        <Card>
+          {accounts.map((a) => (
+            <div key={a.id} role="group" aria-label={a.name} data-account={a.id} className="flex h-[76px] items-center gap-4">
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <Text variant="strong">{a.name}</Text>
+                <Text tone="secondary" truncate>{a.address}</Text>
+              </span>
+              <Button disabled={connecting !== null} onClick={() => void connectCalendar(a.id, null)}>{connecting?.accountId === a.id ? "Connecting…" : "Connect calendar"}</Button>
+            </div>
+          ))}
+        </Card>
       </div>
       {connecting?.browser && (
         <Banner tone="info" icon="clock" title="Waiting for the browser…" text="Your browser opens to allow calendar access. Finish there, then come back here." action={{ label: connecting.cancelling ? "Cancelling…" : "Cancel", onClick: () => cancel(connecting.accountId) }} actionVariant="subtle" />

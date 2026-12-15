@@ -148,11 +148,21 @@ fn has_access(provider: Provider, purpose: Purpose, granted: Option<&str>) -> bo
     }
 }
 
+/// The name a sign-in error shows: the calendar's, as its other requests say, for a calendar
+/// token; else the provider's.
+fn shown_name(provider: Provider, purpose: Purpose) -> &'static str {
+    match (purpose, provider) {
+        (Purpose::Calendar, Provider::Google) => "Google Calendar",
+        (Purpose::Calendar, Provider::Microsoft) => "Outlook Calendar",
+        _ => provider.name(),
+    }
+}
+
 /// Sends a token request. A calendar renewal that finds no connection says so as the
-/// calendar's other requests do (`calendar::remote::send_failed`); mail sign-ins keep their text.
+/// calendar's other requests do (`error::send_failed`); mail sign-ins keep their text.
 async fn send(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<reqwest::Response> {
     match (http()?.post(&config.token_url).form(form).send().await, purpose) {
-        (Err(e), Purpose::Calendar) => Err(crate::calendar::remote::send_failed(config.provider.name(), e)),
+        (Err(e), Purpose::Calendar) => Err(crate::error::send_failed(shown_name(config.provider, purpose), e)),
         (sent, _) => Ok(sent?),
     }
 }
@@ -177,7 +187,7 @@ pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpos
     }
     if !status.is_success() {
         let detail: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
-        let name = config.provider.name();
+        let name = shown_name(config.provider, purpose);
         // The saved sign-in was cancelled: a changed password, access removed, or months without use.
         if detail.get("error").and_then(|v| v.as_str()) == Some("invalid_grant")
             && form.contains(&("grant_type", "refresh_token"))
@@ -346,6 +356,25 @@ mod tests {
             if provider == Provider::Microsoft {
                 assert_eq!(graph_token(&config, "1//made-up").await.err().unwrap().0, mail);
             }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_calendar_renewal_that_finds_no_connection_names_the_calendar() {
+        for (provider, shown) in [(Provider::Google, "Google Calendar"), (Provider::Microsoft, "Outlook Calendar")] {
+            // Nothing listens on the discard port.
+            let token_url = "http://127.0.0.1:9/token".to_string();
+            let config = Config {
+                token_url,
+                ..match provider {
+                    Provider::Google => Config::google("client-123".into(), "secret".into()),
+                    Provider::Microsoft => Config::microsoft("app-1".into()),
+                }
+            };
+            let calendar = super::super::calendar::calendar_token(&config, "1//made-up").await.err().unwrap();
+            assert_eq!(calendar.0, format!("{shown} could not be reached (no connection)."));
+            let mail = refresh(&config, "1//made-up").await.err().unwrap();
+            assert!(!mail.0.contains("Calendar"), "{}", mail.0);
         }
     }
 }

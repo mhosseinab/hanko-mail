@@ -1,4 +1,5 @@
-//! Calendar shapes shared with the interface. Field names are camelCase in JSON.
+//! Calendar shapes shared with the interface, and with the cache (`Target`). Field names are
+//! camelCase in JSON.
 
 use serde::{Deserialize, Serialize};
 
@@ -219,6 +220,16 @@ impl From<Reminder> for ReminderWire {
             Reminder::None => ReminderWire::Word(NoReminder::None),
         }
     }
+}
+
+/// The cached event a write is about: its calendar and its own id at the provider, the series
+/// it is an instance of, and the version the cache holds (none when not known).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Target {
+    pub calendar_remote: String,
+    pub remote_id: String,
+    pub series_id: Option<String>,
+    pub etag: Option<String>,
 }
 
 #[cfg(test)]

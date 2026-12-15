@@ -6,7 +6,7 @@ use reqwest::{StatusCode, Url};
 use serde_json::Value;
 
 use super::model::{Attendee, EventResponse};
-use super::remote::{colour_index, read_capped, reconnect, send_failed, Fetched, Window, MAX_PAGES, MAX_PAGE_BYTES};
+use super::remote::{call_link, colour_index, read_capped, reconnect, send_failed, Fetched, Window, MAX_PAGES, MAX_PAGE_BYTES};
 use crate::db::{CalendarRow, EventRow};
 use crate::error::{Error, Result};
 
@@ -265,13 +265,13 @@ fn response(status: &Value) -> EventResponse {
     }
 }
 
-/// The Meet link, or else the first video entry point; https only.
+/// The Meet link, or else the first video entry point; https only, as the interface opens it.
 fn video(item: &Value) -> Option<String> {
     let entry_points = item["conferenceData"]["entryPoints"].as_array().into_iter().flatten();
     std::iter::once(&item["hangoutLink"])
         .chain(entry_points.filter(|e| e["entryPointType"] == "video").map(|e| &e["uri"]))
         .filter_map(Value::as_str)
-        .find(|uri| uri.starts_with("https://"))
+        .find(|uri| call_link(uri))
         .map(String::from)
 }
 
@@ -553,5 +553,18 @@ mod tests {
         let (base, _server) = serve(vec![ok(&huge)]).await;
         let error = fetch(&base, "primary", None, None).await.err().unwrap();
         assert!(error.0.contains("too large"), "{}", error.0);
+    }
+
+    #[test]
+    fn a_video_link_is_offered_only_as_the_interface_would_open_it() {
+        let item = |uri: &str| serde_json::json!({ "conferenceData": { "entryPoints": [{ "entryPointType": "video", "uri": uri }] } });
+        assert_eq!(video(&item("https://meet.google.com/abc-defg-hij")).as_deref(), Some("https://meet.google.com/abc-defg-hij"));
+        assert_eq!(video(&item("https://example.zoom.us/j/123")).as_deref(), Some("https://example.zoom.us/j/123"));
+        // A name before an @ hides where the link leads; the interface would not offer it.
+        for hidden in ["https://meet.google.com@attacker.example/x", "https://user:pw@meet.example/x", "https://"] {
+            assert_eq!(video(&item(hidden)), None, "{hidden}");
+        }
+        let both = serde_json::json!({ "hangoutLink": "https://meet.google.com@attacker.example/x", "conferenceData": { "entryPoints": [{ "entryPointType": "video", "uri": "https://meet.google.com/abc" }] } });
+        assert_eq!(video(&both).as_deref(), Some("https://meet.google.com/abc"));
     }
 }

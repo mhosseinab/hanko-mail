@@ -69,6 +69,17 @@ describe("calendar slice", () => {
     expect(store.getState().calendarStatus).toBe("error");
   });
 
+  it("a failed list of calendars in one store is not an error in another", async () => {
+    const failing = vi.spyOn(backend, "listCalendars").mockRejectedValueOnce("The calendars could not be listed.");
+    const first = createAppStore();
+    await first.getState().openCalendar();
+    expect(first.getState().calendarStatus).toBe("error");
+    failing.mockRestore();
+    const second = createAppStore();
+    await second.getState().loadEvents();
+    expect(second.getState().calendarStatus).toBe("ready");
+  });
+
   it("up next is the next four timed events that start from now, in order", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: SAMPLE_NOW });
     try {

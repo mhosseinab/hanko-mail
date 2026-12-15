@@ -57,6 +57,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const toggleAsk = useApp((s) => s.toggleAsk);
   const windowAction = useApp((s) => s.windowAction);
   const setDialog = useApp((s) => s.setDialog);
+  const setView = useApp((s) => s.setView);
   const accounts = useApp((s) => s.accounts);
   const draft = useApp((s) => s.draft);
   const selected = useApp((s) => s.selected);
@@ -85,11 +86,13 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     goCalendar: () => useApp.getState().setView("calendar"),
     goMail: () => useApp.getState().setView("mail"),
   });
-  const cal = useApp.getState();
+  const calendarToday = useApp((s) => s.calendarToday);
+  const stepCalendar = useApp((s) => s.stepCalendar);
+  const setCalendarMode = useApp((s) => s.setCalendarMode);
   useKeymap("calendar", calendar && !settingsOpen ? {
-    calendarToday: cal.calendarToday, calendarNext: () => cal.stepCalendar(1), calendarPrevious: () => cal.stepCalendar(-1),
+    calendarToday, calendarNext: () => stepCalendar(1), calendarPrevious: () => stepCalendar(-1),
     // A narrow window shows the agenda only: no view keys.
-    ...(compact ? {} : { dayView: () => cal.setCalendarMode("day"), weekView: () => cal.setCalendarMode("week"), monthView: () => cal.setCalendarMode("month"), agendaView: () => cal.setCalendarMode("agenda") }),
+    ...(compact ? {} : { dayView: () => setCalendarMode("day"), weekView: () => setCalendarMode("week"), monthView: () => setCalendarMode("month"), agendaView: () => setCalendarMode("agenda") }),
   } : {});
   useKeymap("composer", { send: () => void useApp.getState().sendOpen() });
 
@@ -154,7 +157,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
           onWindow={windowAction}
           searchRef={search}
           compact={compact}
-          viewSwitch={layout === "two" && <ViewSwitch view={calendar ? "calendar" : "mail"} onChange={useApp.getState().setView} inline />}
+          viewSwitch={layout === "two" && <ViewSwitch view={calendar ? "calendar" : "mail"} onChange={setView} inline />}
           work={!wide && <WorkSign size={40} />}
         />
         )

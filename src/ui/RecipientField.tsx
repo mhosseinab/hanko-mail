@@ -60,7 +60,6 @@ export function RecipientField({ label, entries, onChange, suggest, chip, split,
       onChange(entries.slice(0, -1));
     } else if (e.key === "Escape" && found.length) {
       e.stopPropagation();
-      e.preventDefault();
       setFound([]);
     }
   };

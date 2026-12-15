@@ -13,7 +13,8 @@ use crate::db::ReminderRow;
 
 /// How late a reminder may still show, in seconds.
 const LATE: i64 = 60;
-/// The longest the reminder task sleeps, in seconds.
+/// The most `due` reports to sleep, in seconds. The task itself sleeps a minute at most
+/// (`task::reminder_wait`).
 const LONGEST_SLEEP: i64 = 15 * 60;
 
 /// What the notice says.

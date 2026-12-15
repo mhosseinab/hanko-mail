@@ -4,6 +4,8 @@
 use std::time::Duration;
 
 use super::model::Repeat;
+pub(crate) use super::model::Target;
+pub(crate) use crate::error::{is_offline, send_failed};
 use crate::error::{Error, Result};
 
 pub(crate) const DAY: i64 = 24 * 60 * 60;
@@ -36,47 +38,6 @@ pub(crate) async fn read_capped(mut response: reqwest::Response, limit: usize) -
     Ok(body)
 }
 
-/// A request that got no answer. The error names no address: it can hold a calendar's id. One
-/// that found no connection (no network, or the name not found) says so: nothing was sent.
-pub(crate) fn send_failed(provider: &str, error: reqwest::Error) -> Error {
-    match no_connection(&error) {
-        true => Error(format!("{provider} could not be reached ({NO_CONNECTION}).")),
-        false => Error(format!("{provider} could not be reached ({}).", error.without_url())),
-    }
-}
-
-/// Whether the connection itself could not be opened: the name was not found (hyper's "dns
-/// error"), the address refused or could not be reached, or connecting timed out. Never a
-/// TLS error, such as a certificate that was not accepted.
-fn no_connection(error: &reqwest::Error) -> bool {
-    use std::io::ErrorKind::*;
-    let tls = |e: &(dyn std::error::Error + 'static)| e.is::<tokio_rustls::rustls::Error>();
-    let mut network = error.is_connect() && error.is_timeout();
-    let mut source: Option<&(dyn std::error::Error + 'static)> = Some(error);
-    while let Some(e) = source {
-        if tls(e) {
-            return false;
-        }
-        if let Some(io) = e.downcast_ref::<std::io::Error>() {
-            // An io::Error's source skips the error it wraps, where rustls puts its own.
-            if io.get_ref().is_some_and(|inner| tls(inner)) {
-                return false;
-            }
-            network |= matches!(io.kind(), ConnectionRefused | TimedOut | NetworkUnreachable | HostUnreachable | NetworkDown | AddrNotAvailable);
-        }
-        network |= e.to_string() == "dns error";
-        source = e.source();
-    }
-    error.is_connect() && network
-}
-
-const NO_CONNECTION: &str = "no connection";
-
-/// Whether a request failed before anything was sent: no connection could be opened.
-pub(crate) fn is_offline(error: &Error) -> bool {
-    error.0.ends_with(&format!("could not be reached ({NO_CONNECTION})."))
-}
-
 /// The instances kept: from UTC midnight 60 days back to UTC midnight 400 days ahead, in Unix
 /// seconds. The same all day, so a refresh replaces the same window as the one before.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,6 +67,12 @@ pub(crate) fn rfc3339(seconds: i64) -> String {
         .unwrap_or_default()
         .format("%Y-%m-%dT%H:%M:%SZ")
         .to_string()
+}
+
+/// Whether a provider's video link may be offered, as the interface opens one (`callLink` in
+/// EventDetails.tsx): https, with a host and no name before an @, which would hide where it leads.
+pub(crate) fn call_link(uri: &str) -> bool {
+    reqwest::Url::parse(uri).is_ok_and(|u| u.scheme() == "https" && u.username().is_empty() && u.password().is_none() && u.host_str().is_some_and(|h| !h.is_empty()))
 }
 
 /// The hues of the interface's six calendar colours (`--color-cal-0` to `-5` in
@@ -171,16 +138,6 @@ pub(crate) fn reconnect(provider: &str) -> Error {
 /// from renewing the calendar's access token (`sessions::calendar_secret`).
 pub(crate) fn is_reconnect(error: &Error) -> bool {
     error.0.ends_with(RECONNECT) || error.0 == crate::sessions::CALENDAR_RECONNECT
-}
-
-/// The cached event a write is about: its calendar and its own id at the provider, the series
-/// it is an instance of, and the version the cache holds (none when not known).
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Target {
-    pub calendar_remote: String,
-    pub remote_id: String,
-    pub series_id: Option<String>,
-    pub etag: Option<String>,
 }
 
 /// The repeat rule (RFC 5545) of a preset, counted from the start; none for no repeat. `day` is

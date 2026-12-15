@@ -15,7 +15,7 @@ pub mod events;
 pub mod extract;
 mod graph;
 pub mod guard;
-pub mod ical;
+pub(crate) mod ical;
 pub mod imap;
 pub mod labels;
 pub mod model;

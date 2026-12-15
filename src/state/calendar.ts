@@ -104,8 +104,6 @@ const named = (events: CalendarEvent[]) => events.map((e) => (e.title.trim() ? e
 let loads = 0;
 /** The same for "Up next". */
 let upNextLoads = 0;
-/** Listing the calendars failed: the events arriving later do not hide it. */
-let listFailed = false;
 
 /** Mail from the organizer, in the event's account, from the last 30 days, whose subject holds the
  * title, outside Junk and Trash. The title is searched as plain words: its colons and quotes are
@@ -122,6 +120,8 @@ async function relatedMail(e: CalendarEvent, accountId: number | null): Promise<
 }
 
 export const createCalendar: Slice<CalendarSlice> = (set, get) => {
+  /** This store's last listing of the calendars failed: the events arriving later do not hide it. */
+  let listFailed = false;
   const moveTo = (calendarAnchor: Day, calendarMode = get().calendarMode) => {
     set({ calendarAnchor, calendarMode, agendaDays: AGENDA_DAYS, selectedEvent: null, eventDetails: null, relatedMail: [] });
     void get().loadEvents();

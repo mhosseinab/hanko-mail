@@ -9,7 +9,7 @@ use reqwest::{StatusCode, Url};
 use serde_json::Value;
 
 use super::model::{Attendee, EventResponse};
-use super::remote::{colour_index, read_capped, reconnect, send_failed, Fetched, Window, MAX_PAGES, MAX_PAGE_BYTES};
+use super::remote::{call_link, colour_index, read_capped, reconnect, send_failed, Fetched, Window, MAX_PAGES, MAX_PAGE_BYTES};
 use crate::db::{CalendarRow, EventRow};
 use crate::error::{Error, Result};
 
@@ -244,12 +244,12 @@ fn my_response(item: &Value, has_guests: bool) -> Option<EventResponse> {
     Some(answer(response))
 }
 
-/// The Teams link, or else the meeting address; https only.
+/// The Teams link, or else the meeting address; https only, as the interface opens it.
 fn video(item: &Value) -> Option<String> {
     [&item["onlineMeeting"]["joinUrl"], &item["onlineMeetingUrl"]]
         .into_iter()
         .filter_map(Value::as_str)
-        .find(|uri| uri.starts_with("https://"))
+        .find(|uri| call_link(uri))
         .map(String::from)
 }
 
@@ -601,5 +601,17 @@ mod tests {
             let error = fetch("http://127.0.0.1:9", id).await.err().unwrap();
             assert_eq!(error.0, "Outlook Calendar's address is not valid.", "{id}");
         }
+    }
+
+    #[test]
+    fn a_video_link_is_offered_only_as_the_interface_would_open_it() {
+        let item = |uri: &str| serde_json::json!({ "onlineMeeting": { "joinUrl": uri } });
+        assert_eq!(video(&item("https://teams.microsoft.com/l/meetup-join/made-up")).as_deref(), Some("https://teams.microsoft.com/l/meetup-join/made-up"));
+        // A name before an @ hides where the link leads; the interface would not offer it.
+        for hidden in ["https://teams.microsoft.com@attacker.example/x", "https://user:pw@teams.example/x", "https://"] {
+            assert_eq!(video(&item(hidden)), None, "{hidden}");
+        }
+        let both = serde_json::json!({ "onlineMeeting": { "joinUrl": "https://a@b.example/" }, "onlineMeetingUrl": "https://teams.microsoft.com/l/made-up" });
+        assert_eq!(video(&both).as_deref(), Some("https://teams.microsoft.com/l/made-up"));
     }
 }

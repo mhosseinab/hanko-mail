@@ -2,7 +2,7 @@
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
-use crate::calendar::remote::Target;
+use crate::calendar::model::Target;
 use crate::error::{Error, Result};
 use crate::model::*;
 
@@ -162,9 +162,11 @@ const IN_WINDOW: &str = "((e.start_utc < ?3 AND (e.end_utc > ?2 OR (e.end_utc = 
     OR (e.start_date < date(?3, 'unixepoch') AND e.end_date > date(?2, 'unixepoch')))";
 
 /// Replace a calendar's instances that overlap [from_utc, to_utc) with `rows`, in one
-/// transaction. Instances outside the window stay; an instance that is kept keeps its id.
+/// transaction. Instances outside the window stay; an instance that is kept keeps its id. One
+/// that cannot be stored (`storable`) is left out, as if the provider had not listed it.
 pub fn replace_window(conn: &mut Connection, calendar_id: i64, from_utc: i64, to_utc: i64, rows: &[EventRow]) -> Result<()> {
     let tx = conn.transaction()?;
+    let rows: Vec<&EventRow> = rows.iter().filter(|e| storable(e)).collect();
     let keys = serde_json::to_string(&rows.iter().map(|e| &e.instance_key).collect::<Vec<_>>())?;
     tx.execute(
         &format!(
@@ -185,6 +187,18 @@ pub fn replace_window(conn: &mut Connection, calendar_id: i64, from_utc: i64, to
     }
     tx.commit()?;
     Ok(())
+}
+
+/// Whether an instance ends no earlier than it starts, its dates (all-day) written YYYY-MM-DD.
+/// The schema does not check this (its migrations are not changed); the window's queries need it.
+fn storable(e: &EventRow) -> bool {
+    let date = |d: &str| d.len() == 10 && chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok();
+    match (e.start_utc, e.end_utc, e.start_date.as_deref(), e.end_date.as_deref()) {
+        (Some(start), Some(end), None, None) => end >= start,
+        (None, None, Some(start), Some(end)) => date(start) && date(end) && end >= start,
+        // Both forms or neither: the schema refuses it.
+        _ => true,
+    }
 }
 
 fn upsert_event(conn: &Connection, calendar_id: i64, e: &EventRow) -> Result<i64> {
@@ -591,6 +605,28 @@ mod tests {
         for table in ["calendars", "events", "attendees"] {
             assert_eq!(count(&conn, table), 0, "{table}");
         }
+    }
+
+    #[test]
+    fn an_instance_that_ends_before_it_starts_or_has_a_malformed_date_is_not_stored() {
+        let (mut conn, cal) = one_calendar();
+        let backwards = EventRow { end_utc: Some(FEB + 3600), ..timed("b", "Backwards", FEB + 7200) };
+        let rows = [
+            timed("a", "Lunch", FEB + 3600),
+            backwards,
+            EventRow { end_utc: Some(FEB + 600), ..timed("z", "No length", FEB + 600) },
+            all_day("d1", "Ends a day early", "2027-02-02", "2027-02-01"),
+            all_day("d2", "Not a date", "2027-2-1", "2027-02-03"),
+            all_day("d3", "Not a date either", "2027-02-01", "next week"),
+            all_day("d4", "Holiday", "2027-02-01", "2027-02-02"),
+        ];
+        replace_window(&mut conn, cal, FEB - DAY, FEB + DAY, &rows).unwrap();
+        let mut stored = titles(&events_between(&conn, FEB - DAY, FEB + DAY).unwrap());
+        stored.sort();
+        assert_eq!(stored, ["Holiday", "Lunch", "No length"]);
+        // A copy stored before goes, as if the provider no longer listed it.
+        replace_window(&mut conn, cal, FEB - DAY, FEB + DAY, &[EventRow { end_utc: Some(FEB), ..timed("a", "Lunch", FEB + 3600) }]).unwrap();
+        assert!(events_between(&conn, FEB - DAY, FEB + DAY).unwrap().is_empty());
     }
 
     #[test]
