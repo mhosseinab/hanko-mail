@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.4
+
+- Ask Hanko: the answer comes in the language of your question, shows as it is written along with what Hanko is doing, and its sources open their message; "Draft reply from this" works again. A new Thinking setting in AI & privacy makes answers faster, and sums over many messages, such as what you paid in a month, need far fewer steps.
+- Accounts: when the network is down, an account says "Not syncing" instead of asking you to sign in again.
+- Privacy: "Hide images from the internet" can now be switched off, to load images in all mail. Mail in Junk and from senders that may be forged still asks first.
+
 ## 0.9.3
 
 - Outlook: when Microsoft does not say which address you signed in with, as can happen after a passkey sign-in, HankoMail asks for your Outlook address instead of stopping.
