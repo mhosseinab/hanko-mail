@@ -33,7 +33,9 @@ sudo dnf install ./hankomail-*.rpm
 
 Windows 10/11, x64 or Arm64; tested on 11 with x64. Installs per user, no admin needed.
 
-Run `HankoMail_<version>_x64-setup.exe` (on Arm, `_arm64-setup.exe`) from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest). The installer is unsigned, so SmartScreen may block it: **More info → Run anyway**.
+Get it from the [Microsoft Store](https://apps.microsoft.com/detail/9n8nfhf1g42v). The Store checks the app, so Windows shows no warning.
+
+Or run `HankoMail_<version>_x64-setup.exe` (on Arm, `_arm64-setup.exe`) from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest). The installer is unsigned, so SmartScreen may block it: **More info → Run anyway**.
 
 ## macOS
 

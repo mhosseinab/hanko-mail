@@ -6,7 +6,7 @@
 
 <p align="center">
   A fast, private desktop email client. Bring your own AI, or none.<br>
-  Linux · Windows · macOS · <a href="https://github.com/mhosseinab/hanko-mail/releases/latest"><b>Download</b></a>
+  Linux · Windows · macOS · <a href="https://github.com/mhosseinab/hanko-mail/releases/latest"><b>Download</b></a> · <a href="https://apps.microsoft.com/detail/9n8nfhf1g42v">Microsoft Store</a>
 </p>
 
 <p align="center">
@@ -32,6 +32,8 @@ echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhoss
 sudo apt update && sudo apt install hankomail
 ```
 
+**Windows 10/11**: get it from the [Microsoft Store](https://apps.microsoft.com/detail/9n8nfhf1g42v), with no SmartScreen warning.
+
 Everything else is on the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest):
 
 | Platform | File |
@@ -40,10 +42,10 @@ Everything else is on the [latest release](https://github.com/mhosseinab/hanko-m
 | Fedora | `hankomail-<version>-1.x86_64.rpm`, on Arm `.aarch64.rpm` |
 | Any Linux | `hankomail_<version>_amd64.AppImage`, on Arm `_aarch64.AppImage` |
 | Arch | AUR: [`hankomail-bin`](https://aur.archlinux.org/packages/hankomail-bin) |
-| Windows 10/11 | `HankoMail_<version>_x64-setup.exe`, on Arm `_arm64-setup.exe` |
+| Windows 10/11, without the Store | `HankoMail_<version>_x64-setup.exe`, on Arm `_arm64-setup.exe` |
 | macOS 11+ | `HankoMail_<version>_universal.dmg` |
 
-The macOS app is signed. The Windows installer is not yet, so SmartScreen shows a warning on first run. [docs/install.md](docs/install.md) explains how to get past it, and also covers uninstalling.
+The macOS app is signed. The Windows installer from the release is not yet, so SmartScreen shows a warning on first run; the Store version has none. [docs/install.md](docs/install.md) explains how to get past it, and also covers uninstalling.
 
 ## AI, if you want it
 

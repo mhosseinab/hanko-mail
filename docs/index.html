@@ -361,7 +361,8 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
     <p class="dls mono" id="downloads">
       <span id="dl-version">v0.4.0</span> ·
       <a data-os="mac" data-match="_universal.dmg" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_universal.dmg">macOS (universal, .dmg)</a> ·
-      <a data-os="win" data-match="_x64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_x64-setup.exe">Windows installer</a> ·
+      <a data-os="win" href="https://apps.microsoft.com/detail/9n8nfhf1g42v">Microsoft Store</a> ·
+      <a data-match="_x64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_x64-setup.exe">Windows installer</a> ·
       <a data-match="_arm64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Windows on Arm</a> ·
       <a data-os="linux" data-match="_amd64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.deb">Debian/Ubuntu .deb</a> ·
       <a data-os="linux-arm" data-match="_arm64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.deb for Arm</a> ·
@@ -376,7 +377,7 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
 <pre>curl -fsSL https://github.com/mhosseinab/hanko-mail/releases/latest/download/hankomail.gpg | sudo tee /usr/share/keyrings/hankomail.gpg &gt; /dev/null
 echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhosseinab/hanko-mail/releases/latest/download/ ./" | sudo tee /etc/apt/sources.list.d/hankomail.list
 sudo apt update &amp;&amp; sudo apt install hankomail</pre>
-    <p class="note">The macOS app is signed. The Windows installer isn't yet, so SmartScreen shows a warning the first time. <a href="https://github.com/mhosseinab/hanko-mail/blob/main/docs/install.md">Install notes</a> explain what to do.</p>
+    <p class="note">The macOS app is signed. The Windows installer isn't yet, so SmartScreen shows a warning the first time; the Microsoft Store version doesn't. <a href="https://github.com/mhosseinab/hanko-mail/blob/main/docs/install.md">Install notes</a> explain what to do.</p>
   </div>
 </section>
 
@@ -393,7 +394,7 @@ sudo apt update &amp;&amp; sudo apt install hankomail</pre>
   var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux aarch64/.test(navigator.platform) ? 'linux-arm' : /Linux/.test(navigator.platform) ? 'linux' : null;
   function primary() {
     var link = os && document.querySelector('#downloads a[data-os="' + os + '"]');
-    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux', 'linux-arm': 'Linux on Arm' }[os]; }
+    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = os === 'win' ? 'Get it from the Microsoft Store' : 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux', 'linux-arm': 'Linux on Arm' }[os]; }
   }
   primary();
   fetch('https://api.github.com/repos/mhosseinab/hanko-mail/releases/latest')
