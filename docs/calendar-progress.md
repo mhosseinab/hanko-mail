@@ -55,7 +55,7 @@ Workers never edit this file; they report, and the driver writes.
 - S14: a CalDAV server other than Radicale (Fastmail or iCloud).
 
 ## Window
-Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 8 / 8 · Unapplied deploy deltas: 4 / 3 (R-18: collected for the end) · Deferred LOW: 140 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8, S14B 15, S15B 6, S18 2) · Open MEDIUM: 0
+Last review checkpoint: review/calendar-3 at `dc2dfc1` · Steps since: 0 / 8 · Unapplied deploy deltas: 4 / 3 (R-18: collected for the end) · Deferred LOW: 140 (S0 6, S1 4, S2 6, S3 3, S4 2, S5 6, S6 6, S11 6, S11B 4, S12 5, S13 4, S7 4, S14 10, S8 5, S15 6, S9 6, S10 7, S12B 3, S16 8, S13B 8, S17 8, S14B 15, S15B 6, S18 2) · Open MEDIUM: 0
 
 ## Status
 | Step | Title | Status | Att. | SHA | Record | Note |
@@ -87,7 +87,7 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 8 / 8 · 
 | S19 | Live accounts checklist | pending | 0 | — | — | human runs |
 
 ## Open work (steps not yet passed)
-- **S19** — the human's live checklist; checkpoint review/calendar-3 first (8 / 8).
+- **S19** — the human's live checklist (docs/progress/calendar/S19-checklist.md), after the manual deltas.
 
 ## Active CARRY-FORWARD
 - From S8 → later UI steps: use shownCalendarMode; never reintroduce outline-none with a focus-visible outline (styles.css:61).
@@ -113,3 +113,4 @@ Last review checkpoint: review/calendar-2 at `8c0a21c` · Steps since: 8 / 8 · 
 |---|---|---|---|---|
 | review/calendar-1 | `b216519` | S0–S5, S11, S11B | PROMOTABLE (doc-truth after fixes) | local tag only; nothing pushed (R-18) |
 | review/calendar-2 | `8c0a21c` | S6, S12, S13, S7, S14, S8, S15, S9 | NOT PROMOTABLE by the script: only item 5 (test edits) fails — commands.txt +3 / events.txt +2 (additions), layout.test.ts import (S7), state/calendar.test.ts additions, Icon.test.tsx count (R-23), calendar-shell literal (R-26); all sanctioned, needs the human's explicit acceptance before promotion. Doc-truth PASS after fixes. | local tag only; nothing pushed (R-18) |
+| review/calendar-3 | `dc2dfc1` | S10, S12B, S16, S13B, S17, S14B, S15B, S18 | NOT PROMOTABLE by the script: item 5 (test edits — all sanctioned: Icon.test.tsx R-23, calendar-details.spec R-28/R-29, commands.txt additions, draft() R-32/R-33, connect.rs literal R-30, caldav_write.rs R-39, calendar-dialog-calendar.spec R-41, S18 un-ignore; caldav_sync.rs additions) and item 10 (3 manual deltas pending, 1 in this window; R-18) need the human's acceptance. Doc-truth PASS after the plan's as-built notes. Gate ran on ec72bd4; dc2dfc1 adds progress docs only. | local tag only; nothing pushed (R-18) |
