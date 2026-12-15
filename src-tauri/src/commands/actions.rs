@@ -330,7 +330,7 @@ mod tests {
         let first = db::insert_account(&conn, "a@example.test", "A", "imap", &settings).unwrap();
         let second = db::insert_account(&conn, "b@example.test", "B", "imap", &settings).unwrap();
         let header = Header::default();
-        let mut add = |account_id: i64, uid: Option<u32>| {
+        let add = |account_id: i64, uid: Option<u32>| {
             let folder = db::upsert_folder(&conn, account_id, "INBOX", "Inbox", "inbox").unwrap();
             db::insert_message(
                 &conn,
