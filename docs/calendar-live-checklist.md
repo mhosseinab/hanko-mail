@@ -42,6 +42,7 @@ Accounts: **G** Google (test user until verification) · **M** Outlook personal 
 - Google: keys omitted from a PATCH are kept; `useDefault:true` on create; bare rules expand from the start; `<br>` in a description renders as a line break; the 304 path ([Inferred]).
 - Graph: IANA zones outside its list are accepted; `recurrence:null` on a master; omitted PATCH keys kept; whether sending attendees mails guests; DST-gap local times; live `@odata.nextLink` shapes; calendar groups, all-day UTC and delete notifications ([Inferred]).
 - CalDAV: a scheduling server sending invitations and replies; a server other than Radicale; real Outlook/Exchange-origin objects; `expand` on Radicale and the second server ([Inferred]).
+- CalDAV, likely to fail: iCloud keeps calendars on another host (`pNN-caldav.icloud.com`), which the same-origin rule refuses, so try iCloud early; a server that returns weak ETags (`W/"…"`) will refuse every edit as "changed on the server".
 - Writes: live writes on all three providers; token renewal while offline; a real DNS failure and connect timeout give "You're offline. Nothing was changed."
 - Reminders: a real desktop notice; real suspend and resume on Linux, macOS and Windows.
 - Consent and site: Google's sensitivity rating of `calendar.events` and `calendar.calendarlist.readonly`; the live consent screens' wording; the published website renders.
