@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- Calendar: your Google, Outlook and CalDAV calendars beside your mail, in day, week, month and agenda views. It is off until you switch it on for an account in Settings, Accounts.
+- Create, change, delete and answer events. Click an empty spot in the week or month to make an event at that time.
+- The new event dialog shows the day beside it, notes an overlap, and lets you drag the event to another time.
+- An event shows its meeting link and guests; answer Yes, Maybe or No, or reply to the organiser.
+- Reminders before an event starts, with a switch per account in Settings, Notifications.
+- Events are kept in the same encrypted database as your mail, and calendar data never goes to an AI model.
+
 ## 0.8.2
 
 - Opening or saving a file from the viewer uses the copy that is already there; before, the whole message was downloaded again.
