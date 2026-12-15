@@ -173,6 +173,13 @@ pub(super) fn series(lines: &mut Vec<Line>, found: &[((usize, usize), Component,
             edits.len() - 1
         });
         patch::follow(&mut edits[at].1, day, (&before, &component), draft, organizer);
+        // What the user changed on the day, as the form showed it, applies to the day too.
+        // A day that gains guests names the series' organizer, not the account.
+        let lead = component.get("ORGANIZER").map(patch::address);
+        let lead = lead.as_deref().unwrap_or(organizer);
+        let mut drafted = own.clone();
+        patch::apply(&mut drafted, day, draft, lead);
+        patch::follow(&mut edits[at].1, day, (own, &drafted), draft, lead);
     }
     edits.push((*span, component));
     edits.sort_by_key(|(span, _)| std::cmp::Reverse(*span));

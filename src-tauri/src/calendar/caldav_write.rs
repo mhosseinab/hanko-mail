@@ -506,6 +506,15 @@ mod tests {
     }
 
     /// The standup's own guests, as the edit form sends them back.
+    /// The Dec 15 day of `standup()`, from its title to its end.
+    const DAY_AS_OPENED: &str = "SUMMARY:Standup (moved)\r\nATTENDEE;CN=Sam;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.test\r\nEND:VEVENT";
+
+    /// That day after a `standup_draft` series edit made from it: Room 4 and Lee added.
+    fn day_as_drafted(title: &str) -> String {
+        let lee = "ATTENDEE;CN=Lee;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:lee@example.test";
+        format!("SUMMARY:{title}\r\nATTENDEE;CN=Sam;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.test\r\n{lee}\r\nLOCATION:Room 4\r\nORGANIZER:mailto:lee@example.test\r\nEND:VEVENT")
+    }
+
     fn standup_draft(start: i64, end: i64, title: &str) -> EventDraft {
         let guest = |address: &str, name: &str| Guest { address: address.into(), name: name.into() };
         EventDraft { location: "Room 4".into(), guests: vec![guest("lee@example.test", "Lee"), guest("sam@example.test", "Sam")], ..draft(start, end, title) }
@@ -628,8 +637,8 @@ mod tests {
         // A new preset replaces the rule only; the moved instance counts from where it is now.
         edit = EventDraft { repeat: Some(Repeat::Daily), ..standup_draft(AT_15 + 3600, AT_15 + 4500, "Standup") };
         let put = written(&standup(), async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
-        let expected = standup().replace("RRULE:FREQ=WEEKLY;UNTIL=20271231T235959Z", "RRULE:FREQ=DAILY").replace("SEQUENCE:2", "SEQUENCE:3");
-        assert_eq!(put, expected);
+        let expected = standup().replace("RRULE:FREQ=WEEKLY;UNTIL=20271231T235959Z", "RRULE:FREQ=DAILY").replace("SEQUENCE:2", "SEQUENCE:3").replace(DAY_AS_OPENED, &day_as_drafted("Standup"));
+        assert_eq!(put, expected, "the title, place and guest the form changed on that day reach it too");
         // In summer (Berlin at +02:00) a one-hour move is still one hour of local time.
         let july = 1_814_252_400; // 2027-06-29 07:00:00 UTC, 09:00 in Berlin
         let edit = standup_draft(july + 3600, july + 4500, "Standup");
@@ -1216,8 +1225,8 @@ mod tests {
     async fn a_series_edit_from_a_changed_day_shows_on_that_day() {
         let edit = standup_draft(AT_15 + 3600, AT_15 + 4500, "Daily sync");
         let put = written(&standup(), async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
-        let expected = standup().replace("SUMMARY:Standup\r\n", "SUMMARY:Daily sync\r\n").replace("SUMMARY:Standup (moved)\r\n", "SUMMARY:Daily sync\r\n");
-        assert_eq!(put, expected, "the place and guests the edit left as they were stay the day's own");
+        let expected = standup().replace("SUMMARY:Standup\r\n", "SUMMARY:Daily sync\r\n").replace(DAY_AS_OPENED, &day_as_drafted("Daily sync"));
+        assert_eq!(put, expected, "the place and guest the form added to that day reach it too");
     }
 
     #[tokio::test]
@@ -1354,6 +1363,43 @@ mod tests {
         assert_eq!(addresses, ["lee@example.test", "sam@example.test", "kim@example.test"], "{put}");
         assert_eq!(events[0].location.as_deref(), Some("Room 4"));
         assert_eq!(events[0].summary.as_deref(), Some("Standup"));
+    }
+
+    /// The guests of each event in a written object, in order, in lower case.
+    fn guests_of(put: &str) -> Vec<Vec<String>> {
+        ical::parse(put).unwrap().iter().map(|e| e.attendees.iter().map(|a| a.address.to_lowercase()).collect()).collect()
+    }
+
+    #[tokio::test]
+    async fn a_series_edit_that_removes_a_guest_of_the_day_only_removes_it_from_the_day() {
+        let day = "ATTENDEE;CN=Sam;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.test";
+        let object = standup().replace(day, &format!("{day}\r\nATTENDEE;CN=Kim;PARTSTAT=NEEDS-ACTION:mailto:kim@example.test"));
+        let sam = Guest { address: "sam@example.test".into(), name: "Sam".into() };
+        let edit = EventDraft { guests: vec![sam], ..draft(AT_15 + 3600, AT_15 + 4500, "Standup (moved)") };
+        let put = written(&object, async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
+        assert_eq!(guests_of(&put), [vec!["lee@example.test", "sam@example.test"], vec!["sam@example.test"]], "{put}");
+        assert!(put.contains("LOCATION:Room 4\r\n") && put.contains("SUMMARY:Standup\r\n"), "the series is untouched: {put}");
+    }
+
+    #[tokio::test]
+    async fn a_series_edit_that_adds_a_guest_of_the_series_adds_it_to_the_day() {
+        let guest = |address: &str, name: &str| Guest { address: address.into(), name: name.into() };
+        let edit = EventDraft { guests: vec![guest("lee@example.test", "Lee"), guest("sam@example.test", "Sam")], ..draft(AT_15 + 3600, AT_15 + 4500, "Standup (moved)") };
+        let put = written(&standup(), async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
+        assert_eq!(guests_of(&put), [vec!["lee@example.test", "sam@example.test"], vec!["sam@example.test", "lee@example.test"]], "{put}");
+        let events = ical::parse(&put).unwrap();
+        assert_eq!(events[0].location.as_deref(), Some("Room 4"));
+        assert_eq!(events[1].location, None, "the place the edit left as it was stays the day's own");
+        assert!(put.contains("\r\nORGANIZER:mailto:lee@example.test\r\nEND:VEVENT") && !put.contains("ORGANIZER:mailto:sam"), "the day names the series' organizer: {put}");
+    }
+
+    #[tokio::test]
+    async fn a_series_edit_that_sets_the_day_title_back_to_the_series_title_shows_on_the_day() {
+        let sam = Guest { address: "sam@example.test".into(), name: "Sam".into() };
+        let edit = EventDraft { guests: vec![sam], ..draft(AT_15 + 3600, AT_15 + 4500, "Standup") };
+        let put = written(&standup(), async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
+        let summaries: Vec<Option<String>> = ical::parse(&put).unwrap().into_iter().map(|e| e.summary).collect();
+        assert_eq!(summaries, [Some("Standup".to_string()), Some("Standup".to_string())], "{put}");
     }
 
     #[tokio::test]

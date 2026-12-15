@@ -113,7 +113,7 @@ fn set_reminder(event: &mut Component, reminder: Reminder) {
 }
 
 /// An attendee's or organizer's address, lower case, without `mailto:`.
-fn address(line: &Line) -> String {
+pub(super) fn address(line: &Line) -> String {
     let value = line.value().trim();
     let bare = value.get(..7).filter(|s| s.eq_ignore_ascii_case("mailto:")).map_or(value, |_| &value[7..]);
     bare.to_lowercase()
