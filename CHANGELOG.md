@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+- Outlook: when Microsoft does not say which address you signed in with, as can happen after a passkey sign-in, HankoMail asks for your Outlook address instead of stopping.
+- Linux: if the program that reads attached files crashes, it leaves no copy of its memory, and so of the file, with the system's crash reporter.
+
 ## 0.9.2
 
 - Pictures a sender puts inside the mail itself, such as a logo, now show; before, only their alt text did. They need no network request. Mail that lost such a picture is downloaded again once.
