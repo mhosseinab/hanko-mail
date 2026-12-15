@@ -9,13 +9,30 @@ cd "$root"
 pnpm install --frozen-lockfile >/dev/null 2>&1 \
   || { echo "ERROR calendar-init: pnpm install --frozen-lockfile failed (run it to see why)"; exit 1; }
 
-# The same worktree path always gets the same port, from 20000 to 29999.
-crc=$(printf '%s' "$root" | cksum | cut -d' ' -f1)
-port=$((20000 + crc % 10000))
+# A port from 20000 to 29999, kept in this worktree's git directory so a rerun gets the same one.
+# A new one starts from a hash of the path and skips a port another worktree has kept or that
+# something answers on.
+gitdir=$(git rev-parse --absolute-git-dir)
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+portfile=$gitdir/hankomail-ui-port
+taken() {
+  grep -qsx "$1" "$common/hankomail-ui-port" "$common"/worktrees/*/hankomail-ui-port \
+    || (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || (exec 3<>"/dev/tcp/::1/$1") 2>/dev/null
+}
+port=$(cat "$portfile" 2>/dev/null)
+if ! [[ "$port" =~ ^2[0-9]{4}$ ]]; then
+  crc=$(printf '%s' "$root" | cksum | cut -d' ' -f1)
+  for i in $(seq 0 99); do
+    port=$((20000 + (crc + i) % 10000))
+    taken "$port" || break
+  done
+  echo "$port" >"$portfile"
+fi
 echo "UI port $port"
 echo "export HANKOMAIL_UI_PORT=$port"
-# Shared by every worktree; cargo locks it, so parallel builds wait instead of clashing.
-echo "export CARGO_TARGET_DIR=$HOME/.cache/hankomail-target"
+# The main checkout's target directory, shared by every worktree; cargo locks it, so parallel
+# builds wait instead of clashing.
+echo "export CARGO_TARGET_DIR=$(dirname "$common")/src-tauri/target"
 
 # The packages .github/workflows/ci.yml installs for the engine job.
 packages="libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev pkg-config"

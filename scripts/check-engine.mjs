@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The size limits of src-tauri/CLAUDE.md, as a script. No dependency beyond Node.
-//   - a file's lines before its first #[cfg(test)]: at most 400;
+//   - a file's lines before its first top-level #[cfg(test)]: at most 400;
 //   - lib.rs: at most 150 lines;
 //   - a fn body (the lines between its braces): at most 60;
 //   - a #[tauri::command] body: at most 25.
@@ -76,14 +76,27 @@ function codeOnly(text, { keepStrings = false } = {}) {
 const lineAt = (text, offset) => text.slice(0, offset).split("\n").length;
 
 // The offset of the first `{` or `;` at or after `j` that is outside () and [], so the `;` of
-// `[u8; 32]` or `Vec<[u8; 32]>` in a signature does not end it. (<> are not counted: a `<` can be
-// a comparison or a shift, and a `;` in a type is always inside [].)
+// `[u8; 32]` or `Vec<[u8; 32]>` in a signature does not end it. A `{` inside <> opens a const
+// generic block, as in `Foo<{ N; 1 }>`, and is skipped to its `}`. (A `;` ends the item whatever
+// the <> depth: a `<` can be a comparison or a shift, and a `;` in a type is inside [] or {}.)
 function itemEnd(code, j) {
-  for (let depth = 0; j < code.length; j++) {
+  for (let depth = 0, angle = 0; j < code.length; j++) {
     const c = code[j];
     if (c === "(" || c === "[") depth++;
     else if (c === ")" || c === "]") depth = Math.max(0, depth - 1);
+    else if (c === "<") angle++;
+    else if (c === ">" && code[j - 1] !== "-" && code[j - 1] !== "=") angle = Math.max(0, angle - 1);
+    else if (c === "{" && angle > 0) j = blockEnd(code, j);
     else if ((c === "{" || c === ";") && depth === 0) break;
+  }
+  return j;
+}
+
+// The offset of the `}` that closes the `{` at `j` (or the end of `code`).
+function blockEnd(code, j) {
+  for (let depth = 0; j < code.length; j++) {
+    if (code[j] === "{") depth++;
+    else if (code[j] === "}" && --depth === 0) break;
   }
   return j;
 }
@@ -106,6 +119,19 @@ function withoutTests(code, target = code) {
     re.lastIndex = j + 1;
   }
   return out;
+}
+
+// The offset of the first #[cfg(test)] outside any braces (a test module or a test-only item),
+// or -1. One inside a fn or an impl, on a statement or a method, does not start the tests.
+function firstTopLevelTest(code) {
+  const re = /#\[\s*cfg\s*\(\s*test\s*\)\s*\]/g;
+  let m;
+  while ((m = re.exec(code))) {
+    let depth = 0;
+    for (let i = 0; i < m.index; i++) depth += code[i] === "{" ? 1 : code[i] === "}" ? -1 : 0;
+    if (depth === 0) return m.index;
+  }
+  return -1;
 }
 
 // Every fn with a body in `code`: its name, whether it is a command, and its body's line count.
@@ -144,7 +170,7 @@ function violations() {
       text = join(text);
       code = join(code);
     }
-    const testAt = code.search(/#\[\s*cfg\s*\(\s*test\s*\)\s*\]/);
+    const testAt = firstTopLevelTest(code);
     const headLines = testAt < 0 ? text.split("\n").length - (text.endsWith("\n") ? 1 : 0) : lineAt(code, testAt) - 1;
     if (headLines > LIMITS.lines) out.push({ path, item: "lines before tests", count: headLines, limit: LIMITS.lines });
     if (path === "src-tauri/src/lib.rs") {

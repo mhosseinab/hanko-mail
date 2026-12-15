@@ -1,4 +1,6 @@
-# ts-rs writes the TypeScript types of the command boundary next to the interface's backend.
+# ts-rs writes the TypeScript types of the command boundary during `cargo test`. An ordinary run
+# writes them to src-tauri/bindings/ (ignored): ts-rs starts the file afresh in each run, so a
+# filtered run would cut src/backend/generated.ts down to the types it reached. Only
+# scripts/gen-types.sh writes there, by setting TS_RS_EXPORT_DIR.
 [env]
-TS_RS_EXPORT_DIR = { value = "../src/backend/", relative = true }
 TS_RS_LARGE_INT = "number"

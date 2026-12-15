@@ -8,8 +8,9 @@ before=$(mktemp)
 trap '[ -f "$out" ] || cp "$before" "$out"; rm -f "$before"' EXIT
 [ -f "$out" ] && cp "$out" "$before"
 rm -f "$out"
-# Run from src-tauri: its .cargo/config.toml sets where ts-rs writes.
-(cd src-tauri && cargo test --lib export_bindings --quiet >/dev/null)
+# Run from src-tauri, whose .cargo/config.toml sets how ts-rs writes; only here does it write to
+# src/backend/ (a filtered `cargo test` elsewhere would cut the file down to the types it reached).
+(cd src-tauri && TS_RS_EXPORT_DIR="$PWD/../src/backend/" cargo test --lib export_bindings --quiet >/dev/null)
 if [ "${1:-}" = "--check" ] && ! diff -q "$before" "$out" >/dev/null; then
   diff -u "$before" "$out" | head -40
   cp "$before" "$out"

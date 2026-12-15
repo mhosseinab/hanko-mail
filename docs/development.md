@@ -50,9 +50,11 @@ scripts/calendar-init.sh    # installs dependencies; prints this worktree's port
 HANKOMAIL_UI_PORT=<n> npx playwright test tests/ui/shell.spec.ts
 ```
 
-`scripts/calendar-init.sh` is idempotent. It runs `pnpm install --frozen-lockfile`, derives a port
-from 20000 to 29999 from the worktree's path, prints `export` lines for `HANKOMAIL_UI_PORT` and a
-shared `CARGO_TARGET_DIR` (`eval "$(scripts/calendar-init.sh | grep '^export ')"` sets both), and
+`scripts/calendar-init.sh` is idempotent. It runs `pnpm install --frozen-lockfile`, picks a port
+from 20000 to 29999 from the worktree's path, skipping one another worktree keeps or that is in use,
+and keeps it in the worktree's git directory. It prints `export` lines for `HANKOMAIL_UI_PORT` and
+`CARGO_TARGET_DIR`, the main checkout's `src-tauri/target`, shared by every worktree
+(`eval "$(scripts/calendar-init.sh | grep '^export ')"` sets both), and
 installs the engine's system libraries where `apt-get` runs without a prompt; otherwise it prints
 `engine: NOT RUN`. `scripts/check.sh` also runs `scripts/check-engine.mjs` (the engine's size limits
 in `src-tauri/CLAUDE.md`, over `scripts/engine-limits-baseline.txt`) and `scripts/check-hosts.sh`
