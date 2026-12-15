@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2
+
+- Pictures a sender puts inside the mail itself, such as a logo, now show; before, only their alt text did. They need no network request. Mail that lost such a picture is downloaded again once.
+
 ## 0.9.1
 
 - Mail shows the calendar's next events in a slim bar over the list; click one to open it in Calendar. The bar takes at most half the window, and is hidden when nothing is coming up.
