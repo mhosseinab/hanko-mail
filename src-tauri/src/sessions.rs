@@ -139,6 +139,19 @@ fn cached(cache: &TokenCache, account_id: i64) -> Option<String> {
     (expires > crate::now() + 60).then_some(token)
 }
 
+type Renewal = std::sync::Arc<tokio::sync::Mutex<()>>;
+
+/// The lock that one renewal of the account holds at a time.
+fn renewal_of(state: &AppState, account_id: i64) -> Renewal {
+    state
+        .renewals
+        .lock()
+        .unwrap()
+        .entry(account_id)
+        .or_default()
+        .clone()
+}
+
 /// An access token from the cache, or renewed with the refresh token in the keyring.
 /// Graph tokens, for Outlook's categories, are kept apart from the mail ones.
 async fn renewed_token(
@@ -158,13 +171,7 @@ async fn renewed_token(
     }
     // Only one caller per account can use and replace its refresh token at a time. Recheck
     // the cache after waiting: the caller before may have renewed it already.
-    let renewal = state
-        .renewals
-        .lock()
-        .unwrap()
-        .entry(account_id)
-        .or_default()
-        .clone();
+    let renewal = renewal_of(state, account_id);
     let _renewing = renewal.lock().await;
     if let Some(token) = cached(cache, account_id) {
         return Ok(token);
@@ -177,26 +184,47 @@ async fn renewed_token(
     } else {
         oauth::refresh(&config, &stored).await?
     };
-    {
-        // The account may have been removed while the provider was answering. Its token
-        // must not come back into the keyring then: removal waits for this lock too.
-        let _saving = state.credentials.lock().await;
-        if !state.read(move |conn| db::account_exists(conn, account_id)).await? {
-            return Err(Error("This account was removed.".into()));
-        }
-        // Microsoft replaces the refresh token each time it is used. Keep the new one.
-        if let Some(next) = tokens.refresh_token.filter(|next| *next != stored) {
-            save_password(address.to_string(), next).await?;
-        }
-        cache.lock().unwrap().insert(
-            account_id,
-            (
-                tokens.access_token.clone(),
-                crate::now() + tokens.expires_in,
-            ),
-        );
-    }
+    keep_renewed(state, account_id, &renewal, address, &stored, &tokens, cache).await?;
     Ok(tokens.access_token)
+}
+
+/// Keep what a renewal brought: the rotated refresh token in the keyring, the access token in
+/// the cache.
+async fn keep_renewed(
+    state: &AppState,
+    account_id: i64,
+    renewal: &Renewal,
+    address: &str,
+    stored: &str,
+    tokens: &oauth::Tokens,
+    cache: &TokenCache,
+) -> Result<()> {
+    // The account may have been removed while the provider was answering. Its token
+    // must not come back into the keyring then: removal waits for this lock too.
+    let _saving = state.credentials.lock().await;
+    // Removal also drops the account's renewal lock, and ids are reused: when the lock this
+    // renewal holds is no longer the account's, another account may have its id now.
+    let same = state
+        .renewals
+        .lock()
+        .unwrap()
+        .get(&account_id)
+        .is_some_and(|now| std::sync::Arc::ptr_eq(now, renewal));
+    if !same || !state.read(move |conn| db::account_exists(conn, account_id)).await? {
+        return Err(Error("This account was removed.".into()));
+    }
+    // Microsoft replaces the refresh token each time it is used. Keep the new one.
+    if let Some(next) = tokens.refresh_token.clone().filter(|next| next != stored) {
+        save_password(address.to_string(), next).await?;
+    }
+    cache.lock().unwrap().insert(
+        account_id,
+        (
+            tokens.access_token.clone(),
+            crate::now() + tokens.expires_in,
+        ),
+    );
+    Ok(())
 }
 
 pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result<Session> {
@@ -228,7 +256,8 @@ pub(crate) async fn return_session(state: &AppState, account_id: i64, session: S
 
 #[cfg(test)]
 mod tests {
-    use super::{built_in, take_session};
+    use super::{built_in, keep_renewed, renewal_of, take_session};
+    use crate::state::AppState;
     use crate::server_search::tests::{mailbox, server};
 
     #[tokio::test]
@@ -248,6 +277,73 @@ mod tests {
         let started = tokio::time::Instant::now();
         assert!(take_session(&state, 1).await.is_err(), "the dead connection was handed out");
         assert!(started.elapsed() <= std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    }
+
+    async fn add_account(state: &AppState, id: i64, address: &'static str) {
+        state
+            .write(move |conn| {
+                conn.execute(
+                    "INSERT INTO accounts (id, address, display_name, kind) VALUES (?1, ?2, '', 'imap')",
+                    rusqlite::params![id, address],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// What account removal does to the account, under the same lock.
+    async fn remove_account(state: &AppState, id: i64) {
+        let _removing = state.credentials.lock().await;
+        state.write(move |conn| crate::db::delete_account(conn, id)).await.unwrap();
+        state.tokens.lock().unwrap().remove(&id);
+        state.graph_tokens.lock().unwrap().remove(&id);
+        state.renewals.lock().unwrap().remove(&id);
+    }
+
+    fn renewed(access: &str, refresh: &str) -> crate::oauth::Tokens {
+        serde_json::from_value(serde_json::json!({
+            "access_token": access,
+            "refresh_token": refresh,
+            "expires_in": 3600,
+        }))
+        .unwrap()
+    }
+
+    /// Account ids are reused: an account removed while its renewal was out, and another added in
+    /// its place, must not receive the removed account's tokens.
+    #[tokio::test]
+    async fn a_renewal_does_not_reach_an_account_added_at_the_same_id_meanwhile() {
+        for graph in [false, true] {
+            for other_renewed in [false, true] {
+                let state = AppState::new(crate::store::open_in_memory().unwrap());
+                add_account(&state, 7, "first@example.com").await;
+                let renewal = renewal_of(&state, 7);
+                remove_account(&state, 7).await;
+                add_account(&state, 7, "second@example.com").await;
+                let cache = if graph { &state.graph_tokens } else { &state.tokens };
+                if other_renewed {
+                    let _ = renewal_of(&state, 7);
+                    let until = crate::now() + 3600;
+                    cache.lock().unwrap().insert(7, ("second-access".into(), until));
+                }
+                let kept = keep_renewed(
+                    &state,
+                    7,
+                    &renewal,
+                    "first@example.com",
+                    "first-refresh",
+                    &renewed("first-access", "first-rotated"),
+                    cache,
+                )
+                .await;
+                // This refusal comes before the keyring is written to.
+                assert_eq!(kept.unwrap_err().0, "This account was removed.");
+                let held = cache.lock().unwrap().get(&7).map(|(token, _)| token.clone());
+                let expected = other_renewed.then(|| "second-access".to_string());
+                assert_eq!(held, expected, "graph: {graph}, other renewed: {other_renewed}");
+            }
+        }
     }
 
     #[test]
