@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- Mail shows the calendar's next events in a slim bar over the list; click one to open it in Calendar. The bar takes at most half the window, and is hidden when nothing is coming up.
+- A + beside them, and on the Calendar tab, makes a new event without leaving your mail.
+
 ## 0.9.0
 
 - Calendar: your Google, Outlook and CalDAV calendars beside your mail, in day, week, month and agenda views. It is off until you switch it on for an account in Settings, Accounts.
