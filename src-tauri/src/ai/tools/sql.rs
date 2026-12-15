@@ -143,6 +143,12 @@ pub(super) fn shown(query: &str, mask: &Mask) -> Result<String> {
     wrong.map_or(Ok(query.to_string()), |wrong| Err(Error(wrong)))
 }
 
+/// How many rows a search gave, in a few words, from the end of what it said.
+pub(super) fn found(said: &str) -> String {
+    let last = said.lines().last().unwrap_or_default();
+    last.split('.').next().unwrap_or_default().to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use rusqlite::Connection;

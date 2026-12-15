@@ -92,7 +92,7 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
     const before = selectTurn(id)(get());
     if (!before || before.busy) return;
     stopAsking();
-    set(withTurn(id, { busy: true, steps: [], failed: null }));
+    set(withTurn(id, { busy: true, steps: [], live: null, failed: null }));
     await start(before, before, onward);
   };
 

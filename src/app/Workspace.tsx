@@ -66,7 +66,7 @@ export function Workspace({ header, folders, foldersLabel = "Folders", list, mai
             <Surface tone="canvas" label={foldersLabel}>{folders}</Surface>
           </div>
         )}
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className={`flex min-w-0 flex-col ${showAsk && askWide && !wide ? "shrink-0" : "flex-1"}`}>
         {!wide && top && <div className="shrink-0"><Surface tone="canvas">{top}</Surface></div>}
         <div className="flex min-h-0 flex-1">
         {wide ? (
@@ -81,7 +81,7 @@ export function Workspace({ header, folders, foldersLabel = "Folders", list, mai
         ) : (
           <>
             {!mainOnly && (
-              <div className={listOnly ? "min-w-0 flex-1" : `${listWidth} shrink-0`}>
+              <div className={listOnly ? "min-w-0 flex-1" : showAsk && askWide ? "min-w-[300px] flex-1" : `${listWidth} shrink-0`}>
                 <Surface tone="surface" label="Messages">{list}</Surface>
               </div>
             )}

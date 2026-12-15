@@ -71,6 +71,12 @@ impl Config {
     }
 }
 
+/// True when the user chose that the model thinks out its plan at the first request of a
+/// question and answers each later one without thinking: faster, but sums can come out wrong.
+pub(super) fn thinks_only_to_plan(conn: &Connection) -> Result<bool> {
+    Ok(settings::ai_thinking(conn)? == "plan")
+}
+
 /// The address requests go to. Plain http is accepted only for a server on this computer,
 /// since mail text and the key would otherwise cross the network unencrypted.
 pub(super) fn endpoint(server: &str) -> Result<reqwest::Url> {
@@ -156,4 +162,19 @@ pub(super) async fn ping(state: &AppState) -> Result<String> {
         config.host(),
         config.model
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_model_thinks_only_to_plan_when_the_user_chose_it() {
+        let conn = super::super::evaluation::mailbox();
+        assert!(!thinks_only_to_plan(&conn).unwrap());
+        for (chosen, only_to_plan) in [("plan", true), ("off", false), ("on", false)] {
+            db::set_setting(&conn, settings::AI_THINKING, chosen).unwrap();
+            assert_eq!(thinks_only_to_plan(&conn).unwrap(), only_to_plan, "{chosen}");
+        }
+    }
 }

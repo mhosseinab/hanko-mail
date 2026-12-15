@@ -40,6 +40,9 @@ function said(question: string, messageId: number | null, read: MessageDetail[])
   return { text: factsOf(question, read), sources: read.map(sourceOf) };
 }
 
+/** What the model thinks aloud in each of its two requests. */
+const THOUGHTS = ["Looking for what the question asks in your mail.", "Reading what was found, to answer from it."];
+
 /** The questions and replies whose next request waits for the user, by token. */
 const waiting = new Map<string, { number: number; allow: () => void; end: () => void }>();
 /** Up to which request each may go on. */
@@ -65,12 +68,14 @@ export const ask: AskApi = {
     const request = async (number: number) => {
       const sent = masked(text, read);
       await reviewed(token, number, hear, sent);
+      hear.live?.({ token, round: number, thought: THOUGHTS[number - 1], text: "" });
       requestId = log("ask", question, sent.text, null, null);
       await think(requestId, token);
     };
     const step = (n: number, tool: "sql" | "open", about: string) => {
       hear.step({ token, n, tool, about, read: 0, total: 0, done: false });
-      return () => hear.step({ token, n, tool, about, read: 0, total: 0, done: true });
+      const found = tool === "sql" ? (read.length === 1 ? "1 row" : read.length ? `${read.length} rows` : "No rows") : undefined;
+      return () => hear.step({ token, n, tool, about, read: 0, total: 0, found, done: true });
     };
     try {
       await request(1);

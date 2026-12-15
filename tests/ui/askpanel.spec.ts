@@ -65,6 +65,30 @@ test("panel: each step is named as it happens, with one Stop", async ({ page }) 
   expect((await calls(page))[0][0]).toBe("stopHanko");
 });
 
+test("panel: when the model looks up how best to answer, the panel says so", async ({ page }) => {
+  await show(page, ["skill"]);
+  await expect(ask(page).getByRole("status")).toContainText("Looking up how best to answer");
+});
+
+test("panel: while it works, the model's thought and the answer it writes show, and each search says what it found", async ({ page }) => {
+  await show(page, ["writing"]);
+  const p = ask(page);
+  await expect(p.getByRole("status")).toContainText("Writing the answer");
+  await expect(p.getByText("Done: Searching your mail: Lena sign-off, found 2 rows")).toBeVisible();
+  await expect(p.getByText("The checklist names the day and the hour.")).toBeVisible();
+  await expect(p.getByText("Lena needs your sign-off by Friday")).toBeVisible();
+});
+
+test("panel: the sample's model thinks aloud while a question runs", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const s = (window as unknown as Win).hankomail.store.getState();
+    void s.setSetting("ai_consent", "yes");
+    void s.askHanko("What came in this week?");
+  });
+  await expect(ask(page).getByText("Looking for what the question asks in your mail.")).toBeVisible();
+});
+
 test("panel: an answer shows its sources, each opening its message, and can be replied from", async ({ page }) => {
   await show(page, ["answer"], ["draftFromAnswer", "selectMessage"]);
   const p = ask(page);
@@ -164,4 +188,36 @@ test("panel: Cancel in the review ends the question", async ({ page }) => {
   await expect(review).toHaveCount(0);
   await expect(ask(page).getByRole("button", { name: "Stop" })).toHaveCount(0);
   await expect(ask(page).getByRole("heading", { name: "Your next steps" })).toHaveCount(0);
+});
+
+const maximise = (page: Page) => page.evaluate(() => void (window as unknown as Win).hankomail.store.getState().toggleAskMax());
+
+test("panel: maximised, it takes the reading pane's place and leaves no empty space", async ({ page }) => {
+  await show(page, ["answer"]);
+  await maximise(page);
+  const list = await page.getByRole("region", { name: "Messages" }).boundingBox();
+  const panel = await ask(page).boundingBox();
+  expect(Math.abs(list!.x + list!.width - panel!.x)).toBeLessThanOrEqual(1);
+});
+
+test("panel: maximised, a source opens its message where it can be read", async ({ page }) => {
+  await show(page, ["answer"]);
+  await maximise(page);
+  await ask(page).getByRole("list", { name: "Sources" }).getByRole("button", { name: /Release notes are approved/ }).click();
+  await expect(page.getByRole("region", { name: "Reading" }).getByRole("heading", { name: "Release notes are approved" })).toBeVisible();
+});
+
+test("panel: maximised, Draft reply from this shows the reply", async ({ page }) => {
+  await show(page, ["answer"]);
+  await maximise(page);
+  await ask(page).getByRole("button", { name: "Draft reply from this" }).click();
+  await expect(page.getByRole("region", { name: "Reading" }).getByRole("textbox").first()).toBeVisible();
+});
+
+test("panel: a source opens its message even when another folder is showing", async ({ page }) => {
+  await show(page, ["answer"]);
+  await page.getByRole("region", { name: "Folders" }).getByRole("button", { name: /^Sent/ }).click();
+  await expect(page.getByRole("region", { name: "Messages" }).getByText("Release notes are approved")).toHaveCount(0);
+  await ask(page).getByRole("list", { name: "Sources" }).getByRole("button", { name: /Release notes are approved/ }).click();
+  await expect(page.getByRole("region", { name: "Reading" }).getByRole("heading", { name: "Release notes are approved" })).toBeVisible();
 });

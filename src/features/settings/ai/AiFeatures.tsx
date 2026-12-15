@@ -3,6 +3,7 @@ import { useApp } from "../../../state";
 import { Button } from "../../../ui/Button";
 import { Icon } from "../../../ui/Icon";
 import { ProviderCard } from "../../../ui/ProviderCard";
+import { Select } from "../../../ui/Select";
 import { SettingRow } from "../../../ui/SettingRow";
 import { Switch } from "../../../ui/Switch";
 import { Text } from "../../../ui/Text";
@@ -11,6 +12,14 @@ import { Well } from "../../../ui/Well";
 
 // Model & features: the user's model, the three features, a way to privacy.
 // The design's choice of a paid HankoMail AI was removed: only your own model remains.
+// When the model thinks (setting ai_thinking): every step, only the first one, or never.
+const THINKING = [{ value: "on", label: "Always" }, { value: "plan", label: "Only when planning" }, { value: "off", label: "Off" }];
+const THINKING_SAYS: Record<string, string> = {
+  on: "The model thinks before each step: slower, and most careful with sums and dates.",
+  plan: "The model thinks only while it plans where to look. Faster, but sums and dates can come out wrong.",
+  off: "The model answers without thinking. Faster, but sums and dates can come out wrong.",
+};
+
 export function AiFeatures() {
   const s = useApp();
   const on = (k: string) => s.settings[k] !== "off";
@@ -18,6 +27,7 @@ export function AiFeatures() {
   const flip = (k: string) => (v: boolean) => void s.setSetting(k, v ? "on" : "off");
   const connect = () => s.setAiTab("connection");
   const ready = !!s.aiStatus?.configured;
+  const thinking = THINKING_SAYS[s.settings.ai_thinking ?? ""] ? s.settings.ai_thinking! : "on";
   return (
     <>
       <div className="flex h-6 items-center"><Text variant="heading" as="h2">Your AI connection</Text></div>
@@ -34,6 +44,9 @@ export function AiFeatures() {
         </SettingRow>
         <SettingRow dense title="Questions about your mail" description="Find answers with links to the messages they came from.">
           <Switch label="Questions about your mail" checked={on("ai_ask")} onChange={flip("ai_ask")} />
+        </SettingRow>
+        <SettingRow dense title="Thinking" description={THINKING_SAYS[thinking]}>
+          <div className="w-50"><Select label="Thinking" hideLabel value={thinking} options={THINKING} onChange={(v) => void s.setSetting("ai_thinking", v)} /></div>
         </SettingRow>
       </Card>
       <Well tone="subtle">

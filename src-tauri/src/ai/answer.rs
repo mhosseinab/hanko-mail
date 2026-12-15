@@ -37,13 +37,17 @@ pub struct Step {
     pub token: String,
     /// 1 is the first step of the question.
     pub n: i64,
-    #[cfg_attr(test, ts(type = "\"sql\" | \"open\" | \"remote_search\" | \"collect\""))]
+    #[cfg_attr(test, ts(type = "\"sql\" | \"open\" | \"remote_search\" | \"collect\" | \"skill\""))]
     pub tool: String,
     /// The words it looks for, or the subject of what it opened. Empty when there are none.
     pub about: String,
     /// Of `total` messages, how many were read so far. Only for "collect".
     pub read: i64,
     pub total: i64,
+    /// What it found, in a few words, once it is done: how many rows a search gave. None for others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub found: Option<String>,
     pub done: bool,
 }
 
@@ -61,10 +65,23 @@ pub struct Review {
     pub hidden: Vec<Hidden>,
 }
 
+/// What the model has thought and written so far in one request, as the user may read it.
+#[derive(Debug, Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiLive"))]
+pub struct Live {
+    /// The token of the question.
+    pub token: String,
+    /// 1 is the first request of the question.
+    pub round: i64,
+    pub thought: String,
+    pub text: String,
+}
+
 /// What the interface is told while a question is answered.
 pub(super) enum Told {
     Step(Step),
     Review(Review),
+    Live(Live),
 }
 
 #[derive(Debug, Default, Serialize)]

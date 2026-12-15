@@ -11,9 +11,7 @@ import type {
   AiRequestInput,
   AiRequests,
   AiSent,
-  AiReview,
   AiStatus,
-  AiStep,
   ContactNotes,
   AiRemembered,
   Contact,
@@ -37,6 +35,7 @@ import type {
 } from "../types";
 import type { AppInfo, ListSort, ListSortBy, Pop3Settings, ServerCertificate, ServerSettings, UpdateAvailable } from "./generated";
 import type { CalendarApi } from "./calendarApi";
+import type { AiHear } from "./hear";
 export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
 /** Narrows a list: unread, flagged, sent to me, or with files. */
 export type ListOnly = "unread" | "flagged" | "to_me" | "files";
@@ -175,11 +174,7 @@ export interface SettingsApi {
   setSetting(key: string, value: string): Promise<void>;
 }
 
-/** What a question, or a reply that looks facts up, tells on its way: each step, and each request that waits to be allowed. */
-export interface AiHear {
-  step: (step: AiStep) => void;
-  review: (review: AiReview) => void;
-}
+export type { AiHear } from "./hear";
 
 /** AI: the connection, requests and the memory. */
 export interface AiApi {

@@ -77,6 +77,7 @@ fn telling<'a>(events: &'a Events) -> impl Fn(Told) + Sync + 'a {
     |told| match told {
         Told::Step(step) => events.ai_step(step),
         Told::Review(review) => events.ai_review(review),
+        Told::Live(live) => events.ai_live(live),
     }
 }
 

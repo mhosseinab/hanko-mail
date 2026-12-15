@@ -80,7 +80,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
       return;
     }
     get().discardRewrite();
-    set((s) => ({ draft: { accountId, to: "", cc: "", bcc: "", subject: "", html: "", quote: "", inReplyTo: null, references: null, attachments: [], isReply: false, ...seed }, composeFocus: true, composeSeq: s.composeSeq + 1, draftSaved: true, aiNote: "" }));
+    set((s) => ({ draft: { accountId, to: "", cc: "", bcc: "", subject: "", html: "", quote: "", inReplyTo: null, references: null, attachments: [], isReply: false, ...seed }, composeFocus: true, composeSeq: s.composeSeq + 1, draftSaved: true, aiNote: "", askMax: false }));
   },
 
   openLink: (url) => {

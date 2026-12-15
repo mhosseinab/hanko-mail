@@ -23,7 +23,7 @@ const change = <T>(command: string, args?: Record<string, unknown>): Promise<T> 
 async function hearing<T>(token: string, hear: AiHear, ask: () => Promise<T>): Promise<T> {
   const mine = <P extends { token: string }>(told: (payload: P) => void) => (e: { payload: P }) => e.payload.token === token && told(e.payload);
   // Both listen before the request goes: one that missed a review would wait for ever.
-  const off = await Promise.all([listen("ai-step", mine(hear.step)), listen("ai-review", mine(hear.review))]);
+  const off = await Promise.all([listen("ai-step", mine(hear.step)), listen("ai-review", mine(hear.review)), listen("ai-live", mine(hear.live ?? (() => undefined)))]);
   try {
     return await ask();
   } finally {

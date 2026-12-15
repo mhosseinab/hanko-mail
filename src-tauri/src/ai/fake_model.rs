@@ -76,12 +76,35 @@ pub(super) async fn model(says: impl Fn(usize, &str) -> Says + Send + Sync + 'st
                     continue;
                 }
             };
-            let body = body.to_string();
-            let head = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+            let (kind, body) = match sent["stream"] == true && status == "200 OK" {
+                true => ("text/event-stream", streamed(&body)),
+                false => ("application/json", body.to_string()),
+            };
+            let head = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
             let _ = stream.write_all((head + &body).as_bytes()).await;
         }
     });
     (address, got)
+}
+
+/// A whole answer as a stream of chunks: a thought first, then the text a few letters at a time.
+fn streamed(whole: &serde_json::Value) -> String {
+    let message = &whole["choices"][0]["message"];
+    let chunk = |delta: serde_json::Value, end: serde_json::Value| {
+        let chunk = serde_json::json!({ "object": "chat.completion.chunk", "id": "c", "model": "small", "choices": [{ "index": 0, "delta": delta, "finish_reason": end }] });
+        format!("data: {chunk}\n\n")
+    };
+    let mut said = chunk(serde_json::json!({ "reasoning": "Thinking it over." }), serde_json::Value::Null);
+    let text: Vec<char> = message["content"].as_str().unwrap_or_default().chars().collect();
+    for part in text.chunks(4) {
+        said += &chunk(serde_json::json!({ "content": part.iter().collect::<String>() }), serde_json::Value::Null);
+    }
+    if let Some(calls) = message["tool_calls"].as_array() {
+        let calls: Vec<_> = calls.iter().enumerate().map(|(n, call)| serde_json::json!({ "index": n, "id": call["id"], "type": "function", "function": call["function"] })).collect();
+        said += &chunk(serde_json::json!({ "tool_calls": calls }), serde_json::Value::Null);
+    }
+    said += &chunk(serde_json::json!({}), whole["choices"][0]["finish_reason"].clone());
+    said + "data: [DONE]\n\n"
 }
 
 async fn read(stream: &mut tokio::net::TcpStream) -> serde_json::Value {

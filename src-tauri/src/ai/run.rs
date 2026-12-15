@@ -30,6 +30,8 @@ pub(super) struct Line<'a> {
     /// How many requests the user was to look at.
     reviews: AtomicI64,
     tell: &'a (dyn Fn(Told) + Sync),
+    /// The model thinks only at the first request of a question.
+    pub(super) only_to_plan: bool,
 }
 
 /// What a call has sent so far.
@@ -43,12 +45,17 @@ pub(super) struct Tally {
 
 impl<'a> Line<'a> {
     pub(super) fn new(state: &'a AppState, stop: Stop<'a>, config: Config, key: Option<String>) -> Self {
-        Line { state, stop, config, key, sent: Mutex::default(), reviews: AtomicI64::new(0), tell: &|_| () }
+        Line { state, stop, config, key, sent: Mutex::default(), reviews: AtomicI64::new(0), tell: &|_| (), only_to_plan: false }
     }
 
     /// The same line, whose steps and requests are told to `tell`.
     pub(super) fn telling(self, tell: &'a (dyn Fn(Told) + Sync)) -> Line<'a> {
         Line { tell, ..self }
+    }
+
+    /// The same line, on which the model thinks only at the first request of a question.
+    pub(super) fn thinking_only_to_plan(self) -> Line<'a> {
+        Line { only_to_plan: true, ..self }
     }
 
     pub(super) fn tell(&self, told: Told) {
@@ -79,8 +86,10 @@ impl<'a> Line<'a> {
                 "Switch the AI features on and choose a model in Settings, AI first.".into(),
             ));
         }
+        let only_to_plan = state.read(super::service::thinks_only_to_plan).await?;
         let key = stop.or(config.key()).await?;
-        Ok(Line::new(state, stop, config, key))
+        let line = Line::new(state, stop, config, key);
+        Ok(if only_to_plan { line.thinking_only_to_plan() } else { line })
     }
 
     fn sent(&self) -> MutexGuard<'_, Tally> {
@@ -215,7 +224,7 @@ pub(super) async fn answer(line: &Line<'_>, mut prepared: Prepared) -> Result<An
     } else {
         let Prepared { kind, subject, system, user, .. } = &prepared;
         // No review here: the user has seen this one in the preview, if they look at requests.
-        (ask_once(line, Task { kind, subject, instruction: system, question: user, tools: Vec::new(), review: None }).await?, 0)
+        (ask_once(line, Task { kind, subject, instruction: system, question: user, tools: Vec::new(), review: None, live: None }).await?, 0)
     };
     let tally = line.tally();
     let read = line.state.write(move |conn| kept_text(conn, &said, &prepared, tally.request_id)).await?;

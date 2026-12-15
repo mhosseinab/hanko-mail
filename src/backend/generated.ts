@@ -114,6 +114,19 @@ export type AiEarlier = { question: string, sources: Array<number>, };
  */
 export type AiHidden = { placeholder: string, value: string, };
 
+/**
+ * What the model has thought and written so far in one request, as the user may read it.
+ */
+export type AiLive = { 
+/**
+ * The token of the question.
+ */
+token: string, 
+/**
+ * 1 is the first request of the question.
+ */
+round: number, thought: string, text: string, };
+
 export type AiPreview = { host: string, 
 /**
  * The fixed instruction that goes with every request of this kind.
@@ -233,7 +246,7 @@ token: string,
 /**
  * 1 is the first step of the question.
  */
-n: number, tool: "sql" | "open" | "remote_search" | "collect", 
+n: number, tool: "sql" | "open" | "remote_search" | "collect" | "skill", 
 /**
  * The words it looks for, or the subject of what it opened. Empty when there are none.
  */
@@ -241,7 +254,11 @@ about: string,
 /**
  * Of `total` messages, how many were read so far. Only for "collect".
  */
-read: number, total: number, done: boolean, };
+read: number, total: number, 
+/**
+ * What it found, in a few words, once it is done: how many rows a search gave. None for others.
+ */
+found?: string, done: boolean, };
 
 export type AppInfo = { version: string, schemaVersion: number, 
 /**

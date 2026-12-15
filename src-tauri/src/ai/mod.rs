@@ -36,7 +36,7 @@ mod trial;
 mod write;
 
 // Every `ai::name` that callers had before the split keeps resolving.
-pub use answer::{Review, Step};
+pub use answer::{Live, Review, Step};
 pub use commands::*;
 pub use memory::{keep_note, Remembered, ABOUT_YOU};
 pub use prompts::{prepare, Request};

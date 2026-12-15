@@ -7,6 +7,7 @@ mod collect;
 mod open;
 mod remote;
 mod sql;
+mod skill;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -57,7 +58,7 @@ impl Desk {
 
 /// The tools there are. `files`: whether the text of attached files may be sent.
 pub(super) fn offered(files: bool) -> Vec<Tool> {
-    vec![sql::tool(files), open::tool(files), remote::tool(), collect::tool()]
+    vec![sql::tool(files), open::tool(files), remote::tool(), collect::tool(), skill::tool()]
 }
 
 /// The tools at work on one question.
@@ -120,6 +121,10 @@ impl<'l> Tools<'l> {
             if let (Some((_, part)), Ok(said)) = (opens, &done) {
                 step.about = mask.show(open::title_of(said, part.is_some()));
             }
+            step.found = match (step.tool.as_str(), &done) {
+                ("sql", Ok(said)) => Some(sql::found(said)),
+                _ => None,
+            };
             step.done = true;
         });
         done
@@ -150,6 +155,7 @@ fn run(window: &Window, mask: &mut Mask, files: bool, name: &str, inputs: Value)
     match name {
         "sql" => sql::run(window, mask, inputs),
         "open" => open::run(window, mask, files, inputs),
+        "skill" => skill::run(inputs),
         _ => Err(Error(format!("There is no tool {name}."))),
     }
 }
@@ -294,6 +300,23 @@ pub(super) mod tests {
         );
         assert_eq!(tools.desk().opened, HashMap::from([(5, HashSet::from([1]))]));
         assert!(tools.desk().said.contains("The rent is 900 francs.") && !tools.desk().said.contains("4711"));
+    }
+
+    #[tokio::test]
+    async fn a_search_s_step_says_at_its_end_how_many_rows_it_found() {
+        let state = AppState::new(mailbox());
+        let told = Mutex::new(Vec::new());
+        let tell = |what| {
+            if let Told::Step(Step { found, done: true, .. }) = what {
+                told.lock().unwrap().push(found);
+            }
+        };
+        let line = line(&state, "http://localhost", "t").telling(&tell);
+        let tools = Tools::new(&line, "", Desk::new(Mask::default(), None), &Silent, false);
+        for query in ["SELECT id FROM mail WHERE id IN (1, 2)", "SELECT id FROM mail WHERE id = 1", "SELECT id FROM mail WHERE id = 4711", "SELECT nothing"] {
+            let _ = tools.call("sql".into(), json!({ "query": query })).await;
+        }
+        assert_eq!(*told.lock().unwrap(), [Some("2 rows".into()), Some("1 row".into()), Some("No rows".into()), None]);
     }
 
     #[test]

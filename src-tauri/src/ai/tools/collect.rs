@@ -120,7 +120,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
         if batch.texts.is_empty() {
             continue;
         }
-        let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding) };
+        let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
         match ask_once(tools.line, task).await {
             Ok(answer) => found.add(&answer, &batch, &fields, &tools.desk().mask),
             Err(error) if found.rows.is_empty() => return Err(error),

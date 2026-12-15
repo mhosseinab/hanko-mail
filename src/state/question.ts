@@ -2,7 +2,7 @@
 // that looks facts up shares with it: the engine looks for the answer and tells each step, and waits before each request while the user reviews them.
 import { backend, errorText } from "../backend";
 import { tookText } from "../lib/ai";
-import type { AiAnswer, AiEarlier, AiReview, AiStep } from "../types";
+import type { AiAnswer, AiEarlier, AiLive, AiReview, AiStep } from "../types";
 import type { AppState } from "./types";
 
 /** A question, or a reply, while it runs. Its token ends the request in the engine; once stopped, a late reply is dropped. */
@@ -16,11 +16,13 @@ export interface Progressing {
   busy: boolean;
   /** What was looked up so far, in order. */
   steps: AiStep[];
+  /** What the model thinks and writes in the request under way; null once a step begins. */
+  live: AiLive | null;
   result: AiAnswer | null;
   failed: string | null;
 }
 
-export const NOT_STARTED: Progressing = { busy: true, steps: [], result: null, failed: null };
+export const NOT_STARTED: Progressing = { busy: true, steps: [], live: null, result: null, failed: null };
 const STOPPED = "Stopped.";
 
 let runSeq = 0;
@@ -63,8 +65,9 @@ export async function runQuestion(get: () => AppState, run: Run, asked: { questi
     step: (step: AiStep) => {
       if (run.stopped) return;
       steps = [...steps.filter((s) => s.n !== step.n), step].sort((a, b) => a.n - b.n);
-      report({ steps });
+      report({ steps, live: null });
     },
+    live: (live: AiLive) => void (run.stopped || report({ live })),
     review: (asks: AiReview) => void review(get, run, asks),
   };
   try {

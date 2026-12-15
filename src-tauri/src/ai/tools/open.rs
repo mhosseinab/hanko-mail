@@ -22,6 +22,7 @@ pub(super) fn tool(files: bool) -> Tool {
     let mut properties = json!({
         "message": { "type": "integer", "description": "The id of the message, as in the table mail." },
         "from": { "type": "integer", "description": "Where to go on in a text that was cut, as the cut text says." },
+        "also": { "type": "array", "items": { "type": "integer" }, "description": "The ids of more messages to read in the same call, each after the one before." },
     });
     if files {
         properties["part"] = json!({ "type": "integer", "description": "The number of a part of its attached files, to read that instead of the message." });
@@ -38,16 +39,28 @@ struct Inputs {
     message: i64,
     part: Option<i64>,
     from: Option<usize>,
+    #[serde(default)]
+    also: Vec<i64>,
 }
 
+/// Stands between messages opened in one call.
+const SEPARATE: &str = "\n\n----------\n\n";
+const ONE_PART: &str = "A part is read from one message at a time: leave \"also\" out.";
+
 pub(super) fn run(window: &Window, mask: &mut Mask, files: bool, inputs: serde_json::Value) -> Result<String> {
-    let Inputs { message, part, from } = read(inputs)?;
+    let Inputs { message, part, from, also } = read(inputs)?;
     let opened = match part {
         None => whole(window, mask, files, message)?,
         Some(_) if !files => return Err(Error(KEPT.into())),
+        Some(_) if !also.is_empty() => return Err(Error(ONE_PART.into())),
         Some(part) => one_part(window, mask, message, part)?,
     };
-    Ok(piece(&opened, from.unwrap_or(0)))
+    let mut said = piece(&opened, from.unwrap_or(0));
+    for message in also {
+        said += SEPARATE;
+        said += &piece(&whole(window, mask, files, message)?, 0);
+    }
+    Ok(said)
 }
 
 const NOT_HERE: &str = "(The text of this message is not on this computer yet. Download it with remote_search, with words from its subject or the address of its sender, and open it again.)";
@@ -151,6 +164,17 @@ mod tests {
             part 1: contract.pdf, page 1: Tenancy Between [NAME_1] and [NAME_3]\n\
             part 2: contract.pdf, page 2: Rent The rent is 900 francs.\n\
             part 3: notes.txt: Keys are with the neighbour.");
+    }
+
+    #[test]
+    fn several_messages_open_in_one_call_each_whole_after_the_last() {
+        let conn = with_files();
+        let one = open(&conn, json!({ "message": 5 }));
+        let both = open(&conn, json!({ "message": 5, "also": [5] }));
+        assert_eq!(both, format!("{one}{SEPARATE}{one}"));
+        assert!(tool(true).inputs["properties"]["also"]["type"] == "array");
+        let error = run(&conn, &mut desk(&conn), "open", json!({ "message": 5, "part": 2, "also": [5] })).unwrap_err();
+        assert_eq!(error.0, ONE_PART);
     }
 
     #[test]

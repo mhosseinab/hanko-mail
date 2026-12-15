@@ -4,7 +4,7 @@ const mail = (id: number, subject: string, fromName: string, minutes = 0) => ({ 
 const LENA = mail(1, "Launch checklist — final review", "Lena Meyer");
 const THEO = mail(4, "Release notes are approved", "Theo Grant", 98);
 
-const step = (n: number, tool: "sql" | "open" | "remote_search" | "collect", about: string, done = true, read = 0, total = 0) => ({ token: "t", n, tool, about, read, total, done });
+const step = (n: number, tool: "sql" | "open" | "remote_search" | "collect" | "skill", about: string, done = true, read = 0, total = 0) => ({ token: "t", n, tool, about, read, total, done });
 const SEARCHED = [step(1, "sql", "Lena sign-off"), step(2, "open", "Launch checklist — final review")];
 const result = { text: "Lena needs your sign-off by Friday at 15:00. [1]\n\nTheo has approved the release notes, so only your review is open. [2]", subject: null, requestId: 1, held: null as string | null, sources: [LENA, THEO], remembered: [], forgotten: [], tookMs: 600, leftOut: 0, incomplete: null as string | null, html: null as string | null, cut: false, unproven: [] as string[], requests: 3 };
 const turn = { id: 1, question: "When does Lena need my sign-off?", messageId: null as number | null, steps: SEARCHED, result: result as object | null, failed: null as string | null, busy: false };
@@ -16,7 +16,9 @@ export const TURNS = {
   opening: { ...busy, steps: [SEARCHED[0], step(2, "open", "Launch checklist — final review", false)] },
   remote: { ...busy, steps: [step(1, "remote_search", "Lena sign-off", false)] },
   collecting: { ...busy, steps: [SEARCHED[0], step(2, "collect", "", false, 24, 1204)] },
+  skill: { ...busy, steps: [step(1, "skill", "", false)] },
   answering: busy,
+  writing: { ...busy, steps: [{ ...SEARCHED[0], found: "2 rows" }, SEARCHED[1]], live: { round: 3, thought: "The checklist names the day and the hour.", text: "Lena needs your sign-off by Friday" } },
   answer: turn,
   conversation: { ...turn, question: "What do I need to do?", messageId: 1 },
   leftOut: { ...turn, result: { ...result, leftOut: 3 } },

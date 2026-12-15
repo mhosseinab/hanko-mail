@@ -6,7 +6,7 @@ use rusqlite::Connection;
 use serde::Deserialize;
 
 use super::agent::{work_checked, Task, Worked, STEPS};
-use super::answer::{Answer, Cited};
+use super::answer::{Answer, Cited, Live, Told};
 use super::cite::numbered;
 use super::figures::unproven;
 use super::html::{formatted, plain};
@@ -48,6 +48,7 @@ fn instruction() -> String {
 Look before you answer. Find what there is with sql, then open the messages and the parts of files that matter. A message that only speaks of a thing is not the thing itself: when the question is about a document or a figure in it, open that document. If nothing is found, try other words before you say so.
 You have {STEPS} rounds at most, the last one for the answer. One round can hold several calls: ask for everything you already know you need at once. When the results settle the question, answer, and do not check the same thing again.
 Count and add up in SQL, never yourself. Before you count, look at examples of what matches, and narrow the query to what the question means: mail about the same thing may be a reminder, an offer, a copy or an answer. Then check what the query leaves out.
+For an amount from many messages, such as what was paid in a month, find them with sql, read the amounts with collect in one call, and add up in sql. Do not open them one by one for it: open a message only to show or check one.
 Every figure in your answer has to stand in a result of a tool. If the question leaves something open, such as the year, take the latest and say which one it is.
 A question about how things stand, such as what is open, due or awaited, is about now: answer it from the mail of the last three months. Say that these are the months you looked at, and leave out what is older: without an answer for that long, it is over.
 Answer in the language of the question, in a few short sentences, and say what you counted. Write the whole answer as simple HTML, from the first <p> on: <p>, <strong>, <ul> with <li>, and a <table> for several things with the same details. No Markdown, no links, no pictures. After each fact, put the id of the message it comes from in square brackets, like [123].
@@ -77,7 +78,7 @@ fn worded(asked: &Question, within: Option<&[i64]>, mask: &mut Mask) -> String {
         said += &format!("The question is about one conversation, which the person has open. Its messages are {}, and only these can be read.\n\n", ids(within));
     }
     let question = mask.hide(asked.question.trim());
-    if said.is_empty() { question } else { format!("{said}Question: {question}") }
+    format!("{said}Question: {question}\n\nWrite the answer in the language of this question, even where the mail is in another one.")
 }
 
 /// The message an answer names, with the place in its files when only one was opened.
@@ -113,7 +114,11 @@ pub(super) async fn answer(line: &Line<'_>, asked: Question, notifier: &dyn Noti
     can.retain(|tool| within.is_none() || tool.name != "remote_search");
     let tools = Tools::new(line, &subject, Desk::new(mask, within), notifier, review);
     let hiding = || tools.hidden();
-    let task = Task { kind: "ask", subject: &subject, instruction: &instruction, question: &question, tools: can, review: review.then_some(&hiding) };
+    let live = |round: usize, thought: &str, text: &str| {
+        let show = |said: &str| tools.desk().mask.show(&numbered(said, |_| false).0);
+        line.tell(Told::Live(Live { token: line.stop.token.clone(), round: round as i64, thought: show(thought), text: show(&words(text)) }));
+    };
+    let task = Task { kind: "ask", subject: &subject, instruction: &instruction, question: &question, tools: can, review: review.then_some(&hiding), live: Some(&live) };
     // What the person says themselves needs no proof, nor does the day.
     let given = format!("{question}\n{}\n", chrono::Local::now().format("%Y-%m-%d"));
     let wrong = |said: &str| unproven(&words(said), &format!("{given}{}", tools.desk().said));
@@ -253,6 +258,25 @@ mod tests {
         assert!(!said.contains("the first") && !said.contains(&"x".repeat(301)) && said.contains(&"x".repeat(300)), "{said}");
     }
 
+    // Mail in another language pulled answers away from the question's own.
+    #[tokio::test]
+    async fn the_answer_is_asked_for_in_the_language_of_the_question_not_of_the_mail() {
+        let state = AppState::new(mailbox());
+        let (server, got) = model(|_, _| Says::Text("Nothing.".into())).await;
+        answer(&line(&state, &server, "t"), asked("how much did I pay?"), &Silent).await.unwrap();
+        let said = got.bodies.lock().unwrap()[0]["messages"][1].to_string();
+        assert!(said.contains("Question: how much did I pay?\\n\\nWrite the answer in the language of this question, even where the mail is in another one."), "{said}");
+    }
+
+    #[tokio::test]
+    async fn a_sum_of_money_is_asked_for_through_collect_and_not_message_by_message() {
+        let state = AppState::new(mailbox());
+        let (server, got) = model(|_, _| Says::Text("Nothing.".into())).await;
+        answer(&line(&state, &server, "t"), asked("how much did I pay?"), &Silent).await.unwrap();
+        let told = got.bodies.lock().unwrap()[0]["messages"][0]["content"].as_str().unwrap().to_string();
+        assert!(told.contains("For an amount from many messages, such as what was paid in a month, find them with sql, read the amounts with collect in one call, and add up in sql. Do not open them one by one for it: open a message only to show or check one."), "{told}");
+    }
+
     #[tokio::test]
     async fn a_question_about_a_conversation_reads_nothing_else() {
         let state = AppState::new(mailbox());
@@ -331,6 +355,26 @@ mod tests {
         }
         let told: Vec<bool> = got.texts().iter().map(|text| text.contains("(answered from the messages 1)") && text.contains("ran out of requests")).collect();
         assert_eq!(told, [true, false]);
+    }
+
+    #[tokio::test]
+    async fn the_answer_is_shown_while_it_is_written_with_the_details_back_and_without_ids() {
+        let state = AppState::new(mailbox());
+        let (server, _) = model(|n, _| match n {
+            0 => Says::Calls("sql", json!({ "query": "SELECT id, from_name FROM mail WHERE id = 1" })),
+            _ => Says::Text("From [NAME_1] [NAME_2] [1].".into()),
+        })
+        .await;
+        let live = Mutex::new(Vec::new());
+        let tell = |told| {
+            if let Told::Live(said) = told {
+                live.lock().unwrap().push(format!("{} {}|{}|{}", said.token, said.round, said.thought, said.text));
+            }
+        };
+        answer(&line(&state, &server, "t").telling(&tell), asked("who wrote?"), &Silent).await.unwrap();
+        let live = live.into_inner().unwrap();
+        assert_eq!(live.last().unwrap(), "t 2|Thinking it over.|From Omar Haddad.");
+        assert!(live.iter().all(|said| !said.contains("[NAME_")), "{live:?}");
     }
 
     /// Asks with the review on, which is how the app comes. `decide` is told each request that waits.

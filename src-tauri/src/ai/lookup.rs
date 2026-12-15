@@ -28,7 +28,7 @@ pub(super) async fn looked_up(line: &Line<'_>, prepared: &mut Prepared) -> Resul
     can.retain(|tool| matches!(tool.name, "sql" | "open"));
     let tools = Tools::new(line, subject, Desk::new(std::mem::take(mask), None), &Silent, review);
     let hiding = || tools.hidden();
-    let task = Task { kind, subject, instruction: system, question: user, tools: can, review: review.then_some(&hiding) };
+    let task = Task { kind, subject, instruction: system, question: user, tools: can, review: review.then_some(&hiding), live: None };
     let said = work(line, task, |name, inputs| tools.call(name, inputs)).await?;
     let mut desk = tools.desk();
     *mask = std::mem::take(&mut desk.mask);

@@ -67,3 +67,16 @@ test("ai settings: with AI off, every AI surface says AI off", async ({ page }) 
   await pane.getByRole("button", { name: "Reply", exact: true }).click();
   await expect(pane.getByText("AI off")).toBeVisible();
 });
+
+test("ai settings: the user chooses when the model thinks, and is told what is lost", async ({ page }) => {
+  await open(page, "settings-ai");
+  const thinking = settings(page).getByRole("button", { name: "Thinking" });
+  await expect(thinking).toHaveText(/Always/);
+  await expect(settings(page).getByText("The model thinks before each step: slower, and most careful with sums and dates.")).toBeVisible();
+  for (const [label, value] of [["Only when planning", "plan"], ["Off", "off"], ["Always", "on"]]) {
+    await thinking.click();
+    await page.getByRole("menuitem", { name: label, exact: true }).click();
+    await expect.poll(() => setting(page, "ai_thinking")).toBe(value);
+    if (value !== "on") await expect(settings(page).getByText(/Faster, but sums and dates can come out wrong\./)).toBeVisible();
+  }
+});

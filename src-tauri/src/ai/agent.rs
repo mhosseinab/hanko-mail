@@ -10,7 +10,7 @@ use rig_agent::run::{AgentRun, AgentRunStep, InvalidToolCallAction, ModelTurn, M
 use rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition};
 use rig_core::error::ProviderError;
 use rig_core::message::{AssistantContent, Message, ToolName, UserContent};
-use rig_core::providers::openai::wire::{Auth, BodyRewrite, Dialect, Quirks};
+use rig_core::providers::openai::wire::{Auth, BodyRewrite, Chat, Dialect, Quirks};
 use rig_core::providers::openai::OpenAIConfig;
 use rig_core::tool::{ToolErrorKind, ToolExecutionError, ToolOutput, ToolResult};
 use rig_reqwest::reqwest;
@@ -22,10 +22,18 @@ use super::service::{endpoint, Config, Failed};
 use crate::error::{Error, Result};
 
 /// The most requests one question takes.
+/// Asks the model to answer without thinking first: `enabled` in the way OpenRouter takes it,
+/// `effort` in the way other servers do.
+static NO_THINKING: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!({ "reasoning": { "enabled": false, "effort": "none" } }));
+
 pub(super) const STEPS: usize = 12;
 /// Ends the last of them. It has no tools, and the calls so far are plain text in it: some servers
 /// let a model call a tool although the request forbids it, and others refuse calls without tools.
 const LAST: &str = "This is the last request: you cannot call a tool any more. Answer the question now, in the language it was asked in, from what you have found above, and say what is still open.";
+/// Ends an older message the model opened, which goes along shortened.
+const SHORTENED: &str = "(Shortened: open it again to read all of it.)";
+/// How much of an older opened message goes along.
+const KEPT: usize = 1200;
 const UNREADABLE: &str = "The model server's answer could not be read.";
 
 /// Something a model can call while it works.
@@ -47,7 +55,12 @@ pub(super) struct Task<'t> {
     pub(super) tools: Vec<Tool>,
     /// Given when the user looks at every request before it leaves: what is hidden in it.
     pub(super) review: Option<Hiding<'t>>,
+    /// Given when the answer is to be shown while it is written: told, with the number of the
+    /// request, its thought and its text so far.
+    pub(super) live: Option<Live<'t>>,
 }
+
+pub(super) type Live<'t> = &'t (dyn Fn(usize, &str, &str) + Sync);
 
 /// Tells what the placeholders of a question stand for so far.
 pub(super) type Hiding<'t> = &'t (dyn Fn() -> Vec<Hidden> + Sync);
@@ -148,6 +161,7 @@ impl Asking<'_, '_> {
     /// One request of the loop.
     async fn ask(&mut self, prompt: Arc<Message>, history: Vec<Arc<Message>>) -> Result<ModelTurn> {
         let Asking { line, task, tools, step } = self;
+        let history = shortened(history, has_results(&prompt));
         let mut sent = history.iter().chain([&prompt]).map(|message| said(message)).collect::<Vec<_>>().join("\n\n");
         *step += 1;
         let request = if *step == STEPS && !tools.is_empty() {
@@ -156,15 +170,49 @@ impl Asking<'_, '_> {
         } else {
             CompletionRequest::new(prompt).messages(history).tools(tools.clone())
         };
+        // Chosen so, the model thinks out its plan at the first request and not at each one after.
+        let request = match line.only_to_plan && *step > 1 {
+            true => request.additional_params(NO_THINKING.clone()),
+            false => request,
+        };
         let request = request.preamble(task.instruction.to_string());
         if let Some(hidden) = task.review {
             line.review(task.instruction, &sent, hidden()).await?;
         }
-        let response = line.send(task.kind, task.subject, &sent, complete(&line.config, line.key.as_deref(), request)).await?;
+        let round = *step;
+        let response = match task.live {
+            Some(live) => line.send(task.kind, task.subject, &sent, streamed(&line.config, line.key.as_deref(), request, |thought, text| live(round, thought, text))).await?,
+            None => line.send(task.kind, task.subject, &sent, complete(&line.config, line.key.as_deref(), request)).await?,
+        };
         let names: BTreeSet<String> = tools.iter().map(|tool| tool.name.to_string()).collect();
         let policy = TurnPolicy::new(names, None, None).map_err(|error| unusable(&error))?;
         Ok(ModelTurn::new(response.head(), response.choice.clone(), response.usage, policy, response.raw.clone()))
     }
+}
+
+fn has_results(message: &Message) -> bool {
+    matches!(message, Message::User { content } if content.iter().any(|part| matches!(part, UserContent::ToolResult(_))))
+}
+
+/// The history with each message opened before the latest round cut to its start.
+fn shortened(history: Vec<Arc<Message>>, prompt_has_results: bool) -> Vec<Arc<Message>> {
+    let latest = if prompt_has_results { None } else { history.iter().rposition(|message| has_results(message)) };
+    history.into_iter().enumerate().map(|(at, message)| match (&*message, Some(at) == latest) {
+        (Message::User { content }, false) if has_results(&message) => {
+            let content = content.iter().map(|part| match part {
+                UserContent::ToolResult(result) if result.name.as_str() == "open" => {
+                    let text: String = result.content.iter().map(|part| part.to_text("(image)")).collect();
+                    match text.char_indices().nth(KEPT) {
+                        Some((cut, _)) => UserContent::ToolResult(rig_core::message::ToolResult { content: vec![rig_core::message::ToolResultContent::text(format!("{}\n{SHORTENED}", &text[..cut]))], ..result.clone() }),
+                        None => part.clone(),
+                    }
+                }
+                part => part.clone(),
+            }).collect();
+            Arc::new(Message::User { content })
+        }
+        _ => message,
+    }).collect()
 }
 
 /// One request without tools.
@@ -228,10 +276,43 @@ async fn complete(config: &Config, key: Option<&str>, request: CompletionRequest
 }
 
 async fn complete_within(time: Duration, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<CompletionResponse, Failed> {
+    let (model, request) = connected(reqwest::Client::builder().timeout(time), config, key, request)?;
+    model.call(request).await.map_err(failed)
+}
+
+/// One request whose answer is told to `live`, thought and text so far, while it comes: at most
+/// about every tenth of a second, and once more whole at the end.
+async fn streamed(config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
+    streamed_within(Duration::from_secs(120), config, key, request, live).await
+}
+
+async fn streamed_within(silence: Duration, config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
+    use futures::StreamExt;
+    use rig_core::streaming::{Item, StreamEvent};
+    // A stream is cut off only when it goes silent: a long answer keeps coming for longer than that.
+    let (model, request) = connected(reqwest::Client::builder().read_timeout(silence), config, key, request)?;
+    let mut stream = model.stream(request).map_err(failed)?;
+    let (mut thought, mut text, mut told) = (String::new(), String::new(), std::time::Instant::now());
+    while let Some(item) = stream.next().await {
+        match item.map_err(failed)? {
+            Item::Event(StreamEvent::Text { text: more, .. }) => text += &more,
+            Item::Event(StreamEvent::Reasoning { text: more, .. }) => thought += &more,
+            _ => continue,
+        }
+        if told.elapsed() >= Duration::from_millis(100) {
+            live(&thought, &text);
+            told = std::time::Instant::now();
+        }
+    }
+    live(&thought, &text);
+    stream.finish().await.map_err(failed)
+}
+
+/// The model server, and the request as it is to go there.
+fn connected(client: reqwest::ClientBuilder, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<(rig_core::Model<Chat>, CompletionRequest), Failed> {
     let unsent = |error| Failed { error, left: false };
     endpoint(&config.server).map_err(unsent)?;
-    let client = reqwest::Client::builder()
-        .timeout(time)
+    let client = client
         .user_agent("HankoMail")
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -241,16 +322,14 @@ async fn complete_within(time: Duration, config: &Config, key: Option<&str>, req
     // Sends the instruction as one text: not every server takes it in parts.
     quirks.rewrite = BodyRewrite::Perplexity;
     let request = match config.no_thinking {
-        true => request.additional_params(json!({ "reasoning": { "enabled": false } })),
+        true => request.additional_params(NO_THINKING.clone()),
         false => request,
     };
-    OpenAIConfig::with_key(&Dialect::gateway("hankomail", "", "").with_quirks(quirks), key.unwrap_or_default())
+    let model = OpenAIConfig::with_key(&Dialect::gateway("hankomail", "", "").with_quirks(quirks), key.unwrap_or_default())
         .with_base_url(config.server.trim())
         .connect(rig_reqwest::ReqwestClient::from(client))
-        .chat(config.model.as_str())
-        .call(request)
-        .await
-        .map_err(failed)
+        .chat(config.model.as_str());
+    Ok((model, request))
 }
 
 /// Why there is no answer, in the server's own words where it gave some: they say more than a
@@ -300,7 +379,7 @@ mod tests {
         let (server, got) = model(says).await;
         let mut called = Vec::new();
         let tool = Tool { name: "look", about: "Looks.".into(), inputs: json!({ "type": "object", "properties": { "at": { "type": "string" } } }) };
-        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None, live: None };
         let done = work(&line(state, &server, "t"), task, |name, inputs| {
             called.push(format!("{name} {inputs}"));
             async move {
@@ -348,6 +427,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_answer_is_told_while_it_is_written_and_comes_whole_at_the_end() {
+        let state = state();
+        let (server, got) = model(|n, _| match n {
+            0 => Says::Calls("look", json!({ "at": "mail" })),
+            _ => Says::Text("It is in the mail.".into()),
+        })
+        .await;
+        let told = std::sync::Mutex::new(Vec::new());
+        let live = |round: usize, thought: &str, text: &str| told.lock().unwrap().push(format!("{round}|{thought}|{text}"));
+        let tool = Tool { name: "look", about: "Looks.".into(), inputs: json!({ "type": "object", "properties": { "at": { "type": "string" } } }) };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None, live: Some(&live) };
+        let done = work(&line(&state, &server, "t"), task, |_, _| async { Ok("three rows".into()) }).await;
+        assert_eq!(done.unwrap(), "It is in the mail.");
+        assert!(got.bodies.lock().unwrap().iter().all(|body| body["stream"] == true));
+        let told = told.into_inner().unwrap();
+        assert_eq!(told.last().unwrap(), "2|Thinking it over.|It is in the mail.");
+        assert!(told.iter().any(|told| told.starts_with("1|Thinking it over.|")), "{told:?}");
+    }
+
+    #[tokio::test]
     async fn a_tool_that_does_not_exist_is_answered_so_and_never_run() {
         let (done, got, called) = worked(&state(), |n, _| if n == 0 { Says::Calls("delete", json!({})) } else { Says::Text("Done.".into()) }).await;
         assert_eq!(done.unwrap(), "Done.");
@@ -378,10 +477,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_model_thinks_at_every_request_unless_the_user_chose_otherwise() {
+        let (done, got, _) = worked(&state(), |n, _| if n < 2 { Says::Calls("look", json!({})) } else { Says::Text("Two.".into()) }).await;
+        assert_eq!(done.unwrap(), "Two.");
+        assert!(got.bodies.lock().unwrap().iter().all(|body| body.get("reasoning").is_none()));
+    }
+
+    #[tokio::test]
+    async fn chosen_so_the_model_thinks_out_its_plan_and_not_on_each_request_after() {
+        let state = state();
+        let (server, got) = model(|n, _| if n < 2 { Says::Calls("look", json!({})) } else { Says::Text("Two.".into()) }).await;
+        let tool = Tool { name: "look", about: "Looks.".into(), inputs: json!({ "type": "object", "properties": {} }) };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None, live: None };
+        let done = work(&line(&state, &server, "t").thinking_only_to_plan(), task, |_, _| async { Ok("three rows".into()) }).await;
+        assert_eq!(done.unwrap(), "Two.");
+        let bodies = got.bodies.lock().unwrap();
+        assert!(bodies[0].get("reasoning").is_none(), "{}", bodies[0]);
+        assert_eq!(bodies.len(), 3);
+        for later in &bodies[1..] {
+            assert_eq!(later["reasoning"], json!({ "enabled": false, "effort": "none" }));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_message_opened_rounds_ago_goes_along_shortened_and_the_latest_whole() {
+        let state = state();
+        let (server, got) = model(|n, _| if n < 3 { Says::Calls("open", json!({ "id": n })) } else { Says::Text("Two.".into()) }).await;
+        let tool = Tool { name: "open", about: "Opens.".into(), inputs: json!({ "type": "object", "properties": {} }) };
+        let rows = Tool { name: "sql", about: "Rows.".into(), inputs: json!({ "type": "object", "properties": {} }) };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool, rows], review: None, live: None };
+        let done = work(&line(&state, &server, "t"), task, |_, inputs| async move { Ok(format!("message {inputs} {} the end", "word ".repeat(1000))) }).await;
+        assert_eq!(done.unwrap(), "Two.");
+        let bodies = got.bodies.lock().unwrap();
+        let results: Vec<&str> = bodies[3]["messages"].as_array().unwrap().iter().filter(|m| m["role"] == "tool").map(|m| m["content"].as_str().unwrap()).collect();
+        assert_eq!(results.len(), 3);
+        for old in &results[..2] {
+            assert!(old.len() < 1600 && !old.ends_with("the end") && old.ends_with(SHORTENED), "{old}");
+        }
+        assert!(results[0].starts_with("message {\"id\":0}"), "{}", results[0]);
+        assert!(results[2].ends_with("the end"));
+    }
+
+    #[tokio::test]
     async fn a_single_request_has_no_tools() {
         let state = state();
         let (server, got) = model(|_, _| Says::Text(" Two. ".into())).await;
-        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the text", tools: Vec::new(), review: None };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the text", tools: Vec::new(), review: None, live: None };
         let done = ask_once(&line(&state, &server, "t"), task).await;
         assert_eq!(done.unwrap(), "Two.");
         let body = &got.bodies.lock().unwrap()[0];
@@ -407,7 +548,7 @@ mod tests {
     async fn checked(state: &AppState, says: impl Fn(usize, &str) -> Says + Send + Sync + 'static) -> (Result<Worked>, Got) {
         let (server, got) = model(says).await;
         let tool = Tool { name: "look", about: "Looks.".into(), inputs: json!({ "type": "object", "properties": {} }) };
-        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None };
+        let task = Task { kind: "ask", subject: "the subject", instruction: "the instruction", question: "the question", tools: vec![tool], review: None, live: None };
         let check = |text: &str| text.contains("Four").then(|| "Four is wrong.".to_string());
         let done = work_checked(&line(state, &server, "t"), task, check, |_, _| async { Ok("three rows".into()) }).await;
         (done, got)
@@ -479,7 +620,7 @@ mod tests {
             json!({
                 "model": "small",
                 "messages": [{ "role": "system", "content": "the instruction" }, { "role": "user", "content": "the text" }],
-                "reasoning": { "enabled": false },
+                "reasoning": { "enabled": false, "effort": "none" },
             })
         );
     }
@@ -515,4 +656,45 @@ mod tests {
         assert_eq!(failed.error.0, "The model server took too long to answer.");
         assert!(failed.left);
     }
+
+    /// A server that sends its answer as a stream, a few letters at a time with `pause` between,
+    /// or the head and then nothing when `text` is empty.
+    async fn slow_stream(text: &'static str, pause: Duration) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0u8; 8192]).await;
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n").await;
+            if text.is_empty() {
+                std::future::pending::<()>().await;
+            }
+            let chunk = |delta: serde_json::Value, end: serde_json::Value| format!("data: {}\n\n", json!({ "object": "chat.completion.chunk", "id": "c", "model": "small", "choices": [{ "index": 0, "delta": delta, "finish_reason": end }] }));
+            for part in text.as_bytes().chunks(3) {
+                let _ = stream.write_all(chunk(json!({ "content": std::str::from_utf8(part).unwrap() }), serde_json::Value::Null).as_bytes()).await;
+                tokio::time::sleep(pause).await;
+            }
+            let _ = stream.write_all((chunk(json!({}), json!("stop")) + "data: [DONE]\n\n").as_bytes()).await;
+        });
+        address
+    }
+
+    #[tokio::test]
+    async fn a_streamed_answer_that_keeps_coming_is_not_cut_off_however_long_it_takes() {
+        // 8 parts with 150 ms between them: about 1.2 s in all, where 400 ms of silence is too long.
+        let server = slow_stream("It is in the mail.....", Duration::from_millis(150)).await;
+        let done = streamed_within(Duration::from_millis(400), &at(&server), None, request(), |_, _| ()).await;
+        assert_eq!(done.ok().unwrap().text(), "It is in the mail.....");
+    }
+
+    #[tokio::test]
+    async fn a_stream_that_goes_silent_is_said_to_take_too_long() {
+        let server = slow_stream("", Duration::ZERO).await;
+        let failed = streamed_within(Duration::from_millis(300), &at(&server), None, request(), |_, _| ()).await.err().unwrap();
+        assert_eq!(failed.error.0, "The model server took too long to answer.");
+        assert!(failed.left);
+    }
+
 }

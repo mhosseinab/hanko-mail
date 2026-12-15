@@ -48,7 +48,7 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
       if (a >= 0) set({ selected: ids.slice(a, b + 1) });
       return;
     }
-    set({ messageId: id, selected: [id], checking: false, draft: null });
+    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false });
     await get().openDetail(id, order.find((m) => m.id === id), order);
   },
 
