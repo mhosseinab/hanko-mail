@@ -21,6 +21,9 @@ pub fn this_process(time: Duration) {
     watch_memory(MEMORY);
     limit(libc::RLIMIT_CPU, time.as_secs() + 1);
     limit(libc::RLIMIT_CORE, 0);
+    // Where crashes go to a program, the kernel does not keep to the limit above.
+    #[cfg(target_os = "linux")]
+    unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0) };
     limit(libc::RLIMIT_FSIZE, 0);
     // Needs a descriptor of its own, so it comes before the next line.
     #[cfg(target_os = "linux")]

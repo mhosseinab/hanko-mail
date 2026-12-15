@@ -102,6 +102,24 @@ fn a_child_that_takes_memory_without_end_is_stopped() {
     assert_eq!(bad("try-memory", 15_000, b"x").0.parts[0].text, "refused");
 }
 
+// A crash leaves no copy of the child's memory, and of the file in it, even where crashes go to
+// a program, which does not keep to the size limit of zero.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_child_that_crashes_leaves_no_copy_of_its_memory() {
+    use std::os::unix::fs::MetadataExt;
+    let mut child = std::process::Command::new(bad_child()).arg("limited-hang").spawn().unwrap();
+    let proc = format!("/proc/{}/status", child.id());
+    let start = Instant::now();
+    while std::fs::metadata(&proc).unwrap().uid() != 0 && start.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let owner = std::fs::metadata(&proc).unwrap().uid();
+    child.kill().unwrap();
+    child.wait().unwrap();
+    assert_eq!(owner, 0, "the kernel may copy the child's memory when it crashes");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_child_cannot_open_files_or_connections() {

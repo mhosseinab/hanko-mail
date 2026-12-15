@@ -66,6 +66,10 @@ fn main() {
             limit::watch_memory(200 << 20);
             eat_memory();
         }
+        "limited-hang" => {
+            limit::this_process(Duration::from_secs(20));
+            hang();
+        }
         "try-memory" => {
             limit::this_process(Duration::from_secs(20));
             let refused = Vec::<u8>::new().try_reserve_exact(2 << 30).is_err();
