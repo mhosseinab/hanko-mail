@@ -13,6 +13,8 @@ import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
 import { CalendarNav } from "../features/calendar/CalendarNav";
 import { CalendarView } from "../features/calendar/CalendarView";
+import { EventDialog } from "../features/calendar/EventDialog";
+import { UpNextBar } from "../features/calendar/UpNextBar";
 import { WorkSign } from "../features/folders/WorkSign";
 import { ListKeys } from "./ListKeys";
 import { ViewSwitch } from "../patterns/ViewSwitch";
@@ -127,6 +129,8 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <SourceDialog />
     <RequestReview />
     <WhatsNewDialog />
+    {/* The calendar draws its own; in the mail, the Up next bar and the Calendar tab open it. */}
+    {!calendar && <EventDialog />}
     <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={compact ? KEYMAP.filter((b) => !VIEW_KEYS.includes(b.action)) : KEYMAP} mac={isMac()} />
     {/* A dialog covers the window, so the notices about the file are shown in it. */}
     {viewed ? <FileViewer key={`${viewed.messageId} ${viewed.index}`} file={viewed} notices={notices} /> : notices}
@@ -159,7 +163,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
           onWindow={windowAction}
           searchRef={search}
           compact={compact}
-          viewSwitch={layout === "two" && <ViewSwitch view={calendar ? "calendar" : "mail"} onChange={setView} inline />}
+          viewSwitch={layout === "two" && <ViewSwitch view={calendar ? "calendar" : "mail"} onChange={setView} inline onNewEvent={calendar ? undefined : () => useApp.getState().openNewEvent()} />}
           work={!wide && <WorkSign size={40} />}
         />
         )
@@ -178,6 +182,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
       }
       main={narrowAsk ? panes.ask : panes.main?.[slot]}
       slot={narrowAsk ? "reading" : slot}
+      top={!calendar && !compact && !settingsOpen && <UpNextBar />}
       wide={wideNow}
       wideLabel={settingsOpen && panes.settings ? "Settings" : query.trim() ? "Search" : "Calendar"}
       ask={askOpen ? panes.ask : undefined}

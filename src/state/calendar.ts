@@ -83,6 +83,8 @@ export interface CalendarSlice {
   openCalendar: () => Promise<void>;
   loadEvents: () => Promise<void>;
   loadUpNext: () => Promise<void>;
+  /** For the mail's Up next bar: the calendars (their colours, and where a new event goes) and Up next. */
+  openUpNext: () => Promise<void>;
   setCalendarMode: (mode: CalendarMode) => void;
   /** One period later (1) or earlier (-1). */
   stepCalendar: (by: 1 | -1) => void;
@@ -177,6 +179,11 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
         console.error("list_events", errorText(e));
         if (load === upNextLoads) set({ upNext: [], upNextFailed: true });
       }
+    },
+
+    openUpNext: async () => {
+      const list = backend.listCalendars().then((calendars) => set({ calendars }), () => undefined);
+      await Promise.all([list, get().loadUpNext()]);
     },
 
     // A narrow window has no view switch: it shows the agenda only.

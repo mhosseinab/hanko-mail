@@ -34,6 +34,8 @@ interface WorkspaceProps {
   ask?: ReactNode;
   /** Ask Hanko takes the reading pane's place. */
   askWide?: boolean;
+  /** Over the list and the main pane (the calendar's Up next in the mail). */
+  top?: ReactNode;
   /** Search results: one view in place of the list and the main pane. */
   wide?: ReactNode;
   /** The accessible name of the wide view ("Search", "Settings"). */
@@ -45,7 +47,7 @@ interface WorkspaceProps {
   onFoldersClose?: () => void;
 }
 
-export function Workspace({ header, folders, foldersLabel = "Folders", list, main, slot, ask, askWide, wide, wideLabel = "Search", position = "right", foldersOpen, onFoldersClose }: WorkspaceProps) {
+export function Workspace({ header, folders, foldersLabel = "Folders", list, main, top, slot, ask, askWide, wide, wideLabel = "Search", position = "right", foldersOpen, onFoldersClose }: WorkspaceProps) {
   const layout = layoutFor(useWindowWidth());
   const showFolders = layout === "three" || foldersOpen;
   const showAsk = !!ask && layout === "three";
@@ -64,6 +66,9 @@ export function Workspace({ header, folders, foldersLabel = "Folders", list, mai
             <Surface tone="canvas" label={foldersLabel}>{folders}</Surface>
           </div>
         )}
+        <div className="flex min-w-0 flex-1 flex-col">
+        {!wide && top && <div className="shrink-0"><Surface tone="canvas">{top}</Surface></div>}
+        <div className="flex min-h-0 flex-1">
         {wide ? (
           <div className="min-w-0 flex-1"><Surface tone="surface" label={wideLabel}>{wide}</Surface></div>
         ) : position === "below" && layout !== "one" ? (
@@ -83,6 +88,8 @@ export function Workspace({ header, folders, foldersLabel = "Folders", list, mai
             {!listOnly && !(showAsk && askWide) && <div className="min-w-0 flex-1"><Surface tone="surface" label="Reading">{main}</Surface></div>}
           </>
         )}
+        </div>
+        </div>
         {showAsk && (
           <div className={askWide ? "min-w-0 flex-1" : "w-[340px] shrink-0"}>
             <Surface tone="surface" line="left" label="Ask Hanko">{ask}</Surface>

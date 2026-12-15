@@ -14,11 +14,11 @@ const tones: Record<TagTone, string> = {
   surface: "bg-surface text-secondary",
 };
 
-export function Tag({ tone = "neutral", busy, children }: { tone?: TagTone; /** Something is under way. */ busy?: boolean; children: ReactNode }) {
+export function Tag({ tone = "neutral", busy, pill, children }: { tone?: TagTone; /** Something is under way. */ busy?: boolean; /** Round and in caption text ("Day tag", frame 38a). */ pill?: boolean; children: ReactNode }) {
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-2 px-2 py-1 ${tones[tone]}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${pill ? "rounded-pill px-2 py-0.5" : "rounded-2 px-2 py-1"} ${tones[tone]}`}>
       {busy && <Spinner />}
-      <span className="text-small">{children}</span>
+      <span className={pill ? "text-caption" : "text-small"}>{children}</span>
     </span>
   );
 }
