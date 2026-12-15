@@ -68,4 +68,11 @@ describe("sample calendar", () => {
     await b.setCalendarShown(work.id, true);
     expect((await b.listEvents(MON, NEXT_MON)).some((e) => e.title === "Standup")).toBe(true);
   });
+
+  it("lists events without descriptions or guests, as the engine's list_events does; the details have them", async () => {
+    const listed = await b.listEvents(MON, NEXT_MON);
+    expect(listed.every((e) => e.description === "" && e.attendees.length === 0)).toBe(true);
+    const review = listed.find((e) => e.title === "Design review")!;
+    expect((await b.getEvent(review.id)).description).toContain("Agenda:");
+  });
 });

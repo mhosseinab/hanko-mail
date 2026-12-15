@@ -267,3 +267,15 @@ test("calendar details: in Week view, Escape closes the More menu first, then th
   await expect(details).toHaveCount(0);
   await expect(block).toBeFocused();
 });
+
+test("calendar details: in Day view, Escape closes the More menu and leaves the panel open", async ({ page }) => {
+  await open(page, "calendar-day");
+  await review(page).click();
+  await panel(page).getByRole("button", { name: "More" }).click();
+  await expect(page.getByRole("menu", { name: "More" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu", { name: "More" })).toHaveCount(0);
+  await expect(panel(page).getByRole("heading", { name: "Design review" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(panel(page)).toHaveCount(0);
+});

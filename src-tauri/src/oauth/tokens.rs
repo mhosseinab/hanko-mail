@@ -377,4 +377,22 @@ mod tests {
             assert!(!mail.0.contains("Calendar"), "{}", mail.0);
         }
     }
+
+    #[tokio::test]
+    async fn a_mail_or_graph_renewal_that_finds_no_connection_keeps_its_wording() {
+        for provider in [Provider::Google, Provider::Microsoft] {
+            let config = Config {
+                token_url: "http://127.0.0.1:9/token".to_string(),
+                ..match provider {
+                    Provider::Google => Config::google("client-123".into(), "secret".into()),
+                    Provider::Microsoft => Config::microsoft("app-1".into()),
+                }
+            };
+            let wording = "error sending request for url (http://127.0.0.1:9/token)";
+            assert_eq!(refresh(&config, "1//made-up").await.err().unwrap().0, wording);
+            if provider == Provider::Microsoft {
+                assert_eq!(graph_token(&config, "1//made-up").await.err().unwrap().0, wording);
+            }
+        }
+    }
 }

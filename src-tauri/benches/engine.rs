@@ -184,6 +184,7 @@ fn sync_speed(target: &str) {
         port: port.parse().unwrap(),
         security: Security::None,
         username: user.clone(),
+        trusted_certificate: None,
     };
     let path = std::env::temp_dir().join(format!("hankomail-bench-sync-{}.db", std::process::id()));
     let _ = std::fs::remove_file(&path);

@@ -677,4 +677,45 @@ mod tests {
         assert_eq!(event_target(&conn, ids[0]).unwrap().unwrap().source, Some(CalendarSource::Google));
         assert!(event_target(&conn, ids[1] + 100).unwrap().is_none());
     }
+
+    fn stored_keys(conn: &Connection) -> Vec<String> {
+        let mut stmt = conn.prepare("SELECT instance_key FROM events ORDER BY instance_key").unwrap();
+        stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+    }
+
+    #[test]
+    fn a_refresh_replaces_instances_that_overlap_its_edges_and_keeps_those_that_only_touch_them() {
+        let (mut conn, cal) = one_calendar();
+        let (from, to) = (FEB, FEB + DAY);
+        let rows = [
+            EventRow { end_utc: Some(from + 3600), ..timed("starts-before", "Overnight", from - 3600) },
+            EventRow { end_utc: Some(to + 3600), ..timed("crosses-end", "Late", to - 3600) },
+            EventRow { end_utc: Some(to + DAY), ..timed("spans", "Conference", from - DAY) },
+            all_day("day-before-to", "Trip", "2027-01-31", "2027-02-02"),
+            EventRow { end_utc: Some(from), ..timed("ends-at-from", "Evening", from - 3600) },
+            timed("starts-at-to", "Breakfast", to),
+            all_day("day-ends-at-from", "Holiday", "2027-01-31", "2027-02-01"),
+            all_day("day-starts-at-to", "Day off", "2027-02-02", "2027-02-03"),
+        ];
+        replace_window(&mut conn, cal, from - 2 * DAY, to + 2 * DAY, &rows).unwrap();
+        assert_eq!(stored_keys(&conn).len(), rows.len());
+        replace_window(&mut conn, cal, from, to, &[]).unwrap();
+        assert_eq!(stored_keys(&conn), ["day-ends-at-from", "day-starts-at-to", "ends-at-from", "starts-at-to"]);
+    }
+
+    #[test]
+    fn a_second_refresh_replaces_an_instances_attendees() {
+        let (mut conn, cal) = one_calendar();
+        let guest = |address: &str, response| Attendee { address: address.into(), name: String::new(), response, organizer: false };
+        let mut lunch = timed("a", "Lunch", FEB + 3600);
+        lunch.attendees = vec![guest("sam@example.com", EventResponse::NeedsAction), guest("kim@example.com", EventResponse::Accepted)];
+        replace_window(&mut conn, cal, FEB, FEB + DAY, &[lunch.clone()]).unwrap();
+        lunch.attendees = vec![guest("sam@example.com", EventResponse::Declined)];
+        replace_window(&mut conn, cal, FEB, FEB + DAY, &[lunch]).unwrap();
+        let id: i64 = conn.query_row("SELECT id FROM events", [], |r| r.get(0)).unwrap();
+        let attendees = event(&conn, id).unwrap().unwrap().attendees;
+        assert_eq!(attendees.len(), 1);
+        assert_eq!((attendees[0].address.as_str(), attendees[0].response), ("sam@example.com", EventResponse::Declined));
+        assert_eq!(count(&conn, "attendees"), 1);
+    }
 }

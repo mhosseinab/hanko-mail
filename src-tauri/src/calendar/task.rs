@@ -66,22 +66,29 @@ async fn run(app: AppHandle, account_id: i64, wake: Arc<Notify>) {
             // The database could not be read: nothing to store the error in either.
             Err(_) => true,
         };
-        let wait = if !failed {
-            failures = 0;
-            REFRESH_EVERY
-        } else if network::generation() != opened {
-            // The network changed under this round: try again at once.
-            failures = 0;
+        let Some(wait) = next_wait(failed, network::generation() != opened, &mut failures) else {
             continue;
-        } else {
-            failures += 1;
-            retry_delay(failures)
         };
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
             _ = wake.notified() => failures = 0,
             _ = network::next_change() => failures = 0,
         }
+    }
+}
+
+/// How long to wait after a round, counting `failures` in a row; None: try again at once, as
+/// when the network changed under a failed round.
+fn next_wait(failed: bool, network_changed: bool, failures: &mut u32) -> Option<Duration> {
+    if !failed {
+        *failures = 0;
+        Some(REFRESH_EVERY)
+    } else if network_changed {
+        *failures = 0;
+        None
+    } else {
+        *failures += 1;
+        Some(retry_delay(*failures))
     }
 }
 
@@ -196,6 +203,19 @@ mod tests {
         assert_eq!(retry_delay(u32::MAX), RETRY_DELAYS[3]);
         let seconds: Vec<u64> = (1..=5).map(|n| retry_delay(n).as_secs()).collect();
         assert_eq!(seconds, [30, 120, 600, 3600, 3600]);
+    }
+
+    #[test]
+    fn a_failed_round_waits_longer_each_time_and_a_good_one_or_a_network_change_starts_over() {
+        let mut failures = 0;
+        let waits: Vec<_> = (0..5).map(|_| next_wait(true, false, &mut failures).unwrap().as_secs()).collect();
+        assert_eq!(waits, [30, 120, 600, 3600, 3600]);
+        assert_eq!(next_wait(true, true, &mut failures), None, "the network changed: at once");
+        assert_eq!(failures, 0);
+        assert_eq!(next_wait(true, false, &mut failures), Some(RETRY_DELAYS[0]));
+        assert_eq!(next_wait(false, true, &mut failures), Some(REFRESH_EVERY));
+        assert_eq!(failures, 0);
+        assert_eq!(next_wait(false, false, &mut failures), Some(Duration::from_secs(600)));
     }
 
     fn state() -> AppState {

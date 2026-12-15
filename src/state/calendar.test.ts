@@ -183,3 +183,40 @@ describe("calendar slice: a narrow window", () => {
     expect(store.getState().calendarAnchor).toBe("2027-01-09");
   });
 });
+
+describe("calendar slice: where the listed range starts", () => {
+  const midnight = (month: number, day: number) => new Date(2026, month - 1, day).getTime() / 1000;
+
+  it("a narrow window's first open lists 30 days from today's midnight, and Up next from now", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: SAMPLE_NOW });
+    try {
+      const list = vi.spyOn(backend, "listEvents");
+      const store = createAppStore();
+      store.setState({ narrow: true, calendarMode: "week" });
+      await store.getState().openCalendar();
+      const now = Math.floor(SAMPLE_NOW.getTime() / 1000);
+      expect(list.mock.calls).toEqual([[midnight(12, 10), midnight(12, 10) + 30 * 86400], [now, now + 60 * 86400]]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("Load more keeps the agenda's start and lists 60 days from it", async () => {
+    const list = vi.spyOn(backend, "listEvents");
+    const store = createAppStore();
+    store.setState({ calendarAnchor: "2026-12-10", calendarMode: "agenda" });
+    await store.getState().loadMoreAgenda();
+    expect(list.mock.calls[list.mock.calls.length - 1][0]).toBe(midnight(12, 10));
+  });
+
+  it("week and month views list from their first day's midnight", async () => {
+    const list = vi.spyOn(backend, "listEvents");
+    const store = createAppStore();
+    for (const mode of ["week", "month"] as const) {
+      store.setState({ calendarAnchor: "2026-12-10", calendarMode: mode });
+      await store.getState().loadEvents();
+      const [, month, day] = calendarRange(mode, "2026-12-10").days[0].split("-").map(Number);
+      expect(list.mock.calls[list.mock.calls.length - 1][0]).toBe(midnight(month, day));
+    }
+  });
+});

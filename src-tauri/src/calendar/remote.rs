@@ -265,6 +265,9 @@ pub(crate) mod stand_in {
         Reply { status, headers: String::new(), body: body.to_string() }
     }
 
+    /// How long the server waits for each request.
+    const WAIT: std::time::Duration = std::time::Duration::from_secs(30);
+
     /// The server's base address (`http://127.0.0.1:<port>`) and the requests it received.
     pub(crate) async fn serve(replies: Vec<Reply>) -> (String, tokio::task::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -272,8 +275,14 @@ pub(crate) mod stand_in {
         let task = tokio::spawn(async move {
             let mut requests = Vec::new();
             for reply in replies {
-                let (mut stream, _) = listener.accept().await.unwrap();
-                requests.push(read_request(&mut stream).await);
+                // A request that never comes fails the test instead of hanging it.
+                let accepted = tokio::time::timeout(WAIT, async {
+                    let (mut stream, _) = listener.accept().await.unwrap();
+                    let request = read_request(&mut stream).await;
+                    (stream, request)
+                });
+                let (mut stream, request) = accepted.await.expect("no request came for a scripted reply");
+                requests.push(request);
                 let _ = stream
                     .write_all(format!("HTTP/1.1 {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{}Connection: close\r\n\r\n{}", reply.status, reply.body.len(), reply.headers, reply.body).as_bytes())
                     .await;
@@ -308,6 +317,13 @@ mod tests {
     use super::stand_in::{ok, serve, Reply};
     use super::*;
     use crate::calendar::model::Repeat;
+
+    #[tokio::test(start_paused = true)]
+    async fn the_stand_in_fails_rather_than_waits_for_a_request_that_never_comes() {
+        let (_, server) = serve(vec![ok("{}")]).await;
+        let waited = tokio::time::timeout(std::time::Duration::from_secs(3600), server).await;
+        assert!(waited.expect("the stand-in kept waiting").unwrap_err().is_panic());
+    }
 
     #[test]
     fn the_window_is_midnight_aligned() {

@@ -54,4 +54,18 @@ describe("event dialog slice", () => {
     expect(store.getState().selectedEvent).toBeNull();
     await expect(backend.getEvent(id)).rejects.toThrow();
   });
+
+  it("Edit does nothing before the selected event's details arrive, or while they are another event's", async () => {
+    const store = await ready();
+    const events = await backend.listEvents(0, 2 ** 31);
+    const [first, other] = [events[0].id, events[1].id];
+    store.getState().selectEvent(first);
+    expect(store.getState().eventDetails).toBeNull();
+    store.getState().openEditEvent();
+    expect(store.getState().eventDialog).toBeNull();
+    await vi.waitFor(() => expect(store.getState().eventDetails?.id).toBe(first));
+    store.setState({ selectedEvent: other });
+    store.getState().openEditEvent();
+    expect(store.getState().eventDialog).toBeNull();
+  });
 });
