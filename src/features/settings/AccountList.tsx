@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Card } from "../../patterns/Card";
 import { useApp } from "../../state";
+import { needsSignIn } from "../../lib/signIn";
 import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
@@ -18,7 +19,7 @@ const providerName = (a: Account) => (a.kind === "gmail" ? "Gmail" : a.kind === 
 export function statusOf(s: ReturnType<typeof useApp.getState>, a: Account): { text: string; tone: TagTone; attention: boolean; busy?: boolean } {
   if (s.removing.includes(a.id)) return { text: "Removing…", tone: "neutral", attention: false, busy: true };
   const p = s.progress[a.id];
-  if (p?.phase === "error") return { text: /sign in/i.test(p.message) ? "Sign in again" : "Not syncing", tone: "warning", attention: true };
+  if (p?.phase === "error") return needsSignIn(p.message) ? { text: "Sign in again", tone: "warning", attention: true } : { text: "Not syncing", tone: "warning", attention: false };
   if (p && p.phase !== "idle") return { text: "Syncing…", tone: "neutral", attention: false, busy: true };
   return { text: "Up to date", tone: "success", attention: false };
 }
