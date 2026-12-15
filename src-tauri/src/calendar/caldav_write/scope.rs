@@ -1,12 +1,15 @@
 //! The three ways a change reaches a CalDAV object: one instance of a series (an override),
 //! the whole series (its master), or a single event.
 
+use std::collections::HashSet;
+
 use reqwest::Url;
 
 use super::object::{spans, Component, Line};
 use super::zone::{self, shifted, when, zone_of, When};
 use super::{patch, unreadable, UNREADABLE_INSTANCE, UNREADABLE_ZONE};
-use crate::calendar::model::EventDraft;
+use crate::calendar::model::{EventDraft, Guest};
+use crate::calendar::remote::local_time;
 use crate::error::{Error, Result};
 use crate::ical::{Time, VEvent};
 
@@ -56,6 +59,19 @@ pub(super) struct Times {
 }
 
 impl Times {
+    /// The times seen and wanted. The form shows minutes of wall time in the draft's `zone`, so
+    /// a time that differs only in its seconds, or only as the two instants of a wall time the
+    /// clocks repeat when they go back, is no move: it counts as the time seen.
+    pub(super) fn new(seen: (When, When), new: (When, When), zone: &str) -> Times {
+        let minute = |at: i64| local_time(at, zone).map(|t| t.and_utc().timestamp().div_euclid(60));
+        let same = |a: When, b: When| match (a, b) {
+            (When::At(a), When::At(b)) => a.div_euclid(60) == b.div_euclid(60) || minute(a).is_some_and(|m| Some(m) == minute(b)),
+            _ => a == b,
+        };
+        let pick = |seen: When, new: When| if same(seen, new) { new } else { seen };
+        Times { seen: (pick(seen.0, new.0), pick(seen.1, new.1)), new }
+    }
+
     /// Whether the draft changes the times. When it does not, DTSTART and DTEND stay as written,
     /// whatever zone they are in.
     fn moved(&self) -> bool {
@@ -109,9 +125,10 @@ pub(super) fn this_instance(lines: &mut Vec<Line>, found: &[((usize, usize), Com
 }
 
 /// The whole series changes: the master's times move by as much as the instance's did (in
-/// the master's own zone), its excluded days and overrides' RECURRENCE-IDs with them, and a
-/// new preset replaces its rule. The overrides' own times stay.
-pub(super) fn series(lines: &mut Vec<Line>, found: &[((usize, usize), Component, VEvent)], times: Times, draft: &EventDraft, organizer: &str, url: &Url) -> Result<NewZone> {
+/// the master's own zone), its excluded and extra days and overrides' RECURRENCE-IDs with them,
+/// and a new preset replaces its rule. The overrides' own times stay. The override the edit
+/// was made from (`id`) takes each change the edit made to the master's other properties.
+pub(super) fn series(lines: &mut Vec<Line>, found: &[((usize, usize), Component, VEvent)], (id, times): (When, Times), draft: &EventDraft, organizer: &str, url: &Url) -> Result<NewZone> {
     let (span, component, master) = master(found, url)?;
     let zone = zone_of(&master.start);
     let mut component = component.clone();
@@ -133,6 +150,7 @@ pub(super) fn series(lines: &mut Vec<Line>, found: &[((usize, usize), Component,
                 c.set(name, values);
             };
             moved(&mut component, "EXDATE");
+            moved(&mut component, "RDATE");
             for (span, own, _) in found.iter().filter(|(_, _, e)| e.recurrence_id.is_some()) {
                 let mut own = own.clone();
                 moved(&mut own, "RECURRENCE-ID");
@@ -146,13 +164,40 @@ pub(super) fn series(lines: &mut Vec<Line>, found: &[((usize, usize), Component,
     if changed {
         patch::bump_sequence(&mut component);
     }
-    patch::apply(&mut component, master, draft, organizer);
+    let before = component.clone();
+    let day = found.iter().find(|(_, _, e)| e.recurrence_id.as_ref().map(when) == Some(id));
+    master_edit(&mut component, master, day.map(|(_, own, e)| (own, e)), draft, organizer);
+    if let Some((day_span, own, day)) = day {
+        let at = edits.iter().position(|(span, _)| span == day_span).unwrap_or_else(|| {
+            edits.push((*day_span, own.clone()));
+            edits.len() - 1
+        });
+        patch::follow(&mut edits[at].1, day, (&before, &component), draft, organizer);
+    }
     edits.push((*span, component));
     edits.sort_by_key(|(span, _)| std::cmp::Reverse(*span));
     for (span, component) in edits {
         replace(lines, span, component);
     }
     Ok(None)
+}
+
+/// The draft written over the series' master. Made from a changed day (`day`, its override as
+/// the form showed it), the master takes only what the user changed relative to that day: what
+/// was left as the day had it stays the master's, and its guests gain those added and lose those
+/// removed, the others kept.
+fn master_edit(component: &mut Component, master: &VEvent, day: Option<(&Component, &VEvent)>, draft: &EventDraft, organizer: &str) {
+    let Some((own, day)) = day else { return patch::apply(component, master, draft, organizer) };
+    let mut drafted = own.clone();
+    patch::apply(&mut drafted, day, draft, organizer);
+    let lower = |a: &str| a.trim().to_lowercase();
+    let had: HashSet<String> = day.attendees.iter().map(|a| lower(&a.address)).collect();
+    let wanted: HashSet<String> = draft.guests.iter().map(|g| lower(&g.address)).collect();
+    let stays = master.attendees.iter().filter(|a| !had.contains(&lower(&a.address)) || wanted.contains(&lower(&a.address)));
+    let stays = stays.map(|a| Guest { address: a.address.clone(), name: a.name.clone().unwrap_or_default() });
+    let added = draft.guests.iter().filter(|g| !had.contains(&lower(&g.address))).cloned();
+    let for_master = EventDraft { guests: stays.chain(added).collect(), ..draft.clone() };
+    patch::follow(component, master, (own, &drafted), &for_master, organizer);
 }
 
 /// A single event changes. One made to repeat moves from UTC into the draft's zone, at the

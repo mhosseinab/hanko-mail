@@ -4,7 +4,7 @@
 //! object and patches it: only the lines the draft changes are replaced, and every other line
 //! (time zones, alarms, rules, excluded days, X- properties, other instances) stays as the
 //! server wrote it. Each write is conditional (`If-None-Match: *` or `If-Match`), goes only to
-//! the account's calendar server, and never follows a redirect. A scheduling server sends the
+//! the account's calendar home on its server, and never follows a redirect. A scheduling server sends the
 //! invitations and replies itself.
 //!
 //! An event is named by its cache key (`instance_key`): the object's path, and for an instance
@@ -62,9 +62,43 @@ fn unreadable(url: &Url) -> Error {
     Error(format!("{} sent an event this app cannot read, so it was not changed.", host(url)))
 }
 
+/// `href` on the server, refused unless it is inside the account's calendar home: a write
+/// goes nowhere else on the server.
+fn in_home(dav: &Dav, href: &str) -> Result<Url> {
+    let url = dav.on_server(href)?;
+    let home = dav.on_server(dav.home())?;
+    let base = format!("{}/", decoded(home.path()).trim_end_matches('/'));
+    let path = decoded(url.path());
+    let inside = path.strip_prefix(&base).is_some_and(|rest| !rest.is_empty() && !rest.split('/').any(|s| s == ".." || s == "."));
+    if !inside {
+        return Err(Error(format!("{} named an address outside this account's calendars, so it was not changed.", host(&url))));
+    }
+    Ok(url)
+}
+
+/// A path with its `%XX` escapes decoded, so two spellings of one path compare the same.
+fn decoded(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let (mut out, mut i) = (Vec::with_capacity(bytes.len()), 0);
+    while i < bytes.len() {
+        let hex = bytes.get(i + 1..i + 3).filter(|h| h.iter().all(u8::is_ascii_hexdigit));
+        match (bytes[i], hex.and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok())) {
+            (b'%', Some(byte)) => {
+                out.push(byte);
+                i += 3;
+            }
+            (byte, _) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// The object at `href` as the server holds it, and its ETag.
 async fn fetch(dav: &Dav, href: &str) -> Result<(Url, Vec<Line>, String)> {
-    let url = dav.on_server(href)?;
+    let url = in_home(dav, href)?;
     let response = dav.request(Method::GET, &url, &[], String::new(), false).await?;
     outcome(&url, response.status())?;
     let etag = response.headers().get(ETAG).and_then(|e| e.to_str().ok()).map(str::to_string);
@@ -92,6 +126,13 @@ fn checked(draft: &EventDraft, can_invite: bool) -> Result<()> {
             return Err(Error("A reminder can be from 0 minutes to 4 weeks before the event.".into()));
         }
     }
+    let far = |when: When| !ical::in_range(&match when {
+        When::At(at) => Time::Utc(at),
+        When::Day(day) => Time::Date(day),
+    });
+    if patch::draft_times(draft).is_some_and(|(start, end)| far(start) || far(end)) {
+        return Err(Error("The event's time is not valid.".into()));
+    }
     Ok(())
 }
 
@@ -103,9 +144,9 @@ fn instance(key: &str) -> Result<(&str, Option<When>)> {
     }
 }
 
-/// The account's address, named as organizer.
+/// The account's address, named as organizer: never a username that is no address.
 fn organizer(dav: &Dav) -> &str {
-    dav.me().first().map(String::as_str).unwrap_or_default()
+    dav.me().iter().find(|a| a.contains('@')).map(String::as_str).unwrap_or_default()
 }
 
 /// A new random UID (UUID version 4).
@@ -122,7 +163,7 @@ fn new_uid() -> Result<String> {
 pub async fn create(dav: &Dav, calendar: &str, can_invite: bool, draft: &EventDraft) -> Result<String> {
     checked(draft, can_invite)?;
     let uid = new_uid()?;
-    let folder = dav.on_server(&format!("{}/", calendar.trim_end_matches('/')))?;
+    let folder = in_home(dav, &format!("{}/", calendar.trim_end_matches('/')))?;
     let url = folder.join(&format!("{uid}.ics")).map_err(|_| Error("The calendar's address is not valid.".into()))?;
     let body = new_object(draft, &uid, organizer(dav))?;
     let headers = [(IF_NONE_MATCH.as_str(), "*"), (CONTENT_TYPE.as_str(), ICS)];
@@ -222,7 +263,7 @@ pub async fn update(dav: &Dav, cached: &Cached<'_>, draft: &EventDraft, scope: W
     let (href, id) = instance(key)?;
     let unknown = || Error("This event's time is not known.".to_string());
     let seen = patch::times((cached.start_utc, cached.end_utc), (cached.start_date, cached.end_date)).ok_or_else(unknown)?;
-    let times = Times { seen, new: patch::draft_times(draft).ok_or_else(unknown)? };
+    let times = Times::new(seen, patch::draft_times(draft).ok_or_else(unknown)?, &draft.zone);
     let (url, mut lines, current) = fetch(dav, href).await?;
     if etag.is_some_and(|cached| cached != current) {
         return Err(Error(CHANGED.into()));
@@ -231,7 +272,7 @@ pub async fn update(dav: &Dav, cached: &Cached<'_>, draft: &EventDraft, scope: W
     let found = events(&url, &lines)?;
     let new_zone = match (id, scope) {
         (Some(id), WriteScope::This) => this_instance(&mut lines, &found, (id, times), draft, organizer, &url)?,
-        (Some(_), WriteScope::Series) => series(&mut lines, &found, times, draft, organizer, &url)?,
+        (Some(id), WriteScope::Series) => series(&mut lines, &found, (id, times), draft, organizer, &url)?,
         (None, _) => single(&mut lines, &found, times, draft, organizer, &url)?,
     };
     if let Some((zone, from)) = new_zone {
@@ -252,7 +293,7 @@ pub async fn delete(dav: &Dav, key: &str, etag: Option<&str>, scope: WriteScope)
         exclude(&mut lines, id, &url)?;
         return put(dav, &url, &lines, &current).await;
     }
-    let url = dav.on_server(href)?;
+    let url = in_home(dav, href)?;
     let etag = match etag {
         Some(etag) => etag.to_string(),
         None => fetch(dav, href).await?.2,
@@ -282,13 +323,22 @@ fn exclude(lines: &mut Vec<Line>, id: When, url: &Url) -> Result<()> {
 }
 
 /// Answers an invitation: the user's own PARTSTAT changes on each VEVENT of the object, and
-/// nothing else. A scheduling server sends the reply to the organizer.
+/// nothing else. A day the user answered apart from the series (any answer but needs action,
+/// delegated as well) keeps that answer, unless it is the day answered from; a day not answered
+/// takes it.
+/// A scheduling server sends the reply to the organizer.
 pub async fn respond(dav: &Dav, key: &str, response: EventResponse) -> Result<()> {
-    let (href, _) = instance(key)?;
+    let (href, id) = instance(key)?;
     let (url, mut lines, current) = fetch(dav, href).await?;
     let found = events(&url, &lines)?;
+    let series = found.iter().find(|(_, _, e)| e.recurrence_id.is_none()).and_then(|(_, _, e)| patch::my_answer(e, dav.me()));
     let mut answered = false;
-    for ((b, e), component, _) in found.into_iter().rev() {
+    for ((b, e), component, event) in found.into_iter().rev() {
+        let other_day = event.recurrence_id.as_ref().is_some_and(|r| Some(zone::when(r)) != id);
+        let own = patch::my_answer(&event, dav.me()).filter(|a| patch::answered(a));
+        if other_day && series.is_some() && own.is_some() && own != series {
+            continue;
+        }
         let mut component = component;
         if patch::answer(&mut component, dav.me(), response) {
             answered = true;
@@ -1120,5 +1170,209 @@ mod tests {
         let longest = EventDraft { reminder_minutes: Some(Reminder::Minutes(40_320)), ..draft(AT_22, AT_22 + 900, "Planning") };
         let (put, _) = created(&longest).await;
         assert!(put.contains("TRIGGER:-PT40320M\r\n"), "{put}");
+    }
+
+    #[tokio::test]
+    async fn a_series_that_stops_repeating_loses_its_excluded_and_extra_days() {
+        let object = standup().replace("SEQUENCE:2\r\n", "SEQUENCE:2\r\nRDATE;TZID=Europe/Berlin:20261224T090000\r\n");
+        let edit = EventDraft { repeat: Some(Repeat::None), ..standup_draft(AT_22, AT_22 + 900, "Standup") };
+        let put = written(&object, async |dav| update(dav, &seen(DEC_22, None), &edit, WriteScope::Series, true).await).await;
+        let expected = object
+            .replace("RRULE:FREQ=WEEKLY;UNTIL=20271231T235959Z\r\n", "")
+            .replace("EXDATE;TZID=Europe/Berlin:20261208T090000\r\n", "")
+            .replace("RDATE;TZID=Europe/Berlin:20261224T090000\r\n", "")
+            .replace("SEQUENCE:2", "SEQUENCE:3");
+        assert_eq!(put, expected);
+    }
+
+    #[tokio::test]
+    async fn a_series_move_moves_its_extra_days_and_keeps_the_end_in_its_own_zone() {
+        let object = standup()
+            .replace("SEQUENCE:2\r\n", "SEQUENCE:2\r\nRDATE;TZID=Europe/Berlin:20261224T090000\r\n")
+            .replace("DTEND;TZID=Europe/Berlin:20261201T091500", "DTEND;TZID=Europe/London:20261201T081500");
+        let edit = standup_draft(AT_22 + 5400, AT_22 + 6300, "Standup");
+        let put = written(&object, async |dav| update(dav, &seen(DEC_22, None), &edit, WriteScope::Series, true).await).await;
+        assert!(put.contains("\r\nRDATE;TZID=Europe/Berlin:20261224T103000\r\n"), "{put}");
+        assert!(put.contains("\r\nDTEND;TZID=Europe/London:20261201T094500\r\n"), "{put}");
+        assert!(put.contains("\r\nDTSTART;TZID=Europe/Berlin:20261201T103000\r\n"), "{put}");
+    }
+
+    #[tokio::test]
+    async fn an_rsvp_to_the_series_keeps_a_day_answered_on_its_own() {
+        let own = "ATTENDEE;CN=Sam;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.test";
+        let object = standup().replace(own, "ATTENDEE;CN=Sam;PARTSTAT=TENTATIVE:mailto:sam@example.test");
+        let put = written(&object, async |dav| respond(dav, DEC_22, EventResponse::Declined).await).await;
+        let events = ical::parse(&put).unwrap();
+        let mine = |e: &VEvent| e.attendees.iter().find(|a| a.address.eq_ignore_ascii_case("sam@example.test")).unwrap().partstat.clone();
+        assert_eq!(mine(&events[0]).as_deref(), Some("DECLINED"));
+        assert_eq!(mine(&events[1]).as_deref(), Some("TENTATIVE"), "the day answered on its own keeps its answer");
+        // Answered from that day itself, the day takes the answer as well.
+        let put = written(&object, async |dav| respond(dav, DEC_15, EventResponse::Declined).await).await;
+        let events = ical::parse(&put).unwrap();
+        assert_eq!((mine(&events[0]).as_deref(), mine(&events[1]).as_deref()), (Some("DECLINED"), Some("DECLINED")));
+    }
+
+    #[tokio::test]
+    async fn a_series_edit_from_a_changed_day_shows_on_that_day() {
+        let edit = standup_draft(AT_15 + 3600, AT_15 + 4500, "Daily sync");
+        let put = written(&standup(), async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
+        let expected = standup().replace("SUMMARY:Standup\r\n", "SUMMARY:Daily sync\r\n").replace("SUMMARY:Standup (moved)\r\n", "SUMMARY:Daily sync\r\n");
+        assert_eq!(put, expected, "the place and guests the edit left as they were stay the day's own");
+    }
+
+    #[tokio::test]
+    async fn the_organizer_is_never_the_username() {
+        let (base, server) = serve(vec![status("201 Created", "")]).await;
+        let login = Login { user: "sam".into(), password: "made-up-pass".into() };
+        let dav = Dav::at(&format!("{base}/dav/calendars/sam/"), "", login, None).unwrap();
+        let edit = EventDraft { guests: vec![Guest { address: "kim@example.test".into(), name: "Kim".into() }], ..draft(AT_22, AT_22 + 900, "Lunch") };
+        create(&dav, WORK, true, &edit).await.unwrap();
+        let put = body(&server.await.unwrap()[0]).to_string();
+        assert!(!put.contains("ORGANIZER"), "{put}");
+    }
+
+    #[tokio::test]
+    async fn a_changed_text_keeps_its_language_and_drops_what_no_longer_matches() {
+        let object = planning()
+            .replace("SUMMARY:Planning\r\n", "SUMMARY;LANGUAGE=en;ALTREP=\"cid:summary\":Planning\r\n")
+            .replace("DESCRIPTION:Bring the made-up notes\r\n", "DESCRIPTION;LANGUAGE=en:Bring the made-up notes\r\nX-ALT-DESC;FMTTYPE=text/html:<p>Bring the made-up notes</p>\r\n");
+        let edit = EventDraft { description: Some("Bring the new notes".into()), ..draft(1_797_325_200, 1_797_328_800, "Planning 2") };
+        let put = written(&object, async |dav| update(dav, &seen(PLANNING, None), &edit, WriteScope::This, true).await).await;
+        let lines = unfolded(&put);
+        assert!(lines.iter().any(|l| l == "SUMMARY;LANGUAGE=en:Planning 2"), "{put}");
+        assert!(lines.iter().any(|l| l == "DESCRIPTION;LANGUAGE=en:Bring the new notes"), "{put}");
+        assert!(!put.contains("X-ALT-DESC"), "{put}");
+        // A title change alone leaves the other description as it is.
+        let edit = EventDraft { description: Some("Bring the made-up notes".into()), ..draft(1_797_325_200, 1_797_328_800, "Planning 2") };
+        let put = written(&object, async |dav| update(dav, &seen(PLANNING, None), &edit, WriteScope::This, true).await).await;
+        assert!(put.contains("X-ALT-DESC"), "{put}");
+    }
+
+    #[tokio::test]
+    async fn seconds_or_the_repeated_hour_are_not_a_move() {
+        // 30 seconds off what the app shows: a title edit in a zone HankoMail cannot read works.
+        let object = outlook_standup();
+        let edit = standup_draft(AT_22, AT_22 + 900, "Standup v2");
+        let cached = Cached { key: DEC_22, etag: None, start_utc: Some(AT_22 + 30), end_utc: Some(AT_22 + 930), start_date: None, end_date: None };
+        let put = written(&object, async |dav| update(dav, &cached, &edit, WriteScope::Series, true).await).await;
+        assert_eq!(put, object.replace("SUMMARY:Standup\r\n", "SUMMARY:Standup v2\r\n"));
+        // 02:30 on 25 October 2026 happens twice in Berlin; the form gives back the first (and
+        // the end, 03:30, as it was).
+        let (first, second) = (1_792_888_200, 1_792_891_800); // 00:30 and 01:30 UTC
+        let object = outlook_planning();
+        let edit = EventDraft { description: Some("Bring the made-up notes".into()), ..draft(first, second + 3600, "Planning 2") };
+        let cached = Cached { key: PLANNING, etag: None, start_utc: Some(second), end_utc: Some(second + 3600), start_date: None, end_date: None };
+        let put = written(&object, async |dav| update(dav, &cached, &edit, WriteScope::This, true).await).await;
+        assert_eq!(put, object.replace("SUMMARY:Planning\r\n", "SUMMARY:Planning 2\r\n"));
+    }
+
+    #[tokio::test]
+    async fn writes_go_only_inside_the_calendar_home() {
+        let (base, server) = serve(vec![]).await;
+        let at = dav(&base);
+        let edit = draft(AT_22, AT_22 + 900, "Lunch");
+        for href in ["/dav/calendars/lee/work/planning.ics", "/dav/calendars/sam/../lee/planning.ics", "/dav/calendars/samuel/planning.ics", "/dav/calendars/sam"] {
+            let refused = |e: Error| assert!(e.0.contains("outside this account's calendars"), "{href}: {}", e.0);
+            refused(delete(&at, href, Some("\"e1\""), WriteScope::Series).await.err().unwrap());
+            refused(respond(&at, href, EventResponse::Accepted).await.err().unwrap());
+            refused(create(&at, href, true, &edit).await.err().unwrap());
+            let cached = Cached { key: href, etag: None, start_utc: Some(AT_22), end_utc: Some(AT_22 + 900), start_date: None, end_date: None };
+            refused(update(&at, &cached, &edit, WriteScope::This, true).await.err().unwrap());
+        }
+        assert!(server.await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_time_past_the_year_9999_is_refused_before_any_request() {
+        let (base, server) = serve(vec![]).await;
+        let at = dav(&base);
+        let far = 253_402_300_800; // 10000-01-01 00:00:00 UTC
+        for edit in [draft(far, far + 900, "Far"), draft(far - 900, far, "Far"), draft(-62_198_755_200, 0, "Far")] {
+            assert_eq!(create(&at, WORK, true, &edit).await.err().unwrap().0, "The event's time is not valid.");
+            assert_eq!(update(&at, &seen(PLANNING, None), &edit, WriteScope::This, true).await.err().unwrap().0, "The event's time is not valid.");
+        }
+        assert!(server.await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_title_with_an_unclosed_quote_is_renamed_to_exactly_the_new_title() {
+        let object = planning().replace("SUMMARY:Planning\r\n", "SUMMARY;X-MADEUP=\"a:Planning\r\n");
+        let edit = draft(1_797_325_200, 1_797_328_800, "Planning 2");
+        let put = written(&object, async |dav| update(dav, &seen(PLANNING, None), &edit, WriteScope::This, true).await).await;
+        assert_eq!(ical::parse(&put).unwrap()[0].summary.as_deref(), Some("Planning 2"), "{put}");
+    }
+
+    #[tokio::test]
+    async fn a_rewritten_text_drops_its_old_encoding_charset_and_value_type() {
+        let object = planning().replace("SUMMARY:Planning\r\n", "SUMMARY;LANGUAGE=en;ENCODING=8BIT;CHARSET=utf-8;VALUE=TEXT:Planning\r\n");
+        let edit = draft(1_797_325_200, 1_797_328_800, "Planning 2");
+        let put = written(&object, async |dav| update(dav, &seen(PLANNING, None), &edit, WriteScope::This, true).await).await;
+        assert!(unfolded(&put).iter().any(|l| l == "SUMMARY;LANGUAGE=en:Planning 2"), "{put}");
+    }
+
+    #[tokio::test]
+    async fn an_rsvp_to_the_series_answers_a_day_reset_or_never_answered() {
+        let series = "ATTENDEE;CN=Sam;PARTSTAT=NEEDS-ACTION;RSVP=TRUE;ROLE=REQ-PARTICIPANT:mailto:Sam@Example.test";
+        let accepted = standup().replace(series, "ATTENDEE;CN=Sam;PARTSTAT=ACCEPTED;ROLE=REQ-PARTICIPANT:mailto:Sam@Example.test");
+        let day = "ATTENDEE;CN=Sam;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.test";
+        let mine = |e: &VEvent| e.attendees.iter().find(|a| a.address.eq_ignore_ascii_case("sam@example.test")).unwrap().partstat.clone();
+        for object in [accepted.clone(), accepted.replace(day, "ATTENDEE;CN=Sam:mailto:sam@example.test")] {
+            let put = written(&object, async |dav| respond(dav, DEC_22, EventResponse::Declined).await).await;
+            let events = ical::parse(&put).unwrap();
+            assert_eq!((mine(&events[0]).as_deref(), mine(&events[1]).as_deref()), (Some("DECLINED"), Some("DECLINED")), "{put}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_event_with_a_stray_end_line_can_be_edited_answered_and_deleted() {
+        let object = planning().replace("X-MADEUP:keep\r\n", "X-MADEUP:keep\r\nEND:VALARM\r\n");
+        let edit = draft(1_797_325_200, 1_797_328_800, "Planning 2");
+        let put = written(&object, async |dav| update(dav, &seen(PLANNING, None), &edit, WriteScope::This, true).await).await;
+        assert_eq!(put, object.replace("SUMMARY:Planning\r\n", "SUMMARY:Planning 2\r\n"));
+        let object = standup().replace("CATEGORIES:WORK,DAILY\r\n", "CATEGORIES:WORK,DAILY\r\nEND:VALARM\r\n");
+        let put = written(&object, async |dav| respond(dav, DEC_22, EventResponse::Accepted).await).await;
+        assert!(put.contains("CATEGORIES:WORK,DAILY\r\nEND:VALARM\r\nX-MADEUP-COLOUR:teal\r\n"), "{put}");
+        assert_eq!(ical::parse(&put).unwrap().len(), 2, "{put}");
+        let put = written(&object, async |dav| delete(dav, DEC_22, None, WriteScope::This).await).await;
+        assert!(put.contains("EXDATE;TZID=Europe/Berlin:20261222T090000\r\n"), "{put}");
+    }
+
+    #[tokio::test]
+    async fn a_series_edit_from_a_changed_day_keeps_the_series_own_place_and_guests() {
+        let sam = Guest { address: "sam@example.test".into(), name: "Sam".into() };
+        // The form as the Dec 15 day fills it: no place, only Sam.
+        let edit = EventDraft { guests: vec![sam.clone()], ..draft(AT_15 + 3600, AT_15 + 4500, "Daily sync") };
+        let put = written(&standup(), async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
+        let expected = standup().replace("SUMMARY:Standup\r\n", "SUMMARY:Daily sync\r\n").replace("SUMMARY:Standup (moved)\r\n", "SUMMARY:Daily sync\r\n");
+        assert_eq!(put, expected);
+        // A guest added from that day joins the series; Lee stays.
+        let kim = Guest { address: "kim@example.test".into(), name: "Kim".into() };
+        let edit = EventDraft { guests: vec![sam, kim], ..draft(AT_15 + 3600, AT_15 + 4500, "Standup (moved)") };
+        let put = written(&standup(), async |dav| update(dav, &seen(DEC_15, None), &edit, WriteScope::Series, true).await).await;
+        let events = ical::parse(&put).unwrap();
+        let addresses: Vec<String> = events[0].attendees.iter().map(|a| a.address.to_lowercase()).collect();
+        assert_eq!(addresses, ["lee@example.test", "sam@example.test", "kim@example.test"], "{put}");
+        assert_eq!(events[0].location.as_deref(), Some("Room 4"));
+        assert_eq!(events[0].summary.as_deref(), Some("Standup"));
+    }
+
+    #[tokio::test]
+    async fn an_rsvp_to_the_series_keeps_a_delegated_day() {
+        let day = "ATTENDEE;CN=Sam;PARTSTAT=NEEDS-ACTION;RSVP=TRUE:mailto:sam@example.test";
+        let delegated = "ATTENDEE;CN=Sam;PARTSTAT=DELEGATED;DELEGATED-TO=\"mailto:kim@example.test\":mailto:sam@example.test";
+        let object = standup().replace(day, delegated);
+        let put = written(&object, async |dav| respond(dav, DEC_22, EventResponse::Accepted).await).await;
+        let events = ical::parse(&put).unwrap();
+        let mine = |e: &VEvent| e.attendees.iter().find(|a| a.address.eq_ignore_ascii_case("sam@example.test")).unwrap().partstat.clone();
+        assert_eq!((mine(&events[0]).as_deref(), mine(&events[1]).as_deref()), (Some("ACCEPTED"), Some("DELEGATED")), "{put}");
+        assert!(unfolded(&put).iter().any(|l| l == delegated), "the day's own answer stays as written: {put}");
+    }
+
+    #[tokio::test]
+    async fn a_series_move_moves_its_extra_periods_and_keeps_their_length() {
+        let object = standup().replace("SEQUENCE:2\r\n", "SEQUENCE:2\r\nRDATE;VALUE=PERIOD:20261224T080000Z/PT1H,20261226T080000Z/20261226T090000Z\r\n");
+        let edit = standup_draft(AT_22 + 5400, AT_22 + 6300, "Standup");
+        let put = written(&object, async |dav| update(dav, &seen(DEC_22, None), &edit, WriteScope::Series, true).await).await;
+        assert!(unfolded(&put).iter().any(|l| l == "RDATE;VALUE=PERIOD:20261224T093000Z/PT1H,20261226T093000Z/20261226T103000Z"), "{put}");
     }
 }

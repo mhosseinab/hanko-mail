@@ -1,9 +1,14 @@
 //! The iCalendar (RFC 5545) subset CalDAV needs: VEVENTs read into a plain struct and written back.
 //! VTIMEZONE is not resolved: a `TZID` time is kept as a local time plus the zone name.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveDateTime};
 
 use crate::error::{Error, Result};
+
+mod writer;
+
+pub use writer::write;
+pub(crate) use writer::{escape, fold};
 
 /// A start, end or recurrence-id time.
 #[derive(Debug, Clone, PartialEq)]
@@ -89,11 +94,13 @@ pub fn parse(text: &str) -> Result<Vec<VEvent>> {
                 }
                 stack.push(component);
             }
-            "END" => {
+            // An END that does not close the open component (a stray END:VALARM) is skipped.
+            "END" if stack.last() == Some(&line.value.trim().to_ascii_uppercase()) => {
                 if stack.pop().as_deref() == Some("VEVENT") {
                     events.push(finish(std::mem::take(&mut draft))?);
                 }
             }
+            "END" => {}
             _ if stack.last().map(String::as_str) == Some("VEVENT") => read_property(&mut draft, line),
             _ => {}
         }
@@ -144,7 +151,8 @@ fn finish(draft: Draft) -> Result<VEvent> {
     let end = match (&draft.end, &draft.duration) {
         (Some(line), _) => read_time(line).ok_or_else(|| bad("end time"))?,
         (None, Some(duration)) => read_duration(duration)
-            .and_then(|seconds| add_seconds(&start, seconds))
+            // A negative duration would end the event before it starts: it ends at its start.
+            .and_then(|seconds| add_seconds(&start, seconds.max(0)))
             .ok_or_else(|| bad("duration"))?,
         (None, None) => match &start {
             Time::Date(_) => add_seconds(&start, 86_400).ok_or_else(|| bad("start time"))?,
@@ -169,20 +177,29 @@ fn finish(draft: Draft) -> Result<VEvent> {
     })
 }
 
-/// A DATE or DATE-TIME value (RFC 5545 §3.3.4, §3.3.5).
+/// A DATE or DATE-TIME value (RFC 5545 §3.3.4, §3.3.5), in the years iCalendar can write.
 fn read_time(line: &Line) -> Option<Time> {
     let value = line.value.trim();
     let is_date = line.param("VALUE").is_some_and(|v| v.eq_ignore_ascii_case("DATE"));
-    if is_date || value.len() == 8 {
-        return NaiveDate::parse_from_str(value, "%Y%m%d").ok().map(Time::Date);
-    }
-    if let Some(utc) = value.strip_suffix('Z') {
-        let date_time = NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S").ok()?;
-        return Some(Time::Utc(date_time.and_utc().timestamp()));
-    }
-    let date_time = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
-    let zone = line.param("TZID").map(str::to_string);
-    Some(Time::Local { date_time, zone })
+    let time = if is_date || value.len() == 8 {
+        Time::Date(NaiveDate::parse_from_str(value, "%Y%m%d").ok()?)
+    } else if let Some(utc) = value.strip_suffix('Z') {
+        Time::Utc(NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S").ok()?.and_utc().timestamp())
+    } else {
+        let date_time = NaiveDateTime::parse_from_str(value, "%Y%m%dT%H%M%S").ok()?;
+        Time::Local { date_time, zone: line.param("TZID").map(str::to_string) }
+    };
+    in_range(&time).then_some(time)
+}
+
+/// Whether a time falls in the years iCalendar writes with four digits: 0000 to 9999.
+pub(crate) fn in_range(time: &Time) -> bool {
+    let year = match time {
+        Time::Utc(seconds) => DateTime::from_timestamp(*seconds, 0).map_or(-1, |t| t.year()),
+        Time::Local { date_time, .. } => date_time.year(),
+        Time::Date(date) => date.year(),
+    };
+    (0..=9999).contains(&year)
 }
 
 /// A DURATION value (RFC 5545 §3.3.6) of up to ten years in seconds, such as `P1DT2H` or `-PT5M`.
@@ -218,14 +235,15 @@ fn read_duration(value: &str) -> Option<i64> {
 }
 
 fn add_seconds(time: &Time, seconds: i64) -> Option<Time> {
-    Some(match time {
+    let moved = match time {
         Time::Utc(at) => Time::Utc(at.checked_add(seconds)?),
         Time::Local { date_time, zone } => Time::Local {
             date_time: date_time.checked_add_signed(Duration::try_seconds(seconds)?)?,
             zone: zone.clone(),
         },
         Time::Date(d) => Time::Date(d.checked_add_signed(Duration::try_days(seconds / 86_400)?)?),
-    })
+    };
+    in_range(&moved).then_some(moved)
 }
 
 /// Content lines with folding undone (RFC 5545 §3.1). Accepts CRLF and bare LF.
@@ -242,14 +260,19 @@ pub(crate) fn unfold(text: &str) -> Vec<String> {
     lines
 }
 
-/// Splits `NAME;PARAM=value;PARAM="quoted":value`. None for a line with no value.
+/// Splits `NAME;PARAM=value;PARAM="quoted":value`. None for a line with no value. A quote left
+/// open does not hide the value: the line is then split as if it had no quotes.
 fn split_line(raw: &str) -> Option<Line> {
+    split(raw, true).or_else(|| split(raw, false))
+}
+
+fn split(raw: &str, quotes: bool) -> Option<Line> {
     let mut parts: Vec<String> = vec![String::new()];
     let mut quoted = false;
     let mut value_at = None;
     for (i, c) in raw.char_indices() {
         match c {
-            '"' => quoted = !quoted,
+            '"' => quoted = quotes && !quoted,
             ';' if !quoted => parts.push(String::new()),
             ':' if !quoted => {
                 value_at = Some(i + 1);
@@ -264,10 +287,30 @@ fn split_line(raw: &str) -> Option<Line> {
         .into_iter()
         .filter_map(|p| {
             let (k, v) = p.split_once('=')?;
-            Some((k.trim().to_ascii_uppercase(), v.to_string()))
+            Some((k.trim().to_ascii_uppercase(), caret(v)))
         })
         .collect();
     Some(Line { name, params, value })
+}
+
+/// A parameter value's escapes (RFC 6868): `^n` a new line, `^'` a double quote, `^^` a caret.
+fn caret(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        let decoded = match (c, chars.peek()) {
+            ('^', Some('n' | 'N')) => '\n',
+            ('^', Some('\'')) => '"',
+            ('^', Some('^')) => '^',
+            _ => {
+                out.push(c);
+                continue;
+            }
+        };
+        chars.next();
+        out.push(decoded);
+    }
+    out
 }
 
 /// TEXT unescaping (RFC 5545 §3.3.11).
@@ -284,115 +327,6 @@ fn unescape(value: &str) -> String {
             Some(other) => out.push(other),
             None => out.push('\\'),
         }
-    }
-    out
-}
-
-pub(crate) fn escape(value: &str) -> String {
-    let mut out = String::with_capacity(value.len());
-    for c in value.replace("\r\n", "\n").chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            ';' => out.push_str("\\;"),
-            ',' => out.push_str("\\,"),
-            '\n' => out.push_str("\\n"),
-            '\t' => out.push('\t'),
-            c if c.is_control() => {}
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-/// A value that is not TEXT: control characters are dropped so it cannot start a new line.
-fn plain(value: &str) -> String {
-    value.chars().filter(|c| !c.is_control()).collect()
-}
-
-/// A parameter value, quoted when it holds `:`, `;` or `,` (RFC 5545 §3.2). `"` cannot appear.
-fn param(value: &str) -> String {
-    let value: String = plain(value).chars().filter(|c| *c != '"').collect();
-    if value.contains([':', ';', ',']) {
-        format!("\"{value}\"")
-    } else {
-        value
-    }
-}
-
-/// A VCALENDAR holding `event`, plus `rrule` (the value after `RRULE:`) when given. CRLF line
-/// ends, lines folded at 75 octets.
-pub fn write(event: &VEvent, rrule: Option<&str>) -> String {
-    let mut lines = vec![
-        "BEGIN:VCALENDAR".to_string(),
-        "VERSION:2.0".into(),
-        "PRODID:-//HankoMail//Calendar//EN".into(),
-        "BEGIN:VEVENT".into(),
-        format!("UID:{}", escape(&event.uid)),
-        format!("DTSTAMP:{}", utc_text(crate::now())),
-        time_line("DTSTART", &event.start),
-        time_line("DTEND", &event.end),
-    ];
-    if let Some(id) = &event.recurrence_id {
-        lines.push(time_line("RECURRENCE-ID", id));
-    }
-    if let Some(rule) = rrule {
-        lines.push(format!("RRULE:{}", plain(rule)));
-    }
-    let texts = [&event.summary, &event.location, &event.description];
-    let tokens = [("STATUS", &event.status), ("TRANSP", &event.transp), ("CLASS", &event.class)];
-    for (name, value) in ["SUMMARY", "LOCATION", "DESCRIPTION"].into_iter().zip(texts) {
-        lines.extend(value.as_deref().map(|v| format!("{name}:{}", escape(v))));
-    }
-    for (name, value) in tokens {
-        lines.extend(value.as_deref().map(|v| format!("{name}:{}", plain(v))));
-    }
-    lines.extend(event.organizer.iter().map(|o| person_line("ORGANIZER", o)));
-    lines.extend(event.attendees.iter().map(|a| person_line("ATTENDEE", a)));
-    lines.extend(["END:VEVENT".to_string(), "END:VCALENDAR".into()]);
-    lines.iter().map(|line| fold(line) + "\r\n").collect()
-}
-
-fn utc_text(seconds: i64) -> String {
-    let at = DateTime::from_timestamp(seconds, 0).unwrap_or_default();
-    at.format("%Y%m%dT%H%M%SZ").to_string()
-}
-
-fn time_line(name: &str, time: &Time) -> String {
-    match time {
-        Time::Utc(seconds) => format!("{name}:{}", utc_text(*seconds)),
-        Time::Date(date) => format!("{name};VALUE=DATE:{}", date.format("%Y%m%d")),
-        Time::Local { date_time, zone } => {
-            let tzid = zone.as_deref().map(|z| format!(";TZID={}", param(z)));
-            let value = date_time.format("%Y%m%dT%H%M%S");
-            format!("{name}{}:{value}", tzid.unwrap_or_default())
-        }
-    }
-}
-
-fn person_line(name: &str, person: &Attendee) -> String {
-    let mut line = name.to_string();
-    if let Some(cn) = &person.name {
-        line += &format!(";CN={}", param(cn));
-    }
-    if let Some(partstat) = &person.partstat {
-        line += &format!(";PARTSTAT={}", param(partstat));
-    }
-    let address = plain(&person.address);
-    let scheme = if address.contains(':') { "" } else { "mailto:" };
-    format!("{line}:{scheme}{address}")
-}
-
-/// Folds a content line at 75 octets, splitting only between UTF-8 characters (RFC 5545 §3.1).
-pub(crate) fn fold(line: &str) -> String {
-    let mut out = String::with_capacity(line.len() + line.len() / 37);
-    let mut octets = 0;
-    for c in line.chars() {
-        if octets + c.len_utf8() > 75 {
-            out.push_str("\r\n ");
-            octets = 1;
-        }
-        out.push(c);
-        octets += c.len_utf8();
     }
     out
 }
@@ -632,5 +566,51 @@ mod tests {
         let folded = fold(&line);
         assert!(folded.split("\r\n").all(|l| l.len() <= 75));
         assert_eq!(unfold(&folded), vec![line]);
+    }
+
+    #[test]
+    fn a_stray_end_of_another_component_does_not_end_the_event() {
+        let text = "BEGIN:VEVENT\nUID:stray@example.org\nDTSTART:20261231T120000Z\nEND:VALARM\nSUMMARY:Kept\nEND:VEVENT\n";
+        assert_eq!(only(text).summary.as_deref(), Some("Kept"));
+    }
+
+    #[test]
+    fn caret_escapes_in_parameter_values_are_decoded() {
+        let text = "BEGIN:VEVENT\nUID:caret@example.org\nDTSTART:20261231T120000Z\n\
+                    ORGANIZER;CN=\"Sam ^'The Boss^' ^^ Co^nLtd\":mailto:sam@example.org\n\
+                    ATTENDEE;CN=Kim^'s:mailto:kim@example.org\nEND:VEVENT\n";
+        let got = only(text);
+        assert_eq!(got.organizer.unwrap().name.as_deref(), Some("Sam \"The Boss\" ^ Co\nLtd"));
+        assert_eq!(got.attendees[0].name.as_deref(), Some("Kim\"s"));
+    }
+
+    #[test]
+    fn an_unterminated_quote_does_not_swallow_the_line() {
+        let text = "BEGIN:VEVENT\nUID:quote@example.org\nDTSTART;TZID=\"Europe/Berlin:20261216T140000\n\
+                    SUMMARY;X-MADEUP=\"a:Lunch\nEND:VEVENT\n";
+        let got = only(text);
+        assert_eq!(got.start, local(2026, 12, 16, 14, 0, "Europe/Berlin"));
+        assert_eq!(got.summary.as_deref(), Some("Lunch"));
+    }
+
+    #[test]
+    fn a_time_past_the_year_9999_is_unreadable() {
+        for (start, end) in [
+            ("DTSTART:100000101T000000Z", ""),
+            ("DTSTART;VALUE=DATE:100000101", ""),
+            ("DTSTART:99991231T230000Z", "DURATION:PT2H"),
+            ("DTSTART:99991231T230000", "DTEND:100000101T000000"),
+        ] {
+            let text = format!("BEGIN:VEVENT\nUID:far@example.org\n{start}\n{end}\nEND:VEVENT\n");
+            let error = parse(&text).unwrap_err().0;
+            assert!(error.contains("far@example.org has an unreadable"), "{start} {end}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_negative_duration_ends_the_event_at_its_start() {
+        let text = "BEGIN:VEVENT\nUID:neg@example.org\nDTSTART:20261231T120000Z\nDURATION:-PT1H\nEND:VEVENT\n";
+        let got = only(text);
+        assert_eq!(got.end, got.start);
     }
 }

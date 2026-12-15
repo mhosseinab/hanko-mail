@@ -20,7 +20,7 @@ the code disagree, the code is right and this file is a bug.
 | `src-tauri/src/graph.rs` | Outlook categories over Microsoft Graph | — | `graph.rs` |
 | `src-tauri/src/parse.rs` | MIME parsing and HTML sanitising (`ammonia`) | — | `parse.rs:sanitize_html` |
 | `src-tauri/src/calendar/` | the calendar switch per account and its runtime token cache (`mod.rs` `Runtime`, `connect.rs`), shared types (`model.rs`); provider clients: Google (`google.rs`), Graph (`graph_calendar.rs`), CalDAV (`caldav.rs`, `caldav/objects.rs`, `dav_xml.rs`) over shared helpers (`remote.rs`); one refresh (`sync.rs`, no `tauri`) and the task per account (`task.rs`) | `tauri` (except `task.rs`) | `calendar/sync.rs`, `calendar/connect.rs` |
-| `src-tauri/src/ical.rs` | iCalendar VEVENT parse and write (for CalDAV) | — | `ical::parse` |
+| `src-tauri/src/ical.rs`, `ical/writer.rs` | iCalendar VEVENT parse and write (for CalDAV) | — | `ical::parse` |
 | `src-tauri/src/db/calendar.rs`, `calendar_accounts.rs` | calendars, events, attendees; which accounts have Calendar on | `tauri` | `db/mod.rs` |
 | `src/lib/calendar/` | date, layout and label rules for the calendar views (pure) | every other layer | `dates.ts`, `layout.ts`, `format.ts` |
 

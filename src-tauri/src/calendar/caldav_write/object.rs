@@ -16,25 +16,33 @@ impl Line {
     }
 
     /// The name and each parameter as written, and the value: split at `;` and the first `:`
-    /// outside quotes.
+    /// outside quotes. A quote left open does not hide the value: the line is then split as if
+    /// it had no quotes, as the reader splits it (`ical::split_line`).
     pub(super) fn head(&self) -> (Vec<&str>, &str) {
+        match (self.split(true), self.split(false)) {
+            ((parts, Some(value)), _) | (_, (parts, Some(value))) => (parts, value),
+            ((parts, None), _) => (parts, ""),
+        }
+    }
+
+    fn split(&self, quotes: bool) -> (Vec<&str>, Option<&str>) {
         let (mut parts, mut quoted, mut from) = (Vec::new(), false, 0);
         for (i, c) in self.text.char_indices() {
             match c {
-                '"' => quoted = !quoted,
+                '"' => quoted = quotes && !quoted,
                 ';' if !quoted => {
                     parts.push(&self.text[from..i]);
                     from = i + 1;
                 }
                 ':' if !quoted => {
                     parts.push(&self.text[from..i]);
-                    return (parts, &self.text[i + 1..]);
+                    return (parts, Some(&self.text[i + 1..]));
                 }
                 _ => {}
             }
         }
         parts.push(&self.text[from..]);
-        (parts, "")
+        (parts, None)
     }
 
     /// The property's name, upper case.
@@ -93,12 +101,14 @@ pub(super) fn spans(lines: &[Line], component: &str) -> Vec<(usize, usize)> {
     for (i, line) in lines.iter().enumerate() {
         match line.edge() {
             Some((true, name)) => stack.push((name, i)),
-            Some((false, _)) => {
+            // An END that does not close the open component (a stray END:VALARM) is skipped,
+            // as the reader skips it.
+            Some((false, name)) if stack.last().is_some_and(|(open, _)| *open == name) => {
                 if let Some((_, begin)) = stack.pop().filter(|(name, _)| name == component) {
                     found.push((begin, i));
                 }
             }
-            None => {}
+            Some((false, _)) | None => {}
         }
     }
     found.sort();
@@ -117,14 +127,18 @@ impl Component {
     }
 
     /// The indexes of the component's own properties, not those of its sub-components.
+    /// A stray END, one that closes no open sub-component, is skipped as `spans` skips it.
     fn own(&self) -> Vec<usize> {
-        let mut depth = 0;
+        let mut open = Vec::new();
         let mut own = Vec::new();
         for (i, line) in self.lines.iter().enumerate().take(self.lines.len().saturating_sub(1)).skip(1) {
             match line.edge() {
-                Some((true, _)) => depth += 1,
-                Some((false, _)) => depth -= 1,
-                None if depth == 0 => own.push(i),
+                Some((true, name)) => open.push(name),
+                Some((false, name)) if open.last() == Some(&name) => {
+                    open.pop();
+                }
+                Some((false, _)) => {}
+                None if open.is_empty() => own.push(i),
                 None => {}
             }
         }
