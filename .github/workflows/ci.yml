@@ -53,3 +53,28 @@ jobs:
           HANKOMAIL_TEST_IMAP: 127.0.0.1:3143
           HANKOMAIL_TEST_SMTP: 127.0.0.1:3025
           HANKOMAIL_TEST_CALDAV: 127.0.0.1:5232
+
+  # The process that reads attached files is locked up by each system in its own way (extract/limit.rs,
+  # extract/container.rs), so its tests run on each. Linux on x64 is in the job above; on Arm the
+  # kernel's calls are others.
+  attached-files:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev pkg-config
+      # The encrypted database builds its own OpenSSL, which wants an assembler.
+      - if: runner.os == 'Windows'
+        run: |
+          choco install nasm --no-progress -y
+          echo "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: cargo build --manifest-path src-tauri/Cargo.toml --locked --bin hankomail --example bad_child
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --test extract

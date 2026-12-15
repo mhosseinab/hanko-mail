@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::error::{Error, Result};
 use crate::events::Events;
@@ -21,22 +21,25 @@ use crate::{db, imap, oauth, smtp};
 
 /// The providers whose browser sign-in can be used right now.
 #[tauri::command]
-pub fn sign_in_providers(state: State<'_, AppState>) -> Vec<Provider> {
-    [Provider::Google, Provider::Microsoft]
-        .into_iter()
-        .filter(|p| oauth_config(&state, *p).is_ok())
-        .collect()
+pub async fn sign_in_providers(state: State<'_, AppState>) -> Result<Vec<Provider>> {
+    let mut usable = Vec::new();
+    for provider in [Provider::Google, Provider::Microsoft] {
+        if oauth_config(&state, provider).await.is_ok() {
+            usable.push(provider);
+        }
+    }
+    Ok(usable)
 }
 
 #[tauri::command]
-pub fn list_accounts(state: State<'_, AppState>) -> Result<Vec<Account>> {
-    db::list_accounts(&state.conn())
+pub async fn list_accounts(state: State<'_, AppState>) -> Result<Vec<Account>> {
+    state.read(db::list_accounts).await
 }
 
 /// Put the accounts in the order the user chose; the sidebar and Settings list them so.
 #[tauri::command]
-pub fn reorder_accounts(state: State<'_, AppState>, ids: Vec<i64>) -> Result<()> {
-    db::reorder_accounts(&mut state.conn(), &ids)
+pub async fn reorder_accounts(state: State<'_, AppState>, ids: Vec<i64>) -> Result<()> {
+    state.write(move |conn| db::reorder_accounts(conn, &ids)).await
 }
 
 /// The certificate a server presents when it is not publicly trusted (self-signed or the
@@ -68,7 +71,7 @@ async fn prove_and_save_account(
     if address.is_empty() || !address.contains('@') {
         return Err(Error("Enter a full email address.".into()));
     }
-    if db::list_accounts(&state.conn())?
+    if state.read(db::list_accounts).await?
         .iter()
         .any(|a| a.address == address)
     {
@@ -81,23 +84,21 @@ async fn prove_and_save_account(
     }
     save_password(address.clone(), account.password.clone()).await?;
     let kind = settings.stored_kind();
-    let id = db::insert_account(
-        &state.conn(),
-        &address,
-        account.display_name.trim(),
-        kind,
-        &settings,
-    )?;
+    let display_name = account.display_name.trim().to_string();
+    let (saved_address, saved_name, saved) = (address.clone(), display_name.clone(), settings.clone());
+    let id = state
+        .write(move |conn| db::insert_account(conn, &saved_address, &saved_name, kind, &saved))
+        .await?;
     match session {
         Some(session) => return_session(state, id, session).await,
-        None => db::add_pop3_folders(&state.conn(), id)?,
+        None => state.write(move |conn| db::add_pop3_folders(conn, id)).await?,
     }
     spawn_account(app, id);
     Ok(Account {
         id,
-        name: db::default_account_name(kind, &address, account.display_name.trim()),
+        name: db::default_account_name(kind, &address, &display_name),
         address,
-        display_name: account.display_name.trim().to_string(),
+        display_name,
         kind: kind.into(),
         auth_server: None,
         oauth: false,
@@ -209,7 +210,7 @@ async fn prove_and_save_update(
     id: i64,
     account: AccountUpdate,
 ) -> Result<Account> {
-    let (address, saved) = db::account_settings(&state.conn(), id)?;
+    let (address, saved) = state.read(move |conn| db::account_settings(conn, id)).await?;
     let change = plan_account_change(&saved, &account)?;
     // Only a changed sign-in asks the servers: a change of name alone never touches the keyring.
     let mut session = None;
@@ -235,19 +236,16 @@ async fn prove_and_save_update(
     {
         // Removal waits for this lock too: a removed account's password must not come back.
         let _saving = state.credentials.lock().await;
-        if !db::account_exists(&state.conn(), id)? {
+        if !state.read(move |conn| db::account_exists(conn, id)).await? {
             return Err(Error("This account was removed.".into()));
         }
         if let Some(password) = change.password {
             save_password(address, password).await?;
         }
-        db::update_account(
-            &state.conn(),
-            id,
-            account.display_name.trim(),
-            change.settings.stored_kind(),
-            &change.settings,
-        )?;
+        let (name, settings) = (account.display_name.trim().to_string(), change.settings.clone());
+        state
+            .write(move |conn| db::update_account(conn, id, &name, settings.stored_kind(), &settings))
+            .await?;
     }
     if let Some(session) = session {
         // Connections opened earlier reach the same mailbox, so they stay. An account that was
@@ -259,7 +257,7 @@ async fn prove_and_save_update(
         retry_now(state, id);
     }
     Events::new(app).mail_changed(id);
-    db::list_accounts(&state.conn())?
+    state.read(db::list_accounts).await?
         .into_iter()
         .find(|a| a.id == id)
         .ok_or(Error("This account was removed.".into()))
@@ -268,8 +266,8 @@ async fn prove_and_save_update(
 /// A POP3 account's incoming server and whether deleting here deletes on the server.
 /// None for other accounts.
 #[tauri::command]
-pub fn pop3_settings(state: State<'_, AppState>, id: i64) -> Result<Option<Pop3Settings>> {
-    let (_, settings) = db::account_settings(&state.conn(), id)?;
+pub async fn pop3_settings(state: State<'_, AppState>, id: i64) -> Result<Option<Pop3Settings>> {
+    let (_, settings) = state.read(move |conn| db::account_settings(conn, id)).await?;
     Ok(settings.pop3.map(|server| Pop3Settings {
         server,
         delete_from_server: settings.delete_from_server,
@@ -279,8 +277,8 @@ pub fn pop3_settings(state: State<'_, AppState>, id: i64) -> Result<Option<Pop3S
 /// Choose whether a POP3 message put in Trash here is also deleted on the server.
 /// Turned on, it applies to what is in Trash already, at the next check for mail.
 #[tauri::command]
-pub fn set_delete_from_server(state: State<'_, AppState>, id: i64, on: bool) -> Result<()> {
-    db::set_delete_from_server(&state.conn(), id, on)?;
+pub async fn set_delete_from_server(state: State<'_, AppState>, id: i64, on: bool) -> Result<()> {
+    state.write(move |conn| db::set_delete_from_server(conn, id, on)).await?;
     crate::sync_loop::wake_account(&state, id);
     Ok(())
 }
@@ -298,8 +296,8 @@ pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, id: i64)
 }
 
 async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<()> {
-    let (address, _, _) = db::account_identity(&state.conn(), id)?;
-    let (_, settings) = db::account_settings(&state.conn(), id)?;
+    let (address, _, _) = state.read(move |conn| db::account_identity(conn, id)).await?;
+    let (_, settings) = state.read(move |conn| db::account_settings(conn, id)).await?;
     state.interactive.lock().await.remove(&id);
     // A Google account's refresh token stays valid at Google until it is revoked. Ask
     // Google to cancel it before the keyring copy goes; a failure does not stop the removal.
@@ -313,21 +311,18 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
     // rest of the app keeps answering meanwhile.
     // Deleting the messages must not read, to a POP3 round still running, as the user
     // deleting them: with the option off, their server copies stay.
-    db::set_delete_from_server(&state.conn(), id, false)?;
-    let db = state.db.clone();
-    let messages = db.clone();
-    tokio::task::spawn_blocking(move || -> Result<()> {
-        while db::delete_account_messages(&db::lock(&messages), id, 2000)? > 0 {}
-        Ok(())
-    })
-    .await??;
+    state.write(move |conn| db::set_delete_from_server(conn, id, false)).await?;
+    state
+        .write_in_turns(move |db| {
+            while db::Turns::from(db).turn(|conn| db::delete_account_messages(conn, id, 250))? > 0 {}
+            Ok(())
+        })
+        .await?;
     // The account and its token go together, with no token renewal in between.
     {
         let _removing = state.credentials.lock().await;
-        db::delete_account(&state.conn(), id)?;
-        state.tokens.lock().unwrap().remove(&id);
-        state.graph_tokens.lock().unwrap().remove(&id);
-        state.renewals.lock().unwrap().remove(&id);
+        state.write(move |conn| db::delete_account(conn, id)).await?;
+        crate::sessions::forget_tokens(state, &app.state::<crate::calendar::Runtime>(), id);
         forget_password(address).await;
     }
     // Its background task notices the account is gone and stops, even from a wait after a failure.
@@ -370,7 +365,7 @@ async fn sign_in_and_save(
             return Err(Error("Enter your full email address.".into()));
         }
     }
-    let config = oauth_config(state, provider)?;
+    let config = oauth_config(state, provider).await?;
     let mut attempt = state.sign_ins.begin(request_id)?;
     let sign_in = authorize_in_browser(&app, &config, provider, typed.as_deref());
     // Dropping the losing future closes its listener or in-flight connection. No account

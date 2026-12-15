@@ -124,11 +124,15 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
     }
   },
   removeAccount: async (id) => {
+    set((s) => ({ removing: [...s.removing, id] }));
     try {
       await backend.removeAccount(id);
+      set((s) => ({ progress: Object.fromEntries(Object.entries(s.progress).filter(([of]) => Number(of) !== id)) }));
       await get().refresh();
     } catch (e) {
       get().showToast(errorText(e));
+    } finally {
+      set((s) => ({ removing: s.removing.filter((r) => r !== id) }));
     }
   },
   reorderAccounts: async (ids) => {

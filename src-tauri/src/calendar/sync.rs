@@ -49,7 +49,8 @@ pub(crate) fn live<'a>(state: &'a AppState, runtime: &'a Runtime, account: &'a C
 
 /// The account's calendar home, reached with its mail sign-in, as when Calendar was switched on.
 async fn dav(state: &AppState, account: &CalendarAccount) -> Result<caldav::Dav> {
-    let (address, settings) = db::account_settings(&state.conn(), account.account_id)?;
+    let account_id = account.account_id;
+    let (address, settings) = state.read(move |conn| db::account_settings(conn, account_id)).await?;
     let mail = connect::mail_server(&settings)?;
     let home = account.server.as_deref().ok_or(Error("The calendar server's address is not valid.".into()))?;
     let password = crate::sessions::load_password(address.clone()).await?;
@@ -60,30 +61,34 @@ async fn dav(state: &AppState, account: &CalendarAccount) -> Result<caldav::Dav>
 /// otherwise the error, and whether only reconnecting helps.
 /// A round that finds Calendar off, or connected again, ends as `Gone` without writing.
 pub(crate) async fn refresh(state: &AppState, runtime: &Runtime, account_id: i64, access: Access, now: i64) -> Result<Refreshed> {
-    let Some(owner) = Owner::now(&state.conn(), account_id)? else {
+    let Some(owner) = state.read(move |conn| Owner::now(conn, account_id)).await? else {
         return Ok(Refreshed::Gone);
     };
     let window = Window::around(now);
     let mut changed = false;
     let result = renewed_once(state, runtime, &owner, access, &window, &mut changed).await;
     let failed = result.is_err();
-    let conn = state.conn();
-    if !owner.holds(&conn)? {
-        return Ok(Refreshed::Gone);
-    }
-    match result {
-        Ok(notice) => db::set_calendar_sync(&conn, account_id, Some(now), notice.as_deref(), false)?,
-        Err(e) => db::set_calendar_sync(&conn, account_id, None, Some(&e.0), needs_reconnect(&e))?,
-    }
-    Ok(match db::calendar_account(&conn, account_id)? {
-        Some(status) => Refreshed::Done { changed, failed, status },
-        None => Refreshed::Gone,
-    })
+    state
+        .write(move |conn| {
+            if !owner.holds(conn)? {
+                return Ok(Refreshed::Gone);
+            }
+            match result {
+                Ok(notice) => db::set_calendar_sync(conn, account_id, Some(now), notice.as_deref(), false)?,
+                Err(e) => db::set_calendar_sync(conn, account_id, None, Some(&e.0), needs_reconnect(&e))?,
+            }
+            Ok(match db::calendar_account(conn, account_id)? {
+                Some(status) => Refreshed::Done { changed, failed, status },
+                None => Refreshed::Gone,
+            })
+        })
+        .await
 }
 
 /// The account a round began for: its Calendar connection and its address. Account and
 /// calendar ids are reused once removed, so every write checks this again, under the same
 /// database lock as the write. Writes from the event dialog (`write.rs`) check it the same way.
+#[derive(Clone)]
 pub(crate) struct Owner {
     pub account: CalendarAccount,
     address: String,
@@ -161,25 +166,18 @@ async fn round(
 ) -> Result<Option<String>> {
     let client = remote::http()?;
     let listed = reach.source.calendars(&client, &reach.base, &reach.token).await?;
-    let stored = store_calendars(state, owner, &listed, changed)?;
+    let stored = store_calendars(state, owner, &listed, changed).await?;
     let (mut notices, mut failure) = (Vec::<String>::new(), None);
     for (calendar, (id, marker)) in listed.iter().zip(stored) {
         let marker = marker.as_deref().and_then(|m| provider_marker(window, m));
         match reach.source.instances(&client, (&reach.base, &reach.token), calendar, window, marker).await {
             Ok((Fetched::Unchanged, _)) => {}
             Ok((Fetched::Rows { rows, marker }, notice)) => {
-                let mut conn = state.conn();
-                if !owner.holds(&conn)? {
-                    return Err(changed_meanwhile());
-                }
-                // Removed meanwhile, and its id perhaps given to another calendar: left alone.
-                if !db::calendar_of(&conn, id, owner.account.account_id, &calendar.row.remote_id)? {
-                    continue;
-                }
-                db::replace_window(&mut conn, id, window.from, window.to, &rows)?;
                 // A calendar with something left out is read in full each time, so its notice stays.
                 let keep = marker.filter(|_| notice.is_none()).map(|m| stored_marker(window, &m));
-                db::set_change_marker(&conn, id, keep.as_deref())?;
+                if !store_window(state, owner, (id, &calendar.row.remote_id), window, rows, keep).await? {
+                    continue;
+                }
                 notices.extend(notice.filter(|n| !notices.contains(n)));
                 *changed = true;
             }
@@ -187,11 +185,16 @@ async fn round(
             Err(e) => failure = failure.or(Some(e)),
         }
     }
-    let conn = state.conn();
-    if !owner.holds(&conn)? {
-        return Err(changed_meanwhile());
-    }
-    if db::prune_before(&conn, owner.account.account_id, window.from)? > 0 {
+    let (held, from) = (owner.clone(), window.from);
+    let pruned = state
+        .write(move |conn| {
+            if !held.holds(conn)? {
+                return Err(changed_meanwhile());
+            }
+            db::prune_before(conn, held.account.account_id, from)
+        })
+        .await?;
+    if pruned > 0 {
         *changed = true;
     }
     match failure {
@@ -200,29 +203,63 @@ async fn round(
     }
 }
 
+/// Stores a calendar's window of instances and its marker, while the account is still the one
+/// the round began for. False when the calendar was removed meanwhile, and its id perhaps given
+/// to another calendar: it is left alone then.
+async fn store_window(
+    state: &AppState,
+    owner: &Owner,
+    (id, remote_id): (i64, &str),
+    window: &Window,
+    rows: Vec<db::EventRow>,
+    marker: Option<String>,
+) -> Result<bool> {
+    let (held, remote_id, window) = (owner.clone(), remote_id.to_string(), *window);
+    state
+        .write(move |conn| {
+            if !held.holds(conn)? {
+                return Err(changed_meanwhile());
+            }
+            if !db::calendar_of(conn, id, held.account.account_id, &remote_id)? {
+                return Ok(false);
+            }
+            db::replace_window(conn, id, window.from, window.to, &rows)?;
+            db::set_change_marker(conn, id, marker.as_deref())?;
+            Ok(true)
+        })
+        .await
+}
+
 /// Stores the listed calendars, removing those gone, and returns each one's id and marker, in
 /// the listing's order. Refused when Calendar was switched off or changed during the round.
-fn store_calendars(
+async fn store_calendars(
     state: &AppState,
     owner: &Owner,
     listed: &[Listed],
     changed: &mut bool,
 ) -> Result<Vec<(i64, Option<String>)>> {
-    let id = owner.account.account_id;
-    let mut conn = state.conn();
-    if !owner.holds(&conn)? {
-        return Err(changed_meanwhile());
-    }
-    let mine = |conn: &rusqlite::Connection| -> Result<Vec<_>> {
-        Ok(db::calendars(conn)?.into_iter().filter(|c| c.account_id == id).collect())
-    };
-    let before = mine(&conn)?;
+    let held = owner.clone();
     let rows: Vec<CalendarRow> = listed.iter().map(|l| l.row.clone()).collect();
-    let ids = db::upsert_calendars(&mut conn, id, &rows)?;
-    *changed |= mine(&conn)? != before;
-    let mut markers: std::collections::HashMap<i64, Option<String>> =
-        db::account_calendars(&conn, id)?.into_iter().map(|(c, _, m)| (c, m)).collect();
-    Ok(ids.into_iter().map(|c| (c, markers.remove(&c).flatten())).collect())
+    let (stored, differs) = state
+        .write(move |conn| {
+            let id = held.account.account_id;
+            if !held.holds(conn)? {
+                return Err(changed_meanwhile());
+            }
+            let mine = |conn: &rusqlite::Connection| -> Result<Vec<_>> {
+                Ok(db::calendars(conn)?.into_iter().filter(|c| c.account_id == id).collect())
+            };
+            let before = mine(conn)?;
+            let ids = db::upsert_calendars(conn, id, &rows)?;
+            let differs = mine(conn)? != before;
+            let mut markers: std::collections::HashMap<i64, Option<String>> =
+                db::account_calendars(conn, id)?.into_iter().map(|(c, _, m)| (c, m)).collect();
+            let stored: Vec<_> = ids.into_iter().map(|c| (c, markers.remove(&c).flatten())).collect();
+            Ok((stored, differs))
+        })
+        .await?;
+    *changed |= differs;
+    Ok(stored)
 }
 
 #[cfg(test)]
@@ -247,20 +284,7 @@ mod tests {
     fn state(settings: AccountSettings) -> AppState {
         let conn = crate::store::open_in_memory().unwrap();
         db::insert_account(&conn, "sam@example.test", "Sam", settings.stored_kind(), &settings).unwrap();
-        AppState {
-            db: Arc::new(std::sync::Mutex::new(conn)),
-            interactive: Default::default(),
-            wakers: Default::default(),
-            retries: Default::default(),
-            outbox_wake: Default::default(),
-            tray: Default::default(),
-            update: Default::default(),
-            tokens: Default::default(),
-            graph_tokens: Default::default(),
-            sign_ins: Default::default(),
-            renewals: Default::default(),
-            credentials: Default::default(),
-        }
+        AppState::new(conn)
     }
 
     /// A Google account whose stand-in API is at `base` (kept as the row's server for the test).

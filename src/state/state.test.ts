@@ -136,7 +136,7 @@ describe("search, ai, settings, ui slices", () => {
 
   it("ai answers a question and lists its sources", async () => {
     const store = createAppStore();
-    store.setState({ settings: { ai_preview: "off" } });
+    await store.getState().setSetting("ai_preview", "off");
     await store.getState().ask("What do I need to do?");
     expect(store.getState().answer?.result?.sources.map((s) => s.fromName)).toEqual(["Lena Meyer", "Theo Grant"]);
     expect(store.getState().items.map((s) => s.fromName)).toEqual(["Lena Meyer", "Theo Grant"]);

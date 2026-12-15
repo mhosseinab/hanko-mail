@@ -99,6 +99,8 @@ function MailFrame({ html, images }: { html: string; images: boolean }) {
     const ink = authored
       ? { ground: "--color-sheet", text: "--color-sheet-ink", link: "--color-sheet-link", line: "--color-sheet-line" }
       : { ground: "--color-surface", text: "--color-primary", link: "--color-brand-text", line: "--color-border" };
+    // A sheet that shows against the pane (the dark theme) keeps its text off its edges.
+    const space = token(ink.ground) === token("--color-surface") ? 0 : 16;
     const fontUrl = new URL(interFile, window.location.href).href;
     const family = font === "system" ? fontStack("system", systemFont.family) : '"HankoMail Sans", system-ui, sans-serif';
     return `<!doctype html><html><head><meta charset="utf-8">
@@ -106,7 +108,7 @@ function MailFrame({ html, images }: { html: string; images: boolean }) {
 <style>
   @font-face { font-family: "HankoMail Sans"; src: url("${fontUrl}") format("woff2"); font-weight: 200 1000; }
   html, body { margin: 0; padding: 0; }
-  body { font: 400 ${textSize}px/1.6 ${family}; color: ${token(ink.text)}; background: ${token(ink.ground)}; padding: 0; overflow-wrap: break-word; }
+  body { font: 400 ${textSize}px/1.6 ${family}; color: ${token(ink.text)}; background: ${token(ink.ground)}; padding: ${space}px; overflow-wrap: break-word; }
   ${narrow ? "/* Narrow window: fixed widths give way to the pane first; what is still wider is scaled. */ table { width: 100% !important; max-width: 100% !important; table-layout: fixed; } td { display: block; width: auto !important; text-align: left !important; } td[style*='padding:'] { padding-left: 20px !important; padding-right: 20px !important; padding-bottom: 4px !important; } img { width: auto !important; max-width: 100% !important; height: auto !important; } .hidden-image { display: flex !important; width: 100% !important; max-width: 100% !important; height: auto !important; aspect-ratio: 3 / 1; }" : ""}
   p { margin: 0; }
   p + p { margin-top: 12px; }

@@ -115,6 +115,9 @@ pre{background:var(--night);font-family:var(--mono);font-size:.85rem;padding:16p
 .dls{margin-top:18px;color:var(--mist);opacity:.85;line-height:2}
 .dls a{color:#fff;text-underline-offset:3px;text-decoration-color:var(--sapphire)}
 
+.flow{overflow-x:auto;margin:40px 0 24px;border:1px solid var(--line);border-radius:12px;background:var(--ink)}
+.flow:focus-visible{outline:2px solid var(--mist);outline-offset:3px}
+.flow img{display:block;width:100%;min-width:900px;height:auto}
 footer{padding:48px 0 64px;color:var(--dusk)}
 footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
 
@@ -150,7 +153,7 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
       <p class="lede">HankoMail drafts replies, rewrites what you've written and summarises long threads, using a model on your own computer or any provider you already use. A desktop client for Linux, Windows and macOS.</p>
       <div class="links">
         <a class="btn" href="#install">Download</a>
-        <a class="quiet" href="#ai">How the AI works</a>
+        <a class="quiet" href="how-ai-works.html">How the AI works</a>
       </div>
     </div>
     <figure>
@@ -200,13 +203,23 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   </div>
 </section>
 
+<section id="ask">
+  <div class="wrap">
+    <span class="label">Ask Hanko</span>
+    <h2>Ask your mailbox a question.</h2>
+    <p class="intro">Your model looks for the answer with tools that run on your computer. It never gets the mailbox, only what the tools found, with email addresses, phone numbers and the names of people who write to you hidden.</p>
+    <div class="flow" tabindex="0" role="group" aria-label="How Ask Hanko answers"><img src="assets/ask-hanko.svg" width="1064" height="792" loading="lazy" alt="Diagram: a question goes from you, through masking, to your model, which uses tools on your computer until it can answer"></div>
+    <p><a class="quiet" href="how-ai-works.html">See how each part works</a></p>
+  </div>
+</section>
+
 <section class="guard" id="privacy">
   <div class="wrap">
     <span class="label" style="color:var(--mist)">What gets sent</span>
     <h2>Before a request leaves your machine.</h2>
     <div class="grid">
-      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Names, email addresses, phone numbers <span class="redact">jane@doe.com</span></strong></div>
-      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Postal addresses and card numbers <span class="redact">4111 1111</span></strong></div>
+      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Names of people who write to you, email addresses, phone numbers <span class="redact">jane@doe.com</span></strong></div>
+      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Bank account and card numbers <span class="redact">4111 1111</span></strong></div>
       <div class="cell"><span class="mono">never sent</span><strong>One-time codes and encrypted mail</strong></div>
       <div class="cell"><span class="mono">never sent</span><strong>Anything on your never-send list</strong></div>
     </div>
@@ -246,6 +259,33 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
     <div class="intro">
       <p style="margin-top:24px">Outlook calendars are read and written over Microsoft Graph with <code>Calendars.ReadWrite</code>. Other accounts use the CalDAV server their mail domain names, or one you type; the mail password goes to it only after its certificate is accepted. Events are stored in the same encrypted database as your mail, reminders are made on your computer from that copy, and calendar data never goes to an AI model. Switching Calendar off deletes the account's calendars from your computer. The Limited Use statement above applies to calendar data as well; details are in the <a href="privacy.html">Privacy Policy</a>.</p>
     </div>
+  </div>
+</section>
+
+<section id="attachments">
+  <div class="wrap">
+    <span class="label">Attachments</span>
+    <h2>Look at an attached file without trusting it.</h2>
+    <p class="intro">An attached PDF is a stranger's file. Click one and HankoMail opens it in a sandbox: a process of its own draws each page and hands back a picture. Scripts in the file never run, and its links lead nowhere. Word files and sheets show their text and tables, and a web page is cleaned like your mail.</p>
+    <div class="flow" tabindex="0" role="group" aria-label="How an attached PDF is shown"><img src="assets/pdf-sandbox.svg" width="1064" height="456" loading="lazy" alt="Diagram: an attached PDF goes to a separate, locked-down process that draws a page and hands back a picture; its way to your files, the internet and other programs is closed"></div>
+    <div class="jobs">
+      <div class="job">
+        <span class="label">Linux</span>
+        <h3>Locked by the kernel</h3>
+        <p>Landlock and seccomp refuse the process every file, every connection and every other program.</p>
+      </div>
+      <div class="job">
+        <span class="label">macOS</span>
+        <h3>Locked by the kernel</h3>
+        <p>Seatbelt, the sandbox of macOS, refuses the process every file, every connection and every other program.</p>
+      </div>
+      <div class="job">
+        <span class="label">Windows</span>
+        <h3>Kept in a container</h3>
+        <p>An AppContainer without any permission: the process cannot reach your files or the network, and can start no other program.</p>
+      </div>
+    </div>
+    <p class="note">The viewer keeps the file in memory only, and forgets it when you close it. Prefer your own app? "Open in Default App" and "Save" are right there.</p>
   </div>
 </section>
 
@@ -305,9 +345,13 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
       <span id="dl-version">v0.4.0</span> ·
       <a data-os="mac" data-match="_universal.dmg" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_universal.dmg">macOS (universal, .dmg)</a> ·
       <a data-os="win" data-match="_x64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_x64-setup.exe">Windows installer</a> ·
+      <a data-match="_arm64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Windows on Arm</a> ·
       <a data-os="linux" data-match="_amd64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.deb">Debian/Ubuntu .deb</a> ·
+      <a data-os="linux-arm" data-match="_arm64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.deb for Arm</a> ·
       <a data-match=".x86_64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail-0.4.0-1.x86_64.rpm">Fedora .rpm</a> ·
+      <a data-match=".aarch64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.rpm for Arm</a> ·
       <a data-match="_amd64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.AppImage">AppImage</a> ·
+      <a data-match="_aarch64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/latest">AppImage for Arm</a> ·
       <a href="https://aur.archlinux.org/packages/hankomail-bin">Arch (AUR)</a> ·
       <a href="https://github.com/mhosseinab/hanko-mail/releases">All releases</a>
     </p>
@@ -322,17 +366,17 @@ sudo apt update &amp;&amp; sudo apt install hankomail</pre>
 <footer class="mono">
   <div class="wrap">
     <span>HankoMail · GPL-3.0-or-later</span>
-    <span><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="https://github.com/mhosseinab/hanko-mail">Source</a></span>
+    <span><a href="how-ai-works.html">How the AI works</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="https://github.com/mhosseinab/hanko-mail">Source</a></span>
   </div>
 </footer>
 
 <script>
 // Point the links at the newest release; the static links above are the fallback.
 (function () {
-  var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux/.test(navigator.platform) ? 'linux' : null;
+  var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux aarch64/.test(navigator.platform) ? 'linux-arm' : /Linux/.test(navigator.platform) ? 'linux' : null;
   function primary() {
     var link = os && document.querySelector('#downloads a[data-os="' + os + '"]');
-    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux' }[os]; }
+    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux', 'linux-arm': 'Linux on Arm' }[os]; }
   }
   primary();
   fetch('https://api.github.com/repos/mhosseinab/hanko-mail/releases/latest')

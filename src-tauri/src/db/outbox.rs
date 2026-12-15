@@ -4,6 +4,7 @@ use rusqlite::{params, Connection};
 
 use crate::error::Result;
 use crate::model::*;
+use crate::store::durable;
 
 pub struct Queued {
     pub id: i64,
@@ -27,11 +28,13 @@ pub fn queue_outgoing(
     subject: &str,
     send_at: i64,
 ) -> Result<i64> {
-    conn.execute(
-        "INSERT INTO outbox (account_id, raw, send_after, mail_from, recipients, to_list, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![account_id, raw, send_at, mail_from, serde_json::to_string(recipients)?, to_list, subject],
-    )?;
-    Ok(conn.last_insert_rowid())
+    durable(conn, |conn| {
+        conn.execute(
+            "INSERT INTO outbox (account_id, raw, send_after, mail_from, recipients, to_list, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![account_id, raw, send_at, mail_from, serde_json::to_string(recipients)?, to_list, subject],
+        )?;
+        Ok(conn.last_insert_rowid())
+    })
 }
 
 pub fn due_outgoing(conn: &Connection, now: i64) -> Result<Vec<Queued>> {
@@ -56,7 +59,7 @@ pub fn due_outgoing(conn: &Connection, now: i64) -> Result<Vec<Queued>> {
 
 /// Remove a queued message. Returns false when it was already sent or removed.
 pub fn remove_outgoing(conn: &Connection, id: i64) -> Result<bool> {
-    Ok(conn.execute("DELETE FROM outbox WHERE id = ?1", [id])? > 0)
+    durable(conn, |conn| Ok(conn.execute("DELETE FROM outbox WHERE id = ?1", [id])? > 0))
 }
 
 /// Make a queued or failed message due now (E9): the worker sends it on its next turn.
@@ -160,5 +163,24 @@ mod tests {
         );
         remove_outgoing(&conn, later).unwrap();
         assert!(!send_outgoing_now(&conn, later, 200).unwrap());
+    }
+
+    /// Mail that waits to be sent, and the note that it was, must outlive a power cut: one lost
+    /// is never sent, the other sends twice.
+    #[test]
+    fn queueing_and_removing_wait_for_the_disk() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "PRAGMA synchronous = NORMAL;
+             INSERT INTO accounts (id, address, kind) VALUES (1, 'a@b.example', 'imap');
+             CREATE TEMP TABLE seen (level INTEGER);
+             CREATE TEMP TRIGGER queued AFTER INSERT ON main.outbox BEGIN INSERT INTO seen SELECT synchronous FROM pragma_synchronous; END;
+             CREATE TEMP TRIGGER removed AFTER DELETE ON main.outbox BEGIN INSERT INTO seen SELECT synchronous FROM pragma_synchronous; END;",
+        )
+        .unwrap();
+        let id = queue_outgoing(&conn, 1, b"raw", "a@b.example", &[], "", "Hi", 0).unwrap();
+        assert!(remove_outgoing(&conn, id).unwrap());
+        let seen: String = conn.query_row("SELECT group_concat(level) FROM seen", [], |r| r.get(0)).unwrap();
+        assert_eq!(seen, "2,2");
     }
 }

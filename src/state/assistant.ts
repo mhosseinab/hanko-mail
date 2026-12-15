@@ -1,14 +1,19 @@
 // Ask Hanko and the conversation summary: AI reading mail for the
-// reader, each answer with its sources. Stop stops waiting: the reply, if it comes, is dropped.
-import { backend, errorText } from "../backend";
+// reader, each answer with its sources. Stop ends the request; a reply that still comes is dropped.
+import { errorText } from "../backend";
+import { citations } from "../lib/question";
 import type { AiAnswer } from "../types";
+import { NOT_STARTED, newRun, runQuestion, stopRun, type Progressing, type Run } from "./question";
+import { load } from "./cache";
+import { composerReply } from "./quote";
 import type { Slice } from "./types";
 
-interface Turn {
+/** A question asked in Ask Hanko. */
+export interface Turn extends Progressing {
+  id: number;
   question: string;
-  busy: boolean;
-  result: AiAnswer | null;
-  failed: string | null;
+  /** The message whose conversation was asked about; null: all allowed mail. Stays when another message is opened. */
+  messageId: number | null;
 }
 
 interface SummaryState {
@@ -20,9 +25,20 @@ interface SummaryState {
 export interface AssistantSlice {
   /** The questions asked in Ask Hanko and their answers, oldest first. */
   chat: Turn[];
+  /** What a question is about: the open conversation (whenever a message is open), or all allowed mail. */
+  askScope: "conversation" | "all";
+  /** "all" holds while other messages are opened, until it is changed back or the chat is cleared. */
+  setAskScope: (scope: "conversation" | "all") => void;
   askHanko: (question: string) => Promise<void>;
+  /** Asks a question again. Its answer stays until there is a new one. */
+  reask: (turnId: number) => Promise<void>;
+  /** Asks it again from the messages its answer came from, when the model ran out of requests. */
+  keepGoing: (turnId: number) => Promise<void>;
+  /** Ends the question that runs. It goes, or back to the answer it had. */
   stopHanko: () => void;
   clearChat: () => void;
+  /** Opens a reply to the message asked about (or the first one cited), with the answer as the AI prompt's note. Sends nothing. */
+  draftFromAnswer: (turnId: number) => Promise<void>;
   /** Summaries by message, while open. */
   summaries: Record<number, SummaryState>;
   /** `warned`: the message carries a warning; the engine then holds the request back unless allowed. */
@@ -30,48 +46,101 @@ export interface AssistantSlice {
   stopSummary: (messageId: number) => void;
 }
 
+/** How many earlier questions go along, with the messages they were answered from, so "and from Theo?" is understood. */
+const EARLIER = 4;
 let turnSeq = 0;
-const SKIP = new Set(["re", "fw", "fwd", "the", "and", "for", "with", "from", "this", "that"]);
 
-export const createAssistant: Slice<AssistantSlice> = (set, get) => ({
+const selectTurn = (id: number) => (s: AssistantSlice) => s.chat.find((t) => t.id === id);
+
+/** The chat with one turn changed; unchanged when that turn is gone. */
+const withTurn = (id: number, patch: Partial<Turn>) => (s: AssistantSlice) => ({ chat: s.chat.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
+
+export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
+  /** The questions on their way. One asked again has an earlier state to go back to. */
+  const runs = new Map<number, { run: Run; before?: Turn }>();
+  let allChosen = false;
+  const scope = () => (get().messageId === null || allChosen ? "all" : "conversation");
+  api.subscribe((s, old) => {
+    if (s.messageId !== old.messageId) set({ askScope: scope() });
+  });
+
+  /** Takes a turn out of its run: gone, or as it was before it was asked again. */
+  const drop = (id: number) => {
+    const before = runs.get(id)?.before;
+    runs.delete(id);
+    set((s) => ({ chat: before ? s.chat.map((t) => (t.id === id ? before : t)) : s.chat.filter((t) => t.id !== id) }));
+  };
+  const stopAsking = () => {
+    for (const [id, { run }] of [...runs]) {
+      stopRun(get, run);
+      drop(id);
+    }
+  };
+  const start = async (turn: Turn, before?: Turn, onward = false) => {
+    const run = newRun();
+    const { id, question, messageId } = turn;
+    runs.set(id, { run, before });
+    const current = () => runs.get(id)?.run === run;
+    const { chat } = get();
+    const earlier = chat.slice(0, chat.findIndex((t) => t.id === id) + Number(onward)).slice(-EARLIER).map((t) => ({ question: t.question, sources: t.result?.sources.map((m) => m.id) ?? [] }));
+    const shown = await runQuestion(get, run, { question, messageId, earlier }, (patch) => current() && set(withTurn(id, patch)));
+    if (!current()) return;
+    if (shown) runs.delete(id);
+    else drop(id);
+  };
+  const again = async (id: number, onward = false) => {
+    const before = selectTurn(id)(get());
+    if (!before || before.busy) return;
+    stopAsking();
+    set(withTurn(id, { busy: true, steps: [], failed: null }));
+    await start(before, before, onward);
+  };
+
+  return {
   chat: [],
+  askScope: "all",
   summaries: {},
+
+  setAskScope: (wanted) => {
+    allChosen = wanted === "all" && get().messageId !== null;
+    set({ askScope: scope() });
+  },
 
   askHanko: async (question) => {
     const asked = question.trim();
     if (!asked) return;
-    const seq = ++turnSeq;
-    set((s) => ({ chat: [...s.chat, { question: asked, busy: true, result: null, failed: null }] }));
-    const done = (patch: Partial<Turn>) => {
-      if (seq !== turnSeq) return; // stopped, or another question since
-      set((s) => ({ chat: s.chat.map((t, i) => (i === s.chat.length - 1 ? { ...t, busy: false, ...patch } : t)) }));
-    };
-    try {
-      // About the open conversation: its subject's words lead the search, so its messages are found.
-      const m = get().detail;
-      const plan = m
-        ? { words: m.subject.toLowerCase().split(/\W+/).filter((w) => w.length > 2 && !SKIP.has(w)), from: "", after: "", before: "" }
-        : await backend.aiPlan(asked);
-      const result = await get().runAi({ kind: "ask", question: asked, plan });
-      // Cancelled in the review: the question goes as if it had not been asked.
-      if (result === null) {
-        if (seq === turnSeq) set((s) => ({ chat: s.chat.slice(0, -1) }));
-        return;
-      }
-      done({ result });
-    } catch (e) {
-      done({ failed: errorText(e) });
-    }
+    stopAsking();
+    const { chat, askScope } = get();
+    const turn: Turn = { ...NOT_STARTED, id: ++turnSeq, question: asked, messageId: askScope === "conversation" ? get().messageId : null };
+    set({ chat: [...chat, turn] });
+    await start(turn);
   },
 
-  stopHanko: () => {
-    turnSeq++;
-    set((s) => ({ chat: s.chat.filter((t) => !t.busy) }));
-  },
+  reask: (id) => again(id),
+  keepGoing: (id) => again(id, true),
+
+  stopHanko: stopAsking,
 
   clearChat: () => {
-    turnSeq++;
-    set({ chat: [] });
+    stopAsking();
+    allChosen = false;
+    set({ chat: [], askScope: scope() });
+  },
+
+  draftFromAnswer: async (id) => {
+    const turn = selectTurn(id)(get());
+    const result = turn?.result;
+    const cited = citations(result?.text ?? "").find((part) => typeof part === "number");
+    const to = turn?.messageId ?? result?.sources[Number(cited ?? 1) - 1]?.id;
+    if (!result?.text || to === undefined) return;
+    try {
+      const { detail } = await load(to);
+      const own = get().accounts.find((a) => a.id === detail.accountId)?.address ?? "";
+      get().compose(composerReply(detail, false, own));
+      set({ aiNote: citations(result.text).filter((part) => typeof part === "string").join("").trim() });
+    } catch (e) {
+      get().showToast(errorText(e));
+    }
   },
 
   summarize: async (messageId, warned) => {
@@ -88,4 +157,5 @@ export const createAssistant: Slice<AssistantSlice> = (set, get) => ({
   },
 
   stopSummary: (messageId) => set((s) => ({ summaries: Object.fromEntries(Object.entries(s.summaries).filter(([k]) => Number(k) !== messageId)) })),
-});
+};
+};

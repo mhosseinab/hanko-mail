@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.8.2
+
+- Opening or saving a file from the viewer uses the copy that is already there; before, the whole message was downloaded again.
+- Opening an attached file after a quiet period no longer waits up to two minutes on a connection to the mail server that has died: HankoMail notices within seconds and connects again.
+- "Open in another app" is now called "Open in Default App".
+
+## 0.8.1
+
+- In the dark theme, mail shown on a white sheet has space around it; before, its text touched the edges.
+
+## 0.8.0
+
+- Attached files open when clicked. PDF, Word, Excel and web page files open inside HankoMail, read by a separate process that the system cuts off from your files and the network. Scripts in them do not run and remote pictures stay hidden.
+- Save is in the viewer too, and so is "Open in another app" for the file types that are safe to hand over; a web page can only be saved.
+- A reply written by the AI can look facts up in your mail, if you switch that on; it is off. The AI can only read, your never-send list still holds, and you see the reply before it is sent.
+- With the preview of AI requests on, pressing Enter on an instruction no longer closes the review window at once.
+
+## 0.7.1
+
+- Earlier messages of a conversation open when clicked, with their whole text and attached files. Each shows its own warnings, and its images stay hidden until you ask for them.
+- A warning on a message no longer switches AI off for it: "Use AI anyway" lets a summary or a reply go, for that message until the app is closed. Your never-send list, sign-in codes and encrypted mail are still always held back.
+
+## 0.7.0
+
+- Ask Hanko answers from the whole mailbox instead of six messages: your model searches, counts, adds up and opens mail with tools that run on your computer, and the answer names the messages it came from.
+- Answers are formatted, with lists and tables. A figure that was not found in the mail is marked, and "Keep going" carries on a question that ran out of requests.
+- With the preview on, each request of a question is shown before it goes; you can send it, stop, or allow the rest of that question.
+- Search finds the text in attached PDF, Word, Excel, OpenDocument spreadsheet, CSV, HTML and text files. It is read on your computer. The files of older mail can be downloaded for this too, between dates you choose.
+- The AI can read attached files for your questions, if you switch that on; it is off.
+- Names written in Persian, Hebrew, Chinese and other scripts without capital letters are hidden from the AI server too; before, they were sent as they are.
+- Work in the background is shown with how far it is, and no longer holds up the app.
+- Security update of the library that sends mail.
+
 ## 0.6.1
 
 - Sending works through a server whose own certificate you trusted, such as Proton Mail Bridge; before, it kept ending in a certificate error.

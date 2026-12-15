@@ -222,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn migration_7_adds_calendar_accounts_to_a_version_6_store() {
+    fn migration_10_adds_calendar_accounts_to_a_version_9_store() {
         let path = std::env::temp_dir().join(format!("hankomail-calendar-accounts-{}.db", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let key = "cd".repeat(32);
@@ -235,19 +235,21 @@ mod tests {
                 include_str!("../../migrations/0003_index_labelled_messages.sql"),
                 include_str!("../../migrations/0004_pop3.sql"),
                 include_str!("../../migrations/0005_pop3_keep.sql"),
-                include_str!("../../migrations/0006_calendar.sql"),
+                include_str!("../../migrations/0006_files.sql"),
+                include_str!("../../migrations/0008_remove_meaning.sql"),
+                include_str!("../../migrations/0009_calendar.sql"),
             ] {
                 conn.execute_batch(sql).unwrap();
             }
             conn.execute_batch(
                 "INSERT INTO accounts (id, address, kind) VALUES (1, 'pat@example.com', 'imap');
                  INSERT INTO calendars (account_id, remote_id, name) VALUES (1, 'c', 'Home');
-                 PRAGMA user_version = 6;",
+                 PRAGMA user_version = 9;",
             )
             .unwrap();
         }
         let conn = crate::store::open(&path, &key).unwrap();
-        assert_eq!(crate::store::schema_version(&conn).unwrap(), 7);
+        assert_eq!(crate::store::schema_version(&conn).unwrap(), 10);
         assert_eq!(count(&conn, "SELECT count(*) FROM calendars"), 1);
         assert!(calendar_accounts(&conn).unwrap().is_empty(), "existing accounts stay off");
         assert_eq!(calendar_account(&conn, 1).unwrap(), None);

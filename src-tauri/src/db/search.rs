@@ -1,13 +1,16 @@
-//! Search: what the search box finds, and the ranked look-up the assistant answers questions from.
+//! Search: what the search box finds.
 
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::types::Value;
+use rusqlite::Connection;
 
+use super::file_search::{found_by_files, matched_files};
 use super::rows::{summary, SUMMARY};
 use crate::error::Result;
 use crate::model::*;
+use crate::search::Parsed;
 
-/// Search everything stored locally, newest first. The query may use operators
-/// (see search.rs). `now` is passed in so the date filters can be tested.
+/// Search everything stored locally, the text of attached files included, newest first. The query
+/// may use operators (see search.rs). `now` is passed in so the date filters can be tested.
 pub fn search(
     conn: &Connection,
     query: &str,
@@ -15,11 +18,40 @@ pub fn search(
     now: chrono::DateTime<chrono::Utc>,
     limit: u32,
 ) -> Result<Vec<MessageSummary>> {
-    use rusqlite::types::Value;
     let parsed = crate::search::parse(query);
     if parsed.is_empty() {
         return Ok(Vec::new());
     }
+    let by_files = found_by_files(conn, &parsed.terms, parsed.operators.as_deref())?;
+    // The messages that have every word themselves, and those that have them only with their files.
+    let places = match &parsed.fts {
+        None => vec![("", "?1 IS NULL", Value::Null)],
+        Some(fts) => vec![
+            (" JOIN search_index s ON s.rowid = m.id", "search_index MATCH ?1", Value::Text(fts.clone())),
+            ("", "m.id IN (SELECT value FROM json_each(?1))", Value::Text(serde_json::json!(by_files).to_string())),
+        ],
+    };
+    let mut list = Vec::new();
+    for (join, found, value) in places {
+        let (wheres, values) = conditions(&parsed, filters, now, value);
+        let sql = format!("{SUMMARY}{join} WHERE {} ORDER BY m.date DESC LIMIT {limit}", [vec![found.into()], wheres].concat().join(" AND "));
+        for row in conn.prepare(&sql)?.query_map(rusqlite::params_from_iter(values), summary)? {
+            list.push(row?);
+        }
+    }
+    list.sort_by_key(|m| std::cmp::Reverse(m.date));
+    list.truncate(limit as usize);
+    let ids: Vec<i64> = list.iter().map(|m| m.id).collect();
+    let files = matched_files(conn, &ids, &parsed.terms)?;
+    for message in &mut list {
+        message.matched_file = files.get(&message.id).cloned();
+    }
+    Ok(list)
+}
+
+/// Every condition but the words, and the values all of them are bound to: `found` is `?1`, which
+/// says what the words found.
+fn conditions(parsed: &Parsed, filters: &SearchFilters, now: chrono::DateTime<chrono::Utc>, found: Value) -> (Vec<String>, Vec<Value>) {
     let years_ago = |n: u32| {
         now.checked_sub_months(chrono::Months::new(12 * n))
             .unwrap_or(now)
@@ -32,21 +64,12 @@ pub fn search(
         "custom" => (filters.after, filters.before),
         _ => (None, None),
     };
-    let mut sql = String::from(SUMMARY);
     let mut wheres: Vec<String> = Vec::new();
-    let mut values: Vec<Value> = Vec::new();
+    let mut values: Vec<Value> = vec![found];
     let mut bind = |clause: &str, value: Value, wheres: &mut Vec<String>| {
         values.push(value);
         wheres.push(clause.replace('?', &format!("?{}", values.len())));
     };
-    if let Some(fts) = &parsed.fts {
-        sql.push_str(" JOIN search_index s ON s.rowid = m.id");
-        bind(
-            "search_index MATCH ?",
-            Value::Text(fts.clone()),
-            &mut wheres,
-        );
-    }
     if let Some(account) = filters.account_id {
         bind("m.account_id = ?", Value::Integer(account), &mut wheres);
     }
@@ -75,62 +98,5 @@ pub fn search(
     if parsed.flagged {
         wheres.push("m.flagged = 1".into());
     }
-    sql.push_str(&format!(
-        " WHERE {} ORDER BY m.date DESC LIMIT {limit}",
-        wheres.join(" AND ")
-    ));
-    let mut stmt = conn.prepare(&sql)?;
-    let rows = stmt.query_map(rusqlite::params_from_iter(values), summary)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The messages that best match any of `words`, best match first, for answering a question
-/// from mail. `sender` narrows them to mail from a name or address that starts so, and
-/// `after`/`before` (Unix seconds) to a time. Deleted mail, junk and drafts are left out; a
-/// message filed in several folders is listed once.
-pub fn search_ranked(
-    conn: &Connection,
-    words: &[String],
-    sender: &str,
-    after: Option<i64>,
-    before: Option<i64>,
-    limit: u32,
-) -> Result<Vec<MessageSummary>> {
-    let quoted = |word: &str| format!("\"{}\"*", word.replace('"', "\"\""));
-    let mut query = words
-        .iter()
-        .map(|word| quoted(word))
-        .collect::<Vec<_>>()
-        .join(" OR ");
-    if query.is_empty() {
-        return Ok(Vec::new());
-    }
-    if !sender.trim().is_empty() {
-        query = format!("({query}) AND sender : {}", quoted(sender.trim()));
-    }
-    // The index ranks; folders and dates are checked after, one message at a time, since a
-    // ranked query cannot also group the copies of a message.
-    let mut ranked = conn.prepare(
-        "SELECT rowid FROM search_index WHERE search_index MATCH ?1 ORDER BY rank LIMIT 200",
-    )?;
-    let ids: Vec<i64> = ranked
-        .query_map([query], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut one = conn.prepare(&format!("{SUMMARY} WHERE m.id = ?1 AND m.date >= ?2 AND m.date < ?3 AND f.role NOT IN ('trash', 'junk', 'drafts') LIMIT 1"))?;
-    let mut found = Vec::new();
-    for id in ids {
-        if let Some(message) = one
-            .query_row(
-                params![id, after.unwrap_or(i64::MIN), before.unwrap_or(i64::MAX)],
-                summary,
-            )
-            .optional()?
-        {
-            found.push(message);
-            if found.len() == limit as usize {
-                break;
-            }
-        }
-    }
-    Ok(found)
+    (wheres, values)
 }

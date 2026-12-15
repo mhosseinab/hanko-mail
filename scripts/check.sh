@@ -27,6 +27,7 @@ else
   echo "skip  pnpm gen:types:check (no Rust toolchain or webkit2gtk here)"
 fi
 step "pnpm test" pnpm test
+step "update manifest" tests/update-manifest.sh
 step "check-ui" node scripts/check-ui.mjs
 step "check-engine" node scripts/check-engine.mjs
 step "check-hosts" scripts/check-hosts.sh

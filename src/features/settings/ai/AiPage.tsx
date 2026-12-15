@@ -11,6 +11,7 @@ import { AiFeatures } from "./AiFeatures";
 import { AiHistory } from "./AiHistory";
 import { AiPrivacy } from "./AiPrivacy";
 import { AiMemory } from "./AiMemory";
+import { ReadFilesDialog } from "./ReadFilesDialog";
 
 // Settings · AI & privacy: the main switch (asks first), three tabs.
 export function AiPage() {
@@ -47,6 +48,7 @@ export function AiPage() {
       {s.aiTab === "privacy" && <AiPrivacy />}
       {s.aiTab === "memory" && <AiMemory />}
       {s.aiTab === "history" && <AiHistory />}
+      <ReadFilesDialog />
       <Dialog open={asking} onClose={() => setAsking(false)} label="Turn on AI" width={520}>
         <div className="flex flex-col gap-4 p-6">
           <Text variant="heading" as="h2">Turn on AI?</Text>

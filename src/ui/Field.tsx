@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 // A labelled text input ("Field"): label small, box 40 high, padding 12/8, radius 8.
 // States: default, focused (2 px brand), error (1.5 px danger and a message), disabled.
@@ -28,7 +28,7 @@ export function fieldShell({ label, error, disabled = false, hideLabel, children
         {label}
       </label>
       <div className={fieldBox(!!error, disabled)}>{children(id)}</div>
-      {error && <span className="text-small text-danger">{error}</span>}
+      {error && <span id={`${id}-error`} className="text-small text-danger">{error}</span>}
     </div>
   );
 }
@@ -36,7 +36,8 @@ export function fieldShell({ label, error, disabled = false, hideLabel, children
 interface FieldProps {
   label: string;
   value: string;
-  onChange: (value: string) => void;
+  /** `unfinished`: a date typed in part, whose value is "". */
+  onChange: (value: string, unfinished: boolean) => void;
   error?: string;
   disabled?: boolean;
   type?: "text" | "email" | "password" | "number" | "url" | "datetime-local" | "date";
@@ -47,7 +48,15 @@ interface FieldProps {
   hideLabel?: boolean;
 }
 
+/** The browser's own calendar button and picker, in the theme's colours: the app's theme, or the computer's when none is set. */
+const dateScheme = "scheme-light-dark in-data-[theme=light]:scheme-light in-data-[theme=dark]:scheme-dark";
+
 export function Field({ label, value, onChange, error, disabled, type = "text", placeholder, autoFocus, onKeyDown, onBlur, hideLabel }: FieldProps) {
+  const unfinished = useRef(false);
+  const change = (el: HTMLInputElement) => {
+    unfinished.current = el.validity.badInput;
+    onChange(el.value, el.validity.badInput);
+  };
   return fieldShell({
     label, error, disabled, hideLabel,
     children: (id) => (
@@ -61,8 +70,11 @@ export function Field({ label, value, onChange, error, disabled, type = "text", 
           onBlur={onBlur}
           disabled={disabled}
           aria-invalid={!!error}
-          onChange={(e) => onChange(e.target.value)}
-          className={`min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted ${disabled ? "text-muted" : "text-primary"}`}
+          aria-describedby={error ? `${id}-error` : undefined}
+          onChange={(e) => change(e.target)}
+          // Typing part of a date in an empty field leaves its value "", and the browser then tells no change.
+          onKeyUp={(e) => type === "date" && e.currentTarget.validity.badInput !== unfinished.current && change(e.currentTarget)}
+          className={`min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted ${type.startsWith("date") ? dateScheme : ""} ${disabled ? "text-muted" : "text-primary"}`}
         />
     ),
   });

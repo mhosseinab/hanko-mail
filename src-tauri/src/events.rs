@@ -5,7 +5,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::model::{CalendarAccount, Progress};
+use crate::ai::{Review, Step};
+use crate::model::{CalendarAccount, FilesProgress, Progress};
 use crate::state::AppState;
 use crate::{db, sync, updates};
 
@@ -64,6 +65,18 @@ impl Events {
         let _ = self.0.notification().builder().title(title).body(body).show();
     }
 
+    pub fn ai_step(&self, step: Step) {
+        let _ = self.0.emit("ai-step", step);
+    }
+
+    pub fn ai_review(&self, review: Review) {
+        let _ = self.0.emit("ai-review", review);
+    }
+
+    pub fn files_progress(&self, progress: FilesProgress) {
+        let _ = self.0.emit("files-progress", progress);
+    }
+
     pub fn update_available(&self, found: &Option<updates::Available>) {
         let _ = self.0.emit("update-available", found);
     }
@@ -76,9 +89,18 @@ impl sync::Notifier for Events {
     fn changed(&self, account_id: i64) {
         self.mail_changed(account_id);
     }
+    fn downloaded(&self, message_id: i64, raw: &[u8]) {
+        let state = self.0.state::<AppState>();
+        // Files that could not be handed over stay unread; the mail itself is stored.
+        let _ = state.files.offer(&state.db, message_id, raw);
+    }
+    fn files(&self, progress: FilesProgress) {
+        self.files_progress(progress);
+    }
     fn new_mail(&self, account_id: i64, mail: &[(String, String)]) {
         let state = self.0.state::<AppState>();
-        let conn = state.conn();
+        // Two or three rows of the connection that reads, which is never held for long.
+        let conn = db::lock(&state.reader);
         let name = db::list_accounts(&conn)
             .ok()
             .and_then(|list| list.into_iter().find(|a| a.id == account_id))

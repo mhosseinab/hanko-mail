@@ -318,3 +318,35 @@ fn events_match_snapshot() {
 fn settings_match_snapshot() {
     check("settings.txt", settings());
 }
+
+/// Every Tauri command in a source: its attribute, its signature and its body.
+fn command_functions(text: &str) -> Vec<(&str, &str, &str)> {
+    let needle = "#[tauri::command";
+    text.match_indices(needle)
+        .map(|(at, _)| {
+            let rest = &text[at..];
+            let (attribute, rest) = rest.split_once('\n').expect("a command has a function");
+            let open = rest.find("{\n").expect("a command has a body");
+            (attribute, &rest[..open], group(rest, open))
+        })
+        .collect()
+}
+
+/// The window's own thread runs every plain command, and a worker shared with the syncs runs
+/// `command(async)`: neither may wait for the database.
+#[test]
+fn a_command_that_uses_the_database_never_runs_on_the_window_thread() {
+    let mut wrong = Vec::new();
+    for (path, text) in sources() {
+        for (attribute, signature, body) in command_functions(&text) {
+            let uses = ["state.conn()", "state.db", "state.reader", "db::lock", "oauth_config"]
+                .iter()
+                .any(|name| body.contains(name));
+            if attribute.contains("async") || (uses && !signature.contains("async fn")) {
+                let name = signature.lines().last().unwrap_or_default();
+                wrong.push(format!("{}: {attribute} {name}", path.display()));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "these wait for the database:\n{}", wrong.join("\n"));
+}

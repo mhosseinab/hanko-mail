@@ -1,0 +1,19 @@
+import { Notice } from "../../patterns/Notice";
+import { useApp } from "../../state";
+import type { Turn } from "../../state/assistant";
+import { cutLine, isEmpty } from "../ai/found";
+
+// What to know before reading an answer, or why there is none: one notice at a time.
+export function TurnNotices({ turn }: { turn: Turn }) {
+  const { narrow: touch, reask, keepGoing } = useApp();
+  const { result: r, failed } = turn;
+  const again = { label: "Try again", onClick: () => void reask(turn.id) };
+  if (failed)
+    return <Notice tone="warning" icon="alert-triangle" touch={touch} title="Couldn’t reach your model" text={r ? `${failed} The earlier answer is below.` : `No answer this time: ${failed}`} action={again} />;
+  if (r?.incomplete)
+    return <Notice tone="warning" icon="alert-triangle" touch={touch} title="This answer may not be complete" text={r.incomplete} action={again} />;
+  if (r?.cut)
+    return <Notice icon="search" touch={touch} title="There may be more" text={cutLine(r)} action={{ label: "Keep going", onClick: () => void keepGoing(turn.id) }} />;
+  if (r && isEmpty(r)) return <Notice icon="search" title="No answer in these messages" text="Ask in another way." />;
+  return null;
+}

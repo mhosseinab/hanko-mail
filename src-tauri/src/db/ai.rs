@@ -26,6 +26,18 @@ pub fn log_ai_request(
     Ok(conn.last_insert_rowid())
 }
 
+/// The answer to a listed request arrived, after this many milliseconds.
+pub fn ai_request_answered(conn: &Connection, id: i64, took_ms: i64) -> Result<()> {
+    conn.execute("UPDATE ai_requests SET took_ms = ?2 WHERE id = ?1", [id, took_ms])?;
+    Ok(())
+}
+
+/// Take a request off the list whose text never left.
+pub fn unlist_ai_request(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM ai_requests WHERE id = ?1", [id])?;
+    Ok(())
+}
+
 /// The latest requests, newest first, without their text.
 pub fn ai_requests(conn: &Connection, limit: u32) -> Result<Vec<AiRequest>> {
     let mut stmt = conn.prepare("SELECT id, at, kind, subject, host, result, reason, took_ms, model FROM ai_requests ORDER BY at DESC, id DESC LIMIT ?1")?;

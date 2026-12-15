@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use rusqlite::{params, Connection};
 
+use super::Turns;
 use crate::error::Result;
 
 /// The op kinds that carry a message's categories to its server.
@@ -61,17 +62,32 @@ pub fn server_categories(
 
 /// Outlook's categories for a whole account, by Message-ID header: messages not named
 /// carry none. Returns whether anything changed.
-pub fn reconcile_categories(
+pub fn reconcile_categories<'a>(
+    db: impl Into<Turns<'a>>,
+    account_id: i64,
+    by_header: &HashMap<String, Vec<String>>,
+) -> Result<bool> {
+    let mut changed = false;
+    db.into().ranges(|conn, range| {
+        let tx = conn.unchecked_transaction()?;
+        changed |= reconcile_range(&tx, account_id, range, by_header)?;
+        Ok(tx.commit()?)
+    })?;
+    Ok(changed)
+}
+
+fn reconcile_range(
     conn: &Connection,
     account_id: i64,
+    (first, last): (i64, i64),
     by_header: &HashMap<String, Vec<String>>,
 ) -> Result<bool> {
     let rows: Vec<(i64, Option<String>, String)> = {
         let mut stmt = conn.prepare(&format!(
-            "SELECT id, message_id, categories FROM messages WHERE account_id = ?1 AND {NOT_WAITING}"
+            "SELECT id, message_id, categories FROM messages WHERE id BETWEEN ?2 AND ?3 AND account_id = ?1 AND {NOT_WAITING}"
         ))?;
         let found = stmt
-            .query_map([account_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+            .query_map([account_id, first, last], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<_>>()?;
         found
     };
@@ -245,5 +261,20 @@ mod tests {
         );
         let folder = upsert_folder(&conn, 1, "INBOX", "Inbox", "inbox").unwrap();
         assert!(!server_categories(&conn, folder, 9, &[]).unwrap());
+    }
+
+    #[test]
+    fn the_categories_of_a_large_account_are_compared_in_parts() {
+        let (conn, folder) = setup();
+        for uid in 1..=200 {
+            message(&conn, folder, uid, &format!("m{uid}@x"));
+        }
+        let db: crate::db::Db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        let server: HashMap<_, _> = (1..=200).map(|uid| (format!("m{uid}@x"), vec!["Red".to_string()])).collect();
+        let (changed, others) = crate::db::turns_of_another(&db, || reconcile_categories(&db, 1, &server));
+        assert!(changed.unwrap());
+        assert!(others >= 3, "{others}");
+        let red: i64 = crate::db::lock(&db).query_row("SELECT count(*) FROM messages WHERE categories = '[\"Red\"]'", [], |r| r.get(0)).unwrap();
+        assert_eq!(red, 200);
     }
 }

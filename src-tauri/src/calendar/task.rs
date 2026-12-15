@@ -19,6 +19,7 @@ use super::Runtime;
 use crate::events::Events;
 use crate::state::AppState;
 use crate::sync_loop::RETRY_DELAYS;
+use crate::error::Result;
 use crate::{db, network, settings};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(10 * 60);
@@ -51,7 +52,7 @@ async fn run(app: AppHandle, account_id: i64, wake: Arc<Notify>) {
         let opened = network::generation();
         let (state, runtime) = (app.state::<AppState>(), app.state::<Runtime>());
         let failed = match sync::refresh(&state, &runtime, account_id, sync::live, crate::now()).await {
-            Ok(Refreshed::Gone) if ended(&runtime, &state, account_id, &wake) => return,
+            Ok(Refreshed::Gone) if ended(&app, account_id, &wake).await => return,
             Ok(Refreshed::Gone) => continue,
             Ok(Refreshed::Done { changed, failed, status }) => {
                 let events = Events::new(&app);
@@ -87,9 +88,17 @@ async fn run(app: AppHandle, account_id: i64, wake: Arc<Notify>) {
 /// Whether the task ends: Calendar is still off for the account (checked under the wakers
 /// lock, so a connect meanwhile either finds this task or starts a new one). Its waker and its
 /// calendar token go.
-fn ended(runtime: &Runtime, state: &AppState, account_id: i64, wake: &Arc<Notify>) -> bool {
+async fn ended(app: &AppHandle, account_id: i64, wake: &Arc<Notify>) -> bool {
+    let (handle, wake) = (app.clone(), wake.clone());
+    let state = app.state::<AppState>();
+    let ending = state.read(move |conn| Ok(end_if_off(&handle.state::<Runtime>(), conn, account_id, &wake)));
+    ending.await.unwrap_or(false)
+}
+
+/// `ended` on a connection the caller holds.
+fn end_if_off(runtime: &Runtime, conn: &rusqlite::Connection, account_id: i64, wake: &Arc<Notify>) -> bool {
     let mut wakers = runtime.wakers.lock().unwrap();
-    if !matches!(db::calendar_account(&state.conn(), account_id), Ok(None)) {
+    if !matches!(db::calendar_account(conn, account_id), Ok(None)) {
         return false;
     }
     if wakers.get(&account_id).is_some_and(|w| Arc::ptr_eq(w, wake)) {
@@ -105,7 +114,9 @@ pub(crate) fn spawn_reminders(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut shown = Shown::default();
         loop {
-            let (notices, sleep) = reminders_due(&app.state::<AppState>(), crate::now(), &mut shown, &reminders::local_midnight);
+            let now = crate::now();
+            let read = app.state::<AppState>().read(move |conn| reminder_rows(conn, now)).await;
+            let (notices, sleep) = due_from(read, now, &mut shown, &reminders::local_midnight);
             let events = Events::new(&app);
             for notice in notices {
                 events.calendar_reminder(&notice.title, &notice.body);
@@ -126,21 +137,29 @@ fn reminder_wait(next: u64) -> Duration {
     Duration::from_secs(next.clamp(1, 60))
 }
 
-/// The reminders due at `now` from the cache, under the "notify_details" setting, and how many
-/// seconds to sleep. A database that cannot be read shows none and tries again in a minute.
-fn reminders_due(state: &AppState, now: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
-    let conn = state.conn();
-    let (Ok(rows), Ok(details)) = (db::reminder_rows(&conn, now), settings::notify_details_on(&conn)) else {
+/// The cached reminders at `now`, and the "notify_details" setting.
+fn reminder_rows(conn: &rusqlite::Connection, now: i64) -> Result<(Vec<db::ReminderRow>, bool)> {
+    Ok((db::reminder_rows(conn, now)?, settings::notify_details_on(conn)?))
+}
+
+/// The reminders due at `now` from what `reminder_rows` read, and how many seconds to sleep.
+/// A database that cannot be read shows none and tries again in a minute.
+fn due_from(read: Result<(Vec<db::ReminderRow>, bool)>, now: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
+    let Ok((rows, details)) = read else {
         return (Vec::new(), 60);
     };
-    drop(conn);
     reminders::due(&rows, now, details, shown, midnight)
 }
 
 /// The accounts with Calendar on that have no task (one asked for, or all): a task that could
 /// not start, such as when the database could not be read at startup, starts on a refresh.
-pub(crate) fn without_task(state: &AppState, runtime: &Runtime, account_id: Option<i64>) -> Vec<i64> {
-    let on = db::calendar_accounts(&state.conn()).unwrap_or_default();
+pub(crate) async fn without_task(state: &AppState, runtime: &Runtime, account_id: Option<i64>) -> Vec<i64> {
+    let on = state.read(db::calendar_accounts).await.unwrap_or_default();
+    lacking(on, runtime, account_id)
+}
+
+/// Those of `on` that have no task.
+fn lacking(on: Vec<crate::model::CalendarAccount>, runtime: &Runtime, account_id: Option<i64>) -> Vec<i64> {
     let wakers = runtime.wakers.lock().unwrap();
     on.into_iter()
         .map(|a| a.account_id)
@@ -151,6 +170,20 @@ pub(crate) fn without_task(state: &AppState, runtime: &Runtime, account_id: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `ended`, `reminders_due` and `without_task` on the test's own connection.
+    fn ended(runtime: &Runtime, state: &AppState, account_id: i64, wake: &Arc<Notify>) -> bool {
+        end_if_off(runtime, &state.conn(), account_id, wake)
+    }
+
+    fn reminders_due(state: &AppState, now: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
+        let read = reminder_rows(&state.conn(), now);
+        due_from(read, now, shown, midnight)
+    }
+
+    fn without_task(state: &AppState, runtime: &Runtime, account_id: Option<i64>) -> Vec<i64> {
+        lacking(db::calendar_accounts(&state.conn()).unwrap_or_default(), runtime, account_id)
+    }
 
     #[test]
     fn the_retry_waits_match_the_mail_loop() {
@@ -168,20 +201,7 @@ mod tests {
     fn state() -> AppState {
         let conn = crate::store::open_in_memory().unwrap();
         conn.execute("INSERT INTO accounts (id, address, kind) VALUES (1, 'sam@example.test', 'gmail')", []).unwrap();
-        AppState {
-            db: Arc::new(std::sync::Mutex::new(conn)),
-            interactive: Default::default(),
-            wakers: Default::default(),
-            retries: Default::default(),
-            outbox_wake: Default::default(),
-            tray: Default::default(),
-            update: Default::default(),
-            tokens: Default::default(),
-            graph_tokens: Default::default(),
-            sign_ins: Default::default(),
-            renewals: Default::default(),
-            credentials: Default::default(),
-        }
+        AppState::new(conn)
     }
 
     #[test]

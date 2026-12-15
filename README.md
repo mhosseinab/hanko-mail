@@ -17,6 +17,7 @@
 - **Your calendars beside your mail, if you want them.** Google, Outlook and CalDAV calendars, with reminders. Off until you switch it on for an account.
 - **Stays on your machine.** Encrypted local database, passwords in the system keyring, no HankoMail server.
 - **Blocks tracking and flags phishing.** Tracking pixels and link trackers are stripped; spoofed senders and misleading links get a warning.
+- **Opens attached files in a sandbox.** A separate, locked-down process reads PDF, Word, Excel and web pages. The window only ever gets pictures and cleaned text.
 - **Fast.** 16 MB installer, opens in under half a second, searches 200,000 messages in milliseconds.
 - **Optional AI with any model you choose.** Ollama, LM Studio, OpenAI, OpenRouter, or any OpenAI-compatible endpoint. Off by default.
 - **Free and open source.** GPL-3.0-or-later.
@@ -35,11 +36,11 @@ Everything else is on the [latest release](https://github.com/mhosseinab/hanko-m
 
 | Platform | File |
 | --- | --- |
-| Debian / Ubuntu, without apt | `hankomail_<version>_amd64.deb` |
-| Fedora | `hankomail-<version>-1.x86_64.rpm` |
-| Any Linux | `hankomail_<version>_amd64.AppImage` |
+| Debian / Ubuntu, without apt | `hankomail_<version>_amd64.deb`, on Arm `_arm64.deb` |
+| Fedora | `hankomail-<version>-1.x86_64.rpm`, on Arm `.aarch64.rpm` |
+| Any Linux | `hankomail_<version>_amd64.AppImage`, on Arm `_aarch64.AppImage` |
 | Arch | AUR: [`hankomail-bin`](https://aur.archlinux.org/packages/hankomail-bin) |
-| Windows 10/11 | `HankoMail_<version>_x64-setup.exe` |
+| Windows 10/11 | `HankoMail_<version>_x64-setup.exe`, on Arm `_arm64-setup.exe` |
 | macOS 11+ | `HankoMail_<version>_universal.dmg` |
 
 The macOS app is signed. The Windows installer is not yet, so SmartScreen shows a warning on first run. [docs/install.md](docs/install.md) explains how to get past it, and also covers uninstalling.
@@ -48,11 +49,35 @@ The macOS app is signed. The Windows installer is not yet, so SmartScreen shows 
 
 Point it at a model you run or pay for yourself. It can draft replies from a few words, rewrite a selection, and summarise long threads.
 
-Before anything is sent, names, addresses, phone numbers and card numbers are replaced with placeholders, and you can see the exact request. One-time codes, encrypted mail and anything on your never-send list are never sent. Requests go only to the endpoint you set.
+Before anything is sent, the names of people who write to you, email addresses, phone numbers and card numbers are replaced with placeholders, and you can see the exact request. One-time codes, encrypted mail and anything on your never-send list are never sent. Requests go only to the endpoint you set.
 
 <p align="center">
   <img src="design/figma/rewrite.png" width="720" alt="Composer showing an AI-suggested rewrite">
 </p>
+
+Ask Hanko answers questions from your whole mailbox. The model looks for the answer with tools that run on your computer, and gets only what they found, with email addresses, phone numbers and the names of people who write to you hidden. If you switch it on, a reply can look facts up in your mail in the same way. [How the AI works](https://mhosseinab.github.io/hanko-mail/how-ai-works.html) explains each part.
+
+<p align="center">
+  <img src="docs/assets/ask-hanko.svg" width="900" alt="A question goes from you, through masking, to your model, which uses tools on your computer until it can answer">
+</p>
+
+## Attached files, opened in a sandbox
+
+An attached PDF is a stranger's file. Click one and HankoMail opens it itself, without trusting it: a process of its own draws each page and hands back a picture. Scripts in the file never run and its links lead nowhere. The viewer writes nothing to disk, and forgets the file when you close it.
+
+Other files open the same way. A Word file or a sheet shows its text and tables, not its exact layout, and macros never run. A web page is cleaned and shown in the same locked frame as your mail: no scripts and no remote requests.
+
+<p align="center">
+  <img src="docs/assets/pdf-sandbox.svg" width="900" alt="An attached PDF goes to a separate, locked-down process that draws a page and hands back a picture; its way to your files, the internet and other programs is closed">
+</p>
+
+| System | What holds the process |
+| --- | --- |
+| Linux | The kernel (Landlock and seccomp) refuses it every file, every connection and every other program |
+| macOS | The kernel (Seatbelt) refuses it every file, every connection and every other program |
+| Windows | An AppContainer without any permission: it cannot reach your files or the network, and can start no other program |
+
+Prefer your own app? "Open in Default App" and "Save" are in the viewer. A web page can only be saved.
 
 ## Privacy
 

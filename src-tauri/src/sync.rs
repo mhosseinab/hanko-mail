@@ -9,7 +9,7 @@ use crate::arrivals::{finish_new_headers, inbox_filters, NewHeaders};
 use crate::db::{self, Db, NewMessage};
 use crate::error::{Error, Result};
 use crate::imap::{self, Session};
-use crate::model::Progress;
+use crate::model::{FilesProgress, Progress};
 use crate::parse;
 
 /// How the sync engine reports to the outside (the UI in the app, nothing in tests).
@@ -17,6 +17,10 @@ pub trait Notifier: Send + Sync {
     fn progress(&self, progress: Progress);
     /// New unread mail arrived in the inbox after the first sync: (sender, subject) each.
     fn new_mail(&self, _account_id: i64, _mail: &[(String, String)]) {}
+    /// A message came in whole, and its body is stored.
+    fn downloaded(&self, _message_id: i64, _raw: &[u8]) {}
+    /// How far downloading older mail for its files has come.
+    fn files(&self, _progress: FilesProgress) {}
     /// Folders or messages of this account changed; lists should be re-read.
     fn changed(&self, account_id: i64);
 }
@@ -50,6 +54,12 @@ fn report(
     });
 }
 
+/// Runs work that takes the database many times on a thread made for waiting.
+async fn in_turns<T: Send + 'static>(db: &Db, work: impl FnOnce(&Db) -> Result<T> + Send + 'static) -> Result<T> {
+    let db = db.clone();
+    tokio::task::spawn_blocking(move || work(&db)).await?
+}
+
 /// Pass 1: folders, then every folder's headers and flags.
 pub async fn sync_headers(
     db: &Db,
@@ -69,13 +79,10 @@ pub async fn sync_headers(
                 f.name.clone(),
             ));
         }
-        db::keep_only_folders(
-            &conn,
-            account_id,
-            &out.iter().map(|f| f.0).collect::<Vec<_>>(),
-        )?;
         out
     };
+    let kept: Vec<i64> = folders.iter().map(|f| f.0).collect();
+    in_turns(db, move |db| db::keep_only_folders(db, account_id, &kept)).await?;
     notifier.changed(account_id);
     // Gmail's labels are the account's categories.
     let gmail = session.capabilities().await?.has_str("X-GM-EXT-1");
@@ -104,14 +111,13 @@ pub async fn sync_headers(
 }
 
 /// A changed UIDVALIDITY means the server renumbered everything: start over.
+/// The new number is stored last, so that a start cut short is made again.
 fn check_uid_validity(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Result<()> {
-    let conn = db::lock(db);
-    let known = db::folder_uid_validity(&conn, folder_id)?;
+    let known = db::folder_uid_validity(&db::lock(db), folder_id)?;
     if known.is_some() && known != uid_validity {
-        db::delete_folder_messages(&conn, folder_id)?;
+        db::delete_folder_messages(db, folder_id)?;
     }
-    db::set_folder_uid_validity(&conn, folder_id, uid_validity)?;
-    Ok(())
+    db::set_folder_uid_validity(&db::lock(db), folder_id, uid_validity)
 }
 
 /// Flags of messages we already have (read elsewhere, flagged elsewhere).
@@ -129,21 +135,14 @@ async fn sync_known_flags(
         "(UID FLAGS)"
     };
     let fetches = imap::fetch(session, "1:*", query).await?;
-    let mut changed = false;
-    {
-        let conn = db::lock(db);
-        for f in &fetches {
-            if let Some(uid) = f.uid.filter(|uid| local.contains(uid)) {
-                let (unread, flagged) = imap::flags_of(f);
-                changed |= db::update_flags(&conn, folder_id, uid, unread, flagged)?;
-                if let Some(labels) = f.gmail_labels().filter(|_| gmail) {
-                    let names = crate::labels::user_labels(labels);
-                    changed |= db::server_categories(&conn, folder_id, uid, &names)?;
-                }
-            }
-        }
-    }
-    if changed {
+    let known = fetches.iter().filter_map(|f| {
+        let uid = f.uid.filter(|uid| local.contains(uid))?;
+        let (unread, flagged) = imap::flags_of(f);
+        let labels = f.gmail_labels().filter(|_| gmail);
+        Some(db::ServerFlags { uid, unread, flagged, categories: labels.map(|l| crate::labels::user_labels(l)) })
+    });
+    let flags: Vec<db::ServerFlags> = known.collect();
+    if in_turns(db, move |db| db::store_server_flags(db, folder_id, &flags)).await? {
         notifier.changed(account_id);
     }
     Ok(())
@@ -204,15 +203,15 @@ fn new_uids_newest_first(
 }
 
 /// Messages deleted on the server are deleted here too.
-fn forget_gone(
+async fn forget_gone(
     db: &Db,
     account_id: i64,
     folder_id: i64,
-    gone: &[u32],
+    gone: Vec<u32>,
     notifier: &dyn Notifier,
 ) -> Result<()> {
     if !gone.is_empty() {
-        db::delete_uids(&db::lock(db), folder_id, gone)?;
+        in_turns(db, move |db| db::delete_uids(db, folder_id, &gone)).await?;
         notifier.changed(account_id);
     }
     Ok(())
@@ -231,7 +230,7 @@ async fn sync_folder(
     let is_inbox = path.eq_ignore_ascii_case("INBOX");
     let filters = inbox_filters(db, is_inbox)?;
 
-    check_uid_validity(db, folder_id, mailbox.uid_validity)?;
+    in_turns(db, move |db| check_uid_validity(db, folder_id, mailbox.uid_validity)).await?;
 
     let remote = if mailbox.exists == 0 {
         Default::default()
@@ -244,9 +243,10 @@ async fn sync_folder(
     let leaving = db::pending_move_uids(&db::lock(db), account_id, path)?;
 
     let gone: Vec<u32> = local.difference(&remote).copied().collect();
-    forget_gone(db, account_id, folder_id, &gone, notifier)?;
+    let some_stay = local.len() > gone.len();
+    forget_gone(db, account_id, folder_id, gone, notifier).await?;
 
-    if local.len() > gone.len() {
+    if some_stay {
         sync_known_flags(
             db,
             session,
@@ -387,6 +387,7 @@ pub async fn fetch_bodies(
     session: &mut Session,
     folder_path: &str,
     items: &[(i64, u32)],
+    notifier: &dyn Notifier,
 ) -> Result<()> {
     session.select(folder_path).await?;
     let uids: Vec<u32> = items.iter().map(|i| i.1).collect();
@@ -395,17 +396,25 @@ pub async fn fetch_bodies(
         .iter()
         .filter_map(|f| Some((f.uid?, parse::parse_body(f.body()?))))
         .collect();
-    let mut conn = db::lock(db);
     for (id, uid) in items {
         // A message the server no longer returns still gets an empty body, so it is not retried forever.
         let empty = parse::Body::default();
-        db::save_body(&mut conn, *id, bodies.get(uid).unwrap_or(&empty))?;
+        db::save_body(&mut db::lock(db), *id, bodies.get(uid).unwrap_or(&empty))?;
+    }
+    for (id, uid) in items {
+        if let Some(raw) = fetches.iter().find(|f| f.uid == Some(*uid)).and_then(|f| f.body()) {
+            notifier.downloaded(*id, raw);
+        }
     }
     Ok(())
 }
 
 /// Make sure one message's body is stored, fetching it if needed.
 pub async fn ensure_body(db: &Db, session: &mut Session, message_id: i64) -> Result<()> {
+    ensure_body_and_tell(db, session, message_id, &Silent).await
+}
+
+pub async fn ensure_body_and_tell(db: &Db, session: &mut Session, message_id: i64, notifier: &dyn Notifier) -> Result<()> {
     let location = {
         let conn = db::lock(db);
         if db::has_body(&conn, message_id)? {
@@ -419,6 +428,7 @@ pub async fn ensure_body(db: &Db, session: &mut Session, message_id: i64) -> Res
         session,
         &location.folder_path,
         &[(message_id, location.uid)],
+        notifier,
     )
     .await
 }
@@ -434,7 +444,11 @@ pub async fn sync_bodies(
     not_older_than: i64,
     notifier: &dyn Notifier,
 ) -> Result<u32> {
-    let missing = db::missing_bodies(&db::lock(db), account_id, limit, not_older_than)?;
+    let missing = in_turns(db, move |db| db::missing_bodies(db, account_id, limit, not_older_than)).await?;
+    if missing.is_empty() {
+        return Ok(0);
+    }
+    let (mut have, all) = in_turns(db, move |db| db::body_counts(db, account_id)).await?;
     for chunk in missing.chunks(BODY_CHUNK) {
         let mut by_folder: HashMap<&str, Vec<(i64, u32)>> = HashMap::new();
         for (id, path, uid) in chunk {
@@ -444,13 +458,13 @@ pub async fn sync_bodies(
                 .push((*id, *uid));
         }
         for (path, items) in by_folder {
-            fetch_bodies(db, session, path, &items).await?;
+            fetch_bodies(db, session, path, &items, notifier).await?;
         }
-        let (have, all) = db::body_counts(&db::lock(db), account_id)?;
+        have += chunk.len() as u32;
         report(notifier, account_id, "bodies", have, all, "");
         notifier.changed(account_id);
     }
-    Ok(db::missing_bodies(&db::lock(db), account_id, 1, not_older_than)?.len() as u32)
+    Ok(in_turns(db, move |db| db::missing_bodies(db, account_id, 1, not_older_than)).await?.len() as u32)
 }
 
 /// Tell the server about a flag change made here.

@@ -28,6 +28,8 @@ interface AppHeaderProps {
   compact?: boolean;
   /** The Mail | Calendar switch, when no sidebar shows it (two panes). */
   viewSwitch?: ReactNode;
+  /** Background work, where the folders that show it are not on screen. */
+  work?: ReactNode;
 }
 
 export function AppHeader(p: AppHeaderProps) {
@@ -52,6 +54,7 @@ export function AppHeader(p: AppHeaderProps) {
         <SearchField ref={p.searchRef} value={p.query} onChange={p.onQuery} onSubmit={p.onSubmit} onEscape={p.onEscape} placeholder="Search mail or ask a question" />
       </div>
       <span data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
+      {p.work}
       {/* With the switch beside the mark, Ask Hanko keeps only its icon to leave the search room. */}
       {p.compact || p.viewSwitch ? (
         <IconButton icon="sparkles" label="Ask Hanko" onClick={p.onAskHanko} />

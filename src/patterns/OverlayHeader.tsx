@@ -5,7 +5,7 @@ import { IconButton } from "../ui/IconButton";
 export function OverlayHeader({ title, tabs, actions, onClose }: { title: string; tabs?: ReactNode; actions?: ReactNode; onClose: () => void }) {
   return (
     <div className="flex w-full items-center gap-2 border-b border-border px-4 py-3">
-      <h2 className="m-0 mr-3 text-heading text-primary">{title}</h2>
+      <h2 className="m-0 mr-3 truncate text-heading text-primary">{title}</h2>
       {tabs}
       <span className="flex-1" />
       {actions}

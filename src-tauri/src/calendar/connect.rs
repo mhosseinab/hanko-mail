@@ -36,13 +36,13 @@ pub(crate) async fn connect(
 ) -> Result<CalendarAccount> {
     // Account ids can be reused: a token left from an earlier account never serves this one.
     runtime.tokens.lock().unwrap().remove(&account_id);
-    let (address, settings) = db::account_settings(&state.conn(), account_id)?;
+    let (address, settings) = state.read(move |conn| db::account_settings(conn, account_id)).await?;
     let Some(provider) = settings.provider() else {
         let mail = mail_server(&settings)?;
         let password = load_password(address.clone()).await?;
         return connect_caldav(state, account_id, &address, mail, server.as_deref(), password).await;
     };
-    let config = oauth::calendar_config(&oauth_config(state, provider)?);
+    let config = oauth::calendar_config(&oauth_config(state, provider).await?);
     let user = settings.imap.map(|imap| imap.username).unwrap_or_default();
     let logins: Vec<&str> = [address.as_str(), user.as_str()]
         .into_iter()
@@ -90,12 +90,16 @@ pub(crate) async fn connect_caldav(
     let dav = caldav::discover(address, typed, login, Some(mail)).await?;
     dav.calendars().await?;
     let _saving = state.credentials.lock().await;
-    if !same_account(state, account_id, address, None)? {
-        return Err(Error("This account was removed. Nothing was changed.".into()));
-    }
-    db::enable_calendar(&state.conn(), account_id, CalendarSource::Caldav, Some(dav.home()))?;
-    db::calendar_account(&state.conn(), account_id)?
-        .ok_or(Error("This account was removed.".into()))
+    let (address, home) = (address.to_string(), dav.home().to_string());
+    state
+        .write(move |conn| {
+            if !same_account(conn, account_id, &address, None)? {
+                return Err(Error("This account was removed. Nothing was changed.".into()));
+            }
+            db::enable_calendar(conn, account_id, CalendarSource::Caldav, Some(home.as_str()))?;
+            switched_on(conn, account_id)
+        })
+        .await
 }
 
 /// The calendar server's sign-in: the mail username, or the address when there is none.
@@ -146,7 +150,8 @@ pub(crate) async fn save_consent(
     attempt.start_saving()?;
     // The account may have been removed during the browser wait, and its id given to another
     // account: nothing comes back unless it is still the account the consent began for.
-    if !same_account(state, account_id, address, Some(provider))? {
+    let then = address.to_string();
+    if !state.read(move |conn| same_account(conn, account_id, &then, Some(provider))).await? {
         return Err(Error("This account was removed. Nothing was changed.".into()));
     }
     let source = match provider {
@@ -166,55 +171,62 @@ pub(crate) async fn save_consent(
         }
         Provider::Microsoft => CalendarSource::Microsoft,
     };
-    db::enable_calendar(&state.conn(), account_id, source, None)?;
-    db::calendar_account(&state.conn(), account_id)?
-        .ok_or(Error("This account was removed.".into()))
+    state
+        .write(move |conn| {
+            db::enable_calendar(conn, account_id, source, None)?;
+            switched_on(conn, account_id)
+        })
+        .await
+}
+
+/// The account's Calendar connection, just switched on.
+fn switched_on(conn: &rusqlite::Connection, account_id: i64) -> Result<CalendarAccount> {
+    db::calendar_account(conn, account_id)?.ok_or(Error("This account was removed.".into()))
 }
 
 /// Whether `account_id` still has the address and provider (none for a password account)
 /// captured when connect began.
-fn same_account(state: &AppState, account_id: i64, address: &str, provider: Option<Provider>) -> Result<bool> {
-    let conn = state.conn();
-    if !db::account_exists(&conn, account_id)? {
+fn same_account(conn: &rusqlite::Connection, account_id: i64, address: &str, provider: Option<Provider>) -> Result<bool> {
+    if !db::account_exists(conn, account_id)? {
         return Ok(false);
     }
-    let (now, settings) = db::account_settings(&conn, account_id)?;
+    let (now, settings) = db::account_settings(conn, account_id)?;
     Ok(now == address && settings.provider() == provider)
 }
 
 /// Switch Calendar off: the account's calendars and events go, and its calendar token.
 /// Nothing is revoked: mail uses the same grant.
-pub(crate) fn disconnect(state: &AppState, runtime: &Runtime, account_id: i64) -> Result<()> {
-    runtime.tokens.lock().unwrap().remove(&account_id);
-    super::write::forget(runtime, account_id);
-    db::disable_calendar(&mut state.conn(), account_id)?;
+pub(crate) async fn switch_off(state: &AppState, runtime: &Runtime, account_id: i64) -> Result<()> {
+    forget_account(runtime, account_id);
+    state.write(move |conn| db::disable_calendar(conn, account_id)).await?;
     // Its task finds Calendar off and ends.
     runtime.wake(Some(account_id));
     Ok(())
 }
 
+/// `switch_off` on the calling thread, for tests that switch Calendar off between two steps.
+#[cfg(test)]
+pub(crate) fn disconnect(state: &AppState, runtime: &Runtime, account_id: i64) -> Result<()> {
+    forget_account(runtime, account_id);
+    db::disable_calendar(&mut state.conn(), account_id)?;
+    runtime.wake(Some(account_id));
+    Ok(())
+}
+
+/// What the app keeps in memory for the account's calendar: its token and the event details
+/// shown last.
+pub(crate) fn forget_account(runtime: &Runtime, account_id: i64) {
+    runtime.tokens.lock().unwrap().remove(&account_id);
+    super::write::forget(runtime, account_id);
+}
+
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-
     use super::*;
     use crate::model::{AccountSettings, Provider};
 
     fn state(conn: rusqlite::Connection) -> AppState {
-        AppState {
-            db: Arc::new(Mutex::new(conn)),
-            interactive: Default::default(),
-            wakers: Default::default(),
-            retries: Default::default(),
-            outbox_wake: Default::default(),
-            tray: Default::default(),
-            update: Default::default(),
-            tokens: Default::default(),
-            graph_tokens: Default::default(),
-            sign_ins: Default::default(),
-            renewals: Default::default(),
-            credentials: Default::default(),
-        }
+        AppState::new(conn)
     }
 
     fn with_account(address: &str, provider: Option<Provider>) -> AppState {

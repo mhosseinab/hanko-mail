@@ -5,7 +5,7 @@ import { useTwelveHourClock } from "../lib/dates";
 import type { Rule, SavedSignature, SignatureDefaults } from "../types";
 import type { Slice } from "./types";
 
-const KEYS = ["theme", "density", "body_days", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations", "mark_read"];
+const KEYS = ["theme", "density", "body_days", "files_older", "files_older_from", "files_older_to", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_files", "ai_look_up", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations", "mark_read"];
 
 export interface SettingsSlice {
   /** User preferences, as stored (all strings). */
@@ -15,7 +15,8 @@ export interface SettingsSlice {
   /** A newer version of HankoMail, when the daily check found one. */
   update: UpdateAvailable | null;
   loadPreferences: () => Promise<void>;
-  setSetting: (key: string, value: string) => Promise<void>;
+  /** Resolves with whether it was stored; if not, the old value is back and a toast says why. Refuses what needs the user's agreement first: see `askReadFiles`. */
+  setSetting: (key: string, value: string) => Promise<boolean>;
   /** Which signature an account uses for new mail and for replies. */
   setSignatureDefaults: (d: SignatureDefaults) => Promise<void>;
   /** Save a signature (id 0 makes a new one). Resolves with its id, or null when the engine refused. */
@@ -84,10 +85,23 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
     await backend.setSignatureDefaults(d);
   },
   setSetting: async (key, value) => {
+    if (key === "ai_files") throw new Error(`${key} is changed only after the user was asked.`);
+    const { [key]: before } = get().settings;
     set((s) => ({ settings: { ...s.settings, [key]: value } }));
-    await backend.setSetting(key, value);
+    try {
+      await backend.setSetting(key, value);
+    } catch (e) {
+      set((s) => {
+        if (s.settings[key] !== value) return {}; // changed again meanwhile
+        const { [key]: _, ...rest } = s.settings;
+        return { settings: before === undefined ? rest : { ...rest, [key]: before } };
+      });
+      get().showToast(errorText(e));
+      return false;
+    }
     if (key === "time_format") useTwelveHourClock(value === "12");
     // These change what the list shows: read it again so every row is redrawn.
     if (key === "focused_inbox" || key === "time_format") await get().reloadList(true);
+    return true;
   },
 });

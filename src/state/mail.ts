@@ -2,6 +2,7 @@
 import { backend, errorText } from "../backend";
 import type { MessageDetail, MessageSummary } from "../types";
 import type { ListOnly, ListSort, ListSortBy } from "../backend";
+import { answeredBy } from "./ai";
 import { currentFolder } from "./accounts";
 import { load, opened, prefetch } from "./cache";
 import { noFilters } from "./search";
@@ -17,8 +18,6 @@ let listRequest = 0;
 let detailRequest = 0;
 /** The open message, kept in a filtered list it no longer matches (read under Unread) until another opens. */
 let kept: number | null = null;
-/** With "After a few seconds", how long a message stays open before it counts as read. */
-export const MARK_READ_DELAY_MS = 3000;
 
 export interface MailSlice {
   folderId: number | null;
@@ -113,11 +112,8 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       const request = ++listRequest;
       const { query, filters, answer } = get();
       // An answered question lists the messages the answer came from.
-      if (answer?.result && answer.question === query.trim()) {
-        // Newest first, as any search; the answer keeps its own numbering.
-        set({ items: [...answer.result.sources].sort((x, y) => y.date - x.date), pinned: [], hasMore: false });
-        return;
-      }
+      const answered = answer?.question === query.trim() ? answeredBy(answer) : null;
+      if (answered) return set({ items: answered, pinned: [], hasMore: false });
       if (query.trim()) {
         const items = await backend.search(query, filters);
         if (request === listRequest) set({ items, pinned: [], hasMore: false });
@@ -214,11 +210,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
         const at = order.findIndex((m) => m.id === id);
         const neighbours = [order[at + 1], order[at + 2], order[at - 1]].filter(Boolean).map((m) => m.id);
         prefetch([...thread.map((t) => t.id).filter((other) => other !== id), ...neighbours]);
-        if (!detail.unread) return;
-        const when = get().settings.mark_read ?? "open";
-        if (when === "open") await get().setFlags(id, { unread: false });
-        // Read only if the reader is still on it.
-        if (when === "delay") setTimeout(() => void (get().detail?.id === id && get().setFlags(id, { unread: false })), MARK_READ_DELAY_MS);
+        await get().markOpened(detail, () => get().detail?.id === id);
       } catch (e) {
         if (request === detailRequest) set({ detailError: errorText(e) });
       }

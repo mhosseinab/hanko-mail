@@ -4,16 +4,18 @@
 use serde::Serialize;
 use tauri::State;
 
+use super::answer::{Answer, Hidden, Told};
 use super::memory::{
-    change_notes, dismiss_note, keep_note, pending_notes, remember, undo_memory, Remembered,
-    ABOUT_YOU,
+    change_notes, dismiss_note, keep_note, pending_notes, undo_memory, Remembered, ABOUT_YOU,
 };
-use super::prompts::{prepare, Request, SearchPlan};
-use super::service::{self, chat, keep_secret, secret, timed, Config, KEY_ENTRY};
-use super::text::{read_rewrite, read_written};
+use super::prompts::{prepare, Request};
+use super::question::{self, Earlier, Question};
+use super::run::{self, Line};
+use super::service::{self, keep_secret, secret, Config, KEY_ENTRY};
 use crate::db;
 use crate::error::{Error, Result};
-use crate::model::{AiRequest, ContactNotes, MessageSummary};
+use crate::events::Events;
+use crate::model::{AiRequest, ContactNotes};
 use crate::state::AppState;
 
 #[derive(Serialize)]
@@ -32,7 +34,7 @@ pub struct Status {
 
 #[tauri::command]
 pub async fn ai_status(state: State<'_, AppState>) -> Result<Status> {
-    let config = Config::load(&state.conn())?;
+    let config = state.read(Config::load).await?;
     Ok(Status {
         configured: config.entered(),
         host: config.host(),
@@ -70,204 +72,99 @@ pub struct Preview {
     held: Option<String>,
 }
 
-#[derive(Serialize)]
-#[cfg_attr(
-    test,
-    derive(ts_rs::TS),
-    ts(export, export_to = "generated.ts", rename = "AiHidden")
-)]
-pub struct Hidden {
-    placeholder: String,
-    value: String,
+/// Tells the interface what the model does, and which request waits for the user.
+fn telling<'a>(events: &'a Events) -> impl Fn(Told) + Sync + 'a {
+    |told| match told {
+        Told::Step(step) => events.ai_step(step),
+        Told::Review(review) => events.ai_review(review),
+    }
 }
 
+/// Ask a question about the mail, which the model answers with the tools. What it does is told by
+/// the events "ai-step" and "ai-review"; a request that is to be looked at waits for `ai_allow`.
 #[tauri::command]
-pub async fn ai_plan(state: State<'_, AppState>, question: String) -> Result<SearchPlan> {
-    service::plan(&state, question).await
+pub async fn ai_ask(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    question: String,
+    message_id: Option<i64>,
+    earlier: Vec<Earlier>,
+    token: String,
+) -> Result<Answer> {
+    let events = Events::new(&app);
+    let tell = telling(&events);
+    let line = Line::open(&state, state.ai_calls.start(Some(token))).await?.telling(&tell);
+    question::answer(&line, Question { question, message_id, earlier }, &events).await
+}
+
+/// Let the requests of a question go, up to the one with this number; without one, all of them.
+#[tauri::command]
+pub fn ai_allow(state: State<'_, AppState>, token: String, up_to: Option<i64>) {
+    state.ai_calls.allow(&token, up_to);
+}
+
+/// End the request that was started with this token. One that has already ended is left alone.
+#[tauri::command]
+pub fn ai_stop(state: State<'_, AppState>, token: String) {
+    state.ai_calls.stop(&token);
 }
 
 /// What a request would send, without sending or listing it.
 #[tauri::command]
-pub fn ai_preview(state: State<'_, AppState>, request: Request) -> Result<Preview> {
-    let conn = state.conn();
-    let prepared = prepare(&conn, &request)?;
-    let hidden = prepared
-        .mask
-        .hidden()
-        .iter()
-        .map(|(placeholder, value)| Hidden {
-            placeholder: placeholder.clone(),
-            value: value.clone(),
-        })
-        .collect();
+pub async fn ai_preview(state: State<'_, AppState>, request: Request) -> Result<Preview> {
+    let host = state.read(Config::load).await?.host();
+    let prepared = state.read(move |conn| prepare(conn, &request)).await?;
     Ok(Preview {
-        host: Config::load(&conn)?.host(),
+        host,
         instruction: prepared.system,
         text: prepared.user,
-        hidden,
+        hidden: Hidden::list(&prepared.mask),
         held: prepared.held,
     })
 }
 
-#[derive(Serialize)]
-#[cfg_attr(
-    test,
-    derive(ts_rs::TS),
-    ts(export, export_to = "generated.ts", rename = "AiAnswer")
-)]
-#[serde(rename_all = "camelCase")]
-pub struct Answer {
-    text: String,
-    /// The subject of a new mail.
-    subject: Option<String>,
-    /// The entry in the list of requests.
-    request_id: i64,
-    /// Why nothing was sent.
-    held: Option<String>,
-    /// The messages an answer is drawn from; "[1]" in the text is the first of them.
-    sources: Vec<MessageSummary>,
-    /// What was added to the memory with this answer, so the user sees it and can take it back.
-    remembered: Vec<Remembered>,
-    /// What was dropped from the memory with this answer, because the user's note showed it to be no longer true.
-    forgotten: Vec<Remembered>,
-    /// How long the model took to answer, in milliseconds. None when nothing was sent now.
-    took_ms: Option<i64>,
+#[tauri::command]
+pub async fn ai_pending_notes(state: State<'_, AppState>) -> Result<Vec<Remembered>> {
+    state.read(pending_notes).await
 }
 
 #[tauri::command]
-pub fn ai_pending_notes(state: State<'_, AppState>) -> Result<Vec<Remembered>> {
-    pending_notes(&state.conn())
+pub async fn ai_keep_note(state: State<'_, AppState>, about: String, note: String) -> Result<()> {
+    state.write(move |conn| keep_note(conn, &about, &note)).await
 }
 
 #[tauri::command]
-pub fn ai_keep_note(state: State<'_, AppState>, about: String, note: String) -> Result<()> {
-    keep_note(&state.conn(), &about, &note)
+pub async fn ai_dismiss_note(state: State<'_, AppState>, about: String, note: String) -> Result<()> {
+    state.write(move |conn| dismiss_note(conn, &about, &note)).await
 }
 
 #[tauri::command]
-pub fn ai_dismiss_note(state: State<'_, AppState>, about: String, note: String) -> Result<()> {
-    dismiss_note(&state.conn(), &about, &note)
-}
-
-#[tauri::command]
-pub fn ai_undo_memory(state: State<'_, AppState>) -> Result<bool> {
-    undo_memory(&state.conn())
+pub async fn ai_undo_memory(state: State<'_, AppState>) -> Result<bool> {
+    state.write(|conn| undo_memory(conn)).await
 }
 
 /// Send a request to the model and list it. A request the rules hold back is listed too, and
-/// nothing is sent. `edited` is the text as the user changed it in the preview.
+/// nothing is sent. `edited` is the text as the user changed it in the preview. A reply that looks
+/// facts up tells what it does as a question does, and its later requests wait for `ai_allow` too.
 #[tauri::command]
 pub async fn ai_run(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request: Request,
     edited: Option<String>,
+    token: Option<String>,
 ) -> Result<Answer> {
-    let now = crate::now();
-    let (config, prepared) = {
-        let conn = state.conn();
-        let mut prepared = prepare(&conn, &request)?;
-        if let Some(reason) = &prepared.held {
-            let listed = AiRequest {
-                kind: prepared.kind.into(),
-                subject: prepared.subject.clone(),
-                result: "held".into(),
-                reason: reason.clone(),
-                ..Default::default()
-            };
-            let request_id = db::log_ai_request(&conn, now, &listed, "")?;
-            return Ok(Answer {
-                text: String::new(),
-                subject: None,
-                request_id,
-                held: Some(reason.clone()),
-                sources: Vec::new(),
-                remembered: Vec::new(),
-                forgotten: Vec::new(),
-                took_ms: None,
-            });
-        }
-        if let Some(edited) = &edited {
-            if edited.trim().is_empty() {
-                return Err(Error("There is no text left to send.".into()));
-            }
-            prepared.replace_text(edited);
-        }
-        (Config::load(&conn)?, prepared)
-    };
-    if !config.complete() {
-        return Err(Error(
-            "Switch the AI features on and choose a model in Settings, AI first.".into(),
-        ));
-    }
-    let (answer, took_ms) = timed(chat(
-        &config,
-        config.key().await?.as_deref(),
-        &prepared.system,
-        &prepared.user,
-    ))
-    .await?;
-    let conn = state.conn();
-    // A written mail is taken apart before the placeholders are put back, so a name with a quote in it cannot break the JSON.
-    let (subject, text, (remembered, forgotten)) = match &prepared.written {
-        Some(written) => {
-            let (subject, text, notes, forget) = read_written(&answer);
-            let shown = |notes: Vec<(String, String)>| {
-                notes
-                    .into_iter()
-                    .map(|(about, note)| (about, prepared.mask.show(&note)))
-                    .collect()
-            };
-            (
-                subject.map(|s| prepared.mask.show(&s)),
-                prepared.mask.show(&text),
-                remember(&conn, written, shown(notes), shown(forget))?,
-            )
-        }
-        None if prepared.kind == "rewrite" => (
-            None,
-            prepared.mask.show(&read_rewrite(&answer)),
-            (Vec::new(), Vec::new()),
-        ),
-        None => (None, prepared.mask.show(&answer), (Vec::new(), Vec::new())),
-    };
-    let listed = AiRequest {
-        kind: prepared.kind.into(),
-        subject: prepared.subject.clone(),
-        host: config.host(),
-        result: "sent".into(),
-        took_ms: Some(took_ms),
-        model: config.listed_model(),
-        ..Default::default()
-    };
-    let request_id = db::log_ai_request(&conn, now, &listed, &prepared.sent_text())?;
-    if let Some(message) = prepared.summary_of {
-        db::save_ai_summary(&conn, message, &text, request_id)?;
-    }
-    Ok(Answer {
-        text,
-        subject,
-        request_id,
-        held: None,
-        sources: prepared.sources,
-        remembered,
-        forgotten,
-        took_ms: Some(took_ms),
-    })
+    run::run(&state, &request, edited.as_deref(), token, &telling(&Events::new(&app))).await
 }
 
 /// The summary already made for a message, so opening it again sends nothing.
 #[tauri::command]
-pub fn ai_summary(state: State<'_, AppState>, message_id: i64) -> Result<Option<Answer>> {
+pub async fn ai_summary(state: State<'_, AppState>, message_id: i64) -> Result<Option<Answer>> {
     Ok(
-        db::ai_summary(&state.conn(), message_id)?.map(|(text, request_id)| Answer {
+        state.read(move |conn| db::ai_summary(conn, message_id)).await?.map(|(text, request_id)| Answer {
             text,
-            subject: None,
             request_id,
-            held: None,
-            sources: Vec::new(),
-            remembered: Vec::new(),
-            forgotten: Vec::new(),
-            took_ms: None,
+            ..Default::default()
         }),
     )
 }
@@ -287,14 +184,12 @@ pub struct Requests {
 
 /// The list of requests of the last 30 days, newest first.
 #[tauri::command]
-pub fn ai_requests(state: State<'_, AppState>, limit: u32) -> Result<Requests> {
-    let conn = state.conn();
-    let (sent, held) = db::ai_request_counts(&conn)?;
-    Ok(Requests {
-        sent,
-        held,
-        list: db::ai_requests(&conn, limit.min(500))?,
-    })
+pub async fn ai_requests(state: State<'_, AppState>, limit: u32) -> Result<Requests> {
+    let listing = state.read(move |conn| {
+        let (sent, held) = db::ai_request_counts(conn)?;
+        Ok(Requests { sent, held, list: db::ai_requests(conn, limit.min(500))? })
+    });
+    listing.await
 }
 
 #[derive(Serialize)]
@@ -311,7 +206,7 @@ pub struct Sent {
 
 /// Replace what is remembered about an address, or about the user themself (`ABOUT_YOU`); with none, it is forgotten.
 #[tauri::command]
-pub fn set_contact_notes(
+pub async fn set_contact_notes(
     state: State<'_, AppState>,
     address: String,
     notes: Vec<String>,
@@ -319,17 +214,17 @@ pub fn set_contact_notes(
     if !address.contains('@') && address != ABOUT_YOU {
         return Err(Error("Choose a contact by their address.".into()));
     }
-    change_notes(&state.conn(), &address, &notes)
+    state.write(move |conn| change_notes(conn, &address, &notes)).await
 }
 
 /// Everything in the memory: each address with its notes, and the user's own under `ABOUT_YOU`.
 #[tauri::command]
-pub fn contacts_with_notes(state: State<'_, AppState>) -> Result<Vec<ContactNotes>> {
-    db::contacts_with_notes(&state.conn())
+pub async fn contacts_with_notes(state: State<'_, AppState>) -> Result<Vec<ContactNotes>> {
+    state.read(db::contacts_with_notes).await
 }
 
 /// One request with the text of it that left this computer (without the app's fixed instruction).
 #[tauri::command]
-pub fn ai_request(state: State<'_, AppState>, id: i64) -> Result<Option<Sent>> {
-    Ok(db::ai_request_text(&state.conn(), id)?.map(|(request, text)| Sent { request, text }))
+pub async fn ai_request(state: State<'_, AppState>, id: i64) -> Result<Option<Sent>> {
+    Ok(state.read(move |conn| db::ai_request_text(conn, id)).await?.map(|(request, text)| Sent { request, text }))
 }

@@ -32,21 +32,36 @@ const REFRESHED: &str = "It was refreshed; try again.";
 pub(crate) type Opened = Mutex<Option<(i64, EventTarget)>>;
 
 /// Remembers the event as the details show it now; the edit form opens from these details.
-pub(crate) fn opened(state: &AppState, runtime: &Runtime, event_id: i64) {
-    let found = db::event_target(&state.conn(), event_id).ok().flatten();
+pub(crate) async fn opened(state: &AppState, runtime: &Runtime, event_id: i64) {
+    let found = state.read(move |conn| db::event_target(conn, event_id)).await.ok().flatten();
+    remember(runtime, event_id, found);
+}
+
+/// Remembers `found`, the event as the details show it now.
+fn remember(runtime: &Runtime, event_id: i64, found: Option<EventTarget>) {
     *runtime.opened.lock().unwrap() = found.map(|target| (event_id, target));
 }
 
 /// Whether the event's account has Calendar on, so an answer goes to the provider.
-pub(crate) fn connected(state: &AppState, event_id: i64) -> Result<bool> {
-    Ok(db::event_target(&state.conn(), event_id)?.is_some_and(|t| t.source.is_some()))
+pub(crate) async fn connected(state: &AppState, event_id: i64) -> Result<bool> {
+    state.read(move |conn| has_provider(conn, event_id)).await
+}
+
+fn has_provider(conn: &rusqlite::Connection, event_id: i64) -> Result<bool> {
+    Ok(db::event_target(conn, event_id)?.is_some_and(|t| t.source.is_some()))
 }
 
 /// The cached event a change or delete starts from, refused for a read-only calendar. Its
 /// version and times are those the details showed, when they were of this same instance (same
 /// account, provider, calendar and key); details of anything else are forgotten.
-fn writable(state: &AppState, runtime: &Runtime, event_id: i64) -> Result<EventTarget> {
-    let now = db::event_target(&state.conn(), event_id)?.ok_or_else(|| Error("This event is no longer in the calendar.".into()))?;
+async fn writable(state: &AppState, runtime: &Runtime, event_id: i64) -> Result<EventTarget> {
+    let now = state.read(move |conn| db::event_target(conn, event_id)).await?;
+    writable_from(runtime, event_id, now)
+}
+
+/// `writable`, from the cached event `now`.
+fn writable_from(runtime: &Runtime, event_id: i64, now: Option<EventTarget>) -> Result<EventTarget> {
+    let now = now.ok_or_else(|| Error("This event is no longer in the calendar.".into()))?;
     if now.read_only {
         return Err(Error("This calendar is read-only.".into()));
     }
@@ -76,7 +91,7 @@ pub(crate) fn forget(runtime: &Runtime, account_id: i64) {
 /// The account's Calendar connection and how to reach its provider. Refused before any request
 /// when Calendar is off for the account.
 async fn reach(state: &AppState, runtime: &Runtime, access: Access, account_id: i64) -> Result<(Owner, Reach)> {
-    let owner = Owner::now(&state.conn(), account_id)?.ok_or_else(|| Error(NOT_CONNECTED.into()))?;
+    let owner = state.read(move |conn| Owner::now(conn, account_id)).await?.ok_or_else(|| Error(NOT_CONNECTED.into()))?;
     // Renewing the token may find no connection too.
     let reach = access(state, runtime, &owner.account).await.map_err(|e| if is_offline(&e) { Error(OFFLINE.into()) } else { e })?;
     Ok((owner, reach))
@@ -97,14 +112,8 @@ fn cached(event: &EventTarget) -> Cached<'_> {
 /// Creates the draft's event at its calendar's provider. Answers the account, whose calendars
 /// changed.
 pub(crate) async fn create(state: &AppState, runtime: &Runtime, access: Access, draft: &EventDraft, now: i64) -> Result<i64> {
-    let calendar = db::calendars(&state.conn())?.into_iter().find(|c| c.id == draft.calendar_id);
-    let calendar = calendar.ok_or_else(|| Error("This calendar is no longer here.".into()))?;
-    if calendar.read_only {
-        return Err(Error("This calendar is read-only.".into()));
-    }
-    let remote_ids = db::account_calendars(&state.conn(), calendar.account_id)?;
-    let remote_id = remote_ids.into_iter().find(|(id, ..)| *id == calendar.id).map(|(_, remote, _)| remote);
-    let remote_id = remote_id.ok_or_else(|| Error("This calendar is no longer here.".into()))?;
+    let calendar_id = draft.calendar_id;
+    let (calendar, remote_id) = state.read(move |conn| target_calendar(conn, calendar_id)).await?;
     let (owner, reach) = reach(state, runtime, access, calendar.account_id).await?;
     let client = remote::http()?;
     let (base, token) = (reach.base.as_str(), reach.token.as_str());
@@ -116,9 +125,22 @@ pub(crate) async fn create(state: &AppState, runtime: &Runtime, access: Access, 
     finish(state, runtime, (&owner, &reach), (calendar.id, &remote_id), sent, now).await
 }
 
+/// The calendar a new event goes to, and its id at the provider; refused when read-only.
+fn target_calendar(conn: &rusqlite::Connection, calendar_id: i64) -> Result<(crate::model::CalendarInfo, String)> {
+    let calendar = db::calendars(conn)?.into_iter().find(|c| c.id == calendar_id);
+    let calendar = calendar.ok_or_else(|| Error("This calendar is no longer here.".into()))?;
+    if calendar.read_only {
+        return Err(Error("This calendar is read-only.".into()));
+    }
+    let remote_ids = db::account_calendars(conn, calendar.account_id)?;
+    let remote_id = remote_ids.into_iter().find(|(id, ..)| *id == calendar.id).map(|(_, remote, _)| remote);
+    let remote_id = remote_id.ok_or_else(|| Error("This calendar is no longer here.".into()))?;
+    Ok((calendar, remote_id))
+}
+
 /// Changes the event, this instance or its whole series, to the draft. It stays in its calendar.
 pub(crate) async fn update(state: &AppState, runtime: &Runtime, access: Access, (event_id, draft, scope): (i64, &EventDraft, WriteScope), now: i64) -> Result<i64> {
-    let event = writable(state, runtime, event_id)?;
+    let event = writable(state, runtime, event_id).await?;
     if draft.calendar_id != event.calendar_id {
         return Err(Error("An event cannot move to another calendar here. Nothing was changed.".into()));
     }
@@ -135,7 +157,7 @@ pub(crate) async fn update(state: &AppState, runtime: &Runtime, access: Access, 
 
 /// Deletes the event, this instance or its whole series.
 pub(crate) async fn delete(state: &AppState, runtime: &Runtime, access: Access, (event_id, scope): (i64, WriteScope), now: i64) -> Result<i64> {
-    let event = writable(state, runtime, event_id)?;
+    let event = writable(state, runtime, event_id).await?;
     let (owner, reach) = reach(state, runtime, access, event.account_id).await?;
     let client = remote::http()?;
     let (base, token, target) = (reach.base.as_str(), reach.token.as_str(), &event.target);
@@ -153,7 +175,7 @@ pub(crate) async fn respond(state: &AppState, runtime: &Runtime, access: Access,
     if response == EventResponse::NeedsAction {
         return Err(Error("Answer Yes, Maybe or No.".into()));
     }
-    let event = writable(state, runtime, event_id)?;
+    let event = writable(state, runtime, event_id).await?;
     let (owner, reach) = reach(state, runtime, access, event.account_id).await?;
     let client = remote::http()?;
     let (base, token, target) = (reach.base.as_str(), reach.token.as_str(), &event.target);
@@ -163,12 +185,17 @@ pub(crate) async fn respond(state: &AppState, runtime: &Runtime, access: Access,
         Source::CalDav(dav) => caldav_write::respond(dav, &event.key, response).await,
     };
     if sent.is_ok() {
-        let mut conn = state.conn();
-        let same = db::event_target(&conn, event_id)?.is_some_and(|now| now.key == event.key && now.calendar_id == event.calendar_id);
-        if owner.holds(&conn)? && same {
-            // Shown at once; the refresh that follows writes what the provider holds.
-            let _ = db::respond(&mut conn, event_id, response);
-        }
+        let (held, key, calendar_id) = (owner.clone(), event.key.clone(), event.calendar_id);
+        state
+            .write(move |conn| {
+                let same = db::event_target(conn, event_id)?.is_some_and(|now| now.key == key && now.calendar_id == calendar_id);
+                if held.holds(conn)? && same {
+                    // Shown at once; the refresh that follows writes what the provider holds.
+                    let _ = db::respond(conn, event_id, response);
+                }
+                Ok(())
+            })
+            .await?;
     }
     finish(state, runtime, (&owner, &reach), (event.calendar_id, &target.calendar_remote), sent, now).await
 }
@@ -206,12 +233,16 @@ async fn refresh(state: &AppState, owner: &Owner, reach: &Reach, (id, remote_id)
     let window = Window::around(now);
     let (fetched, _) = reach.source.instances(&client, (&reach.base, &reach.token), calendar, &window, None).await?;
     let Fetched::Rows { rows, .. } = fetched else { return Ok(()) };
-    let mut conn = state.conn();
-    if owner.holds(&conn)? && db::calendar_of(&conn, id, owner.account.account_id, remote_id)? {
-        db::replace_window(&mut conn, id, window.from, window.to, &rows)?;
-        db::set_change_marker(&conn, id, None)?;
-    }
-    Ok(())
+    let (held, remote_id) = (owner.clone(), remote_id.to_string());
+    state
+        .write(move |conn| {
+            if held.holds(conn)? && db::calendar_of(conn, id, held.account.account_id, &remote_id)? {
+                db::replace_window(conn, id, window.from, window.to, &rows)?;
+                db::set_change_marker(conn, id, None)?;
+            }
+            Ok(())
+        })
+        .await
 }
 
 #[cfg(test)]
@@ -227,6 +258,20 @@ mod tests {
     use crate::db::{CalendarRow, EventRow};
     use crate::model::{AccountSettings, Attendee, CalendarAccount, CalendarSource, Guest, Provider, Security, ServerSettings};
 
+    /// `opened`, `connected` and `writable` on the test's own connection.
+    fn opened(state: &AppState, runtime: &Runtime, event_id: i64) {
+        remember(runtime, event_id, db::event_target(&state.conn(), event_id).ok().flatten());
+    }
+
+    fn connected(state: &AppState, event_id: i64) -> Result<bool> {
+        has_provider(&state.conn(), event_id)
+    }
+
+    fn writable(state: &AppState, runtime: &Runtime, event_id: i64) -> Result<EventTarget> {
+        let now = db::event_target(&state.conn(), event_id)?;
+        writable_from(runtime, event_id, now)
+    }
+
     const NOW: i64 = 1_797_263_232; // 2026-12-14 15:47:12 UTC
     const AT_15: i64 = 1_797_325_200; // 2026-12-15 09:00:00 UTC
     const LIST: &str = r##"{"items":[{"id":"cal-1","summary":"Home","accessRole":"owner","backgroundColor":"#4986e7"}]}"##;
@@ -238,20 +283,7 @@ mod tests {
     fn state(settings: AccountSettings) -> AppState {
         let conn = crate::store::open_in_memory().unwrap();
         db::insert_account(&conn, "sam@example.test", "Sam", settings.stored_kind(), &settings).unwrap();
-        AppState {
-            db: Arc::new(std::sync::Mutex::new(conn)),
-            interactive: Default::default(),
-            wakers: Default::default(),
-            retries: Default::default(),
-            outbox_wake: Default::default(),
-            tray: Default::default(),
-            update: Default::default(),
-            tokens: Default::default(),
-            graph_tokens: Default::default(),
-            sign_ins: Default::default(),
-            renewals: Default::default(),
-            credentials: Default::default(),
-        }
+        AppState::new(conn)
     }
 
     fn row(remote_id: &str, key: &str, title: &str, etag: &str) -> EventRow {

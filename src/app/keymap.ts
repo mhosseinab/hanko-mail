@@ -127,6 +127,8 @@ export function useKeymap(scope: Scope, handlers: Partial<Record<Action, () => v
   useEffect(() => {
     trackKeys();
     const onKey = (e: KeyboardEvent) => {
+      // A key pressed in a dialog is not for the list behind it.
+      if (scope === "list" && document.querySelector("dialog[open]")) return;
       for (const b of KEYMAP) {
         if (b.scope !== scope || !latest.current[b.action] || !matches(b, e)) continue;
         const modified = b.keys.includes("Ctrl");

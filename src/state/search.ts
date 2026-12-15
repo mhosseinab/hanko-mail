@@ -23,8 +23,10 @@ export const createSearch: Slice<SearchSlice> = (set, get) => ({
   // The search box waits for a pause in typing before it calls this, so the search starts at once.
   setQuery: (query) => {
     const wasSearching = get().query.trim() !== "";
-    // Other words are another search: the answer to the earlier question goes.
-    set(get().answer?.question === query.trim() ? { query } : { query, answer: null });
+    // Other words are another search: the answer to the earlier question goes, and its request ends.
+    const same = get().answer?.question === query.trim();
+    if (!same) get().stopAnswer();
+    set(same ? { query } : { query, answer: null });
     if (!query.trim()) {
       if (wasSearching) {
         get().clearDetail();

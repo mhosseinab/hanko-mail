@@ -7,22 +7,22 @@ use crate::state::AppState;
 use crate::{db, rules};
 
 #[tauri::command]
-pub fn list_rules(state: State<'_, AppState>) -> Result<Vec<rules::Rule>> {
-    db::list_rules(&state.conn())
+pub async fn list_rules(state: State<'_, AppState>) -> Result<Vec<rules::Rule>> {
+    state.read(db::list_rules).await
 }
 
 #[tauri::command]
-pub fn save_rule(state: State<'_, AppState>, rule: rules::Rule) -> Result<i64> {
+pub async fn save_rule(state: State<'_, AppState>, rule: rules::Rule) -> Result<i64> {
     if rule.name.trim().is_empty() {
         return Err(Error("Give the rule a name.".into()));
     }
     if rule.from_contains.trim().is_empty() && rule.subject_contains.trim().is_empty() {
         return Err(Error("Add a sender or a subject to match.".into()));
     }
-    db::save_rule(&state.conn(), &rule)
+    state.write(move |conn| db::save_rule(conn, &rule)).await
 }
 
 #[tauri::command]
-pub fn delete_rule(state: State<'_, AppState>, id: i64) -> Result<()> {
-    db::delete_rule(&state.conn(), id)
+pub async fn delete_rule(state: State<'_, AppState>, id: i64) -> Result<()> {
+    state.write(move |conn| db::delete_rule(conn, id)).await
 }

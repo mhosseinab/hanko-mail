@@ -1,6 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-
-const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+import { FOCUSABLE } from "./focus";
 
 /** Keeps tab inside the window: past the last control it goes to the first, and back. */
 function trapTab(e: KeyboardEvent<HTMLDialogElement>) {

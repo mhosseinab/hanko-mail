@@ -52,16 +52,18 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
     .await?;
 
     // From here on the message is sent; problems below must not cause a second send.
-    {
-        let conn = state.conn();
-        for recipient in &item.recipients {
-            let _ = db::remember_contact(&conn, "", recipient, 5, now());
+    let (account_id, recipients) = (item.account_id, item.recipients.clone());
+    let remembering = state.write(move |conn| {
+        for recipient in &recipients {
+            let _ = db::remember_contact(conn, "", recipient, 5, now());
         }
-    }
-    let sent = db::folder_by_role(&state.conn(), item.account_id, "sent")?;
+        Ok(())
+    });
+    let _ = remembering.await;
+    let sent = state.read(move |conn| db::folder_by_role(conn, account_id, "sent")).await?;
     // POP3 has no server folders: the copy is kept here.
     if let (Some((folder, _)), true) = (&sent, settings.pop3.is_some()) {
-        let kept = db::store_sent_copy(&mut state.conn(), item.account_id, *folder, &item.raw, now());
+        let kept = db::store_sent_copy(&state.db, item.account_id, *folder, &item.raw, now());
         return Ok(kept.err().map(|e| e.0));
     }
     // Gmail and Outlook file their own copy of sent mail; adding one would duplicate it.
@@ -80,13 +82,13 @@ pub async fn outbox_worker(app: AppHandle) {
     loop {
         tokio::select! { _ = tokio::time::sleep(Duration::from_secs(1)) => {}, _ = state.outbox_wake.notified() => {} }
         remove_old_opened_attachments(&app);
-        commands::system::look_for_update(&app, false);
-        if let Ok(accounts) = db::wake_snoozed(&state.conn(), now()) {
+        commands::system::look_for_update(&app, false).await;
+        if let Ok(accounts) = state.write(|conn| db::wake_snoozed(conn, now())).await {
             for account in accounts {
                 Events::new(&app).mail_changed(account);
             }
         }
-        let due = match db::due_outgoing(&state.conn(), now()) {
+        let due = match state.read(|conn| db::due_outgoing(conn, now())).await {
             Ok(due) => due,
             Err(_) => continue,
         };
@@ -101,7 +103,7 @@ pub async fn outbox_worker(app: AppHandle) {
                             error,
                         });
                     }
-                    let _ = db::remove_outgoing(&state.conn(), item.id);
+                    let _ = state.write(move |conn| db::remove_outgoing(conn, item.id)).await;
                     Events::new(&app).outbox_changed(item.id);
                     if let Some(wake) = state.wakers.lock().unwrap().get(&item.account_id) {
                         wake.notify_one(); // pick up the copy in Sent
@@ -114,7 +116,8 @@ pub async fn outbox_worker(app: AppHandle) {
                         e.0
                     );
                     let retry_at = now() + 60 * (item.attempts + 1).min(30);
-                    let _ = db::fail_outgoing(&state.conn(), item.id, &e.0, retry_at);
+                    let error = e.0.clone();
+                    let _ = state.write(move |conn| db::fail_outgoing(conn, item.id, &error, retry_at)).await;
                     Events::new(&app).send_failed(SendFailed {
                         id: item.id,
                         subject: item.subject.clone(),

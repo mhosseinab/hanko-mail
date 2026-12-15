@@ -4,9 +4,10 @@
 use chrono::TimeZone;
 use rusqlite::Connection;
 use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use super::memory::notes_on;
-use super::prompts::{never_send, SearchPlan, BYTES_PER_MESSAGE, CHARS_PER_MESSAGE, MESSAGES_SENT};
+use super::prompts::{never_send, BYTES_PER_MESSAGE, CHARS_PER_MESSAGE, MESSAGES_SENT};
 use crate::db;
 use crate::error::Result;
 use crate::guard::{self, Mask};
@@ -23,80 +24,47 @@ pub(super) fn clip(text: &str, chars: usize, bytes: usize) -> String {
         .collect()
 }
 
-/// what cannot be read, or looks wrong, is left out.
-pub(super) fn read_plan(answer: &str) -> SearchPlan {
-    let json = match (answer.find('{'), answer.rfind('}')) {
-        (Some(start), Some(end)) if start < end => &answer[start..=end],
-        _ => return SearchPlan::default(),
-    };
-    let plan: SearchPlan = serde_json::from_str(json).unwrap_or_default();
-    let day = |text: &str| {
-        if chrono::NaiveDate::parse_from_str(text.trim(), "%Y-%m-%d").is_ok() {
-            text.trim().to_string()
-        } else {
-            String::new()
+/// The JSON objects in what a model answered, in order, whatever stands around them. Of one that
+/// was cut off or is broken, the whole objects inside it are given.
+pub(super) fn objects(answer: &str) -> Vec<Map<String, Value>> {
+    // A line break inside a text is not allowed in JSON, but small models write it; elsewhere it is only a space.
+    let answer = answer.replace(char::is_control, " ");
+    let mut found = Vec::new();
+    let mut rest = answer.as_str();
+    while let Some(start) = rest.find('{') {
+        rest = &rest[start..];
+        let mut read = serde_json::Deserializer::from_str(rest).into_iter::<Map<String, Value>>();
+        match read.next() {
+            Some(Ok(object)) => {
+                found.push(object);
+                rest = &rest[read.byte_offset()..];
+            }
+            _ => rest = &rest[1..],
         }
-    };
-    let short = |text: &str, most: usize| text.trim().chars().take(most).collect::<String>();
-    SearchPlan {
-        words: plan
-            .words
-            .iter()
-            .map(|word| short(word, 40))
-            .filter(|word| !word.is_empty())
-            .take(8)
-            .collect(),
-        from: short(&plan.from, 60),
-        after: day(&plan.after),
-        before: day(&plan.before),
     }
+    found
 }
 
-/// Unix seconds at the start of a YYYY-MM-DD day, UTC.
-pub(super) fn day_start(day: &str) -> Option<i64> {
-    Some(
-        chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d")
-            .ok()?
-            .and_hms_opt(0, 0, 0)?
-            .and_utc()
-            .timestamp(),
-    )
+/// Unix seconds at the start of a YYYY-MM-DD day where the user is. The first hour there is
+/// counts as the start, for places whose clocks change at midnight.
+pub(crate) fn day_start(day: &str) -> Option<i64> {
+    start_of(chrono::NaiveDate::parse_from_str(day.trim(), "%Y-%m-%d").ok()?)
 }
 
-/// The part of `text` to send for a question: `size` characters around the first of `words`
-/// found in it, so a long message gives its relevant lines and not just its opening.
-pub(super) fn passage(text: &str, words: &[String], size: usize) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    if chars.len() <= size {
-        return text.to_string();
-    }
-    let lower: Vec<char> = text.to_lowercase().chars().collect();
-    let first = words.iter().filter_map(|word| {
-        let word: Vec<char> = word.to_lowercase().chars().collect();
-        if word.is_empty() {
-            None
-        } else {
-            lower
-                .windows(word.len())
-                .position(|window| window == word.as_slice())
-        }
-    });
-    // A quarter of the passage comes before the match, for the sentence it stands in.
-    let start = first
-        .min()
-        .unwrap_or(0)
-        .saturating_sub(size / 4)
-        .min(chars.len() - size);
-    let cut: String = chars[start..start + size].iter().collect();
-    format!(
-        "{}{cut}{}",
-        if start > 0 { "… " } else { "" },
-        if start + size < chars.len() {
-            " …"
-        } else {
-            ""
-        }
-    )
+/// The first second after a YYYY-MM-DD day where the user is.
+pub(crate) fn day_end(day: &str) -> Option<i64> {
+    let day = chrono::NaiveDate::parse_from_str(day.trim(), "%Y-%m-%d").ok()?;
+    start_of(day.succ_opt()?)
+}
+
+fn start_of(day: chrono::NaiveDate) -> Option<i64> {
+    (0..24)
+        .find_map(|hour| {
+            chrono::Local
+                .from_local_datetime(&day.and_hms_opt(hour, 0, 0)?)
+                .earliest()
+        })
+        .map(|start| start.timestamp())
 }
 
 pub(super) fn date(seconds: i64) -> String {
@@ -211,30 +179,6 @@ pub(super) fn conversation(
     Ok(Ok((subject, mask.hide(&text))))
 }
 
-/// The words of a question worth searching for: without the small words every mail holds.
-pub(super) fn keywords(question: &str) -> Vec<String> {
-    const SMALL: &[&str] = &[
-        "the", "and", "for", "from", "with", "that", "this", "what", "when", "where", "which",
-        "who", "whom", "why", "how", "does", "did", "was", "were", "will", "would", "can", "could",
-        "should", "has", "have", "had", "are", "you", "your", "our", "his", "her", "their",
-        "about", "any", "there", "much", "many", "der", "die", "das", "und", "oder", "wann", "wie",
-        "was", "wer", "ist", "sind", "hat", "haben", "mein", "meine", "von", "mit", "für", "les",
-        "des", "une", "est", "sont", "quand", "comment", "qui", "que", "quel", "quelle", "mon",
-        "mes", "pour", "avec",
-    ];
-    let mut words: Vec<String> = Vec::new();
-    for word in question
-        .split(|c: char| !c.is_alphanumeric())
-        .map(str::to_lowercase)
-    {
-        if word.chars().count() >= 3 && !SMALL.contains(&word.as_str()) && !words.contains(&word) {
-            words.push(word);
-        }
-    }
-    words.truncate(8);
-    words
-}
-
 /// A written mail as the model answers it: JSON with the text, a subject for a new mail, and
 /// what to remember as (whom it is about, the note). A model that answers with plain text
 /// instead, as small ones do, is read the old way and remembers nothing.
@@ -310,5 +254,45 @@ pub(super) fn split_subject(answer: &str) -> (Option<String>, String) {
             (Some(first[8..].trim().to_string()), rest.trim().to_string())
         }
         _ => (None, answer.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn local(day: u32, hour: u32) -> i64 {
+        chrono::Local
+            .with_ymd_and_hms(2026, 11, day, hour, 0, 0)
+            .unwrap()
+            .timestamp()
+    }
+
+    #[test]
+    fn a_day_is_a_day_where_the_user_is() {
+        assert_eq!(day_start("2026-11-03"), Some(local(3, 0)));
+        assert_eq!(day_end(" 2026-11-03 "), Some(local(4, 0)), "the first second after it");
+        assert_eq!(day_start("soon"), None);
+        assert_eq!(day_end(""), None);
+        // Every day of a year starts where the one before it ends, also when the clocks change.
+        let mut day = chrono::NaiveDate::from_ymd_opt(2026, 1, 1).unwrap();
+        for _ in 0..365 {
+            let next = day.succ_opt().unwrap();
+            assert_eq!(day_end(&day.to_string()), day_start(&next.to_string()));
+            day = next;
+        }
+    }
+
+    #[test]
+    fn json_is_found_in_whatever_stands_around_it() {
+        let keys = |answer: &str| -> Vec<String> {
+            objects(answer).iter().flat_map(|o| o.keys().cloned()).collect()
+        };
+        assert_eq!(keys("Use {braces} here: {\"a\": {\"b\": 1}} and {\"c\": 2} done"), ["a", "c"]);
+        // Cut off in the middle: what is whole inside is still there.
+        assert_eq!(keys(r#"{"rows": [{"a": 1}, {"b": 2}, {"c": "#), ["a", "b"]);
+        // A line break inside a text, which JSON does not allow and small models write.
+        assert_eq!(objects("{\"text\": \"one\ntwo\"}")[0]["text"], "one two");
+        assert!(objects("no json, {").is_empty());
     }
 }

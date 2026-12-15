@@ -1,6 +1,6 @@
 // The list as drawn: a Pinned group, then a group per day ("Today", "Yesterday", …).
 import { groupLabel, listTime } from "../../lib/dates";
-import type { MessageSummary } from "../../types";
+import type { MatchedFile, MessageSummary } from "../../types";
 
 /** A label repeats when the list is not in date order, so a group is known by its first message. */
 type ListEntry = { kind: "group"; label: string; firstId: number } | { kind: "row"; message: MessageSummary };
@@ -20,6 +20,9 @@ export function entries(items: MessageSummary[], pinned: MessageSummary[], now: 
   }
   return out;
 }
+
+/** "in contract.pdf, page 3": the attached file a message was found or read in. */
+export const inFile = (f: MatchedFile | null | undefined) => (f ? `in ${f.name}${f.page === null ? "" : `, page ${f.page}`}` : undefined);
 
 export const timeOf = (m: MessageSummary, now: Date) => listTime(new Date(m.date * 1000), now);
 export const initialsOf = (name: string) =>

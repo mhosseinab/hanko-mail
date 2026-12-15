@@ -4,6 +4,7 @@ import { sampleBackend } from "./sample";
 import { inTauri, tauriBackend } from "./tauri";
 
 export type * from "./api";
+export type * from "./calendarApi";
 export { UNIFIED } from "./api";
 export const backend: Backend = inTauri ? tauriBackend : sampleBackend;
 

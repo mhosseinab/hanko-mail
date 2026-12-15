@@ -10,7 +10,7 @@ use crate::events::Events;
 use crate::model::{MessageDetail, MessageSummary, SearchFilters};
 use crate::sessions::{return_session, take_session};
 use crate::state::AppState;
-use crate::{db, now, search, sync, unsubscribe};
+use crate::{db, now, search, server_search, sync, unsubscribe};
 
 /// Ask the user where to save a file. The dialog is shown by the engine, so the
 /// interface can never name a path on its own.
@@ -34,9 +34,10 @@ async fn ask_save_path(app: &AppHandle, suggested: &str) -> Result<Option<std::p
 /// Open a file the user attached to a message they are writing, to check it before sending.
 /// Only files chosen in the file dialog can be opened this way.
 #[tauri::command]
-pub fn open_picked_file(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<()> {
+pub async fn open_picked_file(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
-    if !db::was_picked(&state.conn(), &path)? {
+    let chosen = path.clone();
+    if !state.read(move |conn| db::was_picked(conn, &chosen)).await? {
         return Err(Error("Only files you attached can be opened.".into()));
     }
     if !std::path::Path::new(&path).is_file() {
@@ -63,11 +64,13 @@ pub async fn pick_attachments(app: AppHandle, state: State<'_, AppState>) -> Res
         .filter_map(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().into_owned())
         .collect();
-    let conn = state.conn();
-    for path in &paths {
-        db::remember_picked(&conn, path)?;
-    }
-    Ok(paths)
+    let remembering = state.write(move |conn| {
+        for path in &paths {
+            db::remember_picked(conn, path)?;
+        }
+        Ok(paths)
+    });
+    remembering.await
 }
 
 /// Save one attachment (by its position in the message) where the user chooses. False when cancelled.
@@ -134,15 +137,39 @@ pub async fn open_attachment(
     Ok(())
 }
 
+/// Draw a page of an attached PDF for the viewer in the window.
+#[tauri::command]
+pub async fn attachment_page(
+    state: State<'_, AppState>,
+    id: i64,
+    index: usize,
+    page: u32,
+    width: u32,
+) -> Result<attachments::AttachmentPage> {
+    attachments::page(&state, id, index, page, width).await
+}
+
+/// Read an attached web page, Word file or sheet for the viewer in the window.
+#[tauri::command]
+pub async fn attachment_text(state: State<'_, AppState>, id: i64, index: usize) -> Result<attachments::AttachmentText> {
+    attachments::text(&state, id, index).await
+}
+
+/// Forget the attachment that was shown in the viewer.
+#[tauri::command]
+pub fn close_attachment(state: State<'_, AppState>, id: i64, index: usize) {
+    attachments::close(&state, id, index);
+}
+
 /// Ask a mailing's sender to stop writing. Returns what was done:
 /// "posted" (request sent directly), "mailed" (unsubscribe mail queued) or "opened" (web page opened).
 #[tauri::command]
 pub async fn unsubscribe(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<String> {
     use tauri_plugin_opener::OpenerExt;
-    let (account_id, confirmed, options) = db::unsubscribe_info(&state.conn(), id)?;
+    let (account_id, confirmed, options) = state.read(move |conn| db::unsubscribe_info(conn, id)).await?;
     match (options.kind(confirmed), options.https, options.mailto) {
         (Some("one-click"), Some(url), _) => unsubscribe::by_link(url).await,
-        (Some("mail"), _, Some(mailto)) => unsubscribe::by_mail(&state, account_id, mailto),
+        (Some("mail"), _, Some(mailto)) => unsubscribe::by_mail(&state, account_id, mailto).await,
         (Some("link"), Some(url), _) => {
             app.opener()
                 .open_url(url, None::<&str>)
@@ -156,7 +183,7 @@ pub async fn unsubscribe(app: AppHandle, state: State<'_, AppState>, id: i64) ->
 }
 
 #[tauri::command]
-pub fn list_messages(
+pub async fn list_messages(
     state: State<'_, AppState>,
     folder_id: i64,
     focused: Option<bool>,
@@ -166,8 +193,7 @@ pub fn list_messages(
     sort: Option<db::Sort>,
     by: Option<db::SortBy>,
 ) -> Result<Vec<MessageSummary>> {
-    db::list_ordered(
-        &state.conn(),
+    state.read(move |conn| db::list_ordered(conn,
         folder_id,
         focused,
         only.as_deref(),
@@ -176,61 +202,54 @@ pub fn list_messages(
         limit.min(500),
         offset,
         now(),
-    )
+    )).await
 }
 
 /// Every message id of a folder under a filter, for "Select all" beyond the loaded page.
 #[tauri::command]
-pub fn list_message_ids(
+pub async fn list_message_ids(
     state: State<'_, AppState>,
     folder_id: i64,
     focused: Option<bool>,
     only: Option<String>,
 ) -> Result<Vec<i64>> {
-    db::list_ids(&state.conn(), folder_id, focused, only.as_deref(), now())
+    state.read(move |conn| db::list_ids(conn, folder_id, focused, only.as_deref(), now())).await
 }
 
 #[tauri::command]
-pub fn list_pinned(
+pub async fn list_pinned(
     state: State<'_, AppState>,
     folder_id: i64,
     focused: Option<bool>,
 ) -> Result<Vec<MessageSummary>> {
-    db::list_pinned(&state.conn(), folder_id, focused)
+    state.read(move |conn| db::list_pinned(conn, folder_id, focused)).await
 }
 
 #[tauri::command]
-pub fn search_messages(
+pub async fn search_messages(
     state: State<'_, AppState>,
     query: String,
     filters: SearchFilters,
 ) -> Result<Vec<MessageSummary>> {
-    db::search(&state.conn(), &query, &filters, chrono::Utc::now(), 300)
+    state.read(move |conn| db::search(conn, &query, &filters, chrono::Utc::now(), 300)).await
 }
 
 /// A message with its body. Fetches the body from the server the first time.
 #[tauri::command]
-pub async fn get_message(state: State<'_, AppState>, id: i64) -> Result<MessageDetail> {
+pub async fn get_message(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<MessageDetail> {
     // Only a message whose text is not downloaded yet needs the server; everything else opens from disk.
-    let location = {
-        let conn = state.conn();
-        if db::has_body(&conn, id)? {
-            None
-        } else {
-            db::location(&conn, id)?
-        }
-    };
-    if let Some(location) = location {
+    let missing = state.read(move |conn| if db::has_body(conn, id)? { Ok(None) } else { db::location(conn, id) });
+    if let Some(location) = missing.await? {
         let mut session = take_session(&state, location.account_id).await?;
-        sync::ensure_body(&state.db, &mut session, id).await?;
+        sync::ensure_body_and_tell(&state.db, &mut session, id, &Events::new(&app)).await?;
         return_session(&state, location.account_id, session).await;
     }
-    db::message_detail(&state.conn(), id)
+    state.read(move |conn| db::message_detail(conn, id)).await
 }
 
 #[tauri::command]
-pub fn thread_messages(state: State<'_, AppState>, id: i64) -> Result<Vec<MessageSummary>> {
-    db::thread_messages(&state.conn(), id)
+pub async fn thread_messages(state: State<'_, AppState>, id: i64) -> Result<Vec<MessageSummary>> {
+    state.read(move |conn| db::thread_messages(conn, id)).await
 }
 
 /// Ask the mail servers to search message text that is not downloaded yet,
@@ -243,45 +262,11 @@ pub async fn search_server(
     account_id: Option<i64>,
 ) -> Result<u32> {
     let words = search::parse(&query).words;
-    if words.is_empty() {
-        return Ok(0);
+    let found = server_search::search(&state, &words, account_id, &Events::new(&app)).await?;
+    match found.failed.into_iter().next() {
+        Some(why) => Err(Error(why)),
+        None => Ok(found.fetched),
     }
-    if !words.iter().all(|w| w.is_ascii()) {
-        return Err(Error(
-            "Server search only supports plain English letters and digits for now.".into(),
-        ));
-    }
-    let criteria = words
-        .iter()
-        .map(|w| format!("TEXT \"{}\"", w.replace(['\\', '"'], "")))
-        .collect::<Vec<_>>()
-        .join(" ");
-    let accounts: Vec<i64> = db::list_accounts(&state.conn())?
-        .into_iter()
-        .filter(|a| account_id.is_none_or(|id| id == a.id))
-        // A POP3 server cannot search; all of its mail is downloaded already.
-        .filter(|a| a.kind != "pop3")
-        .map(|a| a.id)
-        .collect();
-    let mut fetched = 0;
-    for account in accounts {
-        let mut session = take_session(&state, account).await?;
-        let folders = db::account_folders(&state.conn(), account)?;
-        for (folder_id, path) in folders {
-            if session.select(&path).await.is_err() {
-                continue;
-            }
-            let hits: Vec<u32> = session.uid_search(&criteria).await?.into_iter().collect();
-            let missing = db::without_body(&state.conn(), folder_id, &hits)?;
-            for chunk in missing.chunks(20).take(10) {
-                sync::fetch_bodies(&state.db, &mut session, &path, chunk).await?;
-                fetched += chunk.len() as u32;
-            }
-        }
-        return_session(&state, account, session).await;
-        Events::new(&app).mail_changed(account);
-    }
-    Ok(fetched)
 }
 
 /// The complete message as it arrived, headers included, for technical inspection.

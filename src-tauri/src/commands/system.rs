@@ -6,6 +6,8 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::error::{Error, Result};
 use crate::events::Events;
+use crate::extract::backfill;
+use crate::model::FilesProgress;
 use crate::state::AppState;
 use crate::{app, now, settings, store, updates};
 
@@ -26,23 +28,27 @@ pub struct AppInfo {
 }
 
 #[tauri::command]
-pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInfo> {
-    let (system_font, system_font_light) = app::desktop_font();
-    let conn = state.conn();
-    Ok(AppInfo {
-        version: app.package_info().version.to_string(),
-        schema_version: store::schema_version(&conn)?,
-        data_dir: app
-            .path()
-            .app_data_dir()
-            .map(|d| d.display().to_string())
-            .unwrap_or_default(),
-        cipher: conn
-            .query_row("PRAGMA cipher_version", [], |r| r.get(0))
-            .unwrap_or_default(),
-        system_font,
-        system_font_light,
-    })
+pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInfo> {
+    let reading = state.read(move |conn| {
+        let (system_font, system_font_light) = app::desktop_font();
+        let data_dir = app.path().app_data_dir().map(|d| d.display().to_string());
+        Ok(AppInfo {
+            version: app.package_info().version.to_string(),
+            schema_version: store::schema_version(conn)?,
+            data_dir: data_dir.unwrap_or_default(),
+            cipher: conn.query_row("PRAGMA cipher_version", [], |r| r.get(0)).unwrap_or_default(),
+            system_font,
+            system_font_light,
+        })
+    });
+    reading.await
+}
+
+/// How far downloading older mail for its attached files has come.
+#[tauri::command]
+pub async fn files_progress(state: State<'_, AppState>) -> Result<FilesProgress> {
+    let files = state.files.clone();
+    state.read_in_turns(move |db| backfill::progress(db, &files)).await
 }
 
 /// Wake every account's background task so it syncs now.
@@ -85,7 +91,7 @@ fn web_link(url: &str) -> Result<reqwest::Url> {
 
 /// Look for a newer version: shortly after starting, then every six hours. Off when the
 /// user switched the check off, and in development builds. `now` skips the timetable.
-pub fn look_for_update(app: &AppHandle, forced: bool) {
+pub async fn look_for_update(app: &AppHandle, forced: bool) {
     static NEXT_TRY: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
     use std::sync::atomic::Ordering::Relaxed;
     if !forced {
@@ -95,7 +101,7 @@ pub fn look_for_update(app: &AppHandle, forced: bool) {
         if now() < NEXT_TRY.load(Relaxed) {
             return;
         }
-        let wanted = settings::update_check_on(&app.state::<AppState>().conn()).unwrap_or(true);
+        let wanted = app.state::<AppState>().read(settings::update_check_on).await.unwrap_or(true);
         if !wanted || cfg!(debug_assertions) {
             NEXT_TRY.store(now() + 3600, Relaxed);
             return;

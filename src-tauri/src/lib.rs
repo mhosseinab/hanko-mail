@@ -12,6 +12,7 @@ pub mod db;
 pub mod drafts;
 pub mod error;
 pub mod events;
+pub mod extract;
 mod graph;
 pub mod guard;
 pub mod ical;
@@ -27,6 +28,7 @@ mod pop3_sync;
 pub mod rules;
 pub mod sample_data;
 pub mod search;
+mod server_search;
 pub mod sessions;
 pub mod settings;
 mod signin;
@@ -242,6 +244,7 @@ pub fn run() {
     app::builder()
         .invoke_handler(tauri::generate_handler![
             commands::system::app_info,
+            commands::system::files_progress,
             commands::accounts::list_accounts,
             commands::folders::list_folders,
             commands::messages::list_messages,
@@ -323,13 +326,18 @@ pub fn run() {
             commands::messages::pick_attachments,
             commands::messages::open_picked_file,
             commands::messages::open_attachment,
+            commands::messages::attachment_page,
+            commands::messages::attachment_text,
+            commands::messages::close_attachment,
             commands::messages::save_message,
             ai::ai_status,
             ai::ai_set_key,
             ai::ai_test,
-            ai::ai_plan,
             ai::ai_preview,
             ai::ai_run,
+            ai::ai_ask,
+            ai::ai_allow,
+            ai::ai_stop,
             ai::ai_summary,
             ai::ai_requests,
             ai::ai_request,

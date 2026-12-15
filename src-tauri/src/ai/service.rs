@@ -1,15 +1,12 @@
-//! The HTTP side of the AI features: the user's model server, one request to a model and the
-//! system keyring.
+//! The user's model server as the settings name it, its address, and the key in the system keyring.
 
 use rusqlite::Connection;
 
-use super::prompts::{plan_instruction, SearchPlan};
-use super::text::read_plan;
+use super::agent::chat;
+use crate::db;
 use crate::error::{Error, Result};
-use crate::guard::Mask;
-use crate::model::AiRequest;
 use crate::state::AppState;
-use crate::{db, settings};
+use crate::settings;
 
 /// The keyring entry that holds the key of the user's model server.
 pub(super) const KEY_ENTRY: &str = "ai-api-key";
@@ -97,59 +94,11 @@ pub(super) fn endpoint(server: &str) -> Result<reqwest::Url> {
     .map_err(|_| wrong())
 }
 
-/// One request to the model server, and its answer.
-pub async fn chat(config: &Config, key: Option<&str>, system: &str, user: &str) -> Result<String> {
-    let url = endpoint(&config.server)?;
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120))
-        .user_agent("HankoMail")
-        .redirect(reqwest::redirect::Policy::none())
-        .build()?;
-    let mut body = serde_json::json!({
-        "model": config.model,
-        "messages": [{ "role": "system", "content": system }, { "role": "user", "content": user }],
-    });
-    if config.no_thinking {
-        body["reasoning"] = serde_json::json!({ "enabled": false });
-    }
-    let mut request = client.post(url).json(&body);
-    if let Some(key) = key.filter(|key| !key.is_empty()) {
-        request = request.bearer_auth(key);
-    }
-    let response = request
-        .send()
-        .await
-        .map_err(|e| Error(format!("Could not reach the model server: {e}")))?;
-    let status = response.status();
-    let body = response.text().await?;
-    let json: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
-    if !status.is_success() {
-        // The server's own words say more than a status number, such as which model it does not know.
-        let said: String = json["error"]["message"]
-            .as_str()
-            .unwrap_or_default()
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(200)
-            .collect();
-        let what = match status.as_u16() {
-            401 | 403 => "The model server refused the key.".to_string(),
-            404 => "The model server does not know this address or this model.".to_string(),
-            _ => format!("The model server answered {status}."),
-        };
-        return Err(Error(if said.is_empty() {
-            what
-        } else {
-            format!("{what} It said: {said}")
-        }));
-    }
-    match json["choices"][0]["message"]["content"]
-        .as_str()
-        .map(str::trim)
-    {
-        Some(text) if !text.is_empty() => Ok(text.to_string()),
-        _ => Err(Error("The model server's answer could not be read.".into())),
-    }
+/// A request that got no answer.
+pub(super) struct Failed {
+    pub(super) error: Error,
+    /// False when it is certain that nothing left this computer.
+    pub(super) left: bool,
 }
 
 /// A secret of the AI features from the system keyring, or None when it was never saved.
@@ -189,18 +138,9 @@ pub(super) async fn keep_secret(entry: &'static str, value: String) -> Result<()
     })
 }
 
-/// Runs a request to the model and says how long the answer took to arrive, in milliseconds.
-pub(super) async fn timed<T>(
-    work: impl std::future::Future<Output = Result<T>>,
-) -> Result<(T, i64)> {
-    let started = std::time::Instant::now();
-    let answer = work.await?;
-    Ok((answer, started.elapsed().as_millis() as i64))
-}
-
 /// Send one short question that holds no mail, to check the server, the key and the model.
 pub(super) async fn ping(state: &AppState) -> Result<String> {
-    let config = Config::load(&state.conn())?;
+    let config = Config::load(&db::lock(&state.reader))?;
     if let Some(missing) = config.missing() {
         return Err(Error(missing.into()));
     }
@@ -216,45 +156,4 @@ pub(super) async fn ping(state: &AppState) -> Result<String> {
         config.host(),
         config.model
     ))
-}
-
-/// Work out what to search for from a question alone: one request that holds the question
-/// and no mail. A model that answers something else gives an empty plan, and the question's
-/// own words are searched.
-pub(super) async fn plan(state: &AppState, question: String) -> Result<SearchPlan> {
-    let (config, mut mask) = {
-        let conn = state.conn();
-        let mut mask = Mask::default();
-        mask.add_names(db::known_names(&conn)?);
-        (Config::load(&conn)?, mask)
-    };
-    if !config.complete() {
-        return Err(Error(
-            "Switch the AI features on and choose a model in Settings, AI first.".into(),
-        ));
-    }
-    let system = plan_instruction();
-    let user = mask.hide(&format!(
-        "Today is {}.\nThe question: {}",
-        chrono::Local::now().format("%Y-%m-%d"),
-        question.trim()
-    ));
-    let (answer, took_ms) = timed(chat(
-        &config,
-        config.key().await?.as_deref(),
-        &system,
-        &user,
-    ))
-    .await?;
-    let listed = AiRequest {
-        kind: "search".into(),
-        subject: question.trim().chars().take(120).collect(),
-        host: config.host(),
-        result: "sent".into(),
-        took_ms: Some(took_ms),
-        model: config.listed_model(),
-        ..Default::default()
-    };
-    db::log_ai_request(&state.conn(), crate::now(), &listed, &user)?;
-    Ok(read_plan(&mask.show(&answer)))
 }

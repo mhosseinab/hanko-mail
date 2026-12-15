@@ -2,7 +2,8 @@
 //! invitations, and create, change and delete events.
 //! What is read and written lives in `db/calendar.rs`.
 
-use tauri::{AppHandle, State};
+use rusqlite::Connection;
+use tauri::{AppHandle, Manager, State};
 
 use crate::calendar::write::{self, NOT_CONNECTED};
 use crate::calendar::{connect, sync, task, Runtime};
@@ -14,20 +15,20 @@ use crate::parse;
 use crate::state::AppState;
 
 #[tauri::command]
-pub fn list_calendars(state: State<'_, AppState>) -> Result<Vec<CalendarInfo>> {
-    db::calendars(&state.conn())
+pub async fn list_calendars(state: State<'_, AppState>) -> Result<Vec<CalendarInfo>> {
+    state.read(db::calendars).await
 }
 
 /// The instances of shown calendars that overlap [from_utc, to_utc). All-day ones come widened
 /// by a day on each side; the interface keeps the days it shows. They come without their
 /// descriptions, which only `get_event` gives, sanitised.
 #[tauri::command]
-pub fn list_events(state: State<'_, AppState>, from_utc: i64, to_utc: i64) -> Result<Vec<CalendarEvent>> {
-    events_in(&state, from_utc, to_utc)
+pub async fn list_events(state: State<'_, AppState>, from_utc: i64, to_utc: i64) -> Result<Vec<CalendarEvent>> {
+    state.read(move |conn| listed_events(conn, from_utc, to_utc)).await
 }
 
-fn events_in(state: &AppState, from_utc: i64, to_utc: i64) -> Result<Vec<CalendarEvent>> {
-    let mut events = db::events_between(&state.conn(), from_utc, to_utc)?;
+fn listed_events(conn: &Connection, from_utc: i64, to_utc: i64) -> Result<Vec<CalendarEvent>> {
+    let mut events = db::events_between(conn, from_utc, to_utc)?;
     for event in &mut events {
         event.description.clear();
     }
@@ -38,14 +39,14 @@ fn events_in(state: &AppState, from_utc: i64, to_utc: i64) -> Result<Vec<Calenda
 /// the interface still blocks its remote images and checks its links. The edit form opens from
 /// these details, so a later change starts from the event as they show it.
 #[tauri::command]
-pub fn get_event(state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64) -> Result<CalendarEvent> {
-    let event = event_in(&state, event_id)?;
-    write::opened(&state, &runtime, event_id);
+pub async fn get_event(state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64) -> Result<CalendarEvent> {
+    let event = details(state.read(move |conn| db::event(conn, event_id)).await?)?;
+    write::opened(&state, &runtime, event_id).await;
     Ok(event)
 }
 
-fn event_in(state: &AppState, event_id: i64) -> Result<CalendarEvent> {
-    let found = db::event(&state.conn(), event_id)?;
+/// The cached event `found`, its description sanitised.
+fn details(found: Option<CalendarEvent>) -> Result<CalendarEvent> {
     let mut event = found.ok_or_else(|| Error("This event is no longer in the calendar.".into()))?;
     if event.description_is_html {
         event.description = parse::sanitize_html(&event.description);
@@ -60,8 +61,8 @@ fn event_in(state: &AppState, event_id: i64) -> Result<CalendarEvent> {
 /// only, on the event and on the account's own row among its guests.
 #[tauri::command]
 pub async fn respond_to_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64, response: EventResponse) -> Result<()> {
-    if !write::connected(&state, event_id)? {
-        return respond(&state, event_id, response);
+    if !write::connected(&state, event_id).await? {
+        return state.write(move |conn| db::respond(conn, event_id, response)).await;
     }
     let account = write::respond(&state, &runtime, sync::live, (event_id, response), crate::now()).await?;
     written(&app, &runtime, account);
@@ -75,10 +76,6 @@ fn written(app: &AppHandle, runtime: &Runtime, account_id: i64) {
     runtime.reminders_wake.notify_one();
 }
 
-fn respond(state: &AppState, event_id: i64, response: EventResponse) -> Result<()> {
-    db::respond(&mut state.conn(), event_id, response)
-}
-
 /// Create an event from the dialog's draft. The draft is checked first: the times (the end after
 /// the start; an all-day end exclusive), the guests' addresses, the video link, and a calendar that
 /// is writable and, with guests, can invite. A write on an account whose Calendar is not connected
@@ -87,7 +84,8 @@ fn respond(state: &AppState, event_id: i64, response: EventResponse) -> Result<(
 /// "You're offline. Nothing was changed." and nothing is queued.
 #[tauri::command]
 pub async fn create_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, draft: EventDraft) -> Result<()> {
-    create(&state, &draft)?;
+    let checked = draft.clone();
+    state.read(move |conn| check_create(conn, &checked)).await?;
     let account = write::create(&state, &runtime, sync::live, &draft, crate::now()).await?;
     written(&app, &runtime, account);
     Ok(())
@@ -98,7 +96,8 @@ pub async fn create_event(app: AppHandle, state: State<'_, AppState>, runtime: S
 /// details showed it, so one changed meanwhile is refused, not moved back.
 #[tauri::command]
 pub async fn update_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64, draft: EventDraft, scope: WriteScope) -> Result<()> {
-    update(&state, event_id, &draft, scope)?;
+    let checked = draft.clone();
+    state.read(move |conn| check_update(conn, event_id, &checked, scope)).await?;
     let account = write::update(&state, &runtime, sync::live, (event_id, &draft, scope), crate::now()).await?;
     written(&app, &runtime, account);
     Ok(())
@@ -108,33 +107,30 @@ pub async fn update_event(app: AppHandle, state: State<'_, AppState>, runtime: S
 /// `create_event`.
 #[tauri::command]
 pub async fn delete_event(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, event_id: i64, scope: WriteScope) -> Result<()> {
-    delete(&state, event_id, scope)?;
+    state.read(move |conn| check_delete(conn, event_id, scope)).await?;
     let account = write::delete(&state, &runtime, sync::live, (event_id, scope), crate::now()).await?;
     written(&app, &runtime, account);
     Ok(())
 }
 
 /// The checks before a create: the draft, and Calendar on for its account.
-fn create(state: &AppState, draft: &EventDraft) -> Result<()> {
-    let conn = state.conn();
-    let calendar = check_draft(&conn, draft)?;
-    connected(&conn, calendar.account_id)
+fn check_create(conn: &Connection, draft: &EventDraft) -> Result<()> {
+    let calendar = check_draft(conn, draft)?;
+    connected(conn, calendar.account_id)
 }
 
-fn update(state: &AppState, event_id: i64, draft: &EventDraft, scope: WriteScope) -> Result<()> {
-    let conn = state.conn();
-    let current = writable_event(&conn, event_id, scope)?;
-    let target = check_draft(&conn, draft)?;
+fn check_update(conn: &Connection, event_id: i64, draft: &EventDraft, scope: WriteScope) -> Result<()> {
+    let current = writable_event(conn, event_id, scope)?;
+    let target = check_draft(conn, draft)?;
     if target.account_id != current.account_id {
         return Err(Error("An event cannot move to another account's calendar.".into()));
     }
-    connected(&conn, current.account_id)
+    connected(conn, current.account_id)
 }
 
-fn delete(state: &AppState, event_id: i64, scope: WriteScope) -> Result<()> {
-    let conn = state.conn();
-    let calendar = writable_event(&conn, event_id, scope)?;
-    connected(&conn, calendar.account_id)
+fn check_delete(conn: &Connection, event_id: i64, scope: WriteScope) -> Result<()> {
+    let calendar = writable_event(conn, event_id, scope)?;
+    connected(conn, calendar.account_id)
 }
 
 /// A write goes ahead only for an account with Calendar on.
@@ -202,8 +198,8 @@ fn https_link(value: &str) -> bool {
 
 /// Show a calendar's events in the views, or hide them.
 #[tauri::command]
-pub fn set_calendar_shown(state: State<'_, AppState>, calendar_id: i64, shown: bool) -> Result<()> {
-    db::set_shown(&state.conn(), calendar_id, shown)
+pub async fn set_calendar_shown(state: State<'_, AppState>, calendar_id: i64, shown: bool) -> Result<()> {
+    state.write(move |conn| db::set_shown(conn, calendar_id, shown)).await
 }
 
 /// Switch Calendar on for an account: the provider's calendar consent in the browser.
@@ -230,15 +226,16 @@ pub async fn connect_calendar(
 
 /// Switch Calendar off for an account. Its mail and its sign-in stay.
 #[tauri::command]
-pub fn disconnect_calendar(state: State<'_, AppState>, runtime: State<'_, Runtime>, account_id: i64) -> Result<()> {
-    connect::disconnect(&state, &runtime, account_id)
+pub async fn disconnect_calendar(state: State<'_, AppState>, runtime: State<'_, Runtime>, account_id: i64) -> Result<()> {
+    connect::switch_off(&state, &runtime, account_id).await
 }
 
 /// Refresh one account's calendars now, or every account's. How it went comes as
 /// `calendar-status`.
 #[tauri::command]
-pub fn refresh_calendars(app: AppHandle, state: State<'_, AppState>, runtime: State<'_, Runtime>, account_id: Option<i64>) {
-    for missing in task::without_task(&state, &runtime, account_id) {
+pub async fn refresh_calendars(app: AppHandle, account_id: Option<i64>) {
+    let (state, runtime) = (app.state::<AppState>(), app.state::<Runtime>());
+    for missing in task::without_task(&state, &runtime, account_id).await {
         task::spawn(&app, missing);
     }
     runtime.wake(account_id);
@@ -246,20 +243,18 @@ pub fn refresh_calendars(app: AppHandle, state: State<'_, AppState>, runtime: St
 
 /// Switch desktop reminders on or off for an account's calendars.
 #[tauri::command]
-pub fn set_calendar_reminders(state: State<'_, AppState>, account_id: i64, on: bool) -> Result<()> {
-    db::set_calendar_reminders(&state.conn(), account_id, on)
+pub async fn set_calendar_reminders(state: State<'_, AppState>, account_id: i64, on: bool) -> Result<()> {
+    state.write(move |conn| db::set_calendar_reminders(conn, account_id, on)).await
 }
 
 /// The accounts with Calendar switched on, with their stored status.
 #[tauri::command]
-pub fn calendar_status(state: State<'_, AppState>) -> Result<Vec<CalendarAccount>> {
-    db::calendar_accounts(&state.conn())
+pub async fn calendar_status(state: State<'_, AppState>) -> Result<Vec<CalendarAccount>> {
+    state.read(db::calendar_accounts).await
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-
     use super::*;
     use crate::db::{CalendarRow, EventRow};
     use crate::model::{Attendee, EventDraft, EventResponse, Guest, Repeat, Visibility};
@@ -269,20 +264,32 @@ mod tests {
     const DAY: i64 = 86_400;
 
     fn state(conn: rusqlite::Connection) -> AppState {
-        AppState {
-            db: Arc::new(Mutex::new(conn)),
-            interactive: Default::default(),
-            wakers: Default::default(),
-            retries: Default::default(),
-            outbox_wake: Default::default(),
-            tray: Default::default(),
-            update: Default::default(),
-            tokens: Default::default(),
-            graph_tokens: Default::default(),
-            sign_ins: Default::default(),
-            renewals: Default::default(),
-            credentials: Default::default(),
-        }
+        AppState::new(conn)
+    }
+
+    /// The checks and reads of the commands, on the test's own connection.
+    fn events_in(state: &AppState, from_utc: i64, to_utc: i64) -> Result<Vec<CalendarEvent>> {
+        listed_events(&state.conn(), from_utc, to_utc)
+    }
+
+    fn event_in(state: &AppState, event_id: i64) -> Result<CalendarEvent> {
+        details(db::event(&state.conn(), event_id)?)
+    }
+
+    fn respond(state: &AppState, event_id: i64, response: EventResponse) -> Result<()> {
+        db::respond(&mut state.conn(), event_id, response)
+    }
+
+    fn create(state: &AppState, draft: &EventDraft) -> Result<()> {
+        check_create(&state.conn(), draft)
+    }
+
+    fn update(state: &AppState, event_id: i64, draft: &EventDraft, scope: WriteScope) -> Result<()> {
+        check_update(&state.conn(), event_id, draft, scope)
+    }
+
+    fn delete(state: &AppState, event_id: i64, scope: WriteScope) -> Result<()> {
+        check_delete(&state.conn(), event_id, scope)
     }
 
     fn row(key: &str, start: i64) -> EventRow {

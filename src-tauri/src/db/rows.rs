@@ -31,6 +31,7 @@ pub(super) fn summary(r: &Row) -> rusqlite::Result<MessageSummary> {
         categories: serde_json::from_str(&r.get::<_, String>(16)?).unwrap_or_default(),
         snoozed_until: r.get(17)?,
         auth: r.get(18)?,
+        matched_file: None,
     })
 }
 

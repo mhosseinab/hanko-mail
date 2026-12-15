@@ -9,12 +9,12 @@ use crate::state::AppState;
 use crate::{db, parse, smtp};
 
 #[tauri::command]
-pub fn list_signatures(state: State<'_, AppState>) -> Result<Vec<Signature>> {
-    db::list_signatures(&state.conn())
+pub async fn list_signatures(state: State<'_, AppState>) -> Result<Vec<Signature>> {
+    state.read(db::list_signatures).await
 }
 
 #[tauri::command]
-pub fn save_signature(state: State<'_, AppState>, signature: Signature) -> Result<i64> {
+pub async fn save_signature(state: State<'_, AppState>, signature: Signature) -> Result<i64> {
     if signature.name.trim().is_empty() {
         return Err(Error("Give the signature a name.".into()));
     }
@@ -38,28 +38,28 @@ pub fn save_signature(state: State<'_, AppState>, signature: Signature) -> Resul
         layout,
         ..signature
     };
-    db::save_signature(&state.conn(), &clean, &smtp::plain_from_html(&clean.html))
+    state.write(move |conn| db::save_signature(conn, &clean, &smtp::plain_from_html(&clean.html))).await
 }
 
 #[tauri::command]
-pub fn delete_signature(state: State<'_, AppState>, id: i64) -> Result<()> {
-    db::delete_signature(&state.conn(), id)
+pub async fn delete_signature(state: State<'_, AppState>, id: i64) -> Result<()> {
+    state.write(move |conn| db::delete_signature(conn, id)).await
 }
 
 #[tauri::command]
-pub fn signature_defaults(state: State<'_, AppState>) -> Result<Vec<SignatureDefaults>> {
-    db::signature_defaults(&state.conn())
+pub async fn signature_defaults(state: State<'_, AppState>) -> Result<Vec<SignatureDefaults>> {
+    state.read(db::signature_defaults).await
 }
 
 #[tauri::command]
-pub fn set_signature_defaults(
+pub async fn set_signature_defaults(
     state: State<'_, AppState>,
     defaults: SignatureDefaults,
 ) -> Result<()> {
-    db::set_signature_defaults(&state.conn(), &defaults)
+    state.write(move |conn| db::set_signature_defaults(conn, &defaults)).await
 }
 
 #[tauri::command]
-pub fn suggest_contacts(state: State<'_, AppState>, typed: String) -> Result<Vec<Contact>> {
-    db::suggest_contacts(&state.conn(), &typed, 8)
+pub async fn suggest_contacts(state: State<'_, AppState>, typed: String) -> Result<Vec<Contact>> {
+    state.read(move |conn| db::suggest_contacts(conn, &typed, 8)).await
 }

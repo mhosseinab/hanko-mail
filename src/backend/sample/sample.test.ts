@@ -75,7 +75,8 @@ describe("sample backend", () => {
   });
 
   it("answers a question with the design's text and two sources", async () => {
-    const answer = await b.aiRun({ kind: "ask", question: "What do I need to do?" });
+    await b.setSetting("ai_preview", "off");
+    const answer = await b.aiAsk("What do I need to do?", null, [], "t", { step: () => undefined, review: () => undefined });
     expect(answer.text).toContain("send Lena your sign-off by Friday at 15:00. [1]");
     expect(answer.sources.map((s) => s.fromName)).toEqual(["Lena Meyer", "Theo Grant"]);
   });

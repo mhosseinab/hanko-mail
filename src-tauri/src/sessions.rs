@@ -1,5 +1,7 @@
 //! Credentials and connections: the keyring, OAuth tokens and the two kinds of IMAP session.
 
+use rusqlite::Connection;
+
 use crate::db;
 use crate::error::{Error, Result};
 use crate::imap::{self, Session};
@@ -77,14 +79,17 @@ fn built_in(value: Option<&'static str>) -> Option<String> {
 }
 
 /// What HankoMail signs in to a provider with: the client ID entered in Settings, or else the built-in one.
-pub(crate) fn oauth_config(state: &AppState, provider: Provider) -> Result<oauth::Config> {
-    let conn = state.conn();
+pub(crate) async fn oauth_config(state: &AppState, provider: Provider) -> Result<oauth::Config> {
+    state.read(move |conn| provider_config(conn, provider)).await
+}
+
+fn provider_config(conn: &Connection, provider: Provider) -> Result<oauth::Config> {
     match provider {
         Provider::Google => {
-            let (id, secret) = match crate::settings::google_client_id(&conn)? {
+            let (id, secret) = match crate::settings::google_client_id(conn)? {
                 Some(id) => (
                     id,
-                    crate::settings::google_client_secret(&conn)?.unwrap_or_default(),
+                    crate::settings::google_client_secret(conn)?.unwrap_or_default(),
                 ),
                 // Google refuses a desktop client's code exchange without its secret. A build
                 // that got the ID but not the secret (a pull request from a fork, say) has no
@@ -98,7 +103,7 @@ pub(crate) fn oauth_config(state: &AppState, provider: Provider) -> Result<oauth
             Ok(oauth::Config::google(id, secret))
         }
         Provider::Microsoft => {
-            let id = crate::settings::microsoft_client_id(&conn)?
+            let id = crate::settings::microsoft_client_id(conn)?
                 .or_else(|| built_in(option_env!("HANKOMAIL_MICROSOFT_CLIENT_ID")))
                 .ok_or(Error("This copy of HankoMail has no Microsoft client ID. Enter one in Settings, under Accounts, first.".into()))?;
             Ok(oauth::Config::microsoft(id))
@@ -112,7 +117,7 @@ pub(crate) async fn account_secret(
     state: &AppState,
     account_id: i64,
 ) -> Result<(String, AccountSettings, Secret)> {
-    let (address, settings) = db::account_settings(&state.conn(), account_id)?;
+    let (address, settings) = state.read(move |conn| db::account_settings(conn, account_id)).await?;
     let Some(provider) = settings.provider() else {
         let stored = load_password(address.clone()).await?;
         return Ok((address, settings, Secret::Password(stored)));
@@ -123,7 +128,7 @@ pub(crate) async fn account_secret(
 
 /// A Microsoft Graph token for an Outlook account's categories.
 pub(crate) async fn graph_secret(state: &AppState, account_id: i64) -> Result<String> {
-    let (address, _) = db::account_settings(&state.conn(), account_id)?;
+    let (address, _) = state.read(move |conn| db::account_settings(conn, account_id)).await?;
     renewed_token(state, account_id, &address, Provider::Microsoft, &state.graph_tokens, Grant::Graph).await
 }
 
@@ -145,10 +150,10 @@ pub(crate) async fn calendar_secret(
     runtime: &crate::calendar::Runtime,
     account_id: i64,
 ) -> Result<String> {
-    let (address, settings) = db::account_settings(&state.conn(), account_id)?;
+    let (address, settings) = state.read(move |conn| db::account_settings(conn, account_id)).await?;
     let provider = settings.provider().ok_or(Error(CALENDAR_NEEDS_CALDAV.into()))?;
     // Account ids are reused: a token is handed out only while this account has Calendar on.
-    if db::calendar_account(&state.conn(), account_id)?.is_none() {
+    if state.read(move |conn| db::calendar_account(conn, account_id)).await?.is_none() {
         runtime.tokens.lock().unwrap().remove(&account_id);
         return Err(Error(CALENDAR_OFF.into()));
     }
@@ -172,6 +177,19 @@ fn cached(cache: &TokenCache, account_id: i64) -> Option<String> {
     (expires > crate::now() + 60).then_some(token)
 }
 
+type Renewal = std::sync::Arc<tokio::sync::Mutex<()>>;
+
+/// The lock that one renewal of the account holds at a time.
+fn renewal_of(state: &AppState, account_id: i64) -> Renewal {
+    state
+        .renewals
+        .lock()
+        .unwrap()
+        .entry(account_id)
+        .or_default()
+        .clone()
+}
+
 /// An access token from `cache`, or renewed with the refresh token in the keyring.
 /// Mail, Graph and calendar tokens are kept apart, each in the cache its caller passes.
 async fn renewed_token(
@@ -187,28 +205,22 @@ async fn renewed_token(
     }
     // Only one caller per account can use and replace its refresh token at a time. Recheck
     // the cache after waiting: the caller before may have renewed it already.
-    let renewal = state
-        .renewals
-        .lock()
-        .unwrap()
-        .entry(account_id)
-        .or_default()
-        .clone();
+    let renewal = renewal_of(state, account_id);
     let _renewing = renewal.lock().await;
     if let Some(token) = cached(cache, account_id) {
         return Ok(token);
     }
     let stored = load_password(address.to_string()).await?;
     // For these accounts the keyring holds the refresh token.
-    let config = oauth_config(state, provider)?;
-    renew(state, account_id, address, &config, &stored, cache, grant).await
+    let config = oauth_config(state, provider).await?;
+    renew(state, (account_id, &renewal), address, &config, &stored, cache, grant).await
 }
 
 /// Trade the stored refresh token for an access token, keep a rotated refresh token and cache
-/// the access token. Called under the account's renewal lock.
+/// the access token. Called under the account's renewal lock, `renewal`.
 async fn renew(
     state: &AppState,
-    account_id: i64,
+    (account_id, renewal): (i64, &Renewal),
     address: &str,
     config: &oauth::Config,
     stored: &str,
@@ -228,41 +240,74 @@ async fn renew(
                 }
             })?,
     };
-    {
-        // The account may have been removed while the provider was answering. Its token
-        // must not come back into the keyring then: removal waits for this lock too.
-        let _saving = state.credentials.lock().await;
-        if !db::account_exists(&state.conn(), account_id)? {
-            return Err(Error("This account was removed.".into()));
-        }
-        // Calendar may be switched off, or the account replaced, while the provider answers.
-        if let Grant::Calendar = grant {
-            calendar_unchanged(state, account_id, address)?;
-        }
-        // Microsoft replaces the refresh token each time it is used. Keep the new one.
-        if let Some(next) = tokens.refresh_token.filter(|next| *next != stored) {
-            save_password(address.to_string(), next).await?;
-        }
-        cache.lock().unwrap().insert(
-            account_id,
-            (
-                tokens.access_token.clone(),
-                crate::now() + tokens.expires_in,
-            ),
-        );
-    }
+    keep_renewed(state, account_id, renewal, address, stored, &tokens, (cache, grant)).await?;
     Ok(tokens.access_token)
+}
+
+/// Keep what a renewal brought: the rotated refresh token in the keyring, the access token in
+/// the cache.
+async fn keep_renewed(
+    state: &AppState,
+    account_id: i64,
+    renewal: &Renewal,
+    address: &str,
+    stored: &str,
+    tokens: &oauth::Tokens,
+    (cache, grant): (&TokenCache, Grant),
+) -> Result<()> {
+    // The account may have been removed while the provider was answering. Its token
+    // must not come back into the keyring then: removal waits for this lock too.
+    let _saving = state.credentials.lock().await;
+    // Removal also drops the account's renewal lock, and ids are reused: when the lock this
+    // renewal holds is no longer the account's, another account may have its id now.
+    let same = state
+        .renewals
+        .lock()
+        .unwrap()
+        .get(&account_id)
+        .is_some_and(|now| std::sync::Arc::ptr_eq(now, renewal));
+    if !same || !state.read(move |conn| db::account_exists(conn, account_id)).await? {
+        return Err(Error("This account was removed.".into()));
+    }
+    // Calendar may be switched off, or the account replaced, while the provider answers.
+    if let Grant::Calendar = grant {
+        calendar_unchanged(state, account_id, address).await?;
+    }
+    // Microsoft replaces the refresh token each time it is used. Keep the new one.
+    if let Some(next) = tokens.refresh_token.clone().filter(|next| next != stored) {
+        save_password(address.to_string(), next).await?;
+    }
+    cache.lock().unwrap().insert(
+        account_id,
+        (
+            tokens.access_token.clone(),
+            crate::now() + tokens.expires_in,
+        ),
+    );
+    Ok(())
 }
 
 /// Refuses unless the account still has `address` and Calendar on. Called under the
 /// credentials lock.
-fn calendar_unchanged(state: &AppState, account_id: i64, address: &str) -> Result<()> {
-    let conn = state.conn();
-    let (now, _) = db::account_settings(&conn, account_id)?;
-    if now != address || db::calendar_account(&conn, account_id)?.is_none() {
+async fn calendar_unchanged(state: &AppState, account_id: i64, address: &str) -> Result<()> {
+    let (now, on) = state
+        .read(move |conn| Ok((db::account_settings(conn, account_id)?.0, db::calendar_account(conn, account_id)?.is_some())))
+        .await?;
+    if now != address || !on {
         return Err(Error(CALENDAR_OFF.into()));
     }
     Ok(())
+}
+
+/// The account's tokens kept in memory go: mail, Graph and calendar, with its renewal lock and the
+/// calendar's event details shown last. Called on removal, under the credentials lock; its calendar
+/// task is woken, to find the account gone.
+pub(crate) fn forget_tokens(state: &AppState, runtime: &crate::calendar::Runtime, id: i64) {
+    state.tokens.lock().unwrap().remove(&id);
+    state.graph_tokens.lock().unwrap().remove(&id);
+    state.renewals.lock().unwrap().remove(&id);
+    crate::calendar::connect::forget_account(runtime, id);
+    runtime.wake(Some(id));
 }
 
 pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result<Session> {
@@ -273,10 +318,17 @@ pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result
     imap::connect_with(&imap, &secret).await
 }
 
-/// Borrow the account's interactive connection, opening one if needed.
+/// How long a kept connection may take to show that it still works.
+const STILL_THERE: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// Borrow the account's interactive connection, opening one if needed. One that the server or a
+/// router on the way gave up while it was idle is replaced: waiting for it would take minutes.
 pub(crate) async fn take_session(state: &AppState, account_id: i64) -> Result<Session> {
-    if let Some(session) = state.interactive.lock().await.remove(&account_id) {
-        return Ok(session);
+    let kept = state.interactive.lock().await.remove(&account_id);
+    if let Some(mut session) = kept {
+        if matches!(tokio::time::timeout(STILL_THERE, session.noop()).await, Ok(Ok(_))) {
+            return Ok(session);
+        }
     }
     connect_account(state, account_id).await
 }
@@ -289,8 +341,95 @@ pub(crate) async fn return_session(state: &AppState, account_id: i64, session: S
 mod tests {
     use super::*;
     use crate::calendar::Runtime;
+    use crate::server_search::tests::{mailbox, server};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn a_kept_connection_that_still_answers_is_used_again() {
+        let state = mailbox(1).await;
+        let (session, heard) = server(1..=1).await;
+        state.interactive.lock().await.insert(1, session);
+        take_session(&state, 1).await.unwrap().select("INBOX").await.unwrap();
+        assert!(heard.lock().unwrap().iter().any(|said| said.starts_with("SELECT")));
+    }
+
+    /// The account of this test has no server, so a new connection fails at once.
+    #[tokio::test(start_paused = true)]
+    async fn a_kept_connection_that_died_silently_is_replaced_within_seconds() {
+        let state = mailbox(1).await;
+        state.interactive.lock().await.insert(1, crate::server_search::tests::silent_server().await);
+        let started = tokio::time::Instant::now();
+        assert!(take_session(&state, 1).await.is_err(), "the dead connection was handed out");
+        assert!(started.elapsed() <= std::time::Duration::from_secs(5), "{:?}", started.elapsed());
+    }
+
+    async fn add_account(state: &AppState, id: i64, address: &'static str) {
+        state
+            .write(move |conn| {
+                conn.execute(
+                    "INSERT INTO accounts (id, address, display_name, kind) VALUES (?1, ?2, '', 'imap')",
+                    rusqlite::params![id, address],
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+    }
+
+    /// What account removal does to the account, under the same lock.
+    async fn remove_account(state: &AppState, id: i64) {
+        let _removing = state.credentials.lock().await;
+        state.write(move |conn| crate::db::delete_account(conn, id)).await.unwrap();
+        state.tokens.lock().unwrap().remove(&id);
+        state.graph_tokens.lock().unwrap().remove(&id);
+        state.renewals.lock().unwrap().remove(&id);
+    }
+
+    fn renewed(access: &str, refresh: &str) -> crate::oauth::Tokens {
+        serde_json::from_value(serde_json::json!({
+            "access_token": access,
+            "refresh_token": refresh,
+            "expires_in": 3600,
+        }))
+        .unwrap()
+    }
+
+    /// Account ids are reused: an account removed while its renewal was out, and another added in
+    /// its place, must not receive the removed account's tokens.
+    #[tokio::test]
+    async fn a_renewal_does_not_reach_an_account_added_at_the_same_id_meanwhile() {
+        for graph in [false, true] {
+            for other_renewed in [false, true] {
+                let state = AppState::new(crate::store::open_in_memory().unwrap());
+                add_account(&state, 7, "first@example.com").await;
+                let renewal = renewal_of(&state, 7);
+                remove_account(&state, 7).await;
+                add_account(&state, 7, "second@example.com").await;
+                let cache = if graph { &state.graph_tokens } else { &state.tokens };
+                if other_renewed {
+                    let _ = renewal_of(&state, 7);
+                    let until = crate::now() + 3600;
+                    cache.lock().unwrap().insert(7, ("second-access".into(), until));
+                }
+                let kept = keep_renewed(
+                    &state,
+                    7,
+                    &renewal,
+                    "first@example.com",
+                    "first-refresh",
+                    &renewed("first-access", "first-rotated"),
+                    cache,
+                )
+                .await;
+                // This refusal comes before the keyring is written to.
+                assert_eq!(kept.unwrap_err().0, "This account was removed.");
+                let held = cache.lock().unwrap().get(&7).map(|(token, _)| token.clone());
+                let expected = other_renewed.then(|| "second-access".to_string());
+                assert_eq!(held, expected, "graph: {graph}, other renewed: {other_renewed}");
+            }
+        }
+    }
 
     #[test]
     fn a_built_in_client_id_is_trimmed_and_blank_means_none() {
@@ -313,20 +452,36 @@ mod tests {
             ..Default::default()
         };
         db::insert_account(&conn, "sam@example.com", "Sam", settings.stored_kind(), &settings).unwrap();
-        AppState {
-            db: std::sync::Arc::new(std::sync::Mutex::new(conn)),
-            interactive: Default::default(),
-            wakers: Default::default(),
-            retries: Default::default(),
-            outbox_wake: Default::default(),
-            tray: Default::default(),
-            update: Default::default(),
-            tokens: Default::default(),
-            graph_tokens: Default::default(),
-            sign_ins: Default::default(),
-            renewals: Default::default(),
-            credentials: Default::default(),
-        }
+        AppState::new(conn)
+    }
+
+    /// Keeps a mail or Graph renewal as `renew` does; the grant is the one whose cache it is.
+    async fn keep_renewed(
+        state: &AppState,
+        account_id: i64,
+        renewal: &Renewal,
+        address: &str,
+        stored: &str,
+        tokens: &oauth::Tokens,
+        cache: &TokenCache,
+    ) -> Result<()> {
+        let grant = if std::ptr::eq(cache, &state.graph_tokens) { Grant::Graph } else { Grant::Mail };
+        super::keep_renewed(state, account_id, renewal, address, stored, tokens, (cache, grant)).await
+    }
+
+    /// Renews as `renewed_token` does once it holds the account's renewal lock.
+    async fn renew(
+        state: &AppState,
+        account_id: i64,
+        address: &str,
+        config: &oauth::Config,
+        stored: &str,
+        cache: &TokenCache,
+        grant: Grant,
+    ) -> Result<String> {
+        let renewal = renewal_of(state, account_id);
+        let _renewing = renewal.lock().await;
+        super::renew(state, (account_id, &renewal), address, config, stored, cache, grant).await
     }
 
     /// A stand-in token endpoint: answers once with `status` and `body`, and hands back the
@@ -557,5 +712,27 @@ mod tests {
             assert!(error.0.contains("Reconnect calendar") && !error.0.contains("Remove the account"));
         }
         assert!(runtime.tokens.lock().unwrap().is_empty());
+    }
+
+    /// Removing an account drops every token of it kept in memory, the calendar's too, so that an
+    /// account added later at the same id never receives them.
+    #[test]
+    fn removal_forgets_the_mail_graph_and_calendar_tokens() {
+        let state = AppState::new(crate::store::open_in_memory().unwrap());
+        let runtime = Runtime::default();
+        for id in [1, 2] {
+            let later = crate::now() + 3600;
+            state.tokens.lock().unwrap().insert(id, ("mail-access".into(), later));
+            state.graph_tokens.lock().unwrap().insert(id, ("graph-access".into(), later));
+            runtime.tokens.lock().unwrap().insert(id, ("calendar-access".into(), later));
+            state.renewals.lock().unwrap().insert(id, Default::default());
+        }
+        forget_tokens(&state, &runtime, 1);
+        for (cache, name) in [(&state.tokens, "mail"), (&state.graph_tokens, "graph"), (&runtime.tokens, "calendar")] {
+            let left: Vec<i64> = cache.lock().unwrap().keys().copied().collect();
+            assert_eq!(left, [2], "{name}");
+        }
+        let renewals: Vec<i64> = state.renewals.lock().unwrap().keys().copied().collect();
+        assert_eq!(renewals, [2]);
     }
 }

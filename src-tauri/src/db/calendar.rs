@@ -447,7 +447,7 @@ mod tests {
     #[test]
     fn a_fresh_store_has_the_calendar_tables() {
         let conn = crate::store::open_in_memory().unwrap();
-        assert_eq!(crate::store::schema_version(&conn).unwrap(), 7);
+        assert_eq!(crate::store::schema_version(&conn).unwrap(), 10);
         for table in ["calendars", "events", "attendees"] {
             assert_eq!(count(&conn, table), 0);
         }
@@ -478,7 +478,7 @@ mod tests {
             .unwrap();
         }
         let conn = crate::store::open(&path, &key).unwrap();
-        assert_eq!(crate::store::schema_version(&conn).unwrap(), 7);
+        assert_eq!(crate::store::schema_version(&conn).unwrap(), 10);
         assert_eq!(count(&conn, "messages"), 1);
         assert_eq!(count(&conn, "calendars"), 0);
         drop(conn);

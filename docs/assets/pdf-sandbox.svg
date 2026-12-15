@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1064" height="456" viewBox="0 0 1064 456" role="img" aria-labelledby="t"><title id="t">How an attached PDF is shown. The PDF goes from memory to a separate, locked-down process that draws a page and hands back a picture, which is what you see. The way from that process to your files, the internet and other programs is closed: by the kernel on Linux and macOS, by a container on Windows.</title>
+<style>
+text{font-family:ui-monospace,'JetBrains Mono','SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace}
+.t{font-size:14px;font-weight:600;fill:#fff}.s{font-size:12px;fill:#A8C4EC}.l{font-size:12px;fill:#8FB0DE;paint-order:stroke;stroke:#171a28;stroke-width:7px;stroke-linejoin:round}.n{font-size:12px;font-weight:600;fill:#fff}
+.z{font-size:12px;letter-spacing:1.4px;fill:#8FB0DE}.m{fill:#fff}
+.back{fill:#171a28}.zone{fill:none;stroke:#5379AE;stroke-dasharray:8 4}.far{stroke:#A8C4EC;fill:#06457F;fill-opacity:.16}
+.b{stroke-width:1.5}.app{fill:#0474C4;fill-opacity:.2;stroke:#0474C4}.safe{fill:#2C444C;stroke:#7FA3AD}.ai{fill:#06457F;stroke:#A8C4EC}.data{fill:#5379AE;fill-opacity:.2;stroke:#5379AE}.you{fill:#fff;fill-opacity:.06;stroke:#fff;stroke-opacity:.75}.plan{fill:none;stroke:#5379AE;stroke-dasharray:4 4}
+.ln{fill:none;stroke:#5379AE;stroke-width:1.5}.ln.out{stroke:#A8C4EC}.hn{fill:#5379AE}.hout{fill:#A8C4EC}.num{fill:#0474C4}
+.no{fill:none;stroke:#A8C4EC;stroke-width:1.5;stroke-dasharray:5 5}.x{stroke:#fff;stroke-width:2;stroke-linecap:round}
+</style>
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#fff" stroke-opacity=".035"/></pattern><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hn" d="M0 0L10 5L0 10z"/></marker><marker id="aout" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hout" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="back" width="1064" height="456" rx="10"/><rect width="1064" height="456" rx="10" fill="url(#grid)"/>
+<rect class="zone far" x="330" y="12" width="404" height="204" rx="12"/><text class="z" x="352" y="40">THE SANDBOX</text>
+<path class="ln n" d="M256 124 L354 124" marker-end="url(#an)"/><path class="ln n" d="M710 124 L806 124" marker-end="url(#an)"/>
+<path class="no" d="M420 216 V266 H190 V316"/><path class="no" d="M532 216 V316"/><path class="no" d="M644 216 V266 H874 V316"/>
+<circle class="back" cx="190" cy="266" r="13"/><path class="x" d="M184 260L196 272M196 260L184 272"/>
+<circle class="back" cx="532" cy="266" r="13"/><path class="x" d="M526 260L538 272M538 260L526 272"/>
+<circle class="back" cx="874" cy="266" r="13"/><path class="x" d="M868 260L880 272M880 260L868 272"/>
+<rect class="back" x="36" y="56" width="220" height="136" rx="6"/><rect class="b data" x="36" y="56" width="220" height="136" rx="6"/><text class="t" x="50" y="82">The attached PDF</text><text class="s" x="50" y="106">kept in memory only,</text><text class="s" x="50" y="124">and forgotten when</text><text class="s" x="50" y="142">you close it</text>
+<rect class="back" x="356" y="56" width="352" height="136" rx="6"/><rect class="b safe" x="356" y="56" width="352" height="136" rx="6"/><text class="t" x="370" y="82">Draws one page, then ends</text><text class="s" x="370" y="106">a process of its own, with a cap</text><text class="s" x="370" y="124">on its memory and its time</text><text class="s" x="370" y="142">that locks itself before it</text><text class="s" x="370" y="160">looks at the file</text>
+<rect class="back" x="808" y="56" width="220" height="136" rx="6"/><rect class="b you" x="808" y="56" width="220" height="136" rx="6"/><text class="t" x="822" y="82">What you see</text><text class="s" x="822" y="106">a picture of the page:</text><text class="s" x="822" y="124">its scripts never run,</text><text class="s" x="822" y="142">its links lead nowhere</text>
+<rect class="back" x="36" y="318" width="308" height="74" rx="6"/><rect class="b plan" x="36" y="318" width="308" height="74" rx="6"/><text class="t" x="50" y="344">Your files</text><text class="s" x="50" y="368">nothing to read, nothing to change</text>
+<rect class="back" x="378" y="318" width="308" height="74" rx="6"/><rect class="b plan" x="378" y="318" width="308" height="74" rx="6"/><text class="t" x="392" y="344">The internet</text><text class="s" x="392" y="368">no way for the file to call home</text>
+<rect class="back" x="720" y="318" width="308" height="74" rx="6"/><rect class="b plan" x="720" y="318" width="308" height="74" rx="6"/><text class="t" x="734" y="344">Other programs</text><text class="s" x="734" y="368">nothing can be started</text>
+<path class="x" d="M28 421L38 431M38 421L28 431"/><text class="l" x="52" y="431">closed by the kernel on Linux and macOS, and by a container on Windows</text>
+</svg>

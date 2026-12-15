@@ -6,6 +6,10 @@ use chrono::NaiveDate;
 pub struct Parsed {
     /// FTS5 expression, or None when the query has only non-text filters.
     pub fts: Option<String>,
+    /// The same without the operators, term by term: what may also stand in an attached file.
+    pub terms: Vec<String>,
+    /// The operators alone: a message has to meet them itself.
+    pub operators: Option<String>,
     /// Plain words and operator values, for searching on the server.
     pub words: Vec<String>,
     pub has_attachment: bool,
@@ -58,6 +62,9 @@ fn term(value: &str) -> String {
 pub fn parse(input: &str) -> Parsed {
     let mut p = Parsed::default();
     let mut fts = Vec::new();
+    let mut operators = Vec::new();
+    // The index passes over a term without a letter or digit.
+    let looked_up = |value: &str| value.chars().any(char::is_alphanumeric);
     for token in tokens(input) {
         let (key, value) = match token.split_once(':') {
             Some((k, v)) if !v.is_empty() => (k.to_ascii_lowercase(), v.to_string()),
@@ -94,15 +101,22 @@ pub fn parse(input: &str) -> Parsed {
             // Not an operator we know: search for the text as typed.
             _ => {
                 fts.push(term(&token));
+                if looked_up(&token) {
+                    p.terms.push(term(&token));
+                }
                 p.words.push(token);
                 continue;
             }
+        }
+        if looked_up(&value) {
+            operators.extend(fts.last().cloned());
         }
         p.words.push(value);
     }
     if !fts.is_empty() {
         p.fts = Some(fts.join(" "));
     }
+    p.operators = (!operators.is_empty()).then(|| operators.join(" "));
     p
 }
 
@@ -140,6 +154,14 @@ mod tests {
         assert_eq!(p.before, Some(1704067200));
         assert_eq!(p.folder.as_deref(), Some("archive"));
         assert_eq!(p.words, ["Nordic Print", "invoice"]);
+    }
+
+    #[test]
+    fn what_may_stand_in_a_file_is_kept_apart_from_the_operators() {
+        let p = parse("from:lena deposit - \"due in May\" subject:lease to:? re:x");
+        assert_eq!(p.terms, ["\"deposit\"*", "\"due in May\"", "\"re:x\"*"]);
+        assert_eq!(p.operators.as_deref(), Some("sender:\"lena\"* subject:\"lease\"*"));
+        assert!(parse("deposit").operators.is_none() && parse("from:lena is:unread").terms.is_empty());
     }
 
     #[test]

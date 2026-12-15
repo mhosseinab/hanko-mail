@@ -12,7 +12,9 @@ export function Accounts() {
   const [chosen, setChosen] = useState<number | null>(null);
   // Unless one is chosen, the form shows the account that needs attention, or the first; once
   // shown it stays, so a test that changes the status does not swap the form under the reader.
-  const editing = s.accounts.find((a) => a.id === chosen) ?? s.accounts.find((a) => statusOf(s, a).attention) ?? s.accounts[0];
+  // An account being removed has no form.
+  const usable = s.accounts.filter((a) => !s.removing.includes(a.id));
+  const editing = usable.find((a) => a.id === chosen) ?? usable.find((a) => statusOf(s, a).attention) ?? usable[0];
   useEffect(() => {
     if (chosen === null && editing) setChosen(editing.id);
   }, [chosen, editing]);

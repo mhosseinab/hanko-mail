@@ -7,7 +7,6 @@ import { PaneToolbar } from "../../patterns/PaneToolbar";
 import { SenderLine } from "../../patterns/SenderLine";
 import { OUTBOX, useApp } from "../../state";
 import { OutboxPane } from "../outbox/OutboxPane";
-import { AttachmentCard, type FileKind } from "../../ui/AttachmentCard";
 import { Button } from "../../ui/Button";
 import { Divider } from "../../ui/Divider";
 import { Surface } from "../../ui/Surface";
@@ -15,19 +14,18 @@ import { ExpandBar } from "../../ui/ExpandBar";
 import { Stack } from "../../ui/Stack";
 import { Text } from "../../ui/Text";
 import { initialsOf } from "../mail-list/rows";
-import { MailBody } from "./MailBody";
 import { TextButton } from "../../ui/TextButton";
 import { detailsOf } from "./details";
-import { Notices } from "./Notices";
+import { EarlierMessage } from "./EarlierMessage";
+import { MessageContent } from "./MessageContent";
 import { SummarizeButton, SummaryBar } from "./SummaryBar";
+import { WorkSign } from "../folders/WorkSign";
 import { MessageActions } from "../actions/MessageActions";
 import { useWarnings } from "./warnings";
 import type { MessageDetail } from "../../types";
 
 // The reading pane: toolbar, then the conversation, padding 32/24, gap 20.
 
-const kindOf = (name: string): FileKind => (/\.pdf$/i.test(name) ? "pdf" : /\.(png|jpe?g|gif|webp|heic)$/i.test(name) ? "image" : /\.(docx?|odt|pages|txt|md)$/i.test(name) ? "document" : "other");
-const sizeOf = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
 
 export function ReadingPane() {
@@ -67,6 +65,7 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
     <div className="flex size-full flex-col">
       {narrow ? (
         <PaneToolbar onBack={s.closeMessage}>
+          <WorkSign />
           <MessageActions m={m} narrow />
         </PaneToolbar>
       ) : (
@@ -87,13 +86,9 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
           {earlier.length > 0 && (
             <ExpandBar label={`${earlier.length} earlier message${earlier.length > 1 ? "s" : ""}`} detail={[...new Set(earlier.map((t) => firstName(t.fromName)))].join(", ")} expanded={earlierOpen} onToggle={() => setEarlierOpen(!earlierOpen)} compact={narrow} />
           )}
-          {earlierOpen && earlier.map((t) => <SenderLine key={t.id} initials={initialsOf(t.fromName)} name={t.fromName} detail={t.preview} time={longTime(new Date(t.date * 1000), new Date())} />)}
+          {earlierOpen && earlier.map((t) => <EarlierMessage key={t.id} t={t} narrow={narrow} />)}
           <SenderLine initials={initialsOf(m.fromName || m.fromAddress)} name={m.fromName || m.fromAddress} detail={`to me${account ? ` · ${account.name}` : ""}`} time={narrow ? timeOf(m, new Date()) : longTime(new Date(m.date * 1000), new Date())} flagged={narrow ? undefined : m.flagged} onFlag={narrow ? undefined : () => void s.setFlags(m.id, { flagged: !m.flagged })} compact={narrow} details={detailsOf(m, account?.authServer)} nameExtra={!narrow && m.unsubscribe && <TextButton label="Unsubscribe" link onClick={() => void s.unsubscribe()} />} actions={!narrow && <SummarizeButton messageId={m.id} warned={w.reasons.length > 0} />} />
-          <Notices m={m} w={w} imagesShown={imagesFor === m.id} onShowImages={() => setImagesFor(m.id)} />
-          <MailBody html={w.html} plain={m.plain} images={imagesFor === m.id || w.alwaysImages} />
-          {m.attachments.map((a, i) => (
-            <AttachmentCard key={i} filename={a.name} detail={`${sizeOf(a.size)} · Download`} kind={kindOf(a.name)} onOpen={() => void s.showToast(`Opening ${a.name} works in the desktop app.`)} />
-          ))}
+          <MessageContent m={m} w={w} imagesShown={imagesFor === m.id} onShowImages={() => setImagesFor(m.id)} />
           {!narrow && (
             <div className="flex gap-2">
               <Button variant="neutral" iconStart="arrow-left" onClick={() => s.openReply(false)}>Reply</Button>

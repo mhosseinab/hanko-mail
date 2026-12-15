@@ -184,15 +184,12 @@ pub(crate) async fn save_oauth_account(
     settings: &AccountSettings,
     refresh: String,
 ) -> Result<i64> {
-    let id = db::insert_account(
-        &state.conn(),
-        address,
-        display_name,
-        settings.stored_kind(),
-        settings,
-    )?;
+    let (new, name, kept) = (address.to_string(), display_name.to_string(), settings.clone());
+    let id = state
+        .write(move |conn| db::insert_account(conn, &new, &name, kept.stored_kind(), &kept))
+        .await?;
     if let Err(e) = save_password(address.to_string(), refresh).await {
-        let _ = db::delete_account(&state.conn(), id);
+        let _ = state.write(move |conn| db::delete_account(conn, id)).await;
         return Err(e);
     }
     Ok(id)
@@ -210,7 +207,7 @@ pub(crate) async fn save_signed_in(
     settings: AccountSettings,
 ) -> Result<(Account, bool)> {
     // Looked up only now: the account may have been added or removed during the browser wait.
-    let accounts = db::list_accounts(&state.conn())?;
+    let accounts = state.read(db::list_accounts).await?;
     let user = settings.imap.as_ref().map_or("", |s| s.username.as_str());
     let target = sign_in_target(&accounts, &address, typed, user)?;
     let (account, reconnect) = match accounts.into_iter().find(|a| Some(a.id) == target) {
@@ -220,8 +217,11 @@ pub(crate) async fn save_signed_in(
             let name = display_name
                 .or_else(|| tokens.signed_in_name())
                 .unwrap_or_default();
-            if db::fill_sender_name(&state.conn(), account.id, &name)? {
-                account = db::list_accounts(&state.conn())?
+            let id = account.id;
+            if state.write(move |conn| db::fill_sender_name(conn, id, &name)).await? {
+                account = state
+                    .read(db::list_accounts)
+                    .await?
                     .into_iter()
                     .find(|a| a.id == account.id)
                     .unwrap_or(account);

@@ -6,12 +6,14 @@ import { AppHeader } from "./AppHeader";
 import { NarrowTop } from "./NarrowTop";
 import { Button } from "../ui/Button";
 import { isMac, KEYMAP, useKeymap } from "./keymap";
+import { FileViewer } from "../features/reading/FileViewer";
 import { SourceDialog } from "../features/reading/SourceDialog";
 import { RequestReview } from "../features/ai/RequestReview";
 import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
 import { CalendarNav } from "../features/calendar/CalendarNav";
 import { CalendarView } from "../features/calendar/CalendarView";
+import { WorkSign } from "../features/folders/WorkSign";
 import { ListKeys } from "./ListKeys";
 import { ViewSwitch } from "../patterns/ViewSwitch";
 import { detectPlatform } from "./platform";
@@ -104,6 +106,8 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const slotNow = draft ? "composer" : null;
   // In the composer the notices sit over it, above its instruction and Send, not over the list.
   const toastPlace = slotNow && wide && !composeMax ? { left: 220 + (askOpen ? 300 : 340), right: askOpen ? 340 : 0, bottom: 174 } : undefined;
+  const notices = <ToastLayer toasts={toasts} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} place={toastPlace} />;
+  const viewed = useApp((s) => s.viewed);
   const slot: MainSlot = draft ? "composer" : selected.length > 1 || checking ? "selection" : messageId !== null || outboxOpen !== null ? "reading" : "empty";
   // One pane: Ask Hanko takes the whole window; the list's top is the narrow one.
   const narrowAsk = compact && askOpen && !draft && !!panes.ask;
@@ -119,7 +123,8 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <RequestReview />
     <WhatsNewDialog />
     <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={compact ? KEYMAP.filter((b) => !VIEW_KEYS.includes(b.action)) : KEYMAP} mac={isMac()} />
-    <ToastLayer toasts={toasts} onDismiss={dismissToast} onPause={pauseToast} onResume={resumeToast} place={toastPlace} />
+    {/* A dialog covers the window, so the notices about the file are shown in it. */}
+    {viewed ? <FileViewer key={`${viewed.messageId} ${viewed.index}`} file={viewed} notices={notices} /> : notices}
     {setupOpen && panes.setup ? (
       <div className="relative flex h-screen w-full">
         {panes.setup}
@@ -150,6 +155,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
           searchRef={search}
           compact={compact}
           viewSwitch={layout === "two" && <ViewSwitch view={calendar ? "calendar" : "mail"} onChange={useApp.getState().setView} inline />}
+          work={!wide && <WorkSign size={40} />}
         />
         )
       }

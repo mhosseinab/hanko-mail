@@ -5,6 +5,7 @@
 
 use std::io::Read;
 use std::path::Path;
+use std::time::Duration;
 
 use rusqlite::{Connection, Result};
 
@@ -16,8 +17,12 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_index_labelled_messages.sql"),
     include_str!("../migrations/0004_pop3.sql"),
     include_str!("../migrations/0005_pop3_keep.sql"),
-    include_str!("../migrations/0006_calendar.sql"),
-    include_str!("../migrations/0007_calendar_accounts.sql"),
+    include_str!("../migrations/0006_files.sql"),
+    // 7 was search by meaning, which was never released.
+    "",
+    include_str!("../migrations/0008_remove_meaning.sql"),
+    include_str!("../migrations/0009_calendar.sql"),
+    include_str!("../migrations/0010_calendar_accounts.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -43,12 +48,61 @@ fn key_literal(key: &str) -> Result<String> {
 
 /// Open the encrypted database, creating it if needed.
 pub fn open(path: &Path, key: &str) -> Result<Connection> {
-    let mut conn = Connection::open(path)?;
+    let mut conn = unlock(path, key)?;
+    conn.pragma_update(None, "journal_mode", "WAL")?;
+    // Changes reach the disk a little later: a power cut may undo the last of them, but cannot
+    // damage the file. What must not be undone goes through `durable`.
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    configure(&mut conn)?;
+    Ok(conn)
+}
+
+/// Another connection to the database `open` has prepared, which can only read. It answers
+/// while the first one writes.
+pub fn open_reader(path: &Path, key: &str) -> Result<Connection> {
+    let conn = unlock(path, key)?;
+    conn.pragma_update(None, "query_only", "ON")?;
+    Ok(conn)
+}
+
+/// The log of changes is moved into the database file once it is this long.
+const LONG_LOG: u64 = 4_000_000;
+
+/// How often the log's length is looked at.
+const LOG_PAUSE: Duration = Duration::from_secs(1);
+
+/// From now on the log is moved by a thread with a connection of its own, for as long as the app
+/// runs: moving it waits for the disk, and the writer, who did it before, would hold up every
+/// other change meanwhile.
+pub fn move_log_aside(writer: &Connection, path: &Path, key: &str) -> Result<()> {
+    let conn = unlock(path, key)?;
+    let mut log = path.as_os_str().to_owned();
+    log.push("-wal");
+    writer.pragma_update(None, "wal_autocheckpoint", 0)?;
+    std::thread::spawn(move || loop {
+        if std::fs::metadata(&log).is_ok_and(|log| log.len() > LONG_LOG) {
+            // What fails now, such as on a full disk, is tried again: the log keeps every change.
+            let _ = conn.query_row("PRAGMA wal_checkpoint(PASSIVE)", [], |_| Ok(()));
+        }
+        std::thread::sleep(LOG_PAUSE);
+    });
+    Ok(())
+}
+
+/// Runs a write that is on the disk, with everything written before it, once this returns.
+/// Not inside a transaction.
+pub fn durable<T>(conn: &Connection, write: impl FnOnce(&Connection) -> crate::error::Result<T>) -> crate::error::Result<T> {
+    conn.pragma_update(None, "synchronous", "FULL")?;
+    let written = write(conn);
+    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    written
+}
+
+fn unlock(path: &Path, key: &str) -> Result<Connection> {
+    let conn = Connection::open(path)?;
     conn.execute_batch(&format!("PRAGMA key = {};", key_literal(key)?))?;
     // A wrong key only shows when the file is first read.
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |_| Ok(()))?;
-    conn.pragma_update(None, "journal_mode", "WAL")?;
-    configure(&mut conn)?;
     Ok(conn)
 }
 
@@ -98,6 +152,28 @@ mod tests {
         let mut conn = memory();
         migrate(&mut conn).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len() as i64);
+    }
+
+    /// Builds that were never released had search by meaning as migration 7.
+    #[test]
+    fn what_search_by_meaning_stored_is_removed() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..6] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "CREATE TABLE meaning (one INTEGER);
+             CREATE TABLE meaning_done (message_id INTEGER);
+             CREATE INDEX bodies_by_message ON bodies (message_id);
+             CREATE TRIGGER meaning_body_gone AFTER DELETE ON bodies BEGIN DELETE FROM meaning_done; END;
+             INSERT INTO ai_requests (at, kind, result) VALUES (1, 'meaning', 'sent'), (2, 'ask', 'sent');
+             PRAGMA user_version = 7;",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name LIKE 'meaning%' OR name = 'bodies_by_message'"), 0);
+        assert_eq!((count("SELECT count(*) FROM ai_requests"), count("SELECT count(*) FROM ai_requests WHERE kind = 'ask'")), (1, 1));
     }
 
     #[test]
@@ -170,5 +246,69 @@ mod tests {
             .query_row("SELECT count(*) FROM messages", [], |r| r.get(0))
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    /// The interface reads through a connection of its own, so a long write cannot hold it up.
+    #[test]
+    fn the_reader_answers_while_a_long_write_is_running() {
+        let path = temp_db("reader");
+        let writer = open(&path, KEY).unwrap();
+        writer.execute("INSERT INTO settings (key, value) VALUES ('a', 'before')", []).unwrap();
+        let reader = open_reader(&path, KEY).unwrap();
+        let read = || reader.query_row("SELECT value FROM settings WHERE key = 'a'", [], |r| r.get::<_, String>(0)).unwrap();
+
+        writer.execute_batch("BEGIN IMMEDIATE; UPDATE settings SET value = 'after' WHERE key = 'a';").unwrap();
+        let started = std::time::Instant::now();
+        assert_eq!(read(), "before");
+        assert!(started.elapsed() < std::time::Duration::from_millis(500));
+        writer.execute_batch("COMMIT").unwrap();
+        // What was written is there for the next read.
+        assert_eq!(read(), "after");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn the_reader_needs_the_key_and_cannot_write() {
+        let path = temp_db("reader-key");
+        open(&path, KEY).unwrap();
+        assert!(open_reader(&path, &KEY.replace('0', "1")).is_err());
+        let reader = open_reader(&path, KEY).unwrap();
+        assert!(reader.execute("INSERT INTO settings (key, value) VALUES ('a', 'b')", []).is_err());
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Waiting for the disk after every change held the database for seconds when many came
+    /// together. Only what must survive a power cut waits for it.
+    #[test]
+    fn a_write_waits_for_the_disk_only_when_asked_to() {
+        let path = temp_db("durable");
+        let conn = open(&path, KEY).unwrap();
+        let level = |conn: &Connection| conn.query_row("PRAGMA synchronous", [], |r| r.get::<_, i64>(0)).unwrap();
+        let (normal, full) = (1, 2);
+        assert_eq!(level(&conn), normal);
+        assert_eq!(durable(&conn, |conn| Ok(level(conn))).unwrap(), full);
+        assert_eq!(level(&conn), normal);
+        assert!(durable(&conn, |_| Err::<(), _>(crate::error::Error("failed".into()))).is_err());
+        assert_eq!(level(&conn), normal);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// Moving the log into the database file waits for the disk: seconds, when it is busy. A
+    /// change must not have to wait for that.
+    #[test]
+    fn the_log_is_moved_into_the_database_beside_the_writer() {
+        let path = temp_db("log");
+        let writer = open(&path, KEY).unwrap();
+        move_log_aside(&writer, &path, KEY).unwrap();
+        assert_eq!(writer.query_row("PRAGMA wal_autocheckpoint", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        let before = std::fs::metadata(&path).unwrap().len();
+        writer.execute("INSERT INTO settings (key, value) VALUES ('a', hex(randomblob(4000000)))", []).unwrap();
+        let moved = || std::fs::metadata(&path).unwrap().len() >= before + 8_000_000;
+        let started = std::time::Instant::now();
+        while !moved() && started.elapsed().as_secs() < 60 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(moved());
+        let _ = std::fs::remove_file(&path);
     }
 }

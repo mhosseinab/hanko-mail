@@ -1,20 +1,16 @@
 import { useRef, useState } from "react";
-import { longTime } from "../../lib/dates";
 import { AiSurface } from "../../patterns/AiSurface";
 import { EmptyState } from "../../patterns/EmptyState";
 import { card, STATES } from "../states/states";
 import { useApp } from "../../state";
-import { CitedText } from "../../ui/CitedText";
 import { IconButton } from "../../ui/IconButton";
 import { Menu, MenuItem } from "../../ui/Menu";
-import { SourceCard } from "../../ui/SourceCard";
 import { Text } from "../../ui/Text";
-import { cited, shape } from "./answer";
+import { AnswerBody } from "./AnswerBody";
+import { cutLine, isEmpty, leftOutLine, sourcesOf } from "./found";
 
 // The answer over the search results: shown only for a question with "Ask in
 // search" on; it appears when ready and never holds back the results under it.
-
-const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
 
 export function AnswerCard() {
   const s = useApp();
@@ -22,7 +18,6 @@ export function AnswerCard() {
   const dots = useRef<HTMLSpanElement>(null);
   const [menu, setMenu] = useState(false);
   if (!a || a.question !== s.query.trim()) return null;
-  const now = new Date();
   if (a.busy)
     return (
       <div className="mt-6">
@@ -39,18 +34,14 @@ export function AnswerCard() {
     );
   const r = a.result;
   if (!r) return null;
-  const numbers = cited(r.text).filter((k) => r.sources[k - 1]);
-  if (r.held || numbers.length === 0)
+  if (isEmpty(r))
     return (
       <div className="mt-6 flex justify-center">
-        <EmptyState {...card(STATES.noAnswer(r.held ?? undefined))} />
+        <EmptyState {...card(STATES.noAnswer(r.incomplete ?? undefined))} />
       </div>
     );
-  const open = (k: number) => {
-    const src = r.sources[k - 1];
-    if (src) void s.selectMessage(src.id);
-  };
-  const { paragraphs } = shape(r.text);
+  const sources = sourcesOf(r).length;
+  const notes = [r.incomplete, cutLine(r), leftOutLine(r)].filter(Boolean).join(" ");
   return (
     <div className="mt-6">
       <AiSurface
@@ -60,29 +51,19 @@ export function AnswerCard() {
         roomy="answer"
         trailing={
           <>
-            <Text variant="small" tone="secondary">{numbers.length === 1 ? "1 source" : `${numbers.length} sources`}</Text>
+            {sources > 0 && <Text variant="small" tone="secondary">{sources === 1 ? "1 source" : `${sources} sources`}</Text>}
             <span ref={dots} className="flex">
               <IconButton icon="dots" size={24} label="Answer actions" onClick={() => setMenu(true)} />
             </span>
           </>
         }
       >
-        {paragraphs.map((p, i) => (
-          <CitedText key={i} parts={p} variant={i === 0 ? "heading" : "ui"} tone={i === 0 ? "primary" : "secondary"} onCite={open} />
-        ))}
-        <div className="flex gap-3">
-          {numbers.map((k) => {
-            const m = r.sources[k - 1];
-            return (
-              <div key={k} className="w-[400px] min-w-0">
-                <SourceCard index={k} title={m.subject || "(no subject)"} metadata={`${firstName(m.fromName || m.fromAddress)} · ${longTime(new Date(m.date * 1000), now)}`} onOpen={() => open(k)} />
-              </div>
-            );
-          })}
-        </div>
+        <AnswerBody result={r} lead>
+          {notes && <Text variant="small" tone="secondary" as="p">{notes}</Text>}
+        </AnswerBody>
       </AiSurface>
       <Menu anchor={dots} open={menu} onClose={() => setMenu(false)} label="Answer actions" width={240}>
-        <MenuItem icon="copy" label="Copy the answer" onSelect={() => (setMenu(false), void navigator.clipboard.writeText(r.text).then(() => s.showToast("Copied")))} />
+        <MenuItem icon="copy" label="Copy the answer" onSelect={() => (setMenu(false), void navigator.clipboard.writeText(r.text.trim()).then(() => s.showToast("Copied")))} />
         <MenuItem icon="x" label="Hide the answer" onSelect={() => (setMenu(false), s.closeAnswer())} />
       </Menu>
     </div>

@@ -48,6 +48,10 @@ export type AccountUpdate = { displayName: string, password: string, imap: Serve
 
 export type AiAnswer = { text: string, 
 /**
+ * The same with its paragraphs, lists and tables, when the model gave it some: no attributes, links or pictures.
+ */
+html: string | null, 
+/**
  * The subject of a new mail.
  */
 subject: string | null, 
@@ -60,9 +64,13 @@ requestId: number,
  */
 held: string | null, 
 /**
+ * Only a warning held it back: it can go when the user allows it for this message.
+ */
+canAllow: boolean, 
+/**
  * The messages an answer is drawn from; "[1]" in the text is the first of them.
  */
-sources: Array<MessageSummary>, 
+sources: Array<AiSource>, 
 /**
  * What was added to the memory with this answer, so the user sees it and can take it back.
  */
@@ -74,8 +82,36 @@ forgotten: Array<AiRemembered>,
 /**
  * How long the model took to answer, in milliseconds. None when nothing was sent now.
  */
-tookMs: number | null, };
+tookMs: number | null, 
+/**
+ * How many requests were sent for it.
+ */
+requests: number, 
+/**
+ * How many messages a question came across that may not be sent, so the answer is without them.
+ */
+leftOut: number, 
+/**
+ * Why the answer is not whole: "Stopped." or the error. None when it is.
+ */
+incomplete: string | null, 
+/**
+ * The model had no request left to look further: the question can go on.
+ */
+cut: boolean, 
+/**
+ * The figures of an answer that stand in nothing the model read.
+ */
+unproven: Array<string>, };
 
+/**
+ * An earlier question of the same chat, with the messages its answer came from.
+ */
+export type AiEarlier = { question: string, sources: Array<number>, };
+
+/**
+ * What each placeholder in a text stands for. It never leaves this computer.
+ */
 export type AiHidden = { placeholder: string, value: string, };
 
 export type AiPreview = { host: string, 
@@ -110,7 +146,7 @@ export type AiRequest = { id: number,
  */
 at: number, 
 /**
- * "summary", "reply", "draft", "rewrite" or "ask".
+ * "summary", "reply", "draft", "rewrite", "ask" or "search".
  */
 kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search", 
 /**
@@ -130,7 +166,7 @@ result: "sent" | "held",
  */
 reason: string, 
 /**
- * How long the model took to answer, in milliseconds. None when nothing was sent.
+ * How long the model took to answer, in milliseconds. None when nothing was sent or no answer came.
  */
 tookMs: number | null, 
 /**
@@ -140,13 +176,72 @@ model: string, };
 
 export type AiRequests = { sent: number, held: number, list: Array<AiRequest>, };
 
+/**
+ * A request that waits until the user has looked at it.
+ */
+export type AiReview = { 
+/**
+ * The token of the question.
+ */
+token: string, 
+/**
+ * 1 is the first request of the question.
+ */
+number: number, host: string, instruction: string, text: string, hidden: Array<AiHidden>, };
+
 export type AiSent = { request: AiRequest, text: string, };
+
+/**
+ * A message an answer is drawn from, and the page of a file attached to it when that was sent too.
+ */
+export type AiSource = { file: string | null, page: number | null, id: number, accountId: number, folderId: number, folderName: string, accountAddress: string, fromName: string, fromAddress: string, to: string, subject: string, preview: string, 
+/**
+ * Unix seconds, UTC.
+ */
+date: number, unread: boolean, flagged: boolean, pinned: boolean, focused: boolean, hasAttachment: boolean, 
+/**
+ * Colour categories, by name.
+ */
+categories: Array<string>, 
+/**
+ * Unix seconds; hidden from its folder until then.
+ */
+snoozedUntil: number | null, 
+/**
+ * The receiving server's sender checks, such as "spf=pass;dkim=pass;dmarc=fail". None when not read yet.
+ */
+auth: string | null, 
+/**
+ * The attached file a search found it by. None when the message itself has all the words, and outside of a search.
+ */
+matchedFile?: MatchedFile | null, };
 
 export type AiStatus = { 
 /**
  * True once a server and a model are entered.
  */
 configured: boolean, host: string, hasKey: boolean, };
+
+/**
+ * One thing the model does for a question, told when it begins, while it goes on and when it ends.
+ */
+export type AiStep = { 
+/**
+ * The token of the question.
+ */
+token: string, 
+/**
+ * 1 is the first step of the question.
+ */
+n: number, tool: "sql" | "open" | "remote_search" | "collect", 
+/**
+ * The words it looks for, or the subject of what it opened. Empty when there are none.
+ */
+about: string, 
+/**
+ * Of `total` messages, how many were read so far. Only for "collect".
+ */
+read: number, total: number, done: boolean, };
 
 export type AppInfo = { version: string, schemaVersion: number, 
 /**
@@ -167,6 +262,36 @@ systemFont: string,
 systemFontLight: boolean, };
 
 export type Attachment = { name: string, mimeType: string, size: number, };
+
+/**
+ * A page of an attached PDF, for the viewer.
+ */
+export type AttachmentPage = { 
+/**
+ * How many pages the file has.
+ */
+pages: number, 
+/**
+ * A PNG in Base64. Empty when this page cannot be drawn.
+ */
+picture: string, };
+
+/**
+ * What an attached file says, for the viewer.
+ */
+export type AttachmentText = { 
+/**
+ * `pieces` is one cleaned web page. Otherwise it is simple HTML made from the text of the file.
+ */
+webPage: boolean, pieces: Array<string>, 
+/**
+ * Why not all of the file is here, or empty.
+ */
+note: string, 
+/**
+ * Whether HankoMail hands this kind of file to another program.
+ */
+openable: boolean, };
 
 export type Attendee = { address: string, name: string, response: EventResponse, organizer: boolean, };
 
@@ -299,6 +424,15 @@ visibility: Visibility | null, busy: boolean, };
  */
 export type EventResponse = "accepted" | "tentative" | "declined" | "needs-action";
 
+/**
+ * How far the reading of attached files has come, for all accounts together.
+ */
+export type FilesProgress = { state: "idle" | "reading" | "paused", read: number, total: number, 
+/**
+ * Why it is paused.
+ */
+reason: string | null, };
+
 export type Folder = { id: number, accountId: number, name: string, role: "inbox" | "drafts" | "sent" | "trash" | "junk" | "archive" | "custom", favorite: boolean, unread: number, };
 
 /**
@@ -353,6 +487,15 @@ export type LocalDraft = { id: number, accountId: number,
  */
 content: string, updatedAt: number, };
 
+/**
+ * An attached file that holds what was searched for.
+ */
+export type MatchedFile = { name: string, 
+/**
+ * The page of a PDF. None for any other file, and when only its name was found.
+ */
+page: number | null, };
+
 export type MessageDetail = { cc: string, 
 /**
  * Sanitised HTML, when the message has an HTML part.
@@ -389,7 +532,11 @@ snoozedUntil: number | null,
 /**
  * The receiving server's sender checks, such as "spf=pass;dkim=pass;dmarc=fail". None when not read yet.
  */
-auth: string | null, };
+auth: string | null, 
+/**
+ * The attached file a search found it by. None when the message itself has all the words, and outside of a search.
+ */
+matchedFile?: MatchedFile | null, };
 
 export type MessageSummary = { id: number, accountId: number, folderId: number, folderName: string, accountAddress: string, fromName: string, fromAddress: string, to: string, subject: string, preview: string, 
 /**
@@ -407,7 +554,11 @@ snoozedUntil: number | null,
 /**
  * The receiving server's sender checks, such as "spf=pass;dkim=pass;dmarc=fail". None when not read yet.
  */
-auth: string | null, };
+auth: string | null, 
+/**
+ * The attached file a search found it by. None when the message itself has all the words, and outside of a search.
+ */
+matchedFile?: MatchedFile | null, };
 
 /**
  * One entry of the user's never-send list (the "ai_never_send" setting).
@@ -514,24 +665,6 @@ date: "any" | "past-year" | "older-1y" | "older-2y" | "custom",
  * Unix seconds, used when `date` is "custom".
  */
 after: number | null, before: number | null, };
-
-/**
- * How to search the mailbox for a question: the model's reading of the question, which
- * holds no mail. Everything in it is optional; the question's own words are always searched too.
- */
-export type SearchPlan = { 
-/**
- * Words likely to stand in the mail: the question's, their synonyms and translations.
- */
-words: Array<string>, 
-/**
- * A sender the question names.
- */
-from: string, 
-/**
- * Days, as YYYY-MM-DD, when the question names a time.
- */
-after: string, before: string, };
 
 export type Security = "tls" | "starttls" | "none";
 
