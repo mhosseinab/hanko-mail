@@ -287,13 +287,7 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
 
 /// Calendar: a task per account that has it switched on, and the reminders.
 fn spawn_calendars(app: &tauri::App) {
-    let handle = app.handle().clone();
-    tauri::async_runtime::spawn(async move {
-        let calendars = handle.state::<AppState>().read(db::calendar_accounts).await.unwrap_or_default();
-        for calendar in calendars {
-            crate::calendar::task::spawn(&handle, calendar.account_id);
-        }
-    });
+    crate::calendar::task::spawn_all(app.handle());
     crate::calendar::task::spawn_reminders(app.handle());
 }
 

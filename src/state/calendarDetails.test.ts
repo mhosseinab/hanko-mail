@@ -81,6 +81,22 @@ describe("calendar slice: event details", () => {
     expect(store.getState().relatedMail).toEqual([]);
   });
 
+  it("related mail leaves out mail whose sender the account's mail server could not confirm", async () => {
+    const id = await idOf("Design review");
+    const found = (await backend.search("Design review", { accountId: null, hasAttachment: false, date: "any", after: null, before: null }))[0];
+    const server = (await backend.listAccounts()).find((a) => a.id === found.accountId)!.authServer;
+    vi.spyOn(backend, "search").mockResolvedValue([
+      { ...found, id: 9001, auth: `id=${server};spf=fail;dkim=fail;dmarc=fail` },
+      { ...found, id: 9002, auth: `id=${server};spf=pass;dkim=pass;dmarc=pass` },
+      { ...found, id: 9003, auth: null },
+    ]);
+    const store = createAppStore();
+    store.setState({ accounts: await backend.listAccounts() });
+    store.getState().selectEvent(id);
+    await vi.waitFor(() => expect(store.getState().relatedMail.length).toBeGreaterThan(0));
+    expect(store.getState().relatedMail.map((m) => m.id)).toEqual([9002, 9003]);
+  });
+
   it("the events of a range come without descriptions; the details have them", async () => {
     const listed = (await backend.listEvents(0, 2 ** 31)).find((e) => e.title === "Design review")!;
     expect(listed.description).toBe("");

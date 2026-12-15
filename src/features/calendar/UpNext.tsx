@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { addDays, wallClock } from "../../lib/calendar/dates";
 import { eventTimes } from "../../lib/calendar/format";
 import { calendarLocale, currentDay, useApp } from "../../state";
@@ -14,9 +14,16 @@ export function UpNext() {
   const failed = useApp((s) => s.upNextFailed);
   const calendars = useApp((s) => s.calendars);
   const timeFormat = useApp((s) => s.settings.time_format);
-  // Listed again when a calendar is shown or hidden.
+  // Listed again when a calendar is shown or hidden. Opening the calendar, or a new list of
+  // calendars, lists it already (openCalendar).
+  const ids = calendars.map((c) => c.id).join(",");
   const shown = calendars.filter((c) => c.shown).map((c) => c.id).join(",");
-  useEffect(() => void useApp.getState().loadUpNext(), [shown]);
+  const last = useRef({ ids, shown });
+  useEffect(() => {
+    const before = last.current;
+    last.current = { ids, shown };
+    if (before.ids === ids && before.shown !== shown) void useApp.getState().loadUpNext();
+  }, [ids, shown]);
   const locale = calendarLocale();
   const zone = systemZone();
   const today = currentDay();

@@ -4,6 +4,7 @@
 import { backend, errorText, type Rsvp } from "../backend";
 import { addDays, firstDayOfWeek, monthWeeks, rangeWindow, today, weekDays, type Day } from "../lib/calendar/dates";
 import { dayLabel, rangeLabel } from "../lib/calendar/format";
+import { authProblem } from "../lib/privacy";
 import type { CalendarEvent, CalendarInfo, MessageSummary } from "../types";
 import type { Slice } from "./types";
 
@@ -106,9 +107,10 @@ let loads = 0;
 let upNextLoads = 0;
 
 /** Mail from the organizer, in the event's account, from the last 30 days, whose subject holds the
- * title, outside Junk and Trash. The title is searched as plain words: its colons and quotes are
- * dropped, so "in:trash" or "from:" in it are text, not search operators. */
-async function relatedMail(e: CalendarEvent, accountId: number | null): Promise<MessageSummary[]> {
+ * title, outside Junk and Trash, and not from a sender the account's mail server could not confirm
+ * (`authServer`). The title is searched as plain words: its colons and quotes are dropped, so
+ * "in:trash" or "from:" in it are text, not search operators. */
+async function relatedMail(e: CalendarEvent, accountId: number | null, authServer: (accountId: number) => string | null | undefined): Promise<MessageSummary[]> {
   const title = e.title.trim().toLowerCase();
   const from = e.organizer.toLowerCase();
   const words = e.title.replace(/[:"]/g, " ").trim();
@@ -116,7 +118,7 @@ async function relatedMail(e: CalendarEvent, accountId: number | null): Promise<
   const after = Math.floor(Date.now() / 1000) - RELATED_DAYS * 86400;
   const [found, folders] = await Promise.all([backend.search(words, { accountId, hasAttachment: false, date: "custom", after, before: null }), backend.listFolders()]);
   const away = new Set(folders.filter((f) => f.role === "junk" || f.role === "trash").map((f) => f.id));
-  return found.filter((m) => !away.has(m.folderId) && m.fromAddress.toLowerCase() === from && m.subject.toLowerCase().includes(title));
+  return found.filter((m) => !away.has(m.folderId) && m.fromAddress.toLowerCase() === from && m.subject.toLowerCase().includes(title) && !authProblem(m.auth, authServer(m.accountId)));
 }
 
 export const createCalendar: Slice<CalendarSlice> = (set, get) => {
@@ -209,7 +211,8 @@ export const createCalendar: Slice<CalendarSlice> = (set, get) => {
           if (!still()) return;
           set({ eventDetails });
           const accountId = get().calendars.find((c) => c.id === eventDetails.calendarId)?.accountId ?? null;
-          const mail = await relatedMail(eventDetails, accountId).catch(() => []);
+          const server = (id: number) => get().accounts.find((a) => a.id === id)?.authServer;
+          const mail = await relatedMail(eventDetails, accountId, server).catch(() => []);
           if (still()) set({ relatedMail: mail });
         },
         (e) => still() && (set({ selectedEvent: null }), get().showToast(errorText(e))),

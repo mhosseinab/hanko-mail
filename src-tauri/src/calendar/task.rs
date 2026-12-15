@@ -120,17 +120,22 @@ pub(crate) fn spawn_reminders(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut shown = Shown::default();
+        // When the last sleep began, by the wall clock, and how long it was.
+        let mut slept: Option<(i64, Duration)> = None;
         loop {
             let now = crate::now();
-            let read = app.state::<AppState>().read(move |conn| reminder_rows(conn, now)).await;
-            let (notices, sleep) = due_from(read, now, &mut shown, &reminders::local_midnight);
+            let late = reminders::LATE + slept.map_or(0, |(from, wait)| look_back(from, now, wait));
+            let read = app.state::<AppState>().read(move |conn| reminder_rows(conn, now, late)).await;
+            let (notices, sleep) = due_from(read, now, late, &mut shown, &reminders::local_midnight);
             let events = Events::new(&app);
             for notice in notices {
                 events.calendar_reminder(&notice.title, &notice.body);
             }
             let runtime = app.state::<Runtime>();
+            let wait = reminder_wait(sleep);
+            slept = Some((crate::now(), wait));
             tokio::select! {
-                _ = tokio::time::sleep(reminder_wait(sleep)) => {}
+                _ = tokio::time::sleep(wait) => {}
                 _ = runtime.reminders_wake.notified() => {}
             }
         }
@@ -144,18 +149,58 @@ fn reminder_wait(next: u64) -> Duration {
     Duration::from_secs(next.clamp(1, 60))
 }
 
-/// The cached reminders at `now`, and the "notify_details" setting.
-fn reminder_rows(conn: &rusqlite::Connection, now: i64) -> Result<(Vec<db::ReminderRow>, bool)> {
-    Ok((db::reminder_rows(conn, now)?, settings::notify_details_on(conn)?))
+/// How many seconds later than a minute a reminder may still show after a sleep of `wait` that
+/// began at `from` (wall clock). When the wall clock ran on well past the sleep, the computer
+/// slept meanwhile, and the task's own sleep went on for up to `wait` after it woke: a reminder
+/// due in the minute before it woke is shown, one due longer before is not.
+fn look_back(from: i64, now: i64, wait: Duration) -> i64 {
+    let wait = wait.as_secs() as i64;
+    if now - from > wait + 2 { wait } else { 0 }
+}
+
+/// The cached reminders at `now` that are at most `late` seconds late, and the "notify_details"
+/// setting.
+fn reminder_rows(conn: &rusqlite::Connection, now: i64, late: i64) -> Result<(Vec<db::ReminderRow>, bool)> {
+    // The rows start a minute before the time asked at most: ask that much earlier.
+    let rows = db::reminder_rows(conn, now - (late - reminders::LATE))?;
+    Ok((rows, settings::notify_details_on(conn)?))
 }
 
 /// The reminders due at `now` from what `reminder_rows` read, and how many seconds to sleep.
 /// A database that cannot be read shows none and tries again in a minute.
-fn due_from(read: Result<(Vec<db::ReminderRow>, bool)>, now: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
+fn due_from(read: Result<(Vec<db::ReminderRow>, bool)>, now: i64, late: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
     let Ok((rows, details)) = read else {
         return (Vec::new(), 60);
     };
-    reminders::due(&rows, now, details, shown, midnight)
+    reminders::due_within(&rows, now, late, details, shown, midnight)
+}
+
+/// Start a task for each account with Calendar on. A database that cannot be read at startup is
+/// read again after a wait, the longer the more often it failed.
+pub(crate) fn spawn_all(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut failures = 0;
+        loop {
+            match starting(app.state::<AppState>().read(db::calendar_accounts).await, &mut failures) {
+                Ok(ids) => return ids.into_iter().for_each(|id| spawn(&app, id)),
+                Err(wait) => tokio::time::sleep(wait).await,
+            }
+        }
+    });
+}
+
+/// The accounts to start a task for from the startup read, or how long to wait before reading
+/// again. The failure is said on the console, without the data.
+fn starting(read: Result<Vec<crate::model::CalendarAccount>>, failures: &mut u32) -> std::result::Result<Vec<i64>, Duration> {
+    match read {
+        Ok(on) => Ok(on.into_iter().map(|a| a.account_id).collect()),
+        Err(e) => {
+            *failures += 1;
+            eprintln!("The calendars could not be started: {}", e.0);
+            Err(retry_delay(*failures))
+        }
+    }
 }
 
 /// The accounts with Calendar on that have no task (one asked for, or all): a task that could
@@ -184,8 +229,12 @@ mod tests {
     }
 
     fn reminders_due(state: &AppState, now: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
-        let read = reminder_rows(&state.conn(), now);
-        due_from(read, now, shown, midnight)
+        reminders_due_within(state, now, reminders::LATE, shown, midnight)
+    }
+
+    fn reminders_due_within(state: &AppState, now: i64, late: i64, shown: &mut Shown, midnight: &dyn Fn(chrono::NaiveDate) -> Option<i64>) -> (Vec<Notice>, u64) {
+        let read = reminder_rows(&state.conn(), now, late);
+        due_from(read, now, late, shown, midnight)
     }
 
     fn without_task(state: &AppState, runtime: &Runtime, account_id: Option<i64>) -> Vec<i64> {
@@ -315,6 +364,60 @@ mod tests {
         let utc = |d: chrono::NaiveDate| Some(d.and_hms_opt(0, 0, 0)?.and_utc().timestamp());
         let (_, next) = reminders_due(&state, 1_801_443_600 - 5 * 3600, &mut Shown::default(), &utc);
         assert_eq!(reminder_wait(next), Duration::from_secs(60));
+    }
+
+    #[test]
+    fn a_reminder_due_just_before_the_computer_woke_still_shows() {
+        const START: i64 = 1_801_443_600;
+        let state = state();
+        db::enable_calendar(&state.conn(), 1, crate::model::CalendarSource::Google, None).unwrap();
+        state
+            .conn()
+            .execute_batch(
+                "INSERT INTO calendars (id, account_id, remote_id, name) VALUES (7, 1, 'c', 'Home');
+                 INSERT INTO events (calendar_id, remote_id, instance_key, title, start_utc, end_utc, reminder_minutes)
+                   VALUES (7, 'r', 'k1', 'Made-up call', 1801443600, 1801447200, 0);",
+            )
+            .unwrap();
+        let utc = |d: chrono::NaiveDate| Some(d.and_hms_opt(0, 0, 0)?.and_utc().timestamp());
+        // The task went to sleep for a minute, an hour before the call; the computer slept at
+        // once and woke 30 seconds after the call began; the task's minute ran out 59 seconds later.
+        let (from, wait) = (START - 3600, Duration::from_secs(60));
+        let now = START + 30 + 59;
+        assert!(reminders_due(&state, now, &mut Shown::default(), &utc).0.is_empty(), "a minute late at most");
+        let late = reminders::LATE + look_back(from, now, wait);
+        let (notices, _) = reminders_due_within(&state, now, late, &mut Shown::default(), &utc);
+        assert_eq!(notices, [Notice { title: "Made-up call".into(), body: "Starts now".into() }]);
+        // A reminder due long before the computer woke is still dropped.
+        assert!(reminders_due_within(&state, START + 3600, late, &mut Shown::default(), &utc).0.is_empty());
+    }
+
+    #[test]
+    fn the_look_back_grows_only_when_the_wall_clock_ran_past_the_sleep() {
+        let wait = Duration::from_secs(60);
+        assert_eq!(look_back(1_000, 1_060, wait), 0, "slept as asked");
+        assert_eq!(look_back(1_000, 1_062, wait), 0, "a second or two late is no jump");
+        assert_eq!(look_back(1_000, 1_020, wait), 0, "woken early");
+        assert_eq!(look_back(1_000, 1_000 + 3600, wait), 60);
+        assert_eq!(look_back(1_000, 1_000 + 3600, Duration::from_secs(5)), 5, "the sleep's length, not the gap's");
+    }
+
+    #[test]
+    fn the_startup_read_is_tried_again_after_a_wait() {
+        let mut failures = 0;
+        let broken = || Err(crate::error::Error("The database could not be read.".into()));
+        assert_eq!(starting(broken(), &mut failures), Err(RETRY_DELAYS[0]));
+        assert_eq!(starting(broken(), &mut failures), Err(RETRY_DELAYS[1]));
+        let on = crate::model::CalendarAccount {
+            account_id: 4,
+            source: crate::model::CalendarSource::Google,
+            server: None,
+            last_synced: None,
+            error: None,
+            reconnect: false,
+            reminders: true,
+        };
+        assert_eq!(starting(Ok(vec![on]), &mut failures), Ok(vec![4]));
     }
 
     #[tokio::test]

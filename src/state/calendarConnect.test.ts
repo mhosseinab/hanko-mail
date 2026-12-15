@@ -48,6 +48,26 @@ describe("calendar connect slice", () => {
     expect(events).toHaveBeenCalled();
   });
 
+  it("reads the view once for the calendar-changed of several accounts in one round, and again for a later one", async () => {
+    const { store, changed } = await listening([entry(1), entry(2, { source: "microsoft" })]);
+    await store.getState().openCalendar();
+    const calendars = vi.spyOn(backend, "listCalendars");
+    const events = vi.spyOn(backend, "listEvents");
+    changed(1);
+    changed(2);
+    changed(1);
+    await vi.waitFor(() => expect(calendars).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(store.getState().calendarStatus).toBe("ready"));
+    await new Promise((done) => setTimeout(done, 400));
+    // Once: the calendars, the shown range and "Up next".
+    expect(calendars).toHaveBeenCalledTimes(1);
+    expect(events).toHaveBeenCalledTimes(2);
+    // A change after that round is read too: the view never stays behind.
+    changed(2);
+    await vi.waitFor(() => expect(calendars).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(events).toHaveBeenCalledTimes(4));
+  });
+
   it("drops an account's calendars and events when Calendar is switched off", async () => {
     const { store } = await listening([entry(1), entry(2, { source: "microsoft" })]);
     await store.getState().openCalendar();

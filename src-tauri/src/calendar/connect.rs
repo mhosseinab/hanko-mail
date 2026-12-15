@@ -195,8 +195,10 @@ fn same_account(conn: &rusqlite::Connection, account_id: i64, address: &str, pro
 }
 
 /// Switch Calendar off: the account's calendars and events go, and its calendar token.
-/// Nothing is revoked: mail uses the same grant.
+/// Nothing is revoked: mail uses the same grant. Under the credentials lock, so a calendar token
+/// renewal saving meanwhile caches its token before it goes, or finds Calendar off.
 pub(crate) async fn switch_off(state: &AppState, runtime: &Runtime, account_id: i64) -> Result<()> {
+    let _saving = state.credentials.lock().await;
     forget_account(runtime, account_id);
     state.write(move |conn| db::disable_calendar(conn, account_id)).await?;
     // Its task finds Calendar off and ends.
@@ -323,6 +325,25 @@ mod tests {
         state.sign_ins.cancel("req-1").unwrap();
         let result = save_consent(&state, &runtime, &attempt, 1, "pat@example.com", Provider::Microsoft, tokens()).await;
         assert_eq!(result.unwrap_err().0, "Sign-in was cancelled.");
+        assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn switching_off_waits_for_a_renewal_that_is_saving() {
+        let state = with_account("sam@example.com", Some(Provider::Google));
+        let runtime = Runtime::default();
+        db::enable_calendar(&state.conn(), 1, CalendarSource::Google, None).unwrap();
+        // A calendar token renewal holds the credentials lock while it checks and caches.
+        let saving = state.credentials.lock().await;
+        let off = switch_off(&state, &runtime, 1);
+        tokio::pin!(off);
+        assert!(tokio::time::timeout(Duration::from_millis(100), &mut off).await.is_err(), "it waits");
+        assert_eq!(db::calendar_accounts(&state.conn()).unwrap().len(), 1, "Calendar is still on");
+        // The renewal saw Calendar on and cached its token.
+        runtime.tokens.lock().unwrap().insert(1, ("made-up-calendar-access".into(), i64::MAX));
+        drop(saving);
+        off.await.unwrap();
+        assert!(runtime.tokens.lock().unwrap().is_empty(), "no token outlives the switch");
         assert!(db::calendar_accounts(&state.conn()).unwrap().is_empty());
     }
 

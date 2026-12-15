@@ -12,7 +12,7 @@ use chrono::{Local, NaiveDate, TimeZone};
 use crate::db::ReminderRow;
 
 /// How late a reminder may still show, in seconds.
-const LATE: i64 = 60;
+pub(crate) const LATE: i64 = 60;
 /// The most `due` reports to sleep, in seconds. The task itself sleeps a minute at most
 /// (`task::reminder_wait`).
 const LONGEST_SLEEP: i64 = 15 * 60;
@@ -36,11 +36,24 @@ pub(crate) fn local_midnight(day: NaiveDate) -> Option<i64> {
     first(midnight).or_else(|| first(midnight + chrono::Duration::hours(1)))
 }
 
-/// The notices due at `now`, and how many seconds to sleep before the next one may be (at
-/// least 1, at most 15 minutes). `details` off shows "Event" for the title.
+/// `due_within` a minute late at most.
+#[cfg(test)]
 pub(crate) fn due(
     rows: &[ReminderRow],
     now: i64,
+    details: bool,
+    shown: &mut Shown,
+    midnight: &dyn Fn(NaiveDate) -> Option<i64>,
+) -> (Vec<Notice>, u64) {
+    due_within(rows, now, LATE, details, shown, midnight)
+}
+
+/// The notices due at `now`, at most `late` seconds late, and how many seconds to sleep before
+/// the next one may be (at least 1, at most 15 minutes). `details` off shows "Event" for the title.
+pub(crate) fn due_within(
+    rows: &[ReminderRow],
+    now: i64,
+    late: i64,
     details: bool,
     shown: &mut Shown,
     midnight: &dyn Fn(NaiveDate) -> Option<i64>,
@@ -61,13 +74,13 @@ pub(crate) fn due(
         }
         if at > now {
             next = next.min(at - now);
-        } else if now - at <= LATE && row.shown && row.reminders && !row.cancelled && !row.declined {
+        } else if now - at <= late && row.shown && row.reminders && !row.cancelled && !row.declined {
             notices.push(notice(row, details));
             shown.0.insert(key);
         }
     }
-    // A start more than a minute ago cannot remind again.
-    shown.0.retain(|(_, _, start)| *start >= now - LATE);
+    // A start longer ago than that cannot remind again.
+    shown.0.retain(|(_, _, start)| *start >= now - late);
     (notices, next.max(1) as u64)
 }
 
@@ -203,6 +216,16 @@ mod tests {
         assert!(at(&rows, FEB + 3000 + 61, &mut shown).is_empty(), "more than a minute late");
         let mut shown = Shown::default();
         assert_eq!(at(&rows, FEB + 3000 + 60, &mut shown).len(), 1, "a minute late still shows");
+    }
+
+    #[test]
+    fn a_reminder_may_be_later_when_asked() {
+        let rows = [row("a", FEB + 3600, 10)];
+        let mut shown = Shown::default();
+        assert!(due_within(&rows, FEB + 3000 + 80, LATE, true, &mut shown, &plus_one).0.is_empty());
+        assert_eq!(due_within(&rows, FEB + 3000 + 80, LATE + 60, true, &mut shown, &plus_one).0.len(), 1);
+        assert!(due_within(&rows, FEB + 3000 + 80, LATE + 60, true, &mut shown, &plus_one).0.is_empty(), "once");
+        assert!(due_within(&[row("b", FEB + 3600, 10)], FEB + 3000 + 121, LATE + 60, true, &mut shown, &plus_one).0.is_empty());
     }
 
     #[test]

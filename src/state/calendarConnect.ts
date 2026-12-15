@@ -37,6 +37,9 @@ export interface CalendarConnectSlice {
   retryCalendar: () => void;
 }
 
+/** "calendar-changed" this close together, such as from each account's task in one refresh, reads the view once. */
+const CHANGES_MS = 250;
+
 // Older WebKit has getRandomValues but not randomUUID (as state/setup.ts).
 const newRequestId = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -47,6 +50,9 @@ export const createCalendarConnect: Slice<CalendarConnectSlice> = (set, get) => 
     if (get().calendarAnchor !== null) return void get().openCalendar();
     void backend.listCalendars().then((calendars) => set({ calendars }), (e) => console.error("list_calendars", errorText(e)));
   };
+  /** `reread` once for the changes of one round; a change after it has started reads again. */
+  let soon: ReturnType<typeof setTimeout> | null = null;
+  const rereadSoon = () => void (soon ??= setTimeout(() => ((soon = null), reread()), CHANGES_MS));
   const listen = () => {
     if (listening) return;
     listening = true;
@@ -54,7 +60,7 @@ export const createCalendarConnect: Slice<CalendarConnectSlice> = (set, get) => 
     backend.onCalendarStatus((account) =>
       set((s) => ({ calendarAccounts: s.calendarAccounts?.map((a) => (a.accountId === account.accountId ? account : a)) ?? null })),
     );
-    backend.onCalendarChanged(() => reread());
+    backend.onCalendarChanged(rereadSoon);
   };
   return {
     calendarAccounts: null,
