@@ -15,6 +15,13 @@ export function imageSenders(setting: string | undefined): string[] {
   }
 }
 
+/** Whether a message's images load without asking: for a listed sender the server confirmed, or for
+ * every message once "Hide images from the internet" is off, except one whose sender checks failed
+ * or that is in Junk. */
+export function imagesAlwaysLoad(m: { confirmed: boolean; failed: boolean; listed: boolean; hide: boolean; junk: boolean }): boolean {
+  return (m.confirmed && m.listed) || (!m.hide && !m.failed && !m.junk);
+}
+
 export interface Warnings {
   /** Reasons to distrust the message, most serious first. */
   reasons: string[];
@@ -52,6 +59,8 @@ export function useCleanHtml(html: string | null) {
 export function useWarnings(m: MessageDetail): Warnings {
   const authServer = useApp((s) => s.accounts.find((a) => a.id === m.accountId)?.authServer);
   const stored = useApp((s) => s.settings.image_senders);
+  const hide = useApp((s) => s.settings.remote_images !== "on");
+  const junk = useApp((s) => s.folders.find((f) => f.id === m.folderId)?.role === "junk");
   const { cleaned, linkReasons, warn } = useCleanHtml(m.html);
   const confirmed = senderConfirmed(m.auth, authServer);
   const reasons = warn
@@ -65,7 +74,7 @@ export function useWarnings(m: MessageDetail): Warnings {
     html,
     remoteImages: !!html && asksForRemoteImages(html),
     confirmed,
-    alwaysImages: confirmed && imageSenders(stored).includes(m.fromAddress.trim().toLowerCase()),
+    alwaysImages: imagesAlwaysLoad({ confirmed, failed: !!authProblem(m.auth, authServer), listed: imageSenders(stored).includes(m.fromAddress.trim().toLowerCase()), hide, junk }),
     pixels,
     links,
   };

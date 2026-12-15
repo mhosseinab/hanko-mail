@@ -58,7 +58,8 @@ A backend change has to work in both `src/backend/tauri.ts` and the sample backe
 ## Security and privacy
 
 - Never weaken certificate checks, HTML sanitising, remote image blocking, link checks or the masking
-  of AI requests. A password is sent only after the server's certificate is accepted.
+  of AI requests. Remote images are hidden by default; only the user's own "Hide images from the
+  internet" switch turns that off, and Junk and senders whose checks failed stay hidden. A password is sent only after the server's certificate is accepted.
 - Calendar data never goes to the AI model server.
 - The app connects only to what [PRIVACY.md](PRIVACY.md) lists. A new connection needs the user's
   agreement and an entry there.

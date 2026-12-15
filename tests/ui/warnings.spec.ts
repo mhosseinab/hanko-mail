@@ -63,3 +63,14 @@ test("warnings: in a tight reading pane the images bar keeps room for its text, 
     expect(box.width, `text width at ${width}px`).toBeGreaterThan(200);
   }
 });
+
+test("warnings: with Hide images from the internet off, a confirmed sender's images load without asking, the forged copy's do not", async ({ page }) => {
+  await go(page, "inbox");
+  await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { setSetting: (k: string, v: string) => Promise<boolean> } } } }).hankomail.store.getState().setSetting("remote_images", "on"));
+  await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().selectMessage(7));
+  await expect(unsubscribe(page)).toBeVisible();
+  await expect(pane(page).getByText(hidden)).toHaveCount(0);
+  await go(page, "warnings");
+  await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { setSetting: (k: string, v: string) => Promise<boolean> } } } }).hankomail.store.getState().setSetting("remote_images", "on"));
+  await expect(pane(page).getByText(hidden)).toBeVisible();
+});

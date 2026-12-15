@@ -54,9 +54,8 @@ export function MailSettings() {
         </SettingRow>
       </Card>
       <Card caption="Privacy">
-        <SettingRow title="Hide images from the internet" description="Images load only when you ask, or always for senders you choose.">
-          {/* Always on: images from the internet never load without being asked for (a security rule of the app). */}
-          <Switch label="Hide images from the internet" checked disabled onChange={() => {}} />
+        <SettingRow title="Hide images from the internet" description="Images load only when you ask, or always for senders you choose. When off, they load in every message except in Junk and from senders that may be forged.">
+          <Switch label="Hide images from the internet" checked={s.settings.remote_images !== "on"} onChange={(hide) => void s.setSetting("remote_images", hide ? "off" : "on")} />
         </SettingRow>
         <SettingRow title="Senders whose images always load" description={images.length ? plural(images.length, "sender") : "None yet"}>
           <Button onClick={() => setManage("images")}>Manage</Button>

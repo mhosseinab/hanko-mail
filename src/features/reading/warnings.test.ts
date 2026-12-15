@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { privacyNote } from "./warnings";
+import { imagesAlwaysLoad, privacyNote } from "./warnings";
 
 describe("privacyNote", () => {
   it("says what was removed while images are hidden", () => {
@@ -14,5 +14,21 @@ describe("privacyNote", () => {
   it("says nothing when nothing was removed", () => {
     expect(privacyNote(0, 0, false)).toBeNull();
     expect(privacyNote(0, 0, true)).toBeNull();
+  });
+});
+
+describe("imagesAlwaysLoad", () => {
+  it("loads every sender's images once hiding is off, except a failed sender check and Junk", () => {
+    const off = { confirmed: false, failed: false, listed: false, hide: false, junk: false };
+    expect(imagesAlwaysLoad(off)).toBe(true);
+    expect(imagesAlwaysLoad({ ...off, junk: true })).toBe(false);
+    expect(imagesAlwaysLoad({ ...off, failed: true })).toBe(false);
+    expect(imagesAlwaysLoad({ ...off, hide: true })).toBe(false);
+  });
+
+  it("loads a listed sender's images only when the server confirmed the sender", () => {
+    const on = { confirmed: true, failed: false, listed: true, hide: true, junk: false };
+    expect(imagesAlwaysLoad(on)).toBe(true);
+    expect(imagesAlwaysLoad({ ...on, confirmed: false })).toBe(false);
   });
 });

@@ -13,7 +13,7 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 | Google Calendar | Only for accounts where you switched Calendar on: to keep their calendars up to date while HankoMail runs, and when you create, change, delete or answer an event | Google (`www.googleapis.com/calendar/v3`) |
 | Outlook calendars | Only for accounts where you switched Calendar on: to keep their calendars up to date while HankoMail runs, and when you create, change, delete or answer an event | Microsoft Graph (`/me/calendars`, `/me/calendarView`, `/me/calendarGroups`, `/me/events`) |
 | Your calendar server (CalDAV) | Only for accounts where you switched Calendar on: when you switch it on, to keep their calendars up to date while HankoMail runs, and when you create, change, delete or answer an event | The server your mail domain names, or the one you typed |
-| Remote images in a message | Only when you click "Show images", or for senders you chose to always allow | The server named in the message |
+| Remote images in a message | Only when you click "Show images", for senders you chose to always allow, or in every message once you switch off "Hide images from the internet" (never in Junk or from a sender whose checks failed) | The server named in the message |
 | Unsubscribe | Only when you confirm "Unsubscribe" on a mailing | The sender's unsubscribe address |
 | Opening a link | When you click one | Your browser opens it |
 | Looking for a new version | A few times a day, unless switched off | GitHub (this project's releases) |
@@ -61,7 +61,7 @@ HankoMail does not share, transfer, sell or disclose Google user data to anyone,
 
 - Your mail travels directly between Google's servers and your computer. There is no HankoMail server in between, and the developer of HankoMail has no access to your mail, your address or your sign-in.
 - No Google user data is included in the check for a new version, described above.
-- Data leaves your computer only when you ask for it yourself: when you send a message, it goes to Google's mail server for delivery; when you click "Show images", your computer loads the pictures from the servers the message names; when you confirm "Unsubscribe", a request goes to the mailing's sender; when you create, change, delete or answer an event, it goes to Google Calendar, and Google tells the event's guests; when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned goes to the model server you entered, with names, email addresses, phone numbers, bank and card numbers replaced by placeholders.
+- Data leaves your computer only when you ask for it yourself: when you send a message, it goes to Google's mail server for delivery; when you click "Show images" (or have switched off "Hide images from the internet"), your computer loads the pictures from the servers the message names; when you confirm "Unsubscribe", a request goes to the mailing's sender; when you create, change, delete or answer an event, it goes to Google Calendar, and Google tells the event's guests; when you have switched the AI features on and ask for a summary, a draft or an answer, the text of the messages concerned goes to the model server you entered, with names, email addresses, phone numbers, bank and card numbers replaced by placeholders.
 - No person other than you reads your mail or your calendars.
 
 ### How Google user data is stored and protected

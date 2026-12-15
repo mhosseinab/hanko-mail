@@ -96,3 +96,20 @@ test("settings: removing a POP3 account warns that mail kept only here is lost",
   await expect(ask.getByText(/mail that is no longer on the server is lost for good/)).toBeVisible();
   await expect(ask.getByText(/Nothing changes on the server/)).toHaveCount(0);
 });
+
+test("settings: an account that cannot reach its server while offline is not asked to sign in again", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => (window as unknown as Win).hankomail.store.getState().setProgress({ accountId: 2, phase: "error", done: 0, total: 0, message: "Could not reach imap.example.com (no connection)." }));
+  await expect(settings(page).getByText("Not syncing")).toBeVisible();
+  await expect(settings(page).getByRole("button", { name: "Reconnect" })).toHaveCount(0);
+});
+
+test("settings: Hide images from the internet can be switched off", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Mail", exact: true }).click();
+  const hide = settings(page).getByRole("switch", { name: "Hide images from the internet" });
+  await expect(hide).toBeChecked();
+  await hide.click();
+  await expect(hide).not.toBeChecked();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { settings: Record<string, string> } } } }).hankomail.store.getState().settings.remote_images)).toBe("on");
+});
