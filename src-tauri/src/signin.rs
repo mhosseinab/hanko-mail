@@ -34,9 +34,8 @@ pub(crate) fn signed_in_mailbox(
     };
     match (typed, signed_in) {
         (None, Some(user)) => Ok((user.to_string(), user.to_string())),
-        (None, None) => Err(Error(format!(
-            "{name} did not say which account you signed in with. Nothing was added. Try again."
-        ))),
+        (None, None) if provider == Provider::Microsoft => Err(Error("Microsoft did not say which address this account has. Enter its Outlook address and continue.".into())),
+        (None, None) => Err(Error("Google did not say which account you signed in with. Nothing was added. Try again.".into())),
         (Some(typed), None) => Ok((typed.to_string(), typed.to_string())),
         (Some(typed), Some(user)) => {
             let other = match provider {
@@ -590,6 +589,16 @@ mod tests {
             );
             assert!(signed_in_mailbox(provider, None, None).is_err());
         }
+    }
+
+    // A passkey sign-in can leave Microsoft's answer without an address: the address is asked
+    // for, and the mailbox check proves it.
+    #[test]
+    fn a_microsoft_sign_in_without_an_address_asks_for_it() {
+        use super::{signed_in_mailbox, OUTLOOK_ADDRESS_NEEDED};
+        let error = signed_in_mailbox(Provider::Microsoft, None, None).unwrap_err();
+        assert!(error.0.contains("Enter its Outlook address"), "{}", error.0);
+        assert_ne!(error.0, OUTLOOK_ADDRESS_NEEDED);
     }
 
     #[test]
