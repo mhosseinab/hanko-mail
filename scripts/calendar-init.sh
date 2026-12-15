@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes a worktree of the calendar run ready: dependencies, its own UI test port and the engine's
+# Makes a worktree ready: dependencies, its own UI test port and the engine's
 # system libraries. Idempotent and quiet; prints one ERROR line and exits 1 when a step fails.
 #   eval "$(scripts/calendar-init.sh | grep '^export ')"   # sets the two variables in your shell
 set -uo pipefail

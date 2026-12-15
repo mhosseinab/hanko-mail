@@ -17,11 +17,9 @@ src-tauri/gen
 test-results
 playwright-report
 
-# Worktrees of agent sessions, and the logs of scripts/agent-check.sh.
+# Worktrees of agent sessions.
 .claude/worktrees/
-.claude/agent-check-logs/
 !.claude/agents/
 !.claude/hooks/
-!.claude/skills/
 # ts-rs output of a cargo test run from outside src-tauri (src-tauri/.cargo/config.toml not read).
 src-tauri/bindings/
