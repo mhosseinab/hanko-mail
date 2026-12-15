@@ -8,8 +8,8 @@ const utc = (day: Day) => Date.parse(`${day}T00:00:00Z`);
 
 /** The all-day events of the days shown, as bars over the days they cover, in lanes. In day view the row is left out when
  * it would be empty. A bar that goes on after the last day says until when: "Lisbon · until Tue 15". */
-export function AllDayRow({ days, events, locale, hue, selected, onSelect }: {
-  days: Day[]; events: CalendarEvent[]; locale: string; hue: (e: CalendarEvent) => number; selected: number | null; onSelect: (id: number) => void;
+export function AllDayRow({ days, events, locale, hue, calendarName, selected, onSelect }: {
+  days: Day[]; events: CalendarEvent[]; locale: string; hue: (e: CalendarEvent) => number; calendarName: (e: CalendarEvent) => string; selected: number | null; onSelect: (id: number) => void;
 }) {
   const until = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", timeZone: "UTC" });
   const bars = weekRowSegments(events.filter((e) => e.startDate !== null), days);
@@ -22,7 +22,7 @@ export function AllDayRow({ days, events, locale, hue, selected, onSelect }: {
         const title = bar.continuesAfter && e.endDate ? `${e.title} · until ${until.format(utc(addDays(e.endDate, -1)))}` : e.title;
         return (
           <AllDaySlot key={e.id} start={bar.startCol} span={bar.span} lane={bar.lane}>
-            <EventChip hue={hue(e)} title={title} label={`${title}, all day`} before={bar.continuesBefore} after={bar.continuesAfter}
+            <EventChip hue={hue(e)} title={title} label={`${title}, all day, ${calendarName(e)}`} before={bar.continuesBefore} after={bar.continuesAfter}
               selected={selected === e.id} onClick={() => onSelect(e.id)} />
           </AllDaySlot>
         );

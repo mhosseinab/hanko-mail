@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { firstDayOfWeek, monthWeeks, wallClock, type Day } from "../../lib/calendar/dates";
+import { addDays, firstDayOfWeek, monthWeeks, wallClock, type Day } from "../../lib/calendar/dates";
 import { dayLabel, moreLabel } from "../../lib/calendar/format";
 import { daySegments, overflow, weekRowSegments } from "../../lib/calendar/layout";
 import { calendarLocale, currentDay, useApp } from "../../state";
@@ -25,7 +25,8 @@ const linesFor = (height: number) => Math.max(1, Math.floor((height - CELL_TOP) 
 
 /** The month (frame 32): "Up next" over a grid of 5 or 6 weeks. A click on a day, its date or
  * "+N more" opens it in day view; a click on an event selects it and shows its details beside it.
- * The arrow keys move between the dates and Enter opens one. */
+ * The arrow keys move between the dates, into the month before or after at an edge, and Enter opens
+ * one. Only the focused day's events and "+N more" are Tab stops. */
 export function MonthView({ anchor }: { anchor: Day }) {
   const events = useApp((s) => s.calendarEvents);
   const calendars = useApp((s) => s.calendars);
@@ -50,11 +51,12 @@ export function MonthView({ anchor }: { anchor: Day }) {
     moved.current = false;
     grid.current?.querySelector<HTMLElement>("button[tabindex='0']")?.focus();
   }, [current]);
+  // Past the grid's first or last day, the arrows go on into the month before or after.
   const move = (from: Day, by: number) => {
-    const to = days[days.indexOf(from) + by];
-    if (!to) return;
+    const to = addDays(from, by);
     moved.current = true;
     setFocused(to);
+    if (!days.includes(to)) showDay(to);
   };
 
   // The lines a cell has room for follow the window's height.
@@ -71,7 +73,10 @@ export function MonthView({ anchor }: { anchor: Day }) {
     showDay(day);
     setCalendarMode("day");
   };
-  const hue = (e: CalendarEvent) => calendars.find((c) => c.id === e.calendarId)?.color ?? 0;
+  const calendar = (e: CalendarEvent) => calendars.find((c) => c.id === e.calendarId);
+  const hue = (e: CalendarEvent) => calendar(e)?.color ?? 0;
+  // A chip's colour says its calendar; its name says it to assistive tech.
+  const named = (e: CalendarEvent, ...parts: string[]) => [e.title, ...parts, calendar(e)?.name ?? "Calendar"].join(", ");
   const hour12 = timeFormat === "12" ? true : timeFormat === "24" ? false : undefined;
   const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", timeZone: zone, hour12 });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
@@ -104,18 +109,18 @@ export function MonthView({ anchor }: { anchor: Day }) {
                   const lanes = Array.from({ length: lanesShown }, (_, lane) => {
                     const bar = bars.find((b) => b.lane === lane && b.startCol === col);
                     return bar ? (
-                      <EventChip hue={hue(bar.event)} title={bar.event.title} label={`${bar.event.title}, all day`} span={bar.span} muted={outside}
-                        before={bar.continuesBefore} after={bar.continuesAfter} selected={selected === bar.event.id} onClick={() => selectEvent(bar.event.id)} />
+                      <EventChip hue={hue(bar.event)} title={bar.event.title} label={named(bar.event, "all day")} span={bar.span} muted={outside}
+                        before={bar.continuesBefore} after={bar.continuesAfter} selected={selected === bar.event.id} focusable={day === current} onClick={() => selectEvent(bar.event.id)} />
                     ) : null;
                   });
                   const chips = timed.slice(0, fit.shown).map(({ event: e }) => {
                     const start = (e.startUtc as number) * 1000;
                     const time = wallClock(start, zone).day === day ? clock.format(start) : undefined;
-                    return <EventChip hue={hue(e)} title={e.title} time={time} label={time ? `${e.title}, ${time}` : e.title} muted={outside} selected={selected === e.id} onClick={() => selectEvent(e.id)} />;
+                    return <EventChip hue={hue(e)} title={e.title} time={time} label={time ? named(e, time) : named(e)} muted={outside} selected={selected === e.id} focusable={day === current} onClick={() => selectEvent(e.id)} />;
                   });
                   const name = dayLabel(day, locale);
                   return (
-                    <MonthCell key={day} name={name} outside={outside} weekend={[0, 6].includes(new Date(utc(day)).getUTCDay())} loading={loading}
+                    <MonthCell key={day} name={name} outside={outside} focused={day === current} weekend={[0, 6].includes(new Date(utc(day)).getUTCDay())} loading={loading}
                       badge={<DateBadge label={outside && (day === days[0] || day.endsWith("-01")) ? short.format(utc(day)) : String(Number(day.slice(8)))} name={name} today={day === today} outside={outside}
                         focusable={day === current} onClick={() => openDay(day)} onMove={(by) => move(day, by)} onFocus={() => setFocused(day)} />}
                       lanes={lanes} chips={chips} more={more > 0 ? moreLabel(more) : undefined}

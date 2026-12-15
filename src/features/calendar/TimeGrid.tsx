@@ -107,7 +107,7 @@ export function TimeGrid({ days, summary }: { days: Day[]; summary?: string }) {
       <div className="flex min-h-0 flex-1 flex-col">
         <TimeFrame busy={status === "loading"}>
           <DayHeads heads={heads} summary={summary} />
-          <AllDayRow days={days} events={events} locale={locale} hue={hue} selected={selected} onSelect={selectEvent} />
+          <AllDayRow days={days} events={events} locale={locale} hue={hue} calendarName={(e) => calendar(e)?.name ?? "Calendar"} selected={selected} onSelect={selectEvent} />
           <div className="flex min-h-0 flex-1 flex-col" onPointerDown={onPress}>
           <TimeBody ref={body} hours={hours} columns={days.length} marker={<NowLine now={now} days={days} zone={zone} clock={clock} />}>
             {columns.map(({ day, blocks }) => (

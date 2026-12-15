@@ -24,10 +24,11 @@ export function MonthWeek({ children }: { children: ReactNode }) {
 /**
  * One day of the month grid: its date number, the all-day lanes (`lanes`, aligned across the week),
  * the timed events, and "+N more". A click on the cell opens the day. Days of the months either
- * side and weekends are tinted; `loading` draws grey lines in place of events.
+ * side and weekends are tinted; `loading` draws grey lines in place of events. "+N more" is a Tab
+ * stop only on the day that has the grid's focus (`focused`).
  */
-export function MonthCell({ name, outside, weekend, badge, lanes, chips, more, moreName, onMore, loading, onOpen }: {
-  name: string; outside?: boolean; weekend?: boolean; badge: ReactNode;
+export function MonthCell({ name, outside, weekend, focused, badge, lanes, chips, more, moreName, onMore, loading, onOpen }: {
+  name: string; outside?: boolean; weekend?: boolean; focused?: boolean; badge: ReactNode;
   /** Each all-day lane: the bar that starts in this cell, or null for room kept (a bar passing, or none). */
   lanes: (ReactNode | null)[]; chips: ReactNode[];
   /** "+2 more", when some events do not fit. */
@@ -51,7 +52,7 @@ export function MonthCell({ name, outside, weekend, badge, lanes, chips, more, m
           {chips.map((chip, i) => <span key={`chip-${i}`} className="flex h-4.5 shrink-0">{chip}</span>)}
           {more && (
             <span className="flex h-4.5 shrink-0 items-center px-1.5" onClick={(e) => e.stopPropagation()}>
-              <TextButton label={more} title={moreName} onClick={onMore} />
+              <TextButton label={more} title={moreName} focusable={!!focused} onClick={onMore} />
             </span>
           )}
         </>

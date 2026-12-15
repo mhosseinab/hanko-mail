@@ -111,7 +111,8 @@ function EventEditor({ eventId, repeating, initial }: { eventId: number | null; 
             <div className="flex flex-col gap-2">
               <Text variant="caption" tone="muted" as="h3">CALENDAR</Text>
               <ChoiceChips label="Calendar" value={form.calendarId} onChange={(calendarId) => setForm({ ...form, calendarId })}
-                options={choices.map((c) => ({ value: c.id, hue: c.color, label: `${c.name} · ${providerOf(accountOf(c.accountId)?.kind ?? "")}` }))} />
+                options={choices.map((c) => ({ value: c.id, hue: c.color, label: `${c.name} · ${providerOf(accountOf(c.accountId)?.kind ?? "")}`,
+                  note: eventId === null ? undefined : "Events cannot move to another calendar." }))} />
             </div>
             <GuestsField calendar={calendar} guests={form.guests} canInvite={form.guestsCanInvite} onGuests={(guests) => setForm({ ...form, guests })} onCanInvite={(guestsCanInvite) => setForm({ ...form, guestsCanInvite })} />
             <DetailCard label="Video call">

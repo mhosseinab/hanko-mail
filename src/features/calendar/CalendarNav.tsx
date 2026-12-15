@@ -25,9 +25,9 @@ export function CalendarNav() {
   const box = useRef<HTMLDivElement>(null);
   const { setView, showDay, setCalendarShown, openCalendar, openNewEvent, connectCalendar, cancelCalendarConnect } = useApp.getState();
   const nameOf = (id: number) => accounts.find((a) => a.id === id)?.name ?? "";
-  // Once the wait is cancelled, focus goes back to the Reconnect calendar that started it.
-  const cancel = () =>
-    void cancelCalendarConnect().then(() => requestAnimationFrame(() => [...(box.current?.querySelectorAll<HTMLElement>("button") ?? [])].find((b) => b.textContent === "Reconnect calendar")?.focus()));
+  // Once the wait is cancelled, focus goes back to the Reconnect calendar that started it, the account's own.
+  const cancel = (accountId: number) =>
+    void cancelCalendarConnect().then(() => requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-account="${accountId}"] button`)?.focus()));
   const problems = (synced ?? []).filter((a) => a.reconnect || a.error !== null);
   const times = (synced ?? []).map((a) => a.lastSynced);
   // The oldest of the accounts' last syncs: everything shown is at least that fresh.
@@ -48,7 +48,7 @@ export function CalendarNav() {
           <span className="flex min-h-7 items-center gap-2">
             <Icon name="clock" size={14} />
             <Text variant="small" tone="secondary">Waiting for the browser…</Text>
-            <TextButton label={connecting.cancelling ? "Cancelling…" : "Cancel"} onClick={cancel} />
+            <TextButton label={connecting.cancelling ? "Cancelling…" : "Cancel"} onClick={() => cancel(connecting.accountId)} />
           </span>
         )}
         {failed && (
@@ -58,7 +58,7 @@ export function CalendarNav() {
           </span>
         )}
         {problems.map((a) => (
-          <span key={a.accountId} className="flex flex-col items-start gap-1 py-1">
+          <span key={a.accountId} data-account={a.accountId} className="flex flex-col items-start gap-1 py-1">
             <span className="flex items-baseline gap-2">
               <Icon name="info-circle" size={14} tone="danger" />
               <Text variant="small" tone="secondary">{a.reconnect ? `${nameOf(a.accountId)}: the calendar's access has ended.` : `${nameOf(a.accountId)}: ${a.error}`}</Text>

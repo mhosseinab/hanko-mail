@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import type { Day } from "../../lib/calendar/dates";
 import { coveredMinutes, dayEvents, daySegments } from "../../lib/calendar/layout";
 import { useRef } from "react";
@@ -23,13 +24,13 @@ function summary(count: number, busy: number): string {
 export function DayView({ anchor }: { anchor: Day }) {
   const events = useApp((s) => s.calendarEvents);
   const selected = useApp((s) => s.selectedEvent);
-  // What had the focus when an event was chosen (its block), read while rendering, before the panel takes it.
+  // The event that was chosen (its block or bar), kept from the click or Enter on it: WebKit on macOS
+  // does not focus a clicked button, so what has the focus cannot say.
   const opener = useRef<HTMLElement | null>(null);
-  const shown = useRef<number | null>(null);
-  if (selected !== shown.current) {
-    if (selected !== null && document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
-    shown.current = selected;
-  }
+  const chose = (e: MouseEvent) => {
+    const event = (e.target as HTMLElement).closest<HTMLElement>("button[aria-pressed]");
+    if (event) opener.current = event;
+  };
   const close = () => {
     useApp.getState().selectEvent(null);
     opener.current?.focus();
@@ -39,7 +40,7 @@ export function DayView({ anchor }: { anchor: Day }) {
   const busy = coveredMinutes(daySegments(live, anchor, zone).filter((s) => s.event.busy !== false));
   return (
     <div className="flex h-full min-h-0 gap-4">
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1" onClickCapture={chose}>
         <TimeGrid days={[anchor]} summary={summary(dayEvents(live, anchor, zone).length, busy)} />
       </div>
       {selected !== null && <EventDetails onClose={close} />}
