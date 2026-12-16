@@ -129,6 +129,9 @@ export const tauriBackend: Backend = {
   setDeadline: (ids, at) => change("set_deadline", { ids, at }),
   listDeadlines: () => invoke("list_deadlines"),
   messageKinds: (ids) => invoke("message_kinds", { ids }),
+  setScreening: (on) => change("set_screening", { on }),
+  allowSender: (address) => change("allow_sender", { address }),
+  screenedSenders: () => invoke("screened_senders"),
 
   listRules: () => invoke("list_rules"),
   saveRule: (rule) => change("save_rule", { rule }),

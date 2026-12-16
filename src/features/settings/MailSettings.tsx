@@ -44,6 +44,9 @@ export function MailSettings() {
         <SettingRow title="Split the inbox into Focused and Other" description="Adds Focused and Other to the inbox filters. Mail from people you write to goes to Focused.">
           <Switch label="Split the inbox into Focused and Other" checked={on("focused_inbox", false)} onChange={flip("focused_inbox")} />
         </SettingRow>
+        <SettingRow title="Screen people who write to you for the first time" description="Their first mail waits in Screener, without a notice, until you allow or block them. Everyone you have written to or who is in your inbox now is allowed. Works while HankoMail runs; your phone still shows the mail.">
+          <Switch label="Screen people who write to you for the first time" checked={s.settings.screen_new_senders === "on"} onChange={(v) => void s.setScreening(v)} />
+        </SettingRow>
         <SettingRow title="Sort Other into Newsletters and Notifications" description="With the split on, Other groups bulk mail by kind and folds a sender's messages into one row.">
           <Switch label="Group mail from the same sender" checked={on("group_by_sender", true)} onChange={flip("group_by_sender")} />
         </SettingRow>

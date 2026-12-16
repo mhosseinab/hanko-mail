@@ -18,6 +18,7 @@ const VIEWS: { id: number; icon: IconName; label: string }[] = [
   { id: -3, icon: "clock", label: "Snoozed" },
   { id: -10, icon: "mail-question", label: "Follow up" },
   { id: -11, icon: "calendar-due", label: "Due" },
+  { id: -12, icon: "door-enter", label: "Screener" },
   { id: -4, icon: "send", label: "Sent" },
   { id: -5, icon: "pencil", label: "Drafts" },
   { id: -6, icon: "archive", label: "Archive" },
@@ -74,15 +75,16 @@ export function FolderNav() {
   const hasPriority = useApp((s) => (s.settings.priority_senders ?? "[]") !== "[]");
   const waiting = useApp((s) => s.followUpsWaiting);
   const due = useApp((s) => Object.keys(s.deadlines).length);
+  const screened = useApp((s) => s.screenedCount);
   const shownItems = useApp((s) => s.items);
-  useEffect(() => void useApp.getState().loadFollowUpsWaiting(), [shownItems]);
+  useEffect(() => void (useApp.getState().loadFollowUpsWaiting(), useApp.getState().loadScreened()), [shownItems]);
   const outbox = useApp((s) => s.outbox.length);
   const expanded: string[] = JSON.parse(useApp((s) => s.settings.nav_expanded) ?? "[]");
   const labels = useApp((s) => s.labels);
   const navLabels = labels.filter((l) => l.inNav).map((l) => l.name).sort((a, b) => a.localeCompare(b));
   const { selectFolder, selectLabel, compose, setDialog, setSetting, moveMessages, deleteMessages, addLabel } = useApp.getState();
   const unread = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0);
-  const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due };
+  const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due, [-12]: screened };
   const toggle = (id: number) => {
     const key = String(id);
     void setSetting("nav_expanded", JSON.stringify(expanded.includes(key) ? expanded.filter((k) => k !== key) : [...expanded, key]));
@@ -93,7 +95,7 @@ export function FolderNav() {
       <ViewSwitch view="mail" onChange={useApp.getState().setView} onNewEvent={() => useApp.getState().openNewEvent()} />
       <Button variant="primary" size={44} iconStart="pencil" wide onClick={() => compose()}>New message</Button>
       <div className="flex h-9 shrink-0 items-end px-3 pb-1"><Text variant="caption" tone="muted">FAVORITES</Text></div>
-      {VIEWS.filter((v) => (v.id !== -9 || hasPriority) && (v.id !== -10 || waiting > 0) && (v.id !== -11 || due > 0)).map((v) => {
+      {VIEWS.filter((v) => (v.id !== -9 || hasPriority) && (v.id !== -10 || waiting > 0) && (v.id !== -11 || due > 0) && (v.id !== -12 || screened > 0)).map((v) => {
         const item = <NavItem key={v.id} icon={v.icon} label={v.label} count={counts[v.id]} selected={folderId === v.id && !label} onClick={() => selectFolder(v.id)} />;
         // Rows dropped on Archive or Trash go there, from whichever account they belong to.
         if (v.id === -6) return <Drop key={v.id} onIds={(ids) => void moveMessages(ids, { role: "archive" })}>{item}</Drop>;

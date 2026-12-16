@@ -46,6 +46,8 @@ pub const NOTIFY_MUTED: &str = "notify_muted";
 pub const ONBOARDED: &str = "onboarded";
 pub const PRIORITY_SENDERS: &str = "priority_senders";
 pub const READING_PANE: &str = "reading_pane";
+pub const SCREEN_ALLOWED: &str = "screen_allowed";
+pub const SCREEN_NEW_SENDERS: &str = "screen_new_senders";
 pub const START_AT_LOGIN: &str = "start_at_login";
 pub const TRAY_HINT_SHOWN: &str = "tray_hint_shown";
 pub const UPDATE_CHECK: &str = "update_check";
@@ -293,6 +295,8 @@ mod tests {
             NOTIFY_MUTED,
             ONBOARDED,
             READING_PANE,
+            SCREEN_ALLOWED,
+            SCREEN_NEW_SENDERS,
             START_AT_LOGIN,
             TRAY_HINT_SHOWN,
             UPDATE_CHECK,
