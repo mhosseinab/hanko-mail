@@ -16,8 +16,9 @@ export function matchesSender(entries: string[], address: string): boolean {
   return entries.some((e) => (e.startsWith("@") ? !!domain && (domain === e.slice(1) || domain.endsWith(`.${e.slice(1)}`)) : e === a));
 }
 
-/** The list with `address` added, or taken out when it is already there. */
+/** The list with `address` added, or, when it already matches, without every entry that matches
+ * it (its address, and a domain that covers it), so the sender is no longer on the list. */
 export function toggleSender(entries: string[], address: string): string[] {
   const a = address.trim().toLowerCase();
-  return entries.includes(a) ? entries.filter((e) => e !== a) : [...entries, a];
+  return matchesSender(entries, a) ? entries.filter((e) => !matchesSender([e], a)) : [...entries, a];
 }

@@ -29,7 +29,10 @@ export interface MailActions {
   setCategories: (id: number, categories: string[]) => Promise<void>;
   /** Add a label to messages (rows dropped on it), with Undo. */
   addLabel: (ids: number[], label: string) => Promise<void>;
-  snooze: (id: number, until: number | null) => Promise<void>;
+  /** Snooze one message or several (one toast, one Undo for all), or end a snooze with null. */
+  snooze: (ids: number | number[], until: number | null) => Promise<void>;
+  /** End the snooze (or set aside) of these messages now: they return to their folders. */
+  wake: (ids: number[]) => Promise<void>;
   setSenderFocus: (id: number, focused: boolean) => Promise<void>;
   /** Send this sender's mail (or their whole domain's) to Junk from now on. */
   blockSender: (id: number, wholeDomain: boolean) => Promise<void>;
@@ -168,12 +171,22 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
       await backend.setCategories(id, categories);
     },
 
-    snooze: async (id, until) => {
-      await backend.snooze(id, until);
-      if (until !== null) {
-        get().leaveMessages([id]);
-        get().showToast(isSetAside(until) ? "Set aside. It waits in Snoozed until you bring it back." : "Snoozed. It returns to the top of the folder, unread.", { label: "Undo", run: () => void backend.snooze(id, null).then(() => get().refresh()) });
-      }
+    snooze: async (ids, until) => {
+      const list = Array.isArray(ids) ? ids : [ids];
+      await Promise.all(list.map((id) => backend.snooze(id, until)));
+      if (until === null) return;
+      get().leaveMessages(list);
+      const one = list.length === 1;
+      const text = isSetAside(until)
+        ? one ? "Set aside. It waits in Snoozed until you bring it back." : `${list.length} messages set aside. They wait in Snoozed until you bring them back.`
+        : one ? "Snoozed. It returns to the top of the folder, unread." : `${list.length} messages snoozed. They return to the top of the folder, unread.`;
+      get().showToast(text, { label: "Undo", run: () => void get().wake(list) });
+    },
+
+    wake: async (ids) => {
+      await Promise.all(ids.map((id) => backend.snooze(id, null)));
+      if (get().folderId === -3) get().leaveMessages(ids);
+      await get().refresh();
     },
 
     blockSender: async (id, wholeDomain) => {

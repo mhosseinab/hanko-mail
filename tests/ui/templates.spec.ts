@@ -58,3 +58,14 @@ test("save the open message as a template, and make one with a fill-in in Settin
   await section.getByRole("button", { name: "Save template" }).click();
   await expect.poll(async () => page.evaluate(() => (window as unknown as Win).hankomail.store.getState().templates.find((t) => t.name === "Thanks")?.html)).toContain("<mark>name</mark>");
 });
+
+test("in a narrow window Send also asks about empty fill-ins", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=compose&theme=light");
+  await page.getByRole("button", { name: "Templates" }).click();
+  await page.getByRole("menuitem", { name: /Weekly status/ }).click();
+  await expect(page.locator('[role="textbox"][aria-multiline="true"]').first().locator("mark")).toHaveCount(4);
+  await page.setViewportSize({ width: 420, height: 860 });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Fill-ins are still empty" })).toBeVisible();
+});

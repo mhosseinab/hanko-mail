@@ -14,7 +14,7 @@ import { LinkDialog } from "./LinkDialog";
 // Link and discard at the foot. Send later stays in the wide composer and the outbox.
 
 export function NarrowComposeBar({ title, onBack }: { title: string; onBack: () => void }) {
-  const send = useApp((s) => s.sendOpen);
+  const send = useApp((s) => s.sendChecked);
   return (
     <div className="flex h-16 shrink-0 items-center gap-2 px-2 py-2.5">
       <IconButton icon="arrow-left" size={44} label="Back" onClick={onBack} />
