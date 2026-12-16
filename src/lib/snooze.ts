@@ -37,3 +37,8 @@ export function snoozeChoices(now: Date): SnoozeChoice[] {
   ];
   return choices.map(([key, label, d]) => ({ key, label, at: Math.floor(d.getTime() / 1000), hint: hint(d) }));
 }
+
+/** "Set aside": snoozed with no date. The engine never reaches this time (9999-12-31), so the
+ * message waits in Snoozed until it is brought back, and hiding, undo and counts work as for snooze. */
+export const SET_ASIDE = 253_402_300_799;
+export const isSetAside = (until: number | null | undefined) => until === SET_ASIDE;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snoozeChoices } from "./snooze";
+import { isSetAside, SET_ASIDE, snoozeChoices } from "./snooze";
 
 const hints = (d: Date) => snoozeChoices(d).map((c) => `${c.label}: ${c.hint}`);
 
@@ -12,5 +12,14 @@ describe("snooze choices", () => {
   it("wakes at the time it shows", () => {
     const c = snoozeChoices(new Date(2026, 11, 10, 10, 30))[1];
     expect(new Date(c.at * 1000)).toEqual(new Date(2026, 11, 11, 8, 0));
+  });
+});
+
+describe("set aside", () => {
+  it("is a snooze that never comes back on its own", () => {
+    expect(isSetAside(SET_ASIDE)).toBe(true);
+    expect(new Date(SET_ASIDE * 1000).getUTCFullYear()).toBe(9999);
+    expect(isSetAside(snoozeChoices(new Date(2026, 11, 10, 10, 30))[3].at)).toBe(false);
+    expect(isSetAside(null)).toBe(false);
   });
 });

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 type Scope = "list" | "app" | "composer" | "calendar";
 type Action =
-  | "next" | "previous" | "open" | "archive" | "delete" | "flag" | "markUnread" | "markRead" | "undo" | "selectAll"
+  | "next" | "previous" | "open" | "archive" | "delete" | "flag" | "markUnread" | "setAside" | "markRead" | "undo" | "selectAll"
   | "newMessage" | "reply" | "replyAll" | "forward" | "search" | "focusSearch" | "checkMail" | "escape" | "shortcuts" | "send"
   | "goCalendar" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
 
@@ -31,6 +31,7 @@ export const KEYMAP: Binding[] = [
   { action: "flag", scope: "list", keys: ["Insert"], label: "Flag or remove the flag", group: "list" },
   { action: "markUnread", scope: "list", keys: ["Ctrl", "U"], label: "Mark as unread", group: "list" },
   { action: "markRead", scope: "list", keys: ["Ctrl", "Q"], label: "Mark as read", group: "list" },
+  { action: "setAside", scope: "list", keys: ["E"], label: "Set aside", group: "list" },
   { action: "undo", scope: "list", keys: ["Ctrl", "Z"], label: "Undo the last action", group: "list" },
   { action: "selectAll", scope: "list", keys: ["Ctrl", "A"], label: "Select all", group: "list" },
   { action: "newMessage", scope: "app", keys: ["Ctrl", "N"], label: "New message", group: "writing" },

@@ -1,5 +1,5 @@
 import { useState, type RefObject } from "react";
-import { snoozeChoices } from "../../lib/snooze";
+import { SET_ASIDE, snoozeChoices } from "../../lib/snooze";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
 import { Divider } from "../../ui/Divider";
@@ -7,7 +7,7 @@ import { Field } from "../../ui/Field";
 import { Menu, MenuItem } from "../../ui/Menu";
 import { Text } from "../../ui/Text";
 
-// Snooze until: four times and "Pick a date and time…". The date and
+// Snooze until: four times, "Pick a date and time…" and "Set aside" (no date). The date and
 // time picker has no design yet: a dialog with one date-and-time field (noted in the progress file).
 
 interface SnoozeMenuProps {
@@ -21,11 +21,13 @@ interface SnoozeMenuProps {
   title?: string;
   /** The verb on the date-and-time dialog's button. */
   verb?: string;
+  /** Offer "Set aside" (no date); not for Send later. */
+  setAside?: boolean;
 }
 
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze" }: SnoozeMenuProps) {
+export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze", setAside = title === "Snooze until" }: SnoozeMenuProps) {
   const [picking, setPicking] = useState(false);
   const [when, setWhen] = useState("");
   const choose = (at: number) => (onClose(), onSnooze(at));
@@ -39,6 +41,8 @@ export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), 
         ))}
         <Divider />
         <MenuItem icon="plus" label="Pick a date and time…" onSelect={() => (onClose(), setWhen(local(new Date(now.getTime() + 86_400_000))), setPicking(true))} />
+        {setAside && <Divider />}
+        {setAside && <MenuItem icon="box" label="Set aside" hint="No date" onSelect={() => choose(SET_ASIDE)} />}
       </Menu>
       <Dialog open={picking} onClose={() => setPicking(false)} label={title} width={400}>
         <div className="flex flex-col gap-4 p-6">

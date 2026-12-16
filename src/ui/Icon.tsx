@@ -4,7 +4,7 @@ import {
   IconPlus, IconSearch, IconSend, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconTrash, IconWand, IconWifiOff, IconX,
   IconAlignLeft, IconArrowBackUp, IconArrowForwardUp, IconBold, IconClearFormatting, IconDotsVertical, IconIndentDecrease, IconIndentIncrease,
   IconItalic, IconLink, IconList, IconListNumbers, IconMoodSmile, IconPhoto, IconQuote, IconSignature, IconTextColor, IconTextSize, IconUnderline,
-  IconMapPin, IconVideo, IconWorld, IconRepeat, IconUsers, IconLock, IconArrowRight, IconUserStar,
+  IconMapPin, IconVideo, IconWorld, IconRepeat, IconUsers, IconLock, IconArrowRight, IconUserStar, IconBox,
 } from "@tabler/icons-react";
 
 // The 64 icons of the design ("Icon/<name>"). The only importer of Tabler.
@@ -19,7 +19,7 @@ const icons = {
   italic: IconItalic, underline: IconUnderline, "text-size": IconTextSize, list: IconList, "list-numbers": IconListNumbers, "align-left": IconAlignLeft,
   "indent-increase": IconIndentIncrease, "indent-decrease": IconIndentDecrease, quote: IconQuote, "clear-formatting": IconClearFormatting,
   "arrow-back-up": IconArrowBackUp, "arrow-down": IconArrowDown, "arrows-sort": IconArrowsSort, refresh: IconRefresh, "arrow-forward-up": IconArrowForwardUp, "text-color": IconTextColor,
-  video: IconVideo, "map-pin": IconMapPin, world: IconWorld, repeat: IconRepeat, users: IconUsers, lock: IconLock, "arrow-right": IconArrowRight, "user-star": IconUserStar,
+  video: IconVideo, "map-pin": IconMapPin, world: IconWorld, repeat: IconRepeat, users: IconUsers, lock: IconLock, "arrow-right": IconArrowRight, "user-star": IconUserStar, box: IconBox,
 } as const;
 
 export type IconName = keyof typeof icons;
