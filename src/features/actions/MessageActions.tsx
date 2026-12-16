@@ -8,6 +8,7 @@ import { LabelPicker } from "./LabelPicker";
 import { MovePicker } from "./MovePicker";
 import { SnoozeMenu } from "./SnoozeMenu";
 import { matchesSender, senderList } from "../../lib/senders";
+import { deadlineChoices } from "../../lib/deadline";
 
 // The reading pane's message actions: archive, delete, snooze, move and more. The pickers
 // open from these buttons or from a row's context menu (the store's `picker`).
@@ -44,6 +45,8 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
       </span>
       <SnoozeMenu anchor={narrow ? dots : clock} open={s.picker === "snooze"} onClose={close} onSnooze={(until) => ids.forEach((id) => void s.snooze(id, until))} />
       <SnoozeMenu anchor={dots} open={s.picker === "followup"} onClose={close} onSnooze={(at) => void s.setFollowUp(m.id, at)} title="Remind me if no reply by" verb="Remind" setAside={false} />
+      <SnoozeMenu anchor={dots} open={s.picker === "deadline"} onClose={close} onSnooze={(at) => void s.setDeadline(ids, at)} title="Due by" verb="Set" setAside={false} choices={deadlineChoices(new Date())}
+        extra={s.deadlines[m.id] && <><Divider /><MenuItem icon="x" label="Remove the deadline" onSelect={run(() => void s.setDeadline(ids, null))} /></>} />
       {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} />}
       {s.picker === "label" && <LabelPicker anchor={dots} open onClose={close} messages={messages} />}
       <Menu anchor={dots} open={s.picker === "more"} onClose={close} label="More actions" width={280}>
@@ -51,6 +54,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />
         <MenuItem icon="star" label={m.pinned ? "Unpin" : "Pin to the top"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { pinned: !m.pinned })))} />
         <MenuItem icon="user-star" label={matchesSender(senderList(s.settings.priority_senders), m.fromAddress) ? "Remove from priority senders" : "Mark as priority sender"} onSelect={run(() => void s.togglePriority(m.fromAddress))} />
+        <MenuItem icon="hourglass" label={s.deadlines[m.id] ? "Change the deadline…" : "Set a deadline…"} onSelect={() => s.setPicker("deadline")} />
         {mine && <MenuItem icon="bell-ringing" label="Remind me if no reply…" onSelect={() => s.setPicker("followup")} />}
         {narrow && <MenuItem icon="clock" label="Snooze…" onSelect={() => s.setPicker("snooze")} />}
         {narrow && <MenuItem icon="folder" label="Move to…" onSelect={() => s.setPicker("move")} />}

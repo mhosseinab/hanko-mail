@@ -12,6 +12,7 @@ import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
 import { matchesSender, senderList } from "../../lib/senders";
+import { dueLabel } from "../../lib/deadline";
 
 // The message list.
 
@@ -57,6 +58,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
             attachment={m.hasAttachment}
             flagged={m.flagged}
             priority={matchesSender(priority, m.fromAddress)}
+            due={s.deadlines[m.id] ? dueLabel(s.deadlines[m.id], now) : undefined}
             state={m.unread ? "unread" : "read"}
             selected={bulk ? s.messageId === m.id : s.selected.includes(m.id) || s.messageId === m.id}
             checked={bulk && s.selected.includes(m.id)}

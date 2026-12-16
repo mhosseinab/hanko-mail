@@ -295,6 +295,8 @@ pub fn run() {
             commands::signatures::signature_defaults,
             commands::signatures::set_signature_defaults,
             commands::signatures::suggest_contacts,
+            commands::deadlines::set_deadline,
+            commands::deadlines::list_deadlines,
             commands::follow_ups::follow_up_outgoing,
             commands::follow_ups::set_follow_up,
             commands::follow_ups::follow_up_of,

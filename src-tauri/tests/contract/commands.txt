@@ -46,6 +46,7 @@ get_setting
 install_update
 list_accounts
 list_calendars
+list_deadlines
 list_drafts
 list_events
 list_folders
@@ -90,6 +91,7 @@ set_calendar_reminders
 set_calendar_shown
 set_categories
 set_contact_notes
+set_deadline
 set_delete_from_server
 set_favorite
 set_flags

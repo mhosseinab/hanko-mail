@@ -22,6 +22,7 @@ import { createSelection } from "./selection";
 import { createSettings } from "./settings";
 import { createTemplates } from "./templates";
 import { createFollowUps } from "./followUps";
+import { createDeadlines } from "./deadlines";
 import type { AppState } from "./types";
 import { createUi } from "./ui";
 import { createWork } from "./work";
@@ -47,6 +48,7 @@ export const createAppStore = () =>
     ...createSettings(...a),
     ...createTemplates(...a),
     ...createFollowUps(...a),
+    ...createDeadlines(...a),
     ...createUi(...a),
     ...createWork(...a),
     ...createCalendar(...a),
