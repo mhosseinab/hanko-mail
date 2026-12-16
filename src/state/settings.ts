@@ -50,6 +50,7 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
     const split = get().settings.focused_inbox !== settings.focused_inbox;
     useTwelveHourClock(settings.time_format === "12");
     set({ signatures, signatureDefaults, settings });
+    void get().loadTemplates();
     if (split) await get().reloadList(false); // the first list was loaded before the preference was known
   },
 

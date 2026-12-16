@@ -20,6 +20,7 @@ import { createMailActions } from "./mailActions";
 import { createSearch } from "./search";
 import { createSelection } from "./selection";
 import { createSettings } from "./settings";
+import { createTemplates } from "./templates";
 import type { AppState } from "./types";
 import { createUi } from "./ui";
 import { createWork } from "./work";
@@ -43,6 +44,7 @@ export const createAppStore = () =>
     ...createSearch(...a),
     ...createAi(...a),
     ...createSettings(...a),
+    ...createTemplates(...a),
     ...createUi(...a),
     ...createWork(...a),
     ...createCalendar(...a),

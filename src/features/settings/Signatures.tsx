@@ -11,6 +11,7 @@ import { TextButton } from "../../ui/TextButton";
 import type { SavedSignature } from "../../types";
 import { LinkDialog } from "../compose/LinkDialog";
 import { SignatureDefaults } from "./SignatureDefaults";
+import { Templates } from "./Templates";
 
 // Settings · Signatures: the list, the editor (the composer's text editor),
 // and which one each account uses. A signature's picture and layout are kept as they are.
@@ -35,7 +36,7 @@ export function Signatures() {
     if (id !== null) (setChosen(id), s.showToast("Signature saved"));
   };
   return (
-    <SettingsPage title="Signatures" subtitle="Text added to the end of your mail. Each account can have its own.">
+    <SettingsPage title="Signatures" subtitle="Text added to the end of your mail, each account its own, and templates to start a message from.">
       <div className="flex items-start gap-6">
         <div className="flex w-[320px] shrink-0 flex-col gap-2">
           <div className="flex h-6 items-center"><Text variant="heading" as="h2">Your signatures</Text></div>
@@ -72,6 +73,7 @@ export function Signatures() {
           </div>
         </div>
       </div>
+      <Templates />
       <LinkDialog open={link} onClose={() => setLink(false)} onLink={(href) => commands.current?.setLink(href)} />
     </SettingsPage>
   );

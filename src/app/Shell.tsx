@@ -98,7 +98,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     // A narrow window shows the agenda only: no view keys.
     ...(compact ? {} : { dayView: () => setCalendarMode("day"), weekView: () => setCalendarMode("week"), monthView: () => setCalendarMode("month"), agendaView: () => setCalendarMode("agenda") }),
   } : {});
-  useKeymap("composer", { send: () => void useApp.getState().sendOpen() });
+  useKeymap("composer", { send: () => void useApp.getState().sendChecked() });
 
   const toasts = useApp((s) => s.toasts);
   const composeMax = useApp((s) => s.composeMax);

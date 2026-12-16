@@ -119,6 +119,9 @@ export const tauriBackend: Backend = {
   deleteSignature: (id) => change("delete_signature", { id }),
   signatureDefaults: () => invoke("signature_defaults"),
   setSignatureDefaults: (defaults) => change("set_signature_defaults", { defaults }),
+  listTemplates: () => invoke("list_templates"),
+  saveTemplate: (template) => change("save_template", { template }),
+  deleteTemplate: (id) => change("delete_template", { id }),
 
   listRules: () => invoke("list_rules"),
   saveRule: (rule) => change("save_rule", { rule }),

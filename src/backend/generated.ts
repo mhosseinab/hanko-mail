@@ -673,6 +673,16 @@ image: string,
  */
 rawHtml: boolean, };
 
+export type SavedTemplate = { 
+/**
+ * 0 for a template that is not saved yet.
+ */
+id: number, name: string, 
+/**
+ * Filled in only when the message's subject is empty.
+ */
+subject: string, html: string, };
+
 export type SearchFilters = { accountId: number | null, hasAttachment: boolean, 
 /**
  * "any", "past-year", "older-1y", "older-2y" or "custom".
