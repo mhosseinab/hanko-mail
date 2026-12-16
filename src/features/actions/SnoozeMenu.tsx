@@ -39,7 +39,7 @@ export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), 
   const valid = Number.isFinite(picked) && picked * 1000 > now.getTime();
   return (
     <>
-      <Menu anchor={anchor} open={open} onClose={onClose} label={title} title={title} width={360} inline={inline}>
+      <Menu anchor={anchor} open={open} onClose={onClose} label={title} title={title} width={338} inline={inline}>
         {(choices ?? snoozeChoices(now)).map((c) => (
           <MenuItem key={c.key} icon={choices ? "calendar-due" : "clock"} label={c.label} hint={c.hint} onSelect={() => choose(c.at)} />
         ))}

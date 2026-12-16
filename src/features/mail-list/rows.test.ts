@@ -27,3 +27,11 @@ describe("the Other tab", () => {
   it("lists every message when grouping by sender is off, and puts unknown kinds last", () =>
     expect(shape(otherEntries([...items, m(6, "lena@work.example")], kinds, false, new Set()))).toEqual(["# Newsletters", "1", "3", "4", "# Notifications", "2", "5", "# Other", "6"]));
 });
+
+describe("the Set aside group", () => {
+  it("is headed with the box icon", () => {
+    const now = new Date(2026, 11, 10, 12, 0);
+    const group = entries([msg(2, now.getTime() / 1000, SET_ASIDE)], [], now, false)[0];
+    expect(group.kind === "group" && group.icon).toBe("box");
+  });
+});

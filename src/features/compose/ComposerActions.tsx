@@ -17,6 +17,7 @@ import { fillsLeft } from "../../lib/fills";
 import { followUpChoices } from "../../lib/followUp";
 import { longTime } from "../../lib/dates";
 import { InfoChip } from "../../ui/InfoChip";
+import { FillsLeft } from "../../ui/FillChip";
 
 // The composer's last row, as in Gmail: Send with "Send later", then Aa (the formatting bar), the
 // wand (Help me write), attach, link, emoji, photo, signature, schedule and more; the key hint
@@ -79,9 +80,10 @@ export function ComposerActions({ draft, marks, commands, tools, onTools }: Prop
       <FilePicker ref={photo} accept="image/*" onFiles={(files) => {
         for (const f of files) void asDataUrl(f).then((src) => commands.current?.insertImage(src));
       }} />
+      {fillsLeft(draft.html) > 0 && <FillsLeft count={fillsLeft(draft.html)} />}
       {draft.followUpAt && <InfoChip icon="bell-ringing" text={`Remind me ${longTime(new Date(draft.followUpAt * 1000), new Date())} if no reply`} removeLabel="Don't remind me" onRemove={() => s.touchDraft({ ...(useApp.getState().draft ?? draft), followUpAt: undefined })} />}
       <span className="flex-1" />
-      <Text variant="small" tone="muted">{mac ? "⌘ + Enter to send" : "Ctrl + Enter to send"}</Text>
+      <span className="min-w-0 truncate"><Text variant="small" tone="muted">{mac ? "⌘ + Enter to send" : "Ctrl + Enter to send"}</Text></span>
       <IconButton icon="trash" label="Discard draft" onClick={() => void s.discardOpen()} />
       <SnoozeMenu anchor={refs.later} open={open === "later"} onClose={close} onSnooze={(at) => void s.sendChecked(at)} title="Send later" verb="Schedule" extra={
         <>
@@ -98,7 +100,7 @@ export function ComposerActions({ draft, marks, commands, tools, onTools }: Prop
         <MenuItem label="No signature" selected={signature === null} onSelect={() => sign(null)} />
         {s.signatures.map((x) => <MenuItem key={x.id} label={x.name} selected={signature === x.id} onSelect={() => sign(x.id)} />)}
       </Menu>
-      <Menu anchor={refs.templates} open={open === "templates"} onClose={close} label="Templates" title="Templates" width={320} placement="top-start">
+      <Menu anchor={refs.templates} open={open === "templates"} onClose={close} label="Templates" title="Templates" width={338} placement="top-start">
         {s.templates.map((t) => {
           const n = fillsLeft(t.html);
           return <MenuItem key={t.id} icon="template" label={t.name} hint={n ? `${n} fill-in${n === 1 ? "" : "s"}` : undefined} onSelect={() => {
