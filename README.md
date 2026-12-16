@@ -18,7 +18,7 @@
 - **Stays on your machine.** Encrypted local database, passwords in the system keyring, no HankoMail server.
 - **Blocks tracking and flags phishing.** Tracking pixels and link trackers are stripped; spoofed senders and misleading links get a warning.
 - **Opens attached files in a sandbox.** A separate, locked-down process reads PDF, Word, Excel and web pages. The window only ever gets pictures and cleaned text.
-- **Fast.** 16 MB installer, opens in under half a second, searches 200,000 messages in milliseconds.
+- **Fast.** 24 MB installer, opens in under half a second, searches 200,000 messages in milliseconds.
 - **Optional AI with any model you choose.** Ollama, LM Studio, OpenAI, OpenRouter, or any OpenAI-compatible endpoint. Off by default.
 - **Free and open source.** GPL-3.0-or-later.
 
