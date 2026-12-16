@@ -3,6 +3,7 @@ import { Card } from "../../patterns/Card";
 import { SettingsPage } from "../../patterns/SettingsPage";
 import { useApp } from "../../state";
 import { SettingRow } from "../../ui/SettingRow";
+import { type IconName } from "../../ui/Icon";
 import { Select } from "../../ui/Select";
 import { Switch } from "../../ui/Switch";
 import { Text } from "../../ui/Text";
@@ -12,10 +13,10 @@ import { Text } from "../../ui/Text";
 // Calendar reminders switch per account whose Calendar is on; their title follows "notify_details",
 // which the card's "Show the event title" also switches (R-36).
 
-const NOTIFY_FOR = [
-  { value: "all", label: "All new mail" },
-  { value: "focused", label: "Focused mail only" },
-  { value: "priority", label: "Priority senders only" },
+const NOTIFY_FOR: { value: string; label: string; icon: IconName; description: string }[] = [
+  { value: "all", label: "All new mail", icon: "mail", description: "Every message that arrives in an inbox" },
+  { value: "focused", label: "Focused mail only", icon: "inbox", description: "People, not newsletters or notices" },
+  { value: "priority", label: "Priority senders only", icon: "user-star", description: "Only the people on your priority list" },
 ];
 
 const ids = (json: string | undefined): number[] => {
@@ -41,8 +42,8 @@ export function Notifications() {
         <SettingRow title="Tell me about new mail" description="A notice from your system when mail arrives in an inbox.">
           <Switch label="Tell me about new mail" checked={all} onChange={flip("notifications")} />
         </SettingRow>
-        <SettingRow title="Notify me about" description="Priority senders are always announced. Muting an account below still wins.">
-          <div className="w-52"><Select label="Notify me about" hideLabel disabled={!all} value={s.settings.notify_for ?? (s.settings.focused_inbox === "off" ? "all" : "focused")} options={NOTIFY_FOR} onChange={(v) => void s.setSetting("notify_for", v)} /></div>
+        <SettingRow title="Notify me about" description="Muting an account below still wins. “Focused mail only” needs the Focused inbox.">
+          <div className="w-48"><Select label="Notify me about" hideLabel disabled={!all} value={s.settings.notify_for ?? (s.settings.focused_inbox === "off" ? "all" : "focused")} options={NOTIFY_FOR} onChange={(v) => void s.setSetting("notify_for", v)} /></div>
         </SettingRow>
         <SettingRow title="Show the sender and subject" description="Off: the notice only says that mail arrived, and in which account. Calendar reminders then hide the event title too.">
           <Switch label="Show the sender and subject" checked={on("notify_details")} disabled={!all} onChange={flip("notify_details")} />

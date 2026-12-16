@@ -22,3 +22,18 @@ export function toggleSender(entries: string[], address: string): string[] {
   const a = address.trim().toLowerCase();
   return matchesSender(entries, a) ? entries.filter((e) => !matchesSender([e], a)) : [...entries, a];
 }
+
+const words = (s: string) => s.split(/[._+-]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+
+/** A list entry's name: the one mail gave it, else one made from the address ("theo.grant@…" →
+ * "Theo Grant") or, for "@domain", from the domain's first part ("@studio-north.example" → "Studio North"). */
+export function entryName(entry: string, known: Record<string, string>): string {
+  if (known[entry]) return known[entry];
+  return words(entry.startsWith("@") ? entry.slice(1).split(".")[0] : entry.split("@")[0]) || entry;
+}
+
+/** Two initials for an entry's avatar, or "@" for a whole domain. */
+export function initialsOf(name: string, entry: string): string {
+  if (entry.startsWith("@")) return "@";
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("");
+}
