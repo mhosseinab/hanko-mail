@@ -8,7 +8,7 @@ import { MoveRow, WaitDots } from "../../ui/MoveRow";
 import { PileTile } from "../../ui/PileTile";
 import { PostmarkStamp } from "../../ui/PostmarkStamp";
 import { Text } from "../../ui/Text";
-import { fraction, placePins } from "../../lib/dayLine";
+import { fraction, pinTime, placePins } from "../../lib/dayLine";
 import { listTime } from "../../lib/dates";
 import { matchesSender, senderList } from "../../lib/senders";
 import { initialsOf } from "../mail-list/rows";
@@ -30,7 +30,7 @@ export function TodayPage() {
   const priority = senderList(s.settings.priority_senders);
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
   const raw = [
-    ...(t?.due ?? []).map((d) => ({ key: `d${d.id}`, at: Math.max(d.at, startOfDay), label: `${hhmm(d.at)} · ${d.subject}`, icon: "hourglass" as const, tone: "warning" as const, onClick: () => void s.openFromToday(d.id) })),
+    ...(t?.due ?? []).map((d) => ({ key: `d${d.id}`, at: Math.max(d.at, startOfDay), label: `${pinTime(d.at, startOfDay)} · ${d.subject}`, icon: "hourglass" as const, tone: "warning" as const, onClick: () => void s.openFromToday(d.id) })),
     ...(t?.returning ?? []).map((m) => ({ key: `r${m.id}`, at: m.snoozedUntil!, label: `${hhmm(m.snoozedUntil!)} · ${m.subject} comes back`, icon: "clock" as const, tone: "neutral" as const, onClick: () => void s.openFromToday(m.id) })),
     ...s.upNext.filter((e) => e.startUtc !== null && e.startUtc < startOfDay + 86_400).map((e) => ({ key: `e${e.id}`, at: e.startUtc!, label: `${hhmm(e.startUtc!)} · ${e.title}`, icon: "video" as const, tone: "brand" as const, onClick: () => void s.openUpNext() })),
   ];
