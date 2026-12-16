@@ -20,10 +20,14 @@ interface MenuProps {
   placement?: Placement;
   /** Drawn in place (a design frame of the menu alone). */
   inline?: boolean;
+  /** As wide as its items need, but never narrower than this (a select's menu); replaces `width`. */
+  minWidth?: number;
+  /** The gap to the anchor in px; 4 by default, 6 under a select. */
+  gap?: number;
   children: ReactNode;
 }
 
-export function Menu({ anchor, open, onClose, label, title, width = 360, placement, inline, children }: MenuProps) {
+export function Menu({ anchor, open, onClose, label, title, width = 360, placement, inline, minWidth, gap, children }: MenuProps) {
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (open) requestAnimationFrame(() => list.current?.querySelector<HTMLElement>(ITEMS)?.focus());
@@ -41,7 +45,7 @@ export function Menu({ anchor, open, onClose, label, title, width = 360, placeme
     else if (e.key === "End") go(items.length - 1);
   };
   return (
-    <Popover anchor={anchor} open={open} onClose={onClose} label={label} role="menu" width={width} placement={placement} inline={inline}>
+    <Popover anchor={anchor} open={open} onClose={onClose} label={label} role="menu" width={minWidth === undefined ? width : undefined} minWidth={minWidth} gap={gap} placement={placement} inline={inline}>
       <div ref={list} className="flex flex-col gap-1" onKeyDown={onKey}>
         {title && <span className="flex h-9 items-center px-3 text-strong text-primary">{title}</span>}
         {children}
@@ -53,25 +57,31 @@ export function Menu({ anchor, open, onClose, label, title, width = 360, placeme
 interface MenuItemProps {
   label: string;
   icon?: IconName;
+  /** Grey text at the right end ("Mon 08:00"); in the accent colour while active or chosen. */
   hint?: string;
+  /** The current choice: accent label and icon, on the accent-subtle fill, ticked at the right. */
   selected?: boolean;
   /** A second, grey line ("12 unread in All inboxes"); the row grows to fit. */
   detail?: string;
   onSelect: () => void;
 }
 
-/** Rows are 40 high, 44 inside a narrow sheet (`TallRows`). */
-const ITEM = "flex h-10 group-data-[tall=true]/rows:h-11 w-full cursor-pointer items-center gap-3 rounded-3 px-3 text-left outline-none hover:bg-subtle focus-visible:bg-subtle";
+/** Rows are 40 high, 44 inside a narrow sheet (`TallRows`). The active row (pointer or keyboard)
+ * takes the accent-subtle fill with its label, hint and icon in the accent colour (frames 2a, 3a, 5a). */
+const ITEM = "group/item flex h-10 group-data-[tall=true]/rows:h-11 w-full cursor-pointer items-center gap-3 rounded-3 px-3 text-left text-primary outline-none hover:bg-selected focus-visible:bg-selected hover:text-brand-text focus-visible:text-brand-text";
+const ACTIVE_ICON = "flex shrink-0 group-hover/item:[&_[data-icon]]:text-brand-text group-focus-visible/item:[&_[data-icon]]:text-brand-text";
+const HINT = "shrink-0 text-small group-hover/item:text-brand-text group-focus-visible/item:text-brand-text";
 
 export function MenuItem({ label, icon, hint, selected, detail, onSelect }: MenuItemProps) {
   return (
-    <button type="button" role="menuitem" aria-current={selected || undefined} onClick={onSelect} className={`${ITEM} ${selected ? "bg-selected" : ""} ${detail ? "h-auto! py-2" : ""}`}>
-      {icon && <Icon name={icon} size={18} tone={selected ? "brand" : "secondary"} />}
+    <button type="button" role="menuitem" aria-current={selected || undefined} onClick={onSelect} className={`${ITEM} ${selected ? "bg-selected text-brand-text!" : ""} ${detail ? "h-auto! min-h-10 py-2" : ""}`}>
+      {icon && <span className={ACTIVE_ICON}><Icon name={icon} size={18} tone={selected ? "brand" : "secondary"} /></span>}
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className={`truncate text-primary ${selected ? "text-label" : "text-ui"}`}>{label}</span>
+        <span className={`truncate ${selected || detail ? "text-label" : "text-ui"}`}>{label}</span>
         {detail && <span className="truncate text-small text-secondary">{detail}</span>}
       </span>
-      {hint && <span className="text-small text-muted">{hint}</span>}
+      {hint && <span className={`${HINT} ${selected ? "text-brand-text" : "text-muted"}`}>{hint}</span>}
+      {selected && <Icon name="check" size={18} tone="brand" />}
     </button>
   );
 }
@@ -101,6 +111,16 @@ export function MenuGroup({ title, children }: { title: string; children: ReactN
       <span className="px-3 py-2 text-caption uppercase text-muted">
         {title}
       </span>
+      {children}
+    </div>
+  );
+}
+
+/** A titled section after a line ("Remind me if no reply", frame 5a): small caps, muted. */
+export function MenuSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={title} className="flex flex-col gap-1 border-t border-border pt-1">
+      <span className="px-3 pt-2 pb-1 text-caption uppercase text-muted">{title}</span>
       {children}
     </div>
   );
