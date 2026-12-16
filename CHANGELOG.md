@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.5
+
+- AI: save several model servers, each with its own key, and switch between them in AI & privacy or right in Ask Hanko, without typing the key again. Each one keeps its own Thinking choice. Requests go only to the one in use.
+- Ask Hanko works with models that refuse tools while thinking, such as OpenAI's reasoning models, and with servers that ask for their Responses endpoint.
+
 ## 0.9.4
 
 - Ask Hanko: the answer comes in the language of your question, shows as it is written along with what Hanko is doing, and its sources open their message; "Draft reply from this" works again. A new Thinking setting in AI & privacy makes answers faster, and sums over many messages, such as what you paid in a month, need far fewer steps.
