@@ -12,6 +12,10 @@ interface PopoverProps {
   placement?: Placement;
   /** Width in px; the design's popovers are 342 to 400 wide inside their padding. */
   width?: number;
+  /** With no width: as wide as its content, but at least this. */
+  minWidth?: number;
+  /** The gap to the anchor in px (4). */
+  gap?: number;
   label: string;
   role?: "dialog" | "menu" | "listbox";
   /** Drawn where it stands instead of floating (the design's frames of a popover on its own). */
@@ -28,7 +32,7 @@ interface PopoverProps {
  * opened from a popover closes alone, and a click in it is not outside the popover beneath. */
 const layers: HTMLElement[] = [];
 
-export function Popover({ anchor, open, onClose, placement = "bottom-start", width, label, role = "dialog", inline, centred, flush, children }: PopoverProps) {
+export function Popover({ anchor, open, onClose, placement = "bottom-start", width, minWidth, gap = 4, label, role = "dialog", inline, centred, flush, children }: PopoverProps) {
   const panel = useRef<HTMLDivElement>(null);
   // Who had the focus before it opened, read while rendering: a field inside that takes the focus
   // on mount (autoFocus) does so before any effect runs.
@@ -47,7 +51,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
     if (!open || inline || centred || !a || !p) return;
     return autoUpdate(a, p, () =>
       void computePosition(a, p, { placement, strategy: "fixed", middleware: [
-        offset(4),
+        offset(gap),
         flip(),
         // Slid sideways too: beside an anchor as wide as the window, it stays in the window.
         shift({ padding: 8, crossAxis: true }),
@@ -62,7 +66,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
         Object.assign(p.style, { left: `${x}px`, top: `${y}px` });
       }),
     );
-  }, [open, anchor, placement, inline, centred]);
+  }, [open, anchor, placement, inline, centred, gap]);
 
   useEffect(() => {
     if (!open) return;
@@ -124,7 +128,7 @@ export function Popover({ anchor, open, onClose, placement = "bottom-start", wid
       className={centred
         ? "fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100vh-48px)] max-w-[calc(100vw-48px)] flex-col overflow-hidden rounded-4 border border-border bg-surface shadow-overlay"
         : `${inline ? "relative" : "fixed z-50 max-w-[calc(100vw-16px)] [transform:translateZ(0)]"} flex flex-col ${flush ? "" : "gap-1 p-2"} rounded-4 border border-border bg-surface shadow-overlay`}
-      style={inline || centred ? { width } : { width, left: 0, top: 0 }}
+      style={inline || centred ? { width, minWidth } : { width, minWidth, left: 0, top: 0 }}
     >
       {children}
     </div>

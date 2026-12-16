@@ -29,6 +29,8 @@ interface MailRowProps {
   priority?: boolean;
   /** Several messages from this sender folded into this row: how many more, and whether they are shown. */
   group?: { more: number; open: boolean };
+  /** An icon in place of the time, named for assistive tech (the box of a set-aside message, frame 3a). */
+  timeIcon?: { icon: IconName; label: string };
   /** A deadline: a chip in place of the time (warning, or danger once overdue). */
   due?: { label: string; tone: "warning" | "danger" };
   state: "read" | "unread";
@@ -88,6 +90,8 @@ export function MailRow(p: MailRowProps) {
           ) : null}
           {p.due ? (
             <span className={`shrink-0 whitespace-nowrap rounded-pill px-2 text-small ${p.due.tone === "danger" ? "bg-danger-bg text-danger" : "bg-warning-bg text-warning"} ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.due.label}</span>
+          ) : p.timeIcon ? (
+            <span role="img" aria-label={p.timeIcon.label} className={`flex w-[58px] shrink-0 justify-end ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}><Icon name={p.timeIcon.icon} size={16} /></span>
           ) : (
             <span className={`w-[58px] shrink-0 text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.time}</span>
           )}
