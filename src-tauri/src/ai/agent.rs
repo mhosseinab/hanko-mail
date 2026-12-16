@@ -10,22 +10,21 @@ use rig_agent::run::{AgentRun, AgentRunStep, InvalidToolCallAction, ModelTurn, M
 use rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition};
 use rig_core::error::ProviderError;
 use rig_core::message::{AssistantContent, Message, ToolName, UserContent};
-use rig_core::providers::openai::wire::{Auth, BodyRewrite, Chat, Dialect, Quirks};
+use rig_core::operation::Completion;
+use rig_core::providers::openai::wire::{Auth, BodyRewrite, Dialect, Quirks};
+use rig_core::DynModel;
 use rig_core::providers::openai::OpenAIConfig;
 use rig_core::tool::{ToolErrorKind, ToolExecutionError, ToolOutput, ToolResult};
 use rig_reqwest::reqwest;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use super::answer::Hidden;
+use super::reasoning;
 use super::run::Line;
 use super::service::{endpoint, Config, Failed};
 use crate::error::{Error, Result};
 
 /// The most requests one question takes.
-/// Asks the model to answer without thinking first: `enabled` in the way OpenRouter takes it,
-/// `effort` in the way other servers do.
-static NO_THINKING: std::sync::LazyLock<Value> = std::sync::LazyLock::new(|| json!({ "reasoning": { "enabled": false, "effort": "none" } }));
-
 pub(super) const STEPS: usize = 12;
 /// Ends the last of them. It has no tools, and the calls so far are plain text in it: some servers
 /// let a model call a tool although the request forbids it, and others refuse calls without tools.
@@ -171,18 +170,16 @@ impl Asking<'_, '_> {
             CompletionRequest::new(prompt).messages(history).tools(tools.clone())
         };
         // Chosen so, the model thinks out its plan at the first request and not at each one after.
-        let request = match line.only_to_plan && *step > 1 {
-            true => request.additional_params(NO_THINKING.clone()),
-            false => request,
-        };
+        let quiet = line.only_to_plan && *step > 1;
+        let config = Config { server: line.config.server.clone(), model: line.config.model.clone(), on: line.config.on, no_thinking: line.config.no_thinking || quiet };
         let request = request.preamble(task.instruction.to_string());
         if let Some(hidden) = task.review {
             line.review(task.instruction, &sent, hidden()).await?;
         }
         let round = *step;
         let response = match task.live {
-            Some(live) => line.send(task.kind, task.subject, &sent, streamed(&line.config, line.key.as_deref(), request, |thought, text| live(round, thought, text))).await?,
-            None => line.send(task.kind, task.subject, &sent, complete(&line.config, line.key.as_deref(), request)).await?,
+            Some(live) => line.send(task.kind, task.subject, &sent, streamed(&config, line.key.as_deref(), request, |thought, text| live(round, thought, text))).await?,
+            None => line.send(task.kind, task.subject, &sent, complete(&config, line.key.as_deref(), request)).await?,
         };
         let names: BTreeSet<String> = tools.iter().map(|tool| tool.name.to_string()).collect();
         let policy = TurnPolicy::new(names, None, None).map_err(|error| unusable(&error))?;
@@ -276,8 +273,13 @@ async fn complete(config: &Config, key: Option<&str>, request: CompletionRequest
 }
 
 async fn complete_within(time: Duration, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<CompletionResponse, Failed> {
-    let (model, request) = connected(reqwest::Client::builder().timeout(time), config, key, request)?;
-    model.call(request).await.map_err(failed)
+    loop {
+        let (model, sent, way) = connected(reqwest::Client::builder().timeout(time), config, key, request.clone())?;
+        match model.call(sent).await {
+            Err(error) if refused(config, way, &error) => continue,
+            done => return done.map_err(failed),
+        }
+    }
 }
 
 /// One request whose answer is told to `live`, thought and text so far, while it comes: at most
@@ -287,14 +289,23 @@ async fn streamed(config: &Config, key: Option<&str>, request: CompletionRequest
 }
 
 async fn streamed_within(silence: Duration, config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
+    loop {
+        // A stream is cut off only when it goes silent: a long answer keeps coming for longer than that.
+        let (model, sent, way) = connected(reqwest::Client::builder().read_timeout(silence), config, key, request.clone())?;
+        match stream_once(model, sent, &live).await {
+            Err(error) if refused(config, way, &error) => continue,
+            done => return done.map_err(failed),
+        }
+    }
+}
+
+async fn stream_once(model: DynModel<Completion>, request: CompletionRequest, live: &impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, ProviderError> {
     use futures::StreamExt;
     use rig_core::streaming::{Item, StreamEvent};
-    // A stream is cut off only when it goes silent: a long answer keeps coming for longer than that.
-    let (model, request) = connected(reqwest::Client::builder().read_timeout(silence), config, key, request)?;
-    let mut stream = model.stream(request).map_err(failed)?;
+    let mut stream = model.stream(request)?;
     let (mut thought, mut text, mut told) = (String::new(), String::new(), std::time::Instant::now());
     while let Some(item) = stream.next().await {
-        match item.map_err(failed)? {
+        match item? {
             Item::Event(StreamEvent::Text { text: more, .. }) => text += &more,
             Item::Event(StreamEvent::Reasoning { text: more, .. }) => thought += &more,
             _ => continue,
@@ -305,11 +316,18 @@ async fn streamed_within(silence: Duration, config: &Config, key: Option<&str>, 
         }
     }
     live(&thought, &text);
-    stream.finish().await.map_err(failed)
+    stream.finish().await
 }
 
-/// The model server, and the request as it is to go there.
-fn connected(client: reqwest::ClientBuilder, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<(rig_core::Model<Chat>, CompletionRequest), Failed> {
+/// True when the server refused the request over how it asked about thinking, so it is to be
+/// sent again the next way.
+fn refused(config: &Config, way: usize, error: &ProviderError) -> bool {
+    let status = error.provider_response_status().map_or(0, |status| status.as_u16());
+    reasoning::refused(&config.server, &config.model, way, status, error.provider_response_body().unwrap_or_default())
+}
+
+/// The model server, the request as it is to go there, and the way it asks about thinking.
+fn connected(client: reqwest::ClientBuilder, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<(DynModel<Completion>, CompletionRequest, usize), Failed> {
     let unsent = |error| Failed { error, left: false };
     endpoint(&config.server).map_err(unsent)?;
     let client = client
@@ -321,15 +339,19 @@ fn connected(client: reqwest::ClientBuilder, config: &Config, key: Option<&str>,
     quirks.auth = Auth::OptionalBearer;
     // Sends the instruction as one text: not every server takes it in parts.
     quirks.rewrite = BodyRewrite::Perplexity;
-    let request = match config.no_thinking {
-        true => request.additional_params(NO_THINKING.clone()),
-        false => request,
+    let (way, adds) = reasoning::way(&config.server, &config.model, config.no_thinking);
+    let request = match adds {
+        Some(adds) => request.additional_params(adds),
+        None => request,
     };
-    let model = OpenAIConfig::with_key(&Dialect::gateway("hankomail", "", "").with_quirks(quirks), key.unwrap_or_default())
+    let server = OpenAIConfig::with_key(&Dialect::gateway("hankomail", "", "").with_quirks(quirks), key.unwrap_or_default())
         .with_base_url(config.server.trim())
-        .connect(rig_reqwest::ReqwestClient::from(client))
-        .chat(config.model.as_str());
-    Ok((model, request))
+        .connect(rig_reqwest::ReqwestClient::from(client));
+    let model = match way == reasoning::RESPONSES {
+        true => server.responses(config.model.as_str()).erase(),
+        false => server.chat(config.model.as_str()).erase(),
+    };
+    Ok((model, request, way))
 }
 
 /// Why there is no answer, in the server's own words where it gave some: they say more than a
@@ -369,6 +391,7 @@ fn caused(error: &(dyn std::error::Error + 'static), kind: impl Fn(&reqwest::Err
 mod tests {
     use super::super::fake_model::{line, model, Got, Says};
     use super::*;
+    use serde_json::json;
     use crate::state::AppState;
 
     fn state() -> AppState {
@@ -697,4 +720,76 @@ mod tests {
         assert!(failed.left);
     }
 
+    const TOOLS_NEED_NO_EFFORT: &str = "Function tools with reasoning_effort are not supported for this model in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'.";
+
+    #[tokio::test]
+    async fn a_server_that_asks_for_its_responses_endpoint_gets_it_and_after_that_at_once() {
+        let state = state();
+        let (done, got, called) = worked(&state, |n, _| match n {
+            0 => Says::Refuses(TOOLS_NEED_NO_EFFORT),
+            1 => Says::Calls("look", json!({ "at": "mail" })),
+            _ => Says::Text("Three.".into()),
+        })
+        .await;
+        assert_eq!(done.unwrap(), "Three.");
+        assert_eq!(called, [r#"look {"at":"mail"}"#]);
+        assert_eq!(*got.paths.lock().unwrap(), ["/v1/chat/completions", "/v1/responses", "/v1/responses"]);
+        let bodies = got.bodies.lock().unwrap();
+        for later in &bodies[1..] {
+            assert_eq!(later["store"], false, "nothing is kept on the server");
+            assert!(later.get("reasoning_effort").is_none() && later.get("reasoning").is_none(), "thinking as chosen: {later}");
+        }
+        assert_eq!(bodies[1]["tools"][0]["name"], "look");
+        assert!(bodies[2]["input"].to_string().contains("three rows"), "{}", bodies[2]);
+    }
+
+    #[tokio::test]
+    async fn a_server_without_the_responses_endpoint_it_named_is_asked_without_thinking() {
+        let (server, got) = model(|n, _| match n {
+            0 => Says::Refuses(TOOLS_NEED_NO_EFFORT),
+            1 => Says::NotHere("Not found."),
+            _ => Says::Text("hello".into()),
+        })
+        .await;
+        assert_eq!(complete(&at(&server), None, request()).await.ok().unwrap().text(), "hello");
+        assert_eq!(*got.paths.lock().unwrap(), ["/v1/chat/completions", "/v1/responses", "/v1/chat/completions"]);
+        assert_eq!(got.bodies.lock().unwrap()[2]["reasoning_effort"], "none");
+    }
+
+    #[tokio::test]
+    async fn a_server_that_knows_neither_way_to_leave_out_thinking_gets_neither() {
+        let (server, got) = model(|n, _| match n {
+            0 => Says::Refuses("Unrecognized request argument supplied: reasoning"),
+            1 => Says::Refuses("Unsupported parameter: 'reasoning_effort' is not supported with this model."),
+            _ => Says::Text("hello".into()),
+        })
+        .await;
+        assert_eq!(complete(&at(&server), None, request()).await.ok().unwrap().text(), "hello");
+        assert_eq!(complete(&at(&server), None, request()).await.ok().unwrap().text(), "hello");
+        let bodies = got.bodies.lock().unwrap();
+        assert_eq!(bodies.len(), 4);
+        assert!(bodies[0].get("reasoning").is_some() && bodies[1]["reasoning_effort"] == "none", "{bodies:?}");
+        for last in &bodies[2..] {
+            assert!(last.get("reasoning").is_none() && last.get("reasoning_effort").is_none(), "{last}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_streamed_request_is_asked_again_too_and_without_thinking_when_so_chosen() {
+        let (server, got) = model(|n, _| if n == 0 { Says::Refuses(TOOLS_NEED_NO_EFFORT) } else { Says::Text("hello there".into()) }).await;
+        let told = std::sync::Mutex::new(String::new());
+        let done = streamed(&at(&server), None, request(), |_, text| *told.lock().unwrap() = text.to_string()).await;
+        assert_eq!(done.ok().unwrap().text(), "hello there");
+        assert_eq!(*told.lock().unwrap(), "hello there");
+        assert_eq!(got.paths.lock().unwrap()[1], "/v1/responses");
+        assert_eq!(got.bodies.lock().unwrap()[1]["reasoning"], json!({ "effort": "none" }));
+    }
+
+    #[tokio::test]
+    async fn a_refusal_for_another_reason_is_not_asked_again() {
+        let (server, got) = model(|_, _| Says::Refuses("The model `small` does not exist.")).await;
+        let failed = complete(&at(&server), None, request()).await.err().unwrap();
+        assert!(failed.error.0.ends_with("It said: The model `small` does not exist."), "{}", failed.error.0);
+        assert_eq!(got.bodies.lock().unwrap().len(), 1);
+    }
 }
