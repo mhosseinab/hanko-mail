@@ -48,6 +48,7 @@ pub const PRIORITY_SENDERS: &str = "priority_senders";
 pub const READING_PANE: &str = "reading_pane";
 pub const SCREEN_ALLOWED: &str = "screen_allowed";
 pub const SCREEN_NEW_SENDERS: &str = "screen_new_senders";
+pub const SEND_TO_PLACES: &str = "send_to_places";
 pub const START_AT_LOGIN: &str = "start_at_login";
 pub const TRAY_HINT_SHOWN: &str = "tray_hint_shown";
 pub const UPDATE_CHECK: &str = "update_check";
@@ -297,6 +298,7 @@ mod tests {
             READING_PANE,
             SCREEN_ALLOWED,
             SCREEN_NEW_SENDERS,
+            SEND_TO_PLACES,
             START_AT_LOGIN,
             TRAY_HINT_SHOWN,
             UPDATE_CHECK,

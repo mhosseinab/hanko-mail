@@ -296,6 +296,8 @@ pub fn run() {
             commands::signatures::set_signature_defaults,
             commands::signatures::suggest_contacts,
             commands::kinds::message_kinds,
+            commands::send_to::send_to_preview,
+            commands::send_to::send_to,
             commands::screening::set_screening,
             commands::screening::allow_sender,
             commands::screening::screened_senders,

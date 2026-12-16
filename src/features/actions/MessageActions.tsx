@@ -9,6 +9,7 @@ import { MovePicker } from "./MovePicker";
 import { SnoozeMenu } from "./SnoozeMenu";
 import { matchesSender, senderList } from "../../lib/senders";
 import { deadlineChoices } from "../../lib/deadline";
+import { placeList } from "../../lib/places";
 
 // The reading pane's message actions: archive, delete, snooze, move and more. The pickers
 // open from these buttons or from a row's context menu (the store's `picker`).
@@ -59,6 +60,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         {narrow && <MenuItem icon="clock" label="Snooze…" onSelect={() => s.setPicker("snooze")} />}
         {narrow && <MenuItem icon="folder" label="Move to…" onSelect={() => s.setPicker("move")} />}
         <MenuItem icon="folder" label="Label…" onSelect={() => s.setPicker("label")} />
+        {placeList(s.settings.send_to_places).map((p, i) => <MenuItem key={i} icon="webhook" label={`Send to ${p.name}…`} onSelect={run(() => void s.openSendTo(m.id, i))} />)}
         <Divider />
         <MenuItem icon="trash" label={`Delete all from ${m.fromName || m.fromAddress}`} onSelect={run(() => void s.sweep(m.id))} />
         <MenuItem icon="x" label="Block sender" onSelect={run(() => void s.blockSender(m.id, false))} />

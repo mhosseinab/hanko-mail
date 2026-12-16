@@ -8,6 +8,7 @@ import { Button } from "../ui/Button";
 import { isMac, KEYMAP, useKeymap } from "./keymap";
 import { FileViewer } from "../features/reading/FileViewer";
 import { SourceDialog } from "../features/reading/SourceDialog";
+import { SendToDialog } from "../features/sendto/SendToDialog";
 import { RequestReview } from "../features/ai/RequestReview";
 import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
@@ -130,6 +131,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   return (
     <>
     <SourceDialog />
+    <SendToDialog />
     <RequestReview />
     <WhatsNewDialog />
     {/* The calendar draws its own; in the mail, the Up next bar and the Calendar tab open it. */}

@@ -27,6 +27,7 @@ mod deadlines;
 mod follow_ups;
 mod kinds;
 mod screening;
+mod exports;
 mod signatures;
 mod templates;
 mod turns;
@@ -102,6 +103,7 @@ pub use signatures::{
 };
 
 pub use deadlines::{announce_deadlines, list_deadlines, notice_time, set_deadline, Deadline};
+pub use exports::{message_for_export, Exported};
 pub use screening::{allow_senders, screen_allowed, screened_senders, set_screened, start_screening, stop_screening};
 pub use kinds::{message_kinds, MessageKind};
 pub use follow_ups::{fire_due_follow_ups, fired_follow_ups, follow_up_of, message_key, outgoing_raw, set_follow_up, FollowUp};

@@ -15,6 +15,7 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 | Your calendar server (CalDAV) | Only for accounts where you switched Calendar on: when you switch it on, to keep their calendars up to date while HankoMail runs, and when you create, change, delete or answer an event | The server your mail domain names, or the one you typed |
 | Remote images in a message | Only when you click "Show images", for senders you chose to always allow, or in every message once you switch off "Hide images from the internet" (never in Junk or from a sender whose checks failed) | The server named in the message |
 | Unsubscribe | Only when you confirm "Unsubscribe" on a mailing | The sender's unsubscribe address |
+| Send to | Only when you pick a place from a message's menu and press Send, after seeing exactly what goes: the subject, the sender and the date, and the text only if you switch it on | The https address you added under **Settings → Mail → Send to** |
 | Opening a link | When you click one | Your browser opens it |
 | Looking for a new version | A few times a day, unless switched off | GitHub (this project's releases) |
 | Installing an update | Only when you click "Install and restart" (AppImage, Windows, macOS) | GitHub (this project's releases) |

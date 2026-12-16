@@ -30,6 +30,7 @@ onboarded
 reading_pane
 screen_allowed
 screen_new_senders
+send_to_places
 start_at_login
 tray_hint_shown
 update_check
