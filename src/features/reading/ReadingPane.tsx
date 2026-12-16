@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SuggestedReply } from "./SuggestedReply";
 import { longTime } from "../../lib/dates";
 import { ConversationHeader } from "../../patterns/ConversationHeader";
 import { EmptyReading } from "./EmptyReading";
@@ -89,6 +90,7 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
           {earlierOpen && earlier.map((t) => <EarlierMessage key={t.id} t={t} narrow={narrow} />)}
           <SenderLine initials={initialsOf(m.fromName || m.fromAddress)} name={m.fromName || m.fromAddress} detail={`to me${account ? ` · ${account.name}` : ""}`} time={narrow ? timeOf(m, new Date()) : longTime(new Date(m.date * 1000), new Date())} flagged={narrow ? undefined : m.flagged} onFlag={narrow ? undefined : () => void s.setFlags(m.id, { flagged: !m.flagged })} compact={narrow} details={detailsOf(m, account?.authServer)} nameExtra={!narrow && m.unsubscribe && <TextButton label="Unsubscribe" link onClick={() => void s.unsubscribe()} />} actions={!narrow && <SummarizeButton messageId={m.id} warned={w.reasons.length > 0} />} />
           <MessageContent m={m} w={w} imagesShown={imagesFor === m.id} onShowImages={() => setImagesFor(m.id)} />
+          <SuggestedReply m={m} />
           {!narrow && (
             <div className="flex gap-2">
               <Button variant="neutral" iconStart="arrow-left" onClick={() => s.openReply(false)}>Reply</Button>
