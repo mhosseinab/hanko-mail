@@ -1,4 +1,4 @@
-import { useState, type RefObject } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 import { SET_ASIDE, snoozeChoices } from "../../lib/snooze";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
@@ -23,11 +23,13 @@ interface SnoozeMenuProps {
   verb?: string;
   /** Offer "Set aside" (no date); not for Send later. */
   setAside?: boolean;
+  /** More choices at the end, such as Send later's "Remind me if no reply". */
+  extra?: ReactNode;
 }
 
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze", setAside = title === "Snooze until" }: SnoozeMenuProps) {
+export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze", setAside = title === "Snooze until", extra }: SnoozeMenuProps) {
   const [picking, setPicking] = useState(false);
   const [when, setWhen] = useState("");
   const choose = (at: number) => (onClose(), onSnooze(at));
@@ -43,6 +45,7 @@ export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), 
         <MenuItem icon="plus" label="Pick a date and time…" onSelect={() => (onClose(), setWhen(local(new Date(now.getTime() + 86_400_000))), setPicking(true))} />
         {setAside && <Divider />}
         {setAside && <MenuItem icon="box" label="Set aside" hint="No date" onSelect={() => choose(SET_ASIDE)} />}
+        {extra}
       </Menu>
       <Dialog open={picking} onClose={() => setPicking(false)} label={title} width={400}>
         <div className="flex flex-col gap-4 p-6">

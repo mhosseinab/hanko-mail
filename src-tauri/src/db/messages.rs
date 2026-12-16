@@ -53,6 +53,8 @@ pub const ALL_ARCHIVE: i64 = -6;
 pub const ALL_TRASH: i64 = -7;
 /// Inbox mail from priority senders, in every account.
 pub const ALL_PRIORITY: i64 = -9;
+/// Sent mail whose follow-up reminder fired with no reply yet, in every account.
+pub const ALL_FOLLOW_UP: i64 = -10;
 
 /// Mail whose sender is on the "priority_senders" list: an address, or "@domain" with its
 /// subdomains (as blocked senders are matched).
@@ -81,6 +83,7 @@ fn in_folder(folder_id: i64) -> &'static str {
         ALL_ARCHIVE => "f.role = 'archive' AND ?1 < 0",
         ALL_TRASH => "f.role = 'trash' AND ?1 < 0",
         ALL_PRIORITY => "f.role = 'inbox' AND ?1 < 0",
+        ALL_FOLLOW_UP => "f.role = 'sent' AND ?1 < 0",
         _ => "mf.folder_id = ?1",
     }
 }
@@ -172,7 +175,11 @@ fn listing_where(folder_id: i64) -> String {
     } else {
         "(m.snoozed_until IS NULL OR m.snoozed_until <= ?5)"
     };
-    let priority = if folder_id == ALL_PRIORITY { format!(" AND {FROM_PRIORITY}") } else { String::new() };
+    let priority = match folder_id {
+        ALL_PRIORITY => format!(" AND {FROM_PRIORITY}"),
+        ALL_FOLLOW_UP => format!(" AND EXISTS (SELECT 1 FROM follow_ups u WHERE u.account_id = m.account_id AND u.message_id = m.message_id AND u.fired = 1 AND NOT {})", super::follow_ups::REPLIED),
+        _ => String::new(),
+    };
     format!(
         "WHERE {}{priority} AND (?2 IS NULL OR m.focused = ?2) AND {snoozed}
             AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)

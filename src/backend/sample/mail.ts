@@ -9,6 +9,7 @@ import { sampleSeconds, SAMPLE_NOW } from "./clock";
 import { fileText, matchedFile } from "./files";
 import { changed, find, named, settings } from "./state";
 import { matchesSender, senderList } from "../../lib/senders";
+import { waitingForReply } from "./followUps";
 
 type MailApi = Pick<
   Backend,
@@ -41,6 +42,7 @@ function inView(id: number, m: MessageDetail): boolean {
   if (id === UNIFIED.flagged) return m.flagged && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   if (id === UNIFIED.snoozed) return snoozed(m);
   if (id === UNIFIED.priority) return roleOf(m) === "inbox" && priorityMail(m);
+  if (id === UNIFIED.followUp) return roleOf(m) === "sent" && waitingForReply(m);
   return id < 0 ? roleOf(m) === UNIFIED_ROLES[id] : m.folderId === id;
 }
 const size = (m: MessageDetail) => m.plain.length + m.attachments.reduce((n, a) => n + a.size, 0);

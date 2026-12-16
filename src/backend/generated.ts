@@ -453,6 +453,15 @@ reason: string | null, };
 export type Folder = { id: number, accountId: number, name: string, role: "inbox" | "drafts" | "sent" | "trash" | "junk" | "archive" | "custom", favorite: boolean, unread: number, };
 
 /**
+ * A message's reminder, for the reading pane.
+ */
+export type FollowUp = { dueAt: number, 
+/**
+ * The time came and nobody had replied.
+ */
+fired: boolean, };
+
+/**
  * Which attachments of a stored message go along with a forward.
  */
 export type ForwardedFiles = { 
