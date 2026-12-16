@@ -5,7 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::ai::{Live, Review, Step};
+use crate::ai::{Live, Review, Step, SuggestionsProgress};
 use crate::model::{CalendarAccount, FilesProgress, Progress};
 use crate::state::AppState;
 use crate::{db, sync, updates};
@@ -80,6 +80,11 @@ impl Events {
 
     pub fn ai_live(&self, live: Live) {
         let _ = self.0.emit("ai-live", live);
+    }
+
+    /// How far Auto-Drafts has come with the suggested replies for new mail.
+    pub fn suggestions_progress(&self, progress: SuggestionsProgress) {
+        let _ = self.0.emit("suggestions-progress", progress);
     }
 
     pub fn files_progress(&self, progress: FilesProgress) {

@@ -247,3 +247,28 @@ pub async fn contacts_with_notes(state: State<'_, AppState>) -> Result<Vec<Conta
 pub async fn ai_request(state: State<'_, AppState>, id: i64) -> Result<Option<Sent>> {
     Ok(state.read(move |conn| db::ai_request_text(conn, id)).await?.map(|(request, text)| Sent { request, text }))
 }
+
+#[derive(Serialize)]
+#[cfg_attr(
+    test,
+    derive(ts_rs::TS),
+    ts(export, export_to = "generated.ts", rename = "AiSuggestion")
+)]
+#[serde(rename_all = "camelCase")]
+pub struct Suggestion {
+    html: String,
+    request_id: i64,
+}
+
+/// The reply suggested for a message, once written (Auto-Drafts). It is kept on this computer only.
+#[tauri::command]
+pub async fn ai_suggestion(state: State<'_, AppState>, message_id: i64) -> Result<Option<Suggestion>> {
+    let kept = state.read(move |conn| db::ai_suggestion(conn, message_id)).await?;
+    Ok(kept.map(|(html, request_id)| Suggestion { html, request_id }))
+}
+
+/// Forget the reply suggested for a message.
+#[tauri::command]
+pub async fn discard_ai_suggestion(state: State<'_, AppState>, message_id: i64) -> Result<()> {
+    state.write(move |conn| db::discard_ai_suggestion(conn, message_id)).await
+}

@@ -48,6 +48,7 @@ impl NewHeaders {
                 self.announce.screened.push(id);
             } else if self.announce.announces(header.focused, &header.from_address) {
                 self.arrived.push((header.from_name.clone(), header.subject.clone()));
+                self.announce.announced.push(id);
             }
             self.to_rule.push((id, header));
         }
@@ -82,6 +83,8 @@ pub(crate) fn finish_new_headers(
             chrono::Utc::now().timestamp(),
         )?;
     }
+    // Auto-Drafts: announced mail waits for a suggested reply, while that is on.
+    crate::ai::queue_suggestions(&db::lock(db), &run.announce.announced, chrono::Utc::now().timestamp())?;
     if !run.arrived.is_empty() {
         notifier.new_mail(account_id, &run.arrived);
     }
@@ -117,6 +120,8 @@ pub(crate) struct Announce {
     pub(crate) priority: Vec<String>,
     pub(crate) screen: Option<Vec<String>>,
     pub(crate) screened: Vec<i64>,
+    /// The announced mail, for Auto-Drafts.
+    pub(crate) announced: Vec<i64>,
 }
 
 impl Announce {
@@ -157,6 +162,7 @@ pub(crate) fn inbox_filters(db: &Db, is_inbox: bool) -> Result<InboxFilters> {
         priority: crate::settings::priority_senders(&conn)?,
         screen: screen_list(&conn)?,
         screened: Vec::new(),
+        announced: Vec::new(),
     };
     let overrides: HashMap<String, bool> = db::get_setting(&conn, "focus_overrides")?
         .and_then(|json| serde_json::from_str(&json).ok())
@@ -185,6 +191,7 @@ mod tests {
             priority: priority.iter().map(|s| s.to_string()).collect(),
             screen: None,
             screened: Vec::new(),
+            announced: Vec::new(),
         }
     }
 

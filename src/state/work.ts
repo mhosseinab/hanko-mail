@@ -13,7 +13,7 @@ export interface WorkSlice {
 export const createWork: Slice<WorkSlice> = () => ({ saving: false, removing: [] });
 
 export interface Work {
-  kind: "saving" | "removing" | "syncing" | "reading";
+  kind: "saving" | "removing" | "syncing" | "reading" | "suggesting";
   /** The name of the account it is for. */
   account: string | null;
   /** How far it is, in messages. `total` is 0 while that is not known. */
@@ -21,10 +21,10 @@ export interface Work {
   total: number;
 }
 
-type Parts = Pick<AppState, "accounts" | "progress" | "filesProgress" | keyof WorkSlice>;
+type Parts = Pick<AppState, "accounts" | "progress" | "filesProgress" | keyof WorkSlice> & Partial<Pick<AppState, "suggestionsProgress">>;
 
 /** All of it, what the user waits for first. Paused and failed work is not in it. */
-export function backgroundWork({ accounts, progress, filesProgress, saving, removing }: Parts): Work[] {
+export function backgroundWork({ accounts, progress, filesProgress, saving, removing, suggestionsProgress }: Parts): Work[] {
   const work: Work[] = [];
   const add = (kind: Work["kind"], account: string | null = null, done = 0, total = 0) => work.push({ kind, account, done, total });
   if (saving) add("saving");
@@ -34,6 +34,7 @@ export function backgroundWork({ accounts, progress, filesProgress, saving, remo
     if (p && p.phase !== "idle" && p.phase !== "error" && !removing.includes(a.id)) add("syncing", a.name, p.done, p.total);
   }
   if (filesProgress?.state === "reading") add("reading", null, filesProgress.read, filesProgress.total);
+  if (suggestionsProgress?.total) add("suggesting", null, suggestionsProgress.done, suggestionsProgress.total);
   return work;
 }
 
@@ -43,5 +44,6 @@ export function useBackgroundWork(): Work[] {
   const filesProgress = useApp((s) => s.filesProgress);
   const saving = useApp((s) => s.saving);
   const removing = useApp((s) => s.removing);
-  return useMemo(() => backgroundWork({ accounts, progress, filesProgress, saving, removing }), [accounts, progress, filesProgress, saving, removing]);
+  const suggestionsProgress = useApp((s) => s.suggestionsProgress);
+  return useMemo(() => backgroundWork({ accounts, progress, filesProgress, saving, removing, suggestionsProgress }), [accounts, progress, filesProgress, saving, removing, suggestionsProgress]);
 }

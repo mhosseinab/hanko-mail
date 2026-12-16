@@ -249,7 +249,7 @@ mod tests {
             .unwrap();
         }
         let conn = crate::store::open(&path, &key).unwrap();
-        assert_eq!(crate::store::schema_version(&conn).unwrap(), 15);
+        assert_eq!(crate::store::schema_version(&conn).unwrap(), 16);
         assert_eq!(count(&conn, "SELECT count(*) FROM calendars"), 1);
         assert!(calendar_accounts(&conn).unwrap().is_empty(), "existing accounts stay off");
         assert_eq!(calendar_account(&conn, 1).unwrap(), None);

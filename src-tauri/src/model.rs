@@ -448,10 +448,10 @@ pub struct AiRequest {
     pub id: i64,
     /// Unix seconds, UTC.
     pub at: i64,
-    /// "summary", "reply", "draft", "rewrite", "ask" or "search".
+    /// "summary", "reply", "draft", "rewrite", "ask", "search" or "auto_reply" (a suggested reply).
     #[cfg_attr(
         test,
-        ts(type = "\"summary\" | \"reply\" | \"draft\" | \"rewrite\" | \"ask\" | \"search\"")
+        ts(type = "\"summary\" | \"reply\" | \"draft\" | \"rewrite\" | \"ask\" | \"search\" | \"auto_reply\"")
     )]
     pub kind: String,
     /// What it was about: a message's subject, or the question asked.

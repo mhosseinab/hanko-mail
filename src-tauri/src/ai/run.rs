@@ -191,7 +191,7 @@ pub(super) fn ready(
 }
 
 /// A prepared request with the user's text in it. One that is held back is listed.
-fn settled(
+pub(super) fn settled(
     conn: &Connection,
     mut prepared: Prepared,
     edited: Option<&str>,
