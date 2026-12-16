@@ -89,6 +89,8 @@ search_messages
 search_server
 send_message
 send_now
+send_to
+send_to_preview
 server_certificate
 set_calendar_reminders
 set_calendar_shown

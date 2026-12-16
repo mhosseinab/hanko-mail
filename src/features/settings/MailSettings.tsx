@@ -7,6 +7,8 @@ import { Select } from "../../ui/Select";
 import { SettingRow } from "../../ui/SettingRow";
 import { Switch } from "../../ui/Switch";
 import { ManageList } from "./ManageList";
+import { SendToPlaces } from "./SendToPlaces";
+import { placeList } from "../../lib/places";
 import { SenderNames } from "./SenderNames";
 
 // Settings · Mail: the inbox, what a message may load, sending. Each
@@ -30,7 +32,7 @@ const UNDO = ["0", "5", "10", "20", "30"].map((v) => ({ value: v, label: v === "
 
 export function MailSettings() {
   const s = useApp();
-  const [manage, setManage] = useState<"images" | "blocked" | "priority" | null>(null);
+  const [manage, setManage] = useState<"images" | "blocked" | "priority" | "sendto" | null>(null);
   const on = (key: string, dflt: boolean) => (s.settings[key] ?? (dflt ? "on" : "off")) !== "off";
   const flip = (key: string) => (v: boolean) => void s.setSetting(key, v ? "on" : "off");
   const images = list(s.settings.image_senders);
@@ -59,6 +61,9 @@ export function MailSettings() {
         <SettingRow title="Priority senders" description={priority.length ? `${plural(priority.length, "entry", "entries")}: always Focused, always announced, marked before the name.` : "Nobody yet. Mark a sender from a message's menu."}>
           <Button label="Manage priority senders" onClick={() => setManage("priority")}>Manage</Button>
         </SettingRow>
+        <SettingRow title="Send to" description={placeList(s.settings.send_to_places).length ? `${plural(placeList(s.settings.send_to_places).length, "place")} in a message's menu.` : "Post a message's details to a web address, such as a Slack or n8n webhook."}>
+          <Button label="Manage Send to places" onClick={() => setManage("sendto")}>Manage</Button>
+        </SettingRow>
         <SettingRow title="Mark messages as read" description="When an unread message you open counts as read.">
           <div className="w-48"><Select label="Mark messages as read" hideLabel value={s.settings.mark_read ?? "open"} options={MARK_READ} onChange={(v) => void s.setSetting("mark_read", v)} /></div>
         </SettingRow>
@@ -81,6 +86,7 @@ export function MailSettings() {
       </Card>
       <SenderNames />
       <ManageList open={manage === "images"} onClose={() => setManage(null)} title="Senders whose images always load" text="Their messages show pictures from the internet without asking. Only senders your server confirmed can be added from a message." entries={images} onChange={(e) => void s.setSetting("image_senders", JSON.stringify(e))} adding="Add a sender" />
+      <SendToPlaces open={manage === "sendto"} onClose={() => setManage(null)} />
       <ManageList open={manage === "priority"} onClose={() => setManage(null)} title="Priority senders" text="Their mail is always Focused, always announced unless the account is muted, and marked before their name. Start with @ for a whole domain." entries={priority} onChange={(e) => void s.setSetting("priority_senders", JSON.stringify(e))} adding="Add an address or domain" />
       <ManageList open={manage === "blocked"} onClose={() => setManage(null)} title="Blocked senders" text="Mail from these addresses and domains goes to Junk as it arrives." entries={blocked} onChange={(e) => void s.setSetting("blocked_senders", JSON.stringify(e))} adding="Block an address or domain" />
     </SettingsPage>

@@ -25,6 +25,7 @@ import { createFollowUps } from "./followUps";
 import { createDeadlines } from "./deadlines";
 import { createKinds } from "./kinds";
 import { createScreening } from "./screening";
+import { createSendTo } from "./sendTo";
 import { createToday } from "./today";
 import { createSuggestions } from "./suggestions";
 import type { AppState } from "./types";
@@ -55,6 +56,7 @@ export const createAppStore = () =>
     ...createDeadlines(...a),
     ...createKinds(...a),
     ...createScreening(...a),
+    ...createSendTo(...a),
     ...createToday(...a),
     ...createSuggestions(...a),
     ...createUi(...a),
