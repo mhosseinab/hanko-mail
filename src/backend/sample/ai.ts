@@ -12,7 +12,7 @@ import { find, settings } from "./state";
 
 type AiApi = Pick<
   Backend,
-  | "aiStatus" | "aiSetKey" | "aiTest" | "aiAsk" | "aiAllow" | "aiStop" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
+  | "aiStatus" | "aiSetKey" | "aiProviderHasKey" | "aiSetProviderKey" | "aiSwitchKey" | "aiTest" | "aiAsk" | "aiAllow" | "aiStop" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
 >;
 
 const summaries = new Map<number, AiAnswer>();
@@ -80,6 +80,18 @@ export const ai: AiApi = {
   aiStatus: async () => ({ configured: !!settings.get("ai_server") && !!settings.get("ai_model"), host: host(), hasKey: settings.has("ai_key") }),
   aiSetKey: async (key) => {
     if (key.trim()) settings.set("ai_key", "set");
+    else settings.delete("ai_key");
+  },
+  aiProviderHasKey: async (id) => settings.has(`ai_key_${id}`),
+  aiSetProviderKey: async (id, key) => {
+    if (key.trim()) settings.set(`ai_key_${id}`, "set");
+    else settings.delete(`ai_key_${id}`);
+  },
+  aiSwitchKey: async (from, to) => {
+    const [current, next] = [settings.get("ai_key"), settings.get(`ai_key_${to}`)];
+    if (current) settings.set(`ai_key_${from}`, current);
+    else settings.delete(`ai_key_${from}`);
+    if (next) settings.set("ai_key", next);
     else settings.delete("ai_key");
   },
   aiTest: async () => `${host() || "The sample server"} answered with the model ${settings.get("ai_model") ?? ""}.`,

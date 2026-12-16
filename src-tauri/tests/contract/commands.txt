@@ -5,13 +5,16 @@ ai_dismiss_note
 ai_keep_note
 ai_pending_notes
 ai_preview
+ai_provider_has_key
 ai_request
 ai_requests
 ai_run
 ai_set_key
+ai_set_provider_key
 ai_status
 ai_stop
 ai_summary
+ai_switch_key
 ai_test
 ai_undo_memory
 app_info

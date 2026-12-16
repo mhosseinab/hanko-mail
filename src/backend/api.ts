@@ -178,11 +178,16 @@ export type { AiHear } from "./hear";
 
 /** AI: the connection, requests and the memory. */
 export interface AiApi {
-
   /** Whether a model server is entered, and whether its key is saved. */
   aiStatus(): Promise<AiStatus>;
   /** Keeps the model server's key in the system keyring; an empty key removes it. */
   aiSetKey(key: string): Promise<void>;
+  /** Whether a saved provider that is not in use has a key in the keyring. */
+  aiProviderHasKey(id: string): Promise<boolean>;
+  /** Keeps the key of a saved provider that is not in use; an empty key removes it. */
+  aiSetProviderKey(id: string, key: string): Promise<void>;
+  /** Puts the key in use away under `from` and takes the key of `to` into use. */
+  aiSwitchKey(from: string, to: string): Promise<void>;
   /** Sends one short question that holds no mail, to check the server, the key and the model. */
   aiTest(): Promise<string>;
   /** Answers a question from the mail, all of it or one message's conversation. With requests reviewed, each waits for `aiAllow`. */

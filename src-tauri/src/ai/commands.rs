@@ -48,6 +48,24 @@ pub async fn ai_set_key(key: String) -> Result<()> {
     keep_secret(KEY_ENTRY, key).await
 }
 
+/// Whether a saved provider that is not in use has a key.
+#[tauri::command]
+pub async fn ai_provider_has_key(id: String) -> Result<bool> {
+    Ok(secret(&service::provider_entry(&id)?).await?.is_some())
+}
+
+/// Keep the key of a saved provider that is not in use. An empty key removes it.
+#[tauri::command]
+pub async fn ai_set_provider_key(id: String, key: String) -> Result<()> {
+    keep_secret(&service::provider_entry(&id)?, key).await
+}
+
+/// Move the key in use to the provider `from`, and the key of `to` into use.
+#[tauri::command]
+pub async fn ai_switch_key(from: String, to: String) -> Result<()> {
+    service::switch_key(&from, &to).await
+}
+
 #[tauri::command]
 pub async fn ai_test(state: State<'_, AppState>) -> Result<String> {
     service::ping(&state).await

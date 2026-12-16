@@ -107,10 +107,33 @@ pub(super) struct Failed {
     pub(super) left: bool,
 }
 
+/// The keyring entry of a saved provider that is not in use. The one in use keeps its key in
+/// KEY_ENTRY, so requests read it as they always did.
+pub(super) fn provider_entry(id: &str) -> Result<String> {
+    let fits = !id.is_empty()
+        && id.len() <= 40
+        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !fits {
+        return Err(Error("This provider has no usable name.".into()));
+    }
+    Ok(format!("{KEY_ENTRY}-{id}"))
+}
+
+/// Puts the key in use away under the provider it belonged to, and takes out the key of the
+/// provider chosen next. Neither key is lost; a provider without a key leaves none in use.
+pub(super) async fn switch_key(from: &str, to: &str) -> Result<()> {
+    let (from, to) = (provider_entry(from)?, provider_entry(to)?);
+    let current = secret(KEY_ENTRY).await?.unwrap_or_default();
+    let next = secret(&to).await?.unwrap_or_default();
+    keep_secret(&from, current).await?;
+    keep_secret(KEY_ENTRY, next).await
+}
+
 /// A secret of the AI features from the system keyring, or None when it was never saved.
-pub(super) async fn secret(entry: &'static str) -> Result<Option<String>> {
+pub(super) async fn secret(entry: &str) -> Result<Option<String>> {
+    let entry = entry.to_owned();
     tokio::task::spawn_blocking(move || {
-        match keyring::Entry::new(crate::KEYRING_SERVICE, entry)
+        match keyring::Entry::new(crate::KEYRING_SERVICE, &entry)
             .and_then(|entry| entry.get_password())
         {
             Ok(key) => Ok(Some(key)),
@@ -124,9 +147,10 @@ pub(super) async fn secret(entry: &'static str) -> Result<Option<String>> {
 }
 
 /// Save a secret in the system keyring; an empty one removes it.
-pub(super) async fn keep_secret(entry: &'static str, value: String) -> Result<()> {
+pub(super) async fn keep_secret(entry: &str, value: String) -> Result<()> {
+    let entry = entry.to_owned();
     tokio::task::spawn_blocking(move || -> Result<()> {
-        let entry = keyring::Entry::new(crate::KEYRING_SERVICE, entry)?;
+        let entry = keyring::Entry::new(crate::KEYRING_SERVICE, &entry)?;
         match value.trim() {
             "" => match entry.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -167,6 +191,15 @@ pub(super) async fn ping(state: &AppState) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_saved_provider_keeps_its_key_in_its_own_keyring_entry() {
+        assert_eq!(provider_entry("p2").unwrap(), "ai-api-key-p2");
+        assert_ne!(provider_entry("p2").unwrap(), provider_entry("p3").unwrap());
+        for wrong in ["", "../x", "a b", "P2", &"p".repeat(41)] {
+            assert!(provider_entry(wrong).is_err(), "{wrong}");
+        }
+    }
 
     #[test]
     fn the_model_thinks_only_to_plan_when_the_user_chose_it() {

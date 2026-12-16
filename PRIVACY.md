@@ -18,7 +18,7 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 | Opening a link | When you click one | Your browser opens it |
 | Looking for a new version | A few times a day, unless switched off | GitHub (this project's releases) |
 | Installing an update | Only when you click "Install and restart" (AppImage, Windows, macOS) | GitHub (this project's releases) |
-| A summary, a draft, a rewrite or an answer from a model | Only if you entered a model server in **Settings → AI**, and only when you ask for one | The model server you entered |
+| A summary, a draft, a rewrite or an answer from a model | Only if you entered a model server in **Settings → AI**, and only when you ask for one | The model server you entered; if you saved several, only the one in use |
 
 Nothing else. No usage counting, no analytics library, no crash reporter.
 
@@ -97,7 +97,7 @@ When you add an Outlook account, you sign in with Microsoft in your browser. Han
 
 ## The optional AI features
 
-HankoMail can summarise a conversation, draft a reply or a new mail from a short note, rewrite text you select, and answer a question from your mail. These features are off. They work only after you switch them on in **Settings → AI**, and enter a model server that speaks the OpenAI API, with your own key. HankoMail offers no model and no AI service of its own.
+HankoMail can summarise a conversation, draft a reply or a new mail from a short note, rewrite text you select, and answer a question from your mail. These features are off. They work only after you switch them on in **Settings → AI**, and enter a model server that speaks the OpenAI API, with your own key. You can save several model servers, each with its own key in your system's password store; requests go only to the one in use, and the others are not contacted. HankoMail offers no model and no AI service of its own.
 
 - **Nothing is sent on its own.** A request goes out only when you click "Summarise", press "Write" or "Change", or press Enter on a question. Before it goes, the app shows you the exact text, unless you switched that off.
 - **To whom.** Only the server you entered. The key is kept in your system's password store. Plain `http://` is accepted only for a server on your own computer.

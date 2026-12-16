@@ -12,6 +12,7 @@ import { Text } from "../../ui/Text";
 import { WorkSign } from "../folders/WorkSign";
 import { messages } from "../ai/found";
 import { card, STATES } from "../states/states";
+import { AskProvider } from "./AskProvider";
 import { AskStart } from "./AskStart";
 import { TurnView } from "./TurnView";
 import { nowText } from "./TurnWork";
@@ -51,11 +52,14 @@ export function AskPanel() {
         <IconButton icon="x" size={size} label="Close Ask Hanko" onClick={s.toggleAsk} />
       </div>
       <div className={`shrink-0 ${narrow ? "px-4 pb-2" : "px-6 pb-3 pt-1"}`}>
-        <div className={`flex ${column}`}>
+        <div className={`flex items-center gap-2 ${column}`}>
+          <span className="flex min-w-0 flex-1">
           {count > 0 ? (
             <ScopeSwitch name="What to ask about" value={s.askScope} touch={narrow} onChange={s.setAskScope}
               options={[{ value: "conversation", label: `This conversation · ${count}`, title: `This conversation, ${messages(count)}` }, { value: "all", label: "All allowed mail" }]} />
           ) : <Tag>All allowed mail</Tag>}
+          </span>
+          <AskProvider />
         </div>
       </div>
       <div className={`relative flex min-h-0 flex-1 flex-col overflow-y-auto ${narrow ? "p-4 pt-2" : "px-6 pb-4 pt-1"}`}>

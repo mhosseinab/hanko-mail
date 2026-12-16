@@ -11,6 +11,7 @@ import { createOutbox } from "./outbox";
 import { createAssistant } from "./assistant";
 import { createRewrite } from "./rewrite";
 import { createAiConnection } from "./aiConnection";
+import { createAiProviders } from "./aiProviders";
 import { createFiles } from "./files";
 import { createMemory } from "./memory";
 import { createSetup } from "./setup";
@@ -35,6 +36,7 @@ export const createAppStore = () =>
     ...createAssistant(...a),
     ...createRewrite(...a),
     ...createAiConnection(...a),
+    ...createAiProviders(...a),
     ...createFiles(...a),
     ...createMemory(...a),
     ...createSetup(...a),
