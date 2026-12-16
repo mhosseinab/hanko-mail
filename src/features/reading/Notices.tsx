@@ -8,7 +8,6 @@ import { Menu, MenuItem } from "../../ui/Menu";
 import { Text } from "../../ui/Text";
 import type { MessageDetail } from "../../types";
 import { imageSenders, privacyNote, type Warnings } from "./warnings";
-import { ScreenerNotice } from "./ScreenerNotice";
 
 // The notices between the sender and the body, in this order, each only when it applies.
 interface NoticesProps {
@@ -35,7 +34,6 @@ export function Notices({ m, w, imagesShown, onShowImages }: NoticesProps) {
   const claimed = m.fromName || m.fromAddress;
   return (
     <>
-      <ScreenerNotice m={m} />
       {w.reasons.length > 0 && (
         <Banner
           tone="danger"

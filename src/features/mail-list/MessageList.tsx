@@ -18,6 +18,8 @@ import { isSetAside } from "../../lib/snooze";
 
 // The message list.
 
+const people = (n: number) => (n === 1 ? "1 person" : `${n} people`);
+
 export function MessageList({ hoverId }: { hoverId?: number }) {
   const outbox = useApp((x) => x.folderId === OUTBOX);
   return outbox ? <OutboxList /> : <Mail hoverId={hoverId} />;
@@ -44,10 +46,18 @@ function Mail({ hoverId }: { hoverId?: number }) {
   // The narrow window keeps its All / Unread row.
   const narrowFilters = [{ value: "all" as const, label: "All" }, { value: "unread" as const, label: "Unread" }];
 
+  // The Screener lists people: one heading, the address in place of the subject, no mail actions.
+  const screener = s.folderId === -12 && !searching;
+  const groupNote = (ids: number[]) => {
+    const unread = s.items.filter((m) => ids.includes(m.id) && m.unread).length;
+    return unread ? `${ids.length} · ${unread} unread` : `${ids.length}`;
+  };
   const open = (id: number, e: MouseEvent) => void s.selectMessage(id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single");
   // The narrow list draws no day groups.
-  const items: VirtualItem[] = list.filter((e) => !(s.narrow && e.kind === "group")).map((e) => {
-    if (e.kind === "group") return { key: `g-${e.firstId}`, height: 28, render: () => <GroupLabel label={e.label} icon={e.icon} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(e.ids!, false) }} /> };
+  const shown = screener ? list.filter((e, i) => e.kind !== "group" || i === 0) : list;
+  const items: VirtualItem[] = shown.filter((e) => !(s.narrow && e.kind === "group")).map((e) => {
+    if (e.kind === "group" && screener) return { key: "g-screener", height: 32, render: () => <GroupLabel tall label="Waiting for you" note={people(s.screenedCount)} /> };
+    if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={e.ids && groupNote(e.ids)} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(e.ids!, false) }} /> };
     const m = e.message;
     const folded = e.kind === "sender" ? e : null;
     // A folded sender row stands for all its messages.
@@ -62,8 +72,8 @@ function Mail({ hoverId }: { hoverId?: number }) {
             initials={initialsOf(m.fromName || m.fromAddress)}
             time={timeOf(m, now)}
             timeIcon={isSetAside(m.snoozedUntil) ? { icon: "box", label: "Set aside" } : undefined}
-            subject={m.subject || "(no subject)"}
-            snippet={m.preview}
+            subject={screener ? m.fromAddress : m.subject || "(no subject)"}
+            snippet={screener ? m.subject : m.preview}
             file={inFile(m.matchedFile)}
             attachment={m.hasAttachment}
             flagged={m.flagged}
@@ -77,7 +87,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
             group={folded ? { more: folded.ids.length - 1, open: folded.open } : undefined}
             onClick={(ev) => (folded ? toggleSender(folded.key) : open(m.id, ev))}
             onCheck={() => s.checkMessage(m.id)}
-            quick={{
+            quick={screener ? undefined : {
               archive: () => void s.moveMessages(these, { role: "archive" }),
               remove: () => void s.deleteMessages(these),
               snooze: () => void s.snooze(these, Math.floor(now.getTime() / 1000) + 86400),

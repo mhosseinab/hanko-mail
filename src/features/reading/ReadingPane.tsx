@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SuggestedReply } from "./SuggestedReply";
+import { ScreeningView } from "./ScreeningView";
 import { longTime } from "../../lib/dates";
 import { DeadlineNotice } from "./DeadlineNotice";
 import { FollowUpNotice } from "./FollowUpNotice";
@@ -64,6 +65,8 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
   const account = s.accounts.find((a) => a.id === m.accountId);
   const folder = s.folders.find((f) => f.id === m.folderId);
   const narrow = s.narrow;
+  // A first-time sender in the Screener: the decision first, and no reply buttons.
+  const screening = s.folderId === -12;
   return (
     <div className="flex size-full flex-col">
       {narrow ? (
@@ -83,6 +86,7 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
       {/* Keyed by message, so each one opens at its top. */}
       <Surface key={m.id} tone="surface" scroll focusable label="Conversation">
       <div className={narrow ? "p-4" : "px-8 py-6"}>
+        {screening ? <ScreeningView m={m} w={w} /> : (
         <Stack gap={narrow ? 3 : 5}>
           <ConversationHeader narrow={narrow} subject={m.subject || "(no subject)"} tags={[...(folder && !narrow ? [{ label: folder.name, tone: "neutral" as const }] : []), ...m.categories.map((c) => ({ label: c, tone: "brand" as const }))]} count={s.thread.length > 1 ? `${s.thread.length} messages` : narrow ? "1 message" : undefined} />
           <DeadlineNotice id={m.id} />
@@ -103,10 +107,11 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
             </div>
           )}
         </Stack>
+        )}
       </div>
       </Surface>
       </div>
-      {narrow && (
+      {narrow && !screening && (
         <div className="h-20 shrink-0">
           <Surface tone="surface" line="top" direction="row">
             <div className="flex w-full gap-3 px-4 pb-5 pt-4">
