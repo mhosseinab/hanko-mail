@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1064" height="438" viewBox="0 0 1064 438" role="img" aria-labelledby="t"><title id="t">Where the searched text comes from. Messages and attached files are downloaded from your own mail servers. A separate process turns PDF, Word, Excel, ODS, CSV, HTML and text files into plain text. Both go into an encrypted database with an index of every word, which the tools search. For mail whose text is not on this computer yet, Remote asks your mail server.</title>
 <style>
-text{font-family:ui-monospace,'JetBrains Mono','SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace}
-.t{font-size:14px;font-weight:600;fill:#fff}.s{font-size:12px;fill:#A8C4EC}.l{font-size:12px;fill:#8FB0DE;paint-order:stroke;stroke:#171a28;stroke-width:7px;stroke-linejoin:round}.n{font-size:12px;font-weight:600;fill:#fff}
-.z{font-size:12px;letter-spacing:1.4px;fill:#8FB0DE}.m{fill:#fff}
-.back{fill:#171a28}.zone{fill:none;stroke:#5379AE;stroke-dasharray:8 4}.far{stroke:#A8C4EC;fill:#06457F;fill-opacity:.16}
-.b{stroke-width:1.5}.app{fill:#0474C4;fill-opacity:.2;stroke:#0474C4}.safe{fill:#2C444C;stroke:#7FA3AD}.ai{fill:#06457F;stroke:#A8C4EC}.data{fill:#5379AE;fill-opacity:.2;stroke:#5379AE}.you{fill:#fff;fill-opacity:.06;stroke:#fff;stroke-opacity:.75}.plan{fill:none;stroke:#5379AE;stroke-dasharray:4 4}
-.ln{fill:none;stroke:#5379AE;stroke-width:1.5}.ln.out{stroke:#A8C4EC}.hn{fill:#5379AE}.hout{fill:#A8C4EC}.num{fill:#0474C4}
+text{font-family:'DM Mono',ui-monospace,'JetBrains Mono','SF Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace}
+.t{font-size:14px;font-weight:600;fill:#f6f3ec}.s{font-size:12px;fill:#ddd9d1}.l{font-size:12px;fill:#8a877f;paint-order:stroke;stroke:#0d0c0b;stroke-width:7px;stroke-linejoin:round}.n{font-size:12px;font-weight:600;fill:#f6f3ec}
+.z{font-size:12px;letter-spacing:1.4px;fill:#8a877f}.m{fill:#f6f3ec}
+.back{fill:#0d0c0b}.zone{fill:none;stroke:#8a877f;stroke-dasharray:8 4}.far{stroke:#ddd9d1;fill:#12263f;fill-opacity:.16}
+.b{stroke-width:1.5}.app{fill:#5aa9f0;fill-opacity:.2;stroke:#5aa9f0}.safe{fill:#10291b;stroke:#5fd08a}.ai{fill:#12263f;stroke:#ddd9d1}.data{fill:#8a877f;fill-opacity:.2;stroke:#8a877f}.you{fill:#f6f3ec;fill-opacity:.06;stroke:#f6f3ec;stroke-opacity:.75}.plan{fill:none;stroke:#8a877f;stroke-dasharray:4 4}
+.ln{fill:none;stroke:#8a877f;stroke-width:1.5}.ln.out{stroke:#ddd9d1}.hn{fill:#8a877f}.hout{fill:#ddd9d1}.num{fill:#5aa9f0}
 </style>
-<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#fff" stroke-opacity=".035"/></pattern><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hn" d="M0 0L10 5L0 10z"/></marker><marker id="aout" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hout" d="M0 0L10 5L0 10z"/></marker></defs>
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#f6f3ec" stroke-opacity=".035"/></pattern><marker id="an" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hn" d="M0 0L10 5L0 10z"/></marker><marker id="aout" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="hout" d="M0 0L10 5L0 10z"/></marker></defs>
 <rect class="back" width="1064" height="438" rx="10"/><rect width="1064" height="438" rx="10" fill="url(#grid)"/>
 <rect class="zone" x="12" y="12" width="168" height="372" rx="12"/><text class="z" x="34" y="40">MAIL SERVERS</text>
 <rect class="zone" x="232" y="12" width="820" height="372" rx="12"/><text class="z" x="254" y="40">YOUR COMPUTER</text>
