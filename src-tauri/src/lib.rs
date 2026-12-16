@@ -303,7 +303,6 @@ pub fn run() {
             commands::screening::screened_senders,
             commands::deadlines::set_deadline,
             commands::deadlines::list_deadlines,
-            commands::follow_ups::follow_up_outgoing,
             commands::follow_ups::set_follow_up,
             commands::follow_ups::follow_up_of,
             commands::follow_ups::follow_ups_waiting,

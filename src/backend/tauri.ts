@@ -97,7 +97,7 @@ export const tauriBackend: Backend = {
   blockSender: (id, wholeDomain) => change("block_sender", { id, wholeDomain }),
   setSenderFocus: (id, focused) => change("set_sender_focus", { id, focused }),
 
-  sendMessage: (draft) => invoke("send_message", { draft }),
+  sendMessage: (draft, followUpAt) => invoke("send_message", { draft, followUp: followUpAt ?? null }),
   cancelSend: (id) => invoke("cancel_send", { id }),
   listOutbox: () => invoke("list_outbox"),
   sendNow: (id) => invoke("send_now", { id }),
@@ -122,7 +122,6 @@ export const tauriBackend: Backend = {
   listTemplates: () => invoke("list_templates"),
   saveTemplate: (template) => change("save_template", { template }),
   deleteTemplate: (id) => change("delete_template", { id }),
-  followUpOutgoing: (outboxId, at) => change("follow_up_outgoing", { outboxId, at }),
   setFollowUp: (id, at) => change("set_follow_up", { id, at }),
   followUpOf: (id) => invoke("follow_up_of", { id }),
   followUpsWaiting: () => invoke("follow_ups_waiting"),

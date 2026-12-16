@@ -218,7 +218,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
       forwarded: draft.forwarded?.items.length ? { messageId: draft.forwarded.messageId, indexes: draft.forwarded.items.map((i) => i.index) } : null,
       inlineImages: [...images, ...(picture ? [{ cid: SIGNATURE_CID, dataUrl: signature.image }] : [])],
       sendAt: at,
-    });
+    }, draft.followUpAt);
     set({ draft: null });
     if (draft.id !== undefined) await get().deleteDraft(draft.id);
     // Keep the text until the message has left, so Edit in the Outbox can bring it back unchanged.

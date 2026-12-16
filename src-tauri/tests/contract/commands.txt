@@ -39,7 +39,6 @@ delete_template
 disconnect_calendar
 files_progress
 follow_up_of
-follow_up_outgoing
 follow_ups_waiting
 get_event
 get_message

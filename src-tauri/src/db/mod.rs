@@ -106,7 +106,7 @@ pub use deadlines::{announce_deadlines, list_deadlines, notice_time, set_deadlin
 pub use exports::{message_for_export, Exported};
 pub use screening::{allow_senders, screen_allowed, screened_senders, set_screened, start_screening, stop_screening};
 pub use kinds::{message_kinds, MessageKind};
-pub use follow_ups::{fire_due_follow_ups, fired_follow_ups, follow_up_of, message_key, outgoing_raw, set_follow_up, FollowUp};
+pub use follow_ups::{fire_due_follow_ups, fired_follow_ups, follow_up_of, message_key, set_follow_up, FollowUp};
 pub use templates::{delete_template, list_templates, save_template, Template};
 pub use turns::Turns;
 pub use window::{Rows, Table, Window, FUNCTIONS};

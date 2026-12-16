@@ -106,7 +106,7 @@ pub async fn outbox_worker(app: AppHandle) {
             announce(&app, &state, fired, "No reply yet", "A message you sent is waiting for a reply").await;
         }
         if let Ok(due) = state.write(|conn| db::announce_deadlines(conn, now(), db::notice_time)).await {
-            announce(&app, &state, due, "Due today", "A message with a deadline is due").await;
+            announce(&app, &state, due, "Deadline", "A message with a deadline is due").await;
         }
         let due = match state.read(|conn| db::due_outgoing(conn, now())).await {
             Ok(due) => due,
