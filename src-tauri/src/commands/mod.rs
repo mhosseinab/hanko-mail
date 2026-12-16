@@ -8,4 +8,5 @@ pub mod messages;
 pub mod rules;
 pub mod settings;
 pub mod signatures;
+pub mod templates;
 pub mod system;

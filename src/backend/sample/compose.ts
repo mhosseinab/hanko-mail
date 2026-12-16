@@ -1,15 +1,20 @@
 // Writing and sending in the sample backend: drafts, the outbox, signatures, contacts.
 import type { Backend } from "../index";
-import type { LocalDraft, SavedSignature, SignatureDefaults } from "../../types";
+import type { LocalDraft, SavedSignature, SavedTemplate, SignatureDefaults } from "../../types";
 import { PERSONAL, WORK, accounts, folderId, make, messages, outbox } from "./data";
 import { changed, desktopOnly, outboxChanged, sendFailedListeners } from "./state";
 
 type ComposeApi = Pick<
   Backend,
   | "sendMessage" | "cancelSend" | "listOutbox" | "sendNow" | "saveDraft" | "listDrafts" | "deleteDraft" | "suggestContacts" | "pickFiles" | "openPickedFile"
-  | "saveAttachment" | "openAttachment" | "saveMessage" | "listSignatures" | "saveSignature" | "deleteSignature" | "signatureDefaults" | "setSignatureDefaults"
+  | "saveAttachment" | "openAttachment" | "saveMessage" | "listSignatures" | "saveSignature" | "deleteSignature" | "signatureDefaults" | "setSignatureDefaults" | "listTemplates" | "saveTemplate" | "deleteTemplate"
 >;
 
+/** Two templates, with fill-ins (<mark>) to Tab between. */
+let templates: SavedTemplate[] = [
+  { id: 51, name: "Weekly status", subject: "Weekly status", html: "<p>Hi <mark>name</mark>,</p><p>Here is where <mark>project</mark> stands this week:</p><ul><li><p>Done: <mark>what shipped</mark></p></li><li><p>Next: <mark>what comes next</mark></p></li></ul><p>Best,</p><p>Alex</p>" },
+  { id: 52, name: "Out of office", subject: "", html: "<p>Thanks for your message. I am away until <mark>date</mark> and will reply when I am back.</p>" },
+];
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 const delivery = new Map<number, () => void>();
 let nextLocal = 100;
@@ -120,5 +125,19 @@ export const compose: ComposeApi = {
   signatureDefaults: async () => defaults,
   setSignatureDefaults: async (d) => {
     defaults = [...defaults.filter((x) => x.accountId !== d.accountId), d];
+  },
+  listTemplates: async () => [...templates].sort((a, b) => a.name.localeCompare(b.name)),
+  saveTemplate: async (t) => {
+    if (!t.name.trim()) throw new Error("Give the template a name.");
+    if (t.id === 0) {
+      nextLocal += 1;
+      templates = [...templates, { ...t, id: nextLocal }];
+      return nextLocal;
+    }
+    templates = templates.map((x) => (x.id === t.id ? t : x));
+    return t.id;
+  },
+  deleteTemplate: async (id) => {
+    templates = templates.filter((t) => t.id !== id);
   },
 };

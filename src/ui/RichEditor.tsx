@@ -18,6 +18,12 @@ export interface EditorCommands {
   /** Link the selection, or put `text` linked where the cursor is when it differs. */
   link: (text: string, href: string) => void;
   insertText: (text: string) => void;
+  /** Put `html` where the cursor is, then select its first fill-in if it has one. */
+  insertHtml: (html: string) => void;
+  /** Make the selection a template fill-in, or plain text again. */
+  fill: () => void;
+  /** Select the next template fill-in (Tab does the same). */
+  nextFill: () => boolean;
   insertImage: (src: string) => void;
   spellcheck: (on: boolean) => void;
   unsetLink: () => void;
@@ -52,6 +58,14 @@ const commandsOf = (editor: Editor): EditorCommands => ({
     else editor.chain().focus().insertContent({ type: "text", text: text || href, marks: [{ type: "link", attrs: { href } }] }).run();
   },
   insertText: (text) => void editor.chain().focus().insertContent(text).run(),
+  insertHtml: (html) => {
+    const at = editor.state.selection.from;
+    editor.chain().focus().insertContent(html).run();
+    editor.commands.setTextSelection(at);
+    nextFill(editor);
+  },
+  nextFill: () => nextFill(editor),
+  fill: () => void editor.chain().focus().toggleMark("fill").run(),
   insertImage: (src) => void editor.chain().focus().setImage({ src }).run(),
   spellcheck: (on) => editor.view.dom.setAttribute("spellcheck", String(on)),
   setLink: (href) => void editor.chain().focus().extendMarkRange("link").setLink({ href }).run(),
@@ -74,6 +88,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState } from "react";
 import type { EditorView } from "@tiptap/pm/view";
 import { closeHistory } from "@tiptap/pm/history";
+import { FillMark, nextFill } from "./fillMark";
 
 // The composer's text (`body` style): Tiptap, kept from the old composer. Its
 // toolbar lives outside (the "Aa" popover and Link); content styles come from the tokens.
@@ -89,6 +104,7 @@ const extensions = [
   FontSize,
   Color,
   TextAlign.configure({ types: ["paragraph", "heading"] }),
+  FillMark,
 ];
 
 /** Read a picture file as a data: address, for a picture put in the text. */
@@ -117,7 +133,7 @@ interface RichEditorProps {
 }
 
 const CONTENT =
-  "min-h-full text-body text-primary outline-none [&_p]:m-0 [&_p+p]:mt-6 [&_a]:text-brand-text [&_a]:underline [&_blockquote]:ml-0 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-secondary [&_ul]:pl-6 [&_ol]:pl-6 [&_img]:inline [&_img]:max-w-full";
+  "min-h-full text-body text-primary outline-none [&_p]:m-0 [&_p+p]:mt-6 [&_a]:text-brand-text [&_a]:underline [&_blockquote]:ml-0 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-secondary [&_ul]:pl-6 [&_ol]:pl-6 [&_img]:inline [&_img]:max-w-full [&_mark]:rounded-1 [&_mark]:bg-soft [&_mark]:px-1 [&_mark]:text-brand-text [&_mark]:outline [&_mark]:outline-1 [&_mark]:outline-dashed [&_mark]:outline-brand-text";
 
 export function RichEditor({ initial, onChange, label, autoFocus, onEditor, onMarks, onOtherFiles, onSlash, muted }: RichEditorProps) {
   // The editor's options must stay the same object from render to render: Tiptap resets its

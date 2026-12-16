@@ -34,6 +34,7 @@ delete_event
 delete_messages
 delete_rule
 delete_signature
+delete_template
 disconnect_calendar
 files_progress
 get_event
@@ -52,6 +53,7 @@ list_outbox
 list_pinned
 list_rules
 list_signatures
+list_templates
 mark_folder_read
 mark_ready
 message_source
@@ -75,6 +77,7 @@ save_draft
 save_message
 save_rule
 save_signature
+save_template
 search_messages
 search_server
 send_message

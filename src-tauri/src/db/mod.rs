@@ -24,6 +24,7 @@ mod rows;
 mod search;
 mod settings;
 mod signatures;
+mod templates;
 mod turns;
 mod window;
 
@@ -96,6 +97,7 @@ pub use signatures::{
     delete_signature, list_signatures, save_signature, set_signature_defaults, signature_defaults,
 };
 
+pub use templates::{delete_template, list_templates, save_template, Template};
 pub use turns::Turns;
 pub use window::{Rows, Table, Window, FUNCTIONS};
 #[cfg(test)]
