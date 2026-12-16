@@ -87,8 +87,8 @@ function SignIn() {
         {step === "microsoft" && s.setupNeedsAddress && <Field label="Outlook address" type="email" value={s.setupForm.address} autoFocus onChange={(address) => s.setSetupForm({ ...s.setupForm, address })} />}
         {!browser && <AccountFields servers={!gmail} password={gmail ? "App password" : "Password"} />}
         <div className="flex items-center gap-3">
-          <Button type="submit" variant="primary" size={40} disabled={s.setupBusy}>{browser ? "Continue in browser" : gmail ? "Add account" : "Connect account"}</Button>
           <Button variant="subtle" iconStart="arrow-left" disabled={!!waiting} onClick={() => s.setSetupStep("choice")}>Back</Button>
+          <Button type="submit" variant="primary" size={40} disabled={s.setupBusy}>{browser ? "Continue in browser" : gmail ? "Add account" : "Connect account"}</Button>
         </div>
       </form>
       {s.setupCertificates && <CertificateWarning />}

@@ -1,0 +1,19 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Old+ 3 Corner hanko" clip-path="url(#clip0_0_4)">
+<path id="Vector" d="M396 0H116C51.935 0 0 51.935 0 116V396C0 460.065 51.935 512 116 512H396C460.065 512 512 460.065 512 396V116C512 51.935 460.065 0 396 0Z" fill="#256EF3"/>
+<path id="Vector_2" d="M404 256C404 337.738 337.738 404 256 404C174.262 404 108 337.738 108 256C108 174.262 174.262 108 256 108C337.738 108 404 174.262 404 256Z" stroke-width="36" stroke="white"/>
+<path id="Vector_3" d="M119 200L256 308L393 200" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<g id="Group">
+<path id="Vector_4" d="M421.28 327.295L346.019 337.872C333.987 339.563 325.604 350.688 327.295 362.72L337.872 437.981C339.563 450.013 350.688 458.396 362.72 456.705L437.981 446.127C450.013 444.437 458.396 433.312 456.705 421.28L446.127 346.019C444.437 333.987 433.312 325.604 421.28 327.295Z" fill="#E0402F" stroke-width="12" stroke="white"/>
+<g id="Vector_5">
+<path d="M364.058 365.632L372.409 425.048ZM411.591 358.952L419.942 418.368ZM368.234 395.34L415.766 388.66Z" fill="black"/>
+<path d="M364.058 365.632L372.409 425.048M411.591 358.952L419.942 418.368M368.234 395.34L415.766 388.66" stroke-width="14" stroke-linecap="round" stroke="white"/>
+</g>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_4">
+<rect width="512" height="512" fill="white"/>
+</clipPath>
+</defs>
+</svg>

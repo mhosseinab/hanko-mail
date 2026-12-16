@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Old+ 1 Wax seal" clip-path="url(#clip0_0_4)">
+<path id="Vector" d="M396 0H116C51.935 0 0 51.935 0 116V396C0 460.065 51.935 512 116 512H396C460.065 512 512 460.065 512 396V116C512 51.935 460.065 0 396 0Z" fill="#256EF3"/>
+<path id="Vector_2" d="M404 256C404 337.738 337.738 404 256 404C174.262 404 108 337.738 108 256C108 174.262 174.262 108 256 108C337.738 108 404 174.262 404 256Z" stroke-width="36" stroke="white"/>
+<path id="Vector_3" d="M119 200L256 308L393 200" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_4" d="M256 354C281.405 354 302 333.405 302 308C302 282.595 281.405 262 256 262C230.595 262 210 282.595 210 308C210 333.405 230.595 354 256 354Z" fill="#E0402F" stroke-width="14" stroke="white"/>
+</g>
+<defs>
+<clipPath id="clip0_0_4">
+<rect width="512" height="512" fill="white"/>
+</clipPath>
+</defs>
+</svg>

@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Old+ 5 Seal dot + gap ring" clip-path="url(#clip0_0_4)">
+<path id="Vector" d="M396 0H116C51.935 0 0 51.935 0 116V396C0 460.065 51.935 512 116 512H396C460.065 512 512 460.065 512 396V116C512 51.935 460.065 0 396 0Z" fill="#256EF3"/>
+<path id="Vector_2" d="M256 108C285.272 108 313.886 116.68 338.224 132.943C362.563 149.205 381.532 172.319 392.734 199.363C403.936 226.406 406.867 256.164 401.156 284.873C395.446 313.583 381.35 339.954 360.652 360.652C339.954 381.35 313.583 395.446 284.873 401.156C256.164 406.867 226.406 403.936 199.363 392.734C172.319 381.532 149.205 362.563 132.943 338.224C116.68 313.886 108 285.272 108 256" stroke-width="36" stroke-linecap="round" stroke="white"/>
+<path id="Vector_3" d="M119 200L256 308L393 200" stroke-width="36" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path id="Vector_4" d="M150 184C168.778 184 184 168.778 184 150C184 131.222 168.778 116 150 116C131.222 116 116 131.222 116 150C116 168.778 131.222 184 150 184Z" fill="#E0402F"/>
+</g>
+<defs>
+<clipPath id="clip0_0_4">
+<rect width="512" height="512" fill="white"/>
+</clipPath>
+</defs>
+</svg>

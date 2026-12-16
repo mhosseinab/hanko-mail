@@ -231,3 +231,12 @@ test("onboarding: each certificate says which mail it is for, and a shared one i
   await expect(warning).toContainText("Incoming mail · 127.0.0.1 · SHA-256AB:CD:EF");
   await expect(warning).toContainText("Outgoing mail · 127.0.0.1 · SHA-25612:34:56");
 });
+
+test("onboarding: Back sits just left of the sign-in action", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: /Add Google account/ }).click();
+  const back = await page.getByRole("button", { name: "Back", exact: true }).boundingBox();
+  const go = await page.getByRole("button", { name: "Continue in browser" }).boundingBox();
+  expect(back!.x).toBeLessThan(go!.x);
+  expect(go!.x - (back!.x + back!.width)).toBeLessThan(24);
+});
