@@ -70,7 +70,7 @@ pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
         had_mail: first_done,
         blocked: filters.blocked,
         overrides: filters.overrides,
-        focused_inbox: filters.focused_inbox,
+        announce: filters.announce,
         to_junk: Vec::new(),
         arrived: Vec::new(),
         to_rule: Vec::new(),

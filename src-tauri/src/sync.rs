@@ -269,7 +269,7 @@ async fn sync_folder(
         had_mail: !local.is_empty(),
         blocked: filters.blocked,
         overrides: filters.overrides,
-        focused_inbox: filters.focused_inbox,
+        announce: filters.announce,
         to_junk: Vec::new(),
         arrived: Vec::new(),
         to_rule: Vec::new(),

@@ -25,6 +25,8 @@ interface MailRowProps {
   threadCount?: number;
   attachment?: boolean;
   flagged?: boolean;
+  /** From a priority sender: the user-star mark before the name. */
+  priority?: boolean;
   state: "read" | "unread";
   selected?: boolean;
   /** Ticked for a bulk action: the avatar becomes a check. */
@@ -62,6 +64,7 @@ export function MailRow(p: MailRowProps) {
       )}
       <button type="button" onClick={p.onClick} aria-current={p.selected || undefined} className={`flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left after:absolute after:inset-0 ${FOCUS}`}>
         <span className="flex h-5 w-full items-center gap-2">
+          {p.priority && <span role="img" aria-label="Priority sender" className="-mr-1 flex shrink-0"><Icon name="user-star" size={16} tone="brand" /></span>}
           <span className={`min-w-0 flex-1 truncate text-primary ${text}`}>{p.sender}</span>
           {(p.threadCount ?? 0) > 1 || indicators.length ? (
             <span className="flex items-center gap-1.5">

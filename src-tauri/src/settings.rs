@@ -41,8 +41,10 @@ pub const LIST_DENSITY: &str = "list_density";
 pub const MICROSOFT_CLIENT_ID: &str = "microsoft_client_id";
 pub const NOTIFICATIONS: &str = "notifications";
 pub const NOTIFY_DETAILS: &str = "notify_details";
+pub const NOTIFY_FOR: &str = "notify_for";
 pub const NOTIFY_MUTED: &str = "notify_muted";
 pub const ONBOARDED: &str = "onboarded";
+pub const PRIORITY_SENDERS: &str = "priority_senders";
 pub const READING_PANE: &str = "reading_pane";
 pub const START_AT_LOGIN: &str = "start_at_login";
 pub const TRAY_HINT_SHOWN: &str = "tray_hint_shown";
@@ -184,6 +186,16 @@ pub fn google_client_secret(conn: &Connection) -> Result<Option<String>> {
 
 pub fn microsoft_client_id(conn: &Connection) -> Result<Option<String>> {
     Ok(entered(db::get_setting(conn, "microsoft_client_id")?))
+}
+
+/// What new mail is announced: "all", "focused" or "priority"; `None` until the user chooses.
+pub fn notify_for(conn: &Connection) -> Result<Option<String>> {
+    Ok(db::get_setting(conn, NOTIFY_FOR)?.filter(|v| matches!(v.as_str(), "all" | "focused" | "priority")))
+}
+
+/// Priority senders: addresses or "@domain" entries, lowercased.
+pub fn priority_senders(conn: &Connection) -> Result<Vec<String>> {
+    Ok(json_or_default(db::get_setting(conn, PRIORITY_SENDERS)?))
 }
 
 /// On unless the user switched it off.
@@ -349,6 +361,18 @@ mod tests {
         db::set_setting(&conn, AI_ASK, "off").unwrap();
         db::set_setting(&conn, AI_FILES, "on").unwrap();
         assert!(!ai_ask_on(&conn).unwrap() && ai_files_on(&conn).unwrap());
+    }
+
+    #[test]
+    fn notify_for_is_one_of_three_choices_or_none() {
+        let conn = conn();
+        assert_eq!(notify_for(&conn).unwrap(), None);
+        put(&conn, NOTIFY_FOR, "priority");
+        assert_eq!(notify_for(&conn).unwrap().as_deref(), Some("priority"));
+        put(&conn, NOTIFY_FOR, "loud");
+        assert_eq!(notify_for(&conn).unwrap(), None);
+        put(&conn, PRIORITY_SENDERS, "[\"@studio.example\"]");
+        assert_eq!(priority_senders(&conn).unwrap(), vec!["@studio.example".to_string()]);
     }
 
     /// Every on-unless-off reader: absent is on, "off" is off, "on" and anything else is on.

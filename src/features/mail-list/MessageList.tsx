@@ -11,6 +11,7 @@ import { entries, inFile, initialsOf, timeOf } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
+import { matchesSender, senderList } from "../../lib/senders";
 
 // The message list.
 
@@ -26,6 +27,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const density = (s.settings.list_density as Density | undefined) ?? "cozy";
   const searching = !!s.query.trim();
   const now = new Date();
+  const priority = senderList(s.settings.priority_senders);
   // "Keep pinned messages at the top" off: pinned mail sits by date with the rest.
   const list = entries(s.items, s.pinned, now, searching || s.settings.pinned_top === "off");
   const visible = s.visibleMessages();
@@ -54,6 +56,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
             file={inFile(m.matchedFile)}
             attachment={m.hasAttachment}
             flagged={m.flagged}
+            priority={matchesSender(priority, m.fromAddress)}
             state={m.unread ? "unread" : "read"}
             selected={bulk ? s.messageId === m.id : s.selected.includes(m.id) || s.messageId === m.id}
             checked={bulk && s.selected.includes(m.id)}

@@ -10,7 +10,7 @@ import { jumpBound, jumpTarget, type JumpPeriod } from "./jump";
 // The mail list's header tools, as in Outlook: Jump to, Filter and Sort, then the "…" menu.
 
 const FILTERS: { value: Only; label: string }[] = [
-  { value: "all", label: "All" }, { value: "unread", label: "Unread" }, { value: "flagged", label: "Flagged" }, { value: "to_me", label: "To me" }, { value: "files", label: "Has files" },
+  { value: "all", label: "All" }, { value: "unread", label: "Unread" }, { value: "flagged", label: "Flagged" }, { value: "to_me", label: "To me" }, { value: "files", label: "Has files" }, { value: "priority", label: "Priority" },
 ];
 const SORTS: { value: ListSortBy; label: string }[] = [
   { value: "date", label: "Date" }, { value: "from", label: "From" }, { value: "subject", label: "Subject" }, { value: "size", label: "Size" }, { value: "flag", label: "Flag status" },

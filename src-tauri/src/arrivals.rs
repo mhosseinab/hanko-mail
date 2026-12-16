@@ -18,7 +18,7 @@ pub(crate) struct NewHeaders {
     pub(crate) had_mail: bool,
     pub(crate) blocked: Vec<String>,
     pub(crate) overrides: HashMap<String, bool>,
-    pub(crate) focused_inbox: bool,
+    pub(crate) announce: Announce,
     pub(crate) to_junk: Vec<i64>,
     pub(crate) arrived: Vec<(String, String)>,
     pub(crate) to_rule: Vec<(i64, Header)>,
@@ -27,9 +27,13 @@ pub(crate) struct NewHeaders {
 
 impl NewHeaders {
     /// The sender's "always move to Focused / Other" choice, if the user made one.
+    /// Priority senders are always Focused.
     pub(crate) fn with_focus_override(&self, mut header: Header) -> Header {
         if let Some(focused) = self.overrides.get(&header.from_address.to_lowercase()) {
             header.focused = *focused;
+        }
+        if self.announce.is_priority(&header.from_address) {
+            header.focused = true;
         }
         header
     }
@@ -40,8 +44,7 @@ impl NewHeaders {
         if self.is_inbox && self.had_mail && crate::blocked::is_blocked(&self.blocked, &header.from_address) {
             self.to_junk.push(id);
         } else if self.is_inbox && unread && self.had_mail {
-            // With the Focused inbox off, every new message is announced.
-            if header.focused || !self.focused_inbox {
+            if self.announce.announces(header.focused, &header.from_address) {
                 self.arrived.push((header.from_name.clone(), header.subject.clone()));
             }
             self.to_rule.push((id, header));
@@ -86,7 +89,35 @@ pub(crate) struct InboxFilters {
     pub(crate) blocked: Vec<String>,
     pub(crate) rules: Vec<crate::rules::Rule>,
     pub(crate) overrides: HashMap<String, bool>,
+    pub(crate) announce: Announce,
+}
+
+/// What new mail is announced: the "notify_for" choice (all, focused or priority) and the
+/// priority senders, who are always announced. Without a choice, notices follow the Focused
+/// inbox as before: only Focused mail while it is on, all mail while it is off.
+#[derive(Clone)]
+pub(crate) struct Announce {
     pub(crate) focused_inbox: bool,
+    pub(crate) notify_for: Option<String>,
+    pub(crate) priority: Vec<String>,
+}
+
+impl Announce {
+    pub(crate) fn is_priority(&self, address: &str) -> bool {
+        crate::blocked::is_blocked(&self.priority, address)
+    }
+
+    pub(crate) fn announces(&self, focused: bool, address: &str) -> bool {
+        if self.is_priority(address) {
+            return true;
+        }
+        match self.notify_for.as_deref() {
+            Some("all") => true,
+            Some("focused") => focused,
+            Some("priority") => false,
+            _ => focused || !self.focused_inbox,
+        }
+    }
 }
 
 /// Blocked senders and rules (inbox only), and the Focused settings, read once per folder.
@@ -97,7 +128,11 @@ pub(crate) fn inbox_filters(db: &Db, is_inbox: bool) -> Result<InboxFilters> {
         Vec::new()
     };
     let conn = db::lock(db);
-    let focused_inbox = db::get_setting(&conn, "focused_inbox")?.as_deref() != Some("off");
+    let announce = Announce {
+        focused_inbox: crate::settings::focused_inbox_on(&conn)?,
+        notify_for: crate::settings::notify_for(&conn)?,
+        priority: crate::settings::priority_senders(&conn)?,
+    };
     let overrides: HashMap<String, bool> = db::get_setting(&conn, "focus_overrides")?
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
@@ -110,6 +145,49 @@ pub(crate) fn inbox_filters(db: &Db, is_inbox: bool) -> Result<InboxFilters> {
         blocked,
         rules,
         overrides,
-        focused_inbox,
+        announce,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn notice(notify_for: Option<&str>, focused_inbox: bool, priority: &[&str]) -> Announce {
+        Announce {
+            focused_inbox,
+            notify_for: notify_for.map(str::to_string),
+            priority: priority.iter().map(|s| s.to_string()).collect(),
+        }
+    }
+
+    #[test]
+    fn without_a_choice_notices_follow_the_focused_inbox_as_before() {
+        let on = notice(None, true, &[]);
+        assert!(on.announces(true, "ann@shop.example"));
+        assert!(!on.announces(false, "news@shop.example"));
+        let off = notice(None, false, &[]);
+        assert!(off.announces(false, "news@shop.example"));
+    }
+
+    #[test]
+    fn the_notify_for_choice_decides_what_is_announced() {
+        let all = notice(Some("all"), true, &[]);
+        assert!(all.announces(false, "news@shop.example"));
+        let focused = notice(Some("focused"), false, &[]);
+        assert!(focused.announces(true, "ann@work.example"));
+        assert!(!focused.announces(false, "news@shop.example"));
+        let priority = notice(Some("priority"), true, &["lena@work.example", "@studio.example"]);
+        assert!(!priority.announces(true, "ann@work.example"));
+        assert!(priority.announces(true, "Lena@Work.example"));
+        assert!(priority.announces(false, "kai@studio.example"));
+    }
+
+    #[test]
+    fn priority_senders_are_always_announced_and_always_focused() {
+        let focused = notice(Some("focused"), true, &["lena@work.example"]);
+        assert!(focused.announces(false, "lena@work.example"));
+        assert!(focused.is_priority("lena@work.example"));
+        assert!(!focused.is_priority("ann@work.example"));
+    }
 }

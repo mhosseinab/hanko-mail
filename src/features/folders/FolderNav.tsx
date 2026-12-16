@@ -13,6 +13,7 @@ import { SyncStatus } from "./SyncStatus";
 
 const VIEWS: { id: number; icon: IconName; label: string }[] = [
   { id: ALL_INBOXES, icon: "inbox", label: "All inboxes" },
+  { id: -9, icon: "user-star", label: "Priority" },
   { id: -2, icon: "flag", label: "Flagged" },
   { id: -3, icon: "clock", label: "Snoozed" },
   { id: -4, icon: "send", label: "Sent" },
@@ -68,6 +69,7 @@ export function FolderNav() {
   const label = useApp((s) => s.label);
   const drafts = useApp((s) => s.drafts.length);
   const snoozed = useApp((s) => s.snoozedCount);
+  const hasPriority = useApp((s) => (s.settings.priority_senders ?? "[]") !== "[]");
   const outbox = useApp((s) => s.outbox.length);
   const expanded: string[] = JSON.parse(useApp((s) => s.settings.nav_expanded) ?? "[]");
   const labels = useApp((s) => s.labels);
@@ -85,7 +87,7 @@ export function FolderNav() {
       <ViewSwitch view="mail" onChange={useApp.getState().setView} onNewEvent={() => useApp.getState().openNewEvent()} />
       <Button variant="primary" size={44} iconStart="pencil" wide onClick={() => compose()}>New message</Button>
       <div className="flex h-9 shrink-0 items-end px-3 pb-1"><Text variant="caption" tone="muted">FAVORITES</Text></div>
-      {VIEWS.map((v) => {
+      {VIEWS.filter((v) => v.id !== -9 || hasPriority).map((v) => {
         const item = <NavItem key={v.id} icon={v.icon} label={v.label} count={counts[v.id]} selected={folderId === v.id && !label} onClick={() => selectFolder(v.id)} />;
         // Rows dropped on Archive or Trash go there, from whichever account they belong to.
         if (v.id === -6) return <Drop key={v.id} onIds={(ids) => void moveMessages(ids, { role: "archive" })}>{item}</Drop>;
