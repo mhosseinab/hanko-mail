@@ -192,6 +192,18 @@ mod tests {
     }
 
     #[test]
+    fn set_aside_mail_waits_in_snoozed_and_never_wakes_on_its_own() {
+        // The interface's SET_ASIDE: 9999-12-31 23:59:59 UTC.
+        const SET_ASIDE: i64 = 253_402_300_799;
+        let conn = two_accounts();
+        set_snooze(&conn, 13, Some(SET_ASIDE)).unwrap();
+        let far = 4_102_444_800; // 2100
+        assert!(wake_snoozed(&conn, far).unwrap().is_empty());
+        let snoozed = list_filtered(&conn, ALL_SNOOZED, None, None, 50, 0, far).unwrap();
+        assert_eq!(subjects(&snoozed), vec!["archive 1"]);
+    }
+
+    #[test]
     fn oldest_first_is_newest_first_reversed() {
         let conn = two_accounts();
         for view in [ALL_INBOXES, ALL_SENT, 10] {

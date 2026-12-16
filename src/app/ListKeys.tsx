@@ -1,4 +1,5 @@
 import { useApp } from "../state";
+import { SET_ASIDE } from "../lib/snooze";
 import { useKeymap } from "./keymap";
 
 /** The message list's shortcuts (scope "list"), bound while a list is on screen. */
@@ -14,6 +15,7 @@ export function ListKeys() {
     delete: () => void s.deleteMessages(s.targets()),
     flag: () => s.targets().forEach((id) => void s.setFlags(id, { flagged: !flagOf(id) })),
     markUnread: () => s.targets().forEach((id) => void s.setFlags(id, { unread: true })),
+    setAside: () => s.targets().forEach((id) => void s.snooze(id, SET_ASIDE)),
     markRead: () => s.targets().forEach((id) => void s.setFlags(id, { unread: false })),
     undo: () => s.undoLast(),
     selectAll: () => useApp.setState({ selected: visible.map((m) => m.id) }),

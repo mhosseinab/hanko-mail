@@ -1,5 +1,6 @@
 // Acting on mail: flags, moves with undo, labels, snooze, senders. Optimistic: the list
 // changes at once, and a refresh puts it back when the engine refuses.
+import { isSetAside } from "../lib/snooze";
 import { backend, errorText } from "../backend";
 import type { Flags, MessageDetail, MessageSummary, MoveTarget } from "../types";
 import { load } from "./cache";
@@ -171,7 +172,7 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
       await backend.snooze(id, until);
       if (until !== null) {
         get().leaveMessages([id]);
-        get().showToast("Snoozed. It returns to the top of the folder, unread.", { label: "Undo", run: () => void backend.snooze(id, null).then(() => get().refresh()) });
+        get().showToast(isSetAside(until) ? "Set aside. It waits in Snoozed until you bring it back." : "Snoozed. It returns to the top of the folder, unread.", { label: "Undo", run: () => void backend.snooze(id, null).then(() => get().refresh()) });
       }
     },
 

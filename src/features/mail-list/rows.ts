@@ -1,5 +1,6 @@
-// The list as drawn: a Pinned group, then a group per day ("Today", "Yesterday", …).
+// The list as drawn: a Pinned group, a Set aside group (in Snoozed), then a group per day ("Today", "Yesterday", …).
 import { groupLabel, listTime } from "../../lib/dates";
+import { isSetAside } from "../../lib/snooze";
 import type { MatchedFile, MessageSummary } from "../../types";
 
 /** A label repeats when the list is not in date order, so a group is known by its first message. */
@@ -11,8 +12,13 @@ export function entries(items: MessageSummary[], pinned: MessageSummary[], now: 
     out.push({ kind: "group", label: "Pinned", firstId: pinned[0].id });
     for (const m of pinned) out.push({ kind: "row", message: m });
   }
+  const aside = searching ? [] : items.filter((x) => !x.pinned && isSetAside(x.snoozedUntil));
+  if (aside.length) {
+    out.push({ kind: "group", label: "Set aside", firstId: aside[0].id });
+    for (const m of aside) out.push({ kind: "row", message: m });
+  }
   let last = "";
-  for (const m of searching ? items : items.filter((x) => !x.pinned)) {
+  for (const m of searching ? items : items.filter((x) => !x.pinned && !isSetAside(x.snoozedUntil))) {
     const label = groupLabel(new Date(m.date * 1000), now);
     if (label !== last) out.push({ kind: "group", label, firstId: m.id });
     last = label;
