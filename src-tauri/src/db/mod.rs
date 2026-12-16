@@ -67,7 +67,7 @@ pub use folders::{
 };
 pub use mailbox::{
     adopt_placeholder, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
-    local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, without_body, NewMessage,
+    local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, uids_with_message_ids, without_body, NewMessage,
 };
 pub use messages::{
     delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,

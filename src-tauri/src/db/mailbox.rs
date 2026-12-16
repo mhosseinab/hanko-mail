@@ -293,6 +293,22 @@ pub fn without_body(conn: &Connection, folder_id: i64, uids: &[u32]) -> Result<V
     Ok(out)
 }
 
+/// The UIDs in a folder of the messages with these Message-IDs.
+pub fn uids_with_message_ids(conn: &Connection, folder_id: i64, ids: &[String]) -> Result<Vec<u32>> {
+    let mut stmt = conn.prepare(
+        "SELECT mf.uid FROM message_folders mf JOIN messages m ON m.id = mf.message_id
+          WHERE mf.folder_id = ?1 AND m.message_id = ?2",
+    )?;
+    let mut out = Vec::new();
+    for id in ids {
+        let mut rows = stmt.query(params![folder_id, id])?;
+        while let Some(row) = rows.next()? {
+            out.push(row.get(0)?);
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};

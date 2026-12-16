@@ -23,7 +23,7 @@ pub(super) fn tool() -> Tool {
                     "type": "array",
                     "items": { "type": "string" },
                     "minItems": 1,
-                    "description": "Words or phrases that all stand in the message, such as [\"invoice\", \"Brightwater\"]. Plain letters and digits only: no accents and no operators. The fewer, the more is found.",
+                    "description": "Words or phrases that all stand in the message, such as [\"invoice\", \"Brightwater\"]. Words only, in any language: no operators. The fewer, the more is found.",
                 },
             },
             "required": ["words"],
@@ -75,13 +75,11 @@ fn told(Found { fetched, left, failed }: Found) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::super::evaluation::empty;
     use super::super::super::fake_model::line;
     use super::super::{tests::said, Desk};
     use super::*;
     use crate::guard::Mask;
     use crate::server_search::tests::{mailbox, real_mailbox, server};
-    use crate::state::AppState;
     use crate::sync::Silent;
 
     #[test]
@@ -134,11 +132,12 @@ mod tests {
 
     #[tokio::test]
     async fn an_error_names_nobody() {
-        let state = AppState::new(empty());
+        // Katy's account has no connection and no password here, so it cannot be searched.
+        let state = mailbox(1).await;
         let line = line(&state, "http://localhost", "t");
-        let mut mask = Mask::default();
-        mask.add_names(vec!["Paul English".to_string()]);
-        let error = Tools::new(&line, "", Desk::new(mask, None), &Silent, false).call("remote_search".into(), json!({ "words": ["Zürich"] })).await.unwrap_err();
-        assert!(error.0.starts_with("Server search only supports plain [NAME_"), "{}", error.0);
+        let tools = Tools::new(&line, "", Desk::new(Mask::default(), None), &Silent, false);
+        let told = said(tools.call("remote_search".into(), json!({ "words": ["Zürich"] })).await);
+        assert!(told.starts_with("These accounts could not be searched, so say that something may be missing: [EMAIL_1]: "), "{told}");
+        assert!(!told.contains("katy@example.com"), "{told}");
     }
 }

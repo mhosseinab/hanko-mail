@@ -104,12 +104,11 @@ HankoMail connects to your mail providers (and their calendar servers, or the on
 
 ## Known limitations
 
-- Gmail sign-in needs an OAuth client compiled into the build or entered in Settings. Some work or school Outlook tenants need admin approval. See [docs/oauth-setup.md](docs/oauth-setup.md).
-- Categories sync as labels with Gmail and as categories with Outlook; on other IMAP servers and POP3 accounts they stay local. Pins and snoozes always stay local: no provider exposes them.
-- POP3 accounts download the inbox only, over TLS; mail stays on the server unless you choose to delete it there when you delete it here.
-- Server-side search only handles ASCII terms.
-- HTML mail always renders on a white background, even in dark mode.
-- Blocked senders are only filtered while HankoMail is running.
+- **Signing in to Gmail needs an OAuth client.** Official builds include one. If you build HankoMail yourself, add your own in Settings. At some workplaces and schools, an administrator has to approve HankoMail before you can sign in with Outlook. [docs/oauth-setup.md](docs/oauth-setup.md) explains both.
+- **Some things you organise stay on this computer.** Categories reach Gmail as labels and Outlook as categories, but not other IMAP servers or POP3 accounts. Pins and snoozes never leave the app, because no provider has a place for them.
+- **POP3 accounts see only the inbox.** They connect over TLS only. A message you delete here stays on the server unless you turned on deleting it there too.
+- **HTML mail keeps a white background in dark mode.** Mail is shown as its sender designed it.
+- **Only HankoMail knows who you blocked.** The list lives in the app and is applied when it syncs new mail, so until then, mail from a blocked sender still shows in your inbox on the web and on other devices.
 
 ## Development
 

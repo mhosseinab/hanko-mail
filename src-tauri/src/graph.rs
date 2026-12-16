@@ -12,12 +12,12 @@ use crate::error::{Error, Result};
 use crate::sessions::graph_secret;
 use crate::state::AppState;
 
-const ME: &str = "https://graph.microsoft.com/v1.0/me";
+pub(crate) const ME: &str = "https://graph.microsoft.com/v1.0/me";
 /// Pages of 100 read per category at most. Past that the picture is partial, and nothing
 /// is cleared on the strength of it.
 const MAX_PAGES: usize = 50;
 
-fn http() -> Result<reqwest::Client> {
+pub(crate) fn http() -> Result<reqwest::Client> {
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
     Ok(reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
@@ -33,7 +33,7 @@ fn literal(text: &str) -> String {
 }
 
 /// The Message-ID as HankoMail stores it, without its angle brackets.
-fn header_key(internet_id: &str) -> String {
+pub(crate) fn header_key(internet_id: &str) -> String {
     internet_id
         .trim()
         .trim_start_matches('<')

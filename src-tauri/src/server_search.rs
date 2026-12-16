@@ -2,8 +2,14 @@
 
 use std::collections::HashSet;
 
+use async_imap::imap_proto::{MailboxDatum, Response, Status};
+use tokio::io::AsyncWriteExt;
+
 use crate::db;
 use crate::error::{Error, Result};
+use crate::imap::Session;
+
+mod outlook;
 use crate::sessions::{return_session, take_session};
 use crate::state::AppState;
 use crate::sync::{fetch_bodies, Notifier};
@@ -22,6 +28,17 @@ pub(crate) struct Found {
     pub(crate) failed: Vec<String>,
 }
 
+/// What a folder is searched with: the mail server's own search, or the Message-IDs Outlook found.
+enum Ask {
+    Imap(String),
+    Ids(HashSet<String>),
+}
+
+/// Outlook's mail server searches for plain English letters only: other words go to Outlook's own search.
+fn over_graph(kind: &str, criteria: &str) -> bool {
+    kind == "outlook" && criteria.starts_with("CHARSET")
+}
+
 /// Finds messages that hold all the `words`, in one account or in all of them.
 pub(crate) async fn search(state: &AppState, words: &[String], account_id: Option<i64>, notifier: &dyn Notifier) -> Result<Found> {
     let (mut fetched, mut left, mut failed) = (HashSet::new(), HashSet::new(), Vec::new());
@@ -34,7 +51,15 @@ pub(crate) async fn search(state: &AppState, words: &[String], account_id: Optio
         // A POP3 server cannot search; all of its mail is downloaded already.
         .filter(|a| a.kind != "pop3");
     for account in accounts {
-        if let Err(error) = search_account(state, &criteria, account.id, notifier, &mut fetched, &mut left).await {
+        let asked = match over_graph(&account.kind, &criteria) {
+            true => outlook::message_ids(state, account.id, &cleaned(words)).await.map(Ask::Ids),
+            false => Ok(Ask::Imap(criteria.clone())),
+        };
+        let searched = match asked {
+            Ok(ask) => search_account(state, &ask, account.id, notifier, &mut fetched, &mut left).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = searched {
             failed.push(format!("{}: {}", account.address, error.0));
         }
     }
@@ -44,7 +69,7 @@ pub(crate) async fn search(state: &AppState, words: &[String], account_id: Optio
 /// Searches every folder of one account, and adds the messages to those `fetched` and `left`.
 async fn search_account(
     state: &AppState,
-    criteria: &str,
+    ask: &Ask,
     account: i64,
     notifier: &dyn Notifier,
     fetched: &mut HashSet<i64>,
@@ -56,7 +81,13 @@ async fn search_account(
         if session.select(&path).await.is_err() {
             continue;
         }
-        let hits: Vec<u32> = session.uid_search(criteria).await?.into_iter().collect();
+        let hits = match ask {
+            Ask::Imap(criteria) => uid_search(&mut session, criteria).await?,
+            Ask::Ids(ids) => {
+                let ids: Vec<String> = ids.iter().cloned().collect();
+                state.read(move |conn| db::uids_with_message_ids(conn, folder_id, &ids)).await?
+            }
+        };
         let missing = state.read(move |conn| db::without_body(conn, folder_id, &hits)).await?;
         let (now, later) = missing.split_at(missing.len().min(AT_ONCE * TIMES));
         for chunk in now.chunks(AT_ONCE) {
@@ -72,13 +103,56 @@ async fn search_account(
 
 /// The words as an IMAP search, or nothing when none is left to search for.
 fn criteria(words: &[String]) -> Result<Option<String>> {
-    if !words.iter().all(|word| word.is_ascii()) {
-        return Err(Error("Server search only supports plain English letters and digits for now.".into()));
-    }
-    // Without quotes and line ends a word cannot end the search and begin a command of its own.
+    let words = cleaned(words);
+    // A quoted word holds plain letters only: any other goes as a literal, counted in bytes.
+    let asked: Vec<String> = words
+        .iter()
+        .map(|word| match word.is_ascii() {
+            true => format!("TEXT \"{word}\""),
+            false => format!("TEXT {{{}}}\r\n{word}", word.len()),
+        })
+        .collect();
+    let charset = if words.iter().all(|word| word.is_ascii()) { "" } else { "CHARSET UTF-8 " };
+    Ok(Some(asked.join(" ")).filter(|asked| !asked.is_empty()).map(|asked| format!("{charset}{asked}")))
+}
+
+/// The words to search for. Without quotes and line ends a word cannot end the search and begin
+/// a command of its own.
+fn cleaned(words: &[String]) -> Vec<String> {
     let words = words.iter().map(|word| word.replace(|c: char| c.is_control() || matches!(c, '\\' | '"'), ""));
-    let asked: Vec<String> = words.filter(|word| !word.trim().is_empty()).map(|word| format!("TEXT \"{word}\"")).collect();
-    Ok(Some(asked.join(" ")).filter(|asked| !asked.is_empty()))
+    words.filter(|word| !word.trim().is_empty()).collect()
+}
+
+/// The UIDs that match. A search with literals waits for the server's go-ahead before each one.
+async fn uid_search(session: &mut Session, criteria: &str) -> Result<Vec<u32>> {
+    if !criteria.contains("\r\n") {
+        return Ok(session.uid_search(criteria).await?.into_iter().collect());
+    }
+    let mut parts = criteria.split("\r\n");
+    let tag = session.run_command(format!("UID SEARCH {}", parts.next().unwrap_or_default())).await?;
+    for part in parts {
+        let answer = session.read_response().await?.ok_or_else(|| Error("The server closed the connection.".into()))?;
+        if !matches!(answer.parsed(), Response::Continue { .. }) {
+            return Err(Error("The server cannot search for these words.".into()));
+        }
+        let stream = session.get_mut();
+        stream.write_all(format!("{part}\r\n").as_bytes()).await?;
+        stream.flush().await?;
+    }
+    let mut uids = Vec::new();
+    while let Some(answer) = session.read_response().await? {
+        match answer.parsed() {
+            Response::MailboxData(MailboxDatum::Search(found)) => uids.extend(found),
+            Response::Done { tag: done, status, .. } if *done == tag => {
+                return match status {
+                    Status::Ok => Ok(uids),
+                    _ => Err(Error("The server cannot search for these words.".into())),
+                };
+            }
+            _ => {}
+        }
+    }
+    Err(Error("The server closed the connection.".into()))
 }
 
 #[cfg(test)]
@@ -111,7 +185,12 @@ pub(crate) mod tests {
     fn a_word_with_nothing_in_it_is_not_searched_for() {
         assert_eq!(criteria(&words(&["\"", " ", "\r\n"])).unwrap(), None, "it would match all mail");
         assert_eq!(criteria(&words(&["\"\"", "boat"])).unwrap().unwrap(), "TEXT \"boat\"");
-        assert!(criteria(&words(&["Zürich"])).unwrap_err().0.starts_with("Server search only supports"));
+    }
+
+    #[test]
+    fn a_word_in_other_letters_is_sent_counted_in_bytes() {
+        let asked = criteria(&words(&["Zürich", "boat"])).unwrap().unwrap();
+        assert_eq!(asked, "CHARSET UTF-8 TEXT {7}\r\nZürich TEXT \"boat\"");
     }
 
     /// A signed-in connection to a server where every message matches in every folder. `uids`: those it finds.
@@ -123,7 +202,15 @@ pub(crate) mod tests {
             let (read, mut write) = tokio::io::split(theirs);
             let mut lines = BufReader::new(read).lines();
             write.write_all(b"* OK ready\r\n").await.unwrap();
+            let mut begun = String::new();
             while let Ok(Some(line)) = lines.next_line().await {
+                // A line that ends in a count goes on with that many bytes, once the server says so.
+                if line.ends_with('}') {
+                    begun += &format!("{line}\r\n");
+                    write.write_all(b"+ go ahead\r\n").await.unwrap();
+                    continue;
+                }
+                let line = std::mem::take(&mut begun) + &line;
                 let (tag, command) = line.split_once(' ').unwrap();
                 hearing.lock().unwrap().push(command.to_string());
                 let mut said = String::new();
@@ -205,6 +292,40 @@ pub(crate) mod tests {
         assert_eq!(search(&state, &asked, None, &Silent).await.unwrap(), Found { fetched: 200, left: 5, failed: Vec::new() });
         assert_eq!(search(&state, &asked, None, &Silent).await.unwrap(), Found { fetched: 5, ..Found::default() });
         assert_eq!(texts(&state).await, 205);
+    }
+
+    #[tokio::test]
+    async fn a_word_in_other_letters_is_searched_for_on_the_server() {
+        let state = mailbox(3).await;
+        let (session, heard) = server(2..=3).await;
+        state.interactive.lock().await.insert(1, session);
+        let found = search(&state, &words(&["Zürich"]), Some(1), &Silent).await.unwrap();
+        assert_eq!(found, Found { fetched: 2, ..Found::default() });
+        assert_eq!(texts(&state).await, 2);
+        let asked = "UID SEARCH CHARSET UTF-8 TEXT {7}\r\nZürich";
+        assert_eq!(heard.lock().unwrap().iter().filter(|said| *said == asked).count(), 2, "in both folders");
+        assert!(state.interactive.lock().await.contains_key(&1), "the connection is kept for the next time");
+    }
+
+    #[tokio::test]
+    async fn messages_outlook_finds_by_their_message_id_are_downloaded() {
+        let state = mailbox(3).await;
+        state.write(|conn| Ok(conn.execute_batch("UPDATE messages SET message_id = 'm' || id || '@x.example'")?)).await.unwrap();
+        let (session, heard) = server(1..=3).await;
+        state.interactive.lock().await.insert(1, session);
+        let found = HashSet::from(["m2@x.example".to_string(), "m9@x.example".to_string()]);
+        let (mut fetched, mut left) = (HashSet::new(), HashSet::new());
+        search_account(&state, &Ask::Ids(found), 1, &Silent, &mut fetched, &mut left).await.unwrap();
+        assert_eq!(fetched, HashSet::from([2]));
+        assert_eq!(texts(&state).await, 1);
+        assert!(!heard.lock().unwrap().iter().any(|said| said.starts_with("UID SEARCH")), "the mail server is not asked");
+    }
+
+    #[test]
+    fn only_outlook_is_asked_over_graph_and_only_for_other_letters() {
+        assert!(over_graph("outlook", "CHARSET UTF-8 TEXT {7}\r\nZürich"));
+        assert!(!over_graph("outlook", "TEXT \"boat\""));
+        assert!(!over_graph("gmail", "CHARSET UTF-8 TEXT {7}\r\nZürich"));
     }
 
     #[tokio::test]
