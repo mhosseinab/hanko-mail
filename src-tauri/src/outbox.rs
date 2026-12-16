@@ -76,12 +76,13 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
     Ok(None)
 }
 
-/// "No reply yet" notices for reminders that fired, as the notification settings allow.
-async fn announce_follow_ups(app: &AppHandle, state: &AppState, fired: Vec<(i64, String)>) {
+/// Notices for follow-up reminders and deadlines, as the notification settings allow: the
+/// subject when details may show, otherwise `plain`.
+async fn announce(app: &AppHandle, state: &AppState, fired: Vec<(i64, String)>, title: &str, plain: &str) {
     let (on, details) = state.read(|conn| Ok((crate::settings::notifications_on(conn)?, crate::settings::notify_details_on(conn)?))).await.unwrap_or((false, false));
     for (account, subject) in fired {
         if on {
-            Events::new(app).follow_up_due("No reply yet", if details { &subject } else { "A message you sent is waiting for a reply" });
+            Events::new(app).reminder(title, if details { &subject } else { plain });
         }
         Events::new(app).mail_changed(account);
     }
@@ -100,7 +101,10 @@ pub async fn outbox_worker(app: AppHandle) {
             }
         }
         if let Ok(fired) = state.write(|conn| db::fire_due_follow_ups(conn, now())).await {
-            announce_follow_ups(&app, &state, fired).await;
+            announce(&app, &state, fired, "No reply yet", "A message you sent is waiting for a reply").await;
+        }
+        if let Ok(due) = state.write(|conn| db::announce_deadlines(conn, now(), db::notice_time)).await {
+            announce(&app, &state, due, "Due today", "A message with a deadline is due").await;
         }
         let due = match state.read(|conn| db::due_outgoing(conn, now())).await {
             Ok(due) => due,

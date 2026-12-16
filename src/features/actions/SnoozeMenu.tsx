@@ -23,13 +23,15 @@ interface SnoozeMenuProps {
   verb?: string;
   /** Offer "Set aside" (no date); not for Send later. */
   setAside?: boolean;
+  /** In place of the snooze times (the deadline menu's). */
+  choices?: { key: string; label: string; hint: string; at: number }[];
   /** More choices at the end, such as Send later's "Remind me if no reply". */
   extra?: ReactNode;
 }
 
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze", setAside = title === "Snooze until", extra }: SnoozeMenuProps) {
+export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze", setAside = title === "Snooze until", extra, choices }: SnoozeMenuProps) {
   const [picking, setPicking] = useState(false);
   const [when, setWhen] = useState("");
   const choose = (at: number) => (onClose(), onSnooze(at));
@@ -38,8 +40,8 @@ export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), 
   return (
     <>
       <Menu anchor={anchor} open={open} onClose={onClose} label={title} title={title} width={360} inline={inline}>
-        {snoozeChoices(now).map((c) => (
-          <MenuItem key={c.key} icon="clock" label={c.label} hint={c.hint} onSelect={() => choose(c.at)} />
+        {(choices ?? snoozeChoices(now)).map((c) => (
+          <MenuItem key={c.key} icon={choices ? "calendar-due" : "clock"} label={c.label} hint={c.hint} onSelect={() => choose(c.at)} />
         ))}
         <Divider />
         <MenuItem icon="plus" label="Pick a date and time…" onSelect={() => (onClose(), setWhen(local(new Date(now.getTime() + 86_400_000))), setPicking(true))} />

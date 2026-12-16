@@ -385,6 +385,8 @@ export type ContactNotes = { address: string,
  */
 name: string, notes: Array<string>, };
 
+export type Deadline = { id: number, dueAt: number, };
+
 /**
  * The composer's state inside a saved draft (`LocalDraft::content`).
  */

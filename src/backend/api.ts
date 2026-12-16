@@ -41,7 +41,7 @@ export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
 export type ListOnly = "unread" | "flagged" | "to_me" | "files" | "priority";
 
 /** Folder ids of the unified views across accounts (engine: db.rs). */
-export const UNIFIED = { inbox: -1, flagged: -2, snoozed: -3, sent: -4, drafts: -5, archive: -6, trash: -7, priority: -9, followUp: -10 } as const;
+export const UNIFIED = { inbox: -1, flagged: -2, snoozed: -3, sent: -4, drafts: -5, archive: -6, trash: -7, priority: -9, followUp: -10, due: -11 } as const;
 
 export type Unsubscribe = () => void;
 

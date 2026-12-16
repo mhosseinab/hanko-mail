@@ -9,6 +9,7 @@ import { Text } from "../../ui/Text";
 import type { MessageDetail } from "../../types";
 import { imageSenders, privacyNote, type Warnings } from "./warnings";
 import { FollowUpNotice } from "./FollowUpNotice";
+import { DeadlineNotice } from "./DeadlineNotice";
 
 // The notices between the sender and the body, in this order, each only when it applies.
 interface NoticesProps {
@@ -35,6 +36,7 @@ export function Notices({ m, w, imagesShown, onShowImages }: NoticesProps) {
   const claimed = m.fromName || m.fromAddress;
   return (
     <>
+      <DeadlineNotice id={m.id} />
       <FollowUpNotice id={m.id} />
       {w.reasons.length > 0 && (
         <Banner

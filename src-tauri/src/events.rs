@@ -61,8 +61,8 @@ impl Events {
 
     /// A calendar reminder: a notice from the system, not an event for the interface. The
     /// reminder task picked what it says (`calendar/reminders.rs`).
-    /// A follow-up reminder fired: nobody replied in time.
-    pub fn follow_up_due(&self, title: &str, body: &str) {
+    /// A follow-up reminder fired (nobody replied in time), or a deadline's day came.
+    pub fn reminder(&self, title: &str, body: &str) {
         let _ = self.0.notification().builder().title(title).body(body).show();
     }
 

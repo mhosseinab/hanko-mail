@@ -13,7 +13,7 @@ export function RowMenu({ m, at, onClose }: { m: MessageSummary; at: { x: number
   const anchor = useRef<HTMLSpanElement>(null);
   const ids = s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : [m.id];
   const run = (f: () => void) => () => (onClose(), f());
-  const picker = (p: "snooze" | "move" | "label") =>
+  const picker = (p: "snooze" | "move" | "label" | "deadline") =>
     run(() => {
       const open = s.messageId === m.id ? Promise.resolve() : s.selectMessage(m.id);
       void open.then(() => s.setPicker(p));
@@ -27,6 +27,7 @@ export function RowMenu({ m, at, onClose }: { m: MessageSummary; at: { x: number
         <MenuItem icon="clock" label="Snooze…" onSelect={picker("snooze")} />
         <MenuItem icon="folder" label="Move to…" onSelect={picker("move")} />
         <MenuItem icon="folder" label="Label…" onSelect={picker("label")} />
+        <MenuItem icon="hourglass" label="Set a deadline…" onSelect={picker("deadline")} />
         <Divider />
         <MenuItem icon="mail" label={m.unread ? "Mark as read" : "Mark as unread"} onSelect={run(() => void s.markMany(ids, !m.unread))} />
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />

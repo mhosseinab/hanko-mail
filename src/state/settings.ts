@@ -51,6 +51,7 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
     useTwelveHourClock(settings.time_format === "12");
     set({ signatures, signatureDefaults, settings });
     void get().loadTemplates();
+    void get().loadDeadlines();
     if (split) await get().reloadList(false); // the first list was loaded before the preference was known
   },
 

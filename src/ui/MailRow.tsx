@@ -27,6 +27,8 @@ interface MailRowProps {
   flagged?: boolean;
   /** From a priority sender: the user-star mark before the name. */
   priority?: boolean;
+  /** A deadline: a chip in place of the time (warning, or danger once overdue). */
+  due?: { label: string; tone: "warning" | "danger" };
   state: "read" | "unread";
   selected?: boolean;
   /** Ticked for a bulk action: the avatar becomes a check. */
@@ -74,7 +76,11 @@ export function MailRow(p: MailRowProps) {
               ))}
             </span>
           ) : null}
-          <span className={`w-[58px] shrink-0 text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.time}</span>
+          {p.due ? (
+            <span className={`shrink-0 whitespace-nowrap rounded-pill px-2 text-small ${p.due.tone === "danger" ? "bg-danger-bg text-danger" : "bg-warning-bg text-warning"} ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.due.label}</span>
+          ) : (
+            <span className={`w-[58px] shrink-0 text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.time}</span>
+          )}
           {p.quick && <span className={`w-[102px] shrink-0 ${p.hover ? "block" : "hidden group-hover:block"}`} aria-hidden />}
         </span>
         <span className={`truncate text-primary ${text}`}>{p.subject}</span>
