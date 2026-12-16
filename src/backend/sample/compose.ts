@@ -10,9 +10,11 @@ type ComposeApi = Pick<
   | "saveAttachment" | "openAttachment" | "saveMessage" | "listSignatures" | "saveSignature" | "deleteSignature" | "signatureDefaults" | "setSignatureDefaults" | "listTemplates" | "saveTemplate" | "deleteTemplate"
 >;
 
-/** Two templates, with fill-ins (<mark>) to Tab between. */
+/** Four templates, with fill-ins (<mark>) to Tab between. */
 let templates: SavedTemplate[] = [
-  { id: 51, name: "Weekly status", subject: "Weekly status", html: "<p>Hi <mark>name</mark>,</p><p>Here is where <mark>project</mark> stands this week:</p><ul><li><p>Done: <mark>what shipped</mark></p></li><li><p>Next: <mark>what comes next</mark></p></li></ul><p>Best,</p><p>Alex</p>" },
+  { id: 51, name: "Weekly status", subject: "Weekly status", html: "<p>Hi <mark>name</mark>,</p><p>Here is where <mark>project</mark> stands this week:</p><ul><li><p>Done: <mark>what shipped</mark></p></li><li><p>Next: <mark>what comes next</mark></p></li><li><p>Blocked on: nothing</p></li></ul><p>Best,<br>Alex</p>" },
+  { id: 53, name: "Meeting follow-up", subject: "Follow-up: our meeting", html: "<p>Thanks for your time on <mark>day</mark>. As agreed, I will send <mark>what</mark> by Friday.</p><p>Best,<br>Alex</p>" },
+  { id: 54, name: "Invoice reminder", subject: "Invoice reminder", html: "<p>Hi <mark>name</mark>,</p><p>A reminder that invoice <mark>number</mark> for <mark>amount</mark> was due on <mark>date</mark>.</p><p>Best,<br>Alex</p>" },
   { id: 52, name: "Out of office", subject: "", html: "<p>Thanks for your message. I am away until <mark>date</mark> and will reply when I am back.</p>" },
 ];
 const timers = new Map<number, ReturnType<typeof setTimeout>>();

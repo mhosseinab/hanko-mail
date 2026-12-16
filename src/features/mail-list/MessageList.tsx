@@ -14,6 +14,7 @@ import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
 import { matchesSender, senderList } from "../../lib/senders";
 import { dueLabel } from "../../lib/deadline";
+import { isSetAside } from "../../lib/snooze";
 
 // The message list.
 
@@ -60,6 +61,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
             sender={m.fromName || m.fromAddress}
             initials={initialsOf(m.fromName || m.fromAddress)}
             time={timeOf(m, now)}
+            timeIcon={isSetAside(m.snoozedUntil) ? { icon: "box", label: "Set aside" } : undefined}
             subject={m.subject || "(no subject)"}
             snippet={m.preview}
             file={inFile(m.matchedFile)}

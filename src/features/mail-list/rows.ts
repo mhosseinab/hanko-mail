@@ -6,7 +6,7 @@ import type { MatchedFile, MessageSummary } from "../../types";
 
 /** A label repeats when the list is not in date order, so a group is known by its first message. */
 type ListEntry =
-  | { kind: "group"; label: string; firstId: number; icon?: "news" | "receipt"; ids?: number[] }
+  | { kind: "group"; label: string; firstId: number; icon?: "news" | "receipt" | "box"; ids?: number[] }
   | { kind: "row"; message: MessageSummary }
   /** Several messages from one sender folded into one row (the newest), open or not. */
   | { kind: "sender"; message: MessageSummary; ids: number[]; key: string; open: boolean };
@@ -19,7 +19,7 @@ export function entries(items: MessageSummary[], pinned: MessageSummary[], now: 
   }
   const aside = searching ? [] : items.filter((x) => !x.pinned && isSetAside(x.snoozedUntil));
   if (aside.length) {
-    out.push({ kind: "group", label: "Set aside", firstId: aside[0].id });
+    out.push({ kind: "group", label: "Set aside", firstId: aside[0].id, icon: "box" });
     for (const m of aside) out.push({ kind: "row", message: m });
   }
   let last = "";
