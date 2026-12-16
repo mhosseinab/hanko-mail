@@ -6,7 +6,7 @@ type Scope = "list" | "app" | "composer" | "calendar";
 type Action =
   | "next" | "previous" | "open" | "archive" | "delete" | "flag" | "markUnread" | "setAside" | "markRead" | "undo" | "selectAll"
   | "newMessage" | "reply" | "replyAll" | "forward" | "search" | "focusSearch" | "checkMail" | "escape" | "shortcuts" | "send"
-  | "goCalendar" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
+  | "goCalendar" | "goToday" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
 
 interface Binding {
   action: Action;
@@ -44,6 +44,7 @@ export const KEYMAP: Binding[] = [
   { action: "escape", scope: "app", keys: ["Esc"], label: "Close a dialog or menu", group: "everywhere" },
   { action: "shortcuts", scope: "app", keys: ["?"], label: "Show this list", group: "everywhere" },
   { action: "send", scope: "composer", keys: ["Ctrl", "Enter"], label: "Send", group: "writing" },
+  { action: "goToday", scope: "app", keys: ["G", "T"], label: "Go to Today", group: "everywhere", sequence: true },
   { action: "goCalendar", scope: "app", keys: ["G", "C"], label: "Go to the calendar", group: "everywhere", sequence: true },
   { action: "goMail", scope: "app", keys: ["G", "M"], label: "Go to mail", group: "everywhere", sequence: true },
   { action: "calendarToday", scope: "calendar", keys: ["T"], label: "Go to today", group: "calendar" },

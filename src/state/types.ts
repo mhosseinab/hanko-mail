@@ -24,10 +24,11 @@ import type { FollowUpsSlice } from "./followUps";
 import type { DeadlinesSlice } from "./deadlines";
 import type { KindsSlice } from "./kinds";
 import type { ScreeningSlice } from "./screening";
+import type { TodaySlice } from "./today";
 import type { UiSlice } from "./ui";
 import type { WorkSlice } from "./work";
 
-export type AppState = AccountsSlice & MailSlice & MailActions & SelectionSlice & ComposeSlice & OutboxSlice & AssistantSlice & RewriteSlice & AiConnectionSlice & AiProvidersSlice & FilesSlice & MemorySlice & SetupSlice & SearchSlice & AiSlice & SettingsSlice & TemplatesSlice & FollowUpsSlice & DeadlinesSlice & KindsSlice & ScreeningSlice & UiSlice & WorkSlice & CalendarSlice & CalendarConnectSlice & EventDialogSlice;
+export type AppState = AccountsSlice & MailSlice & MailActions & SelectionSlice & ComposeSlice & OutboxSlice & AssistantSlice & RewriteSlice & AiConnectionSlice & AiProvidersSlice & FilesSlice & MemorySlice & SetupSlice & SearchSlice & AiSlice & SettingsSlice & TemplatesSlice & FollowUpsSlice & DeadlinesSlice & KindsSlice & ScreeningSlice & TodaySlice & UiSlice & WorkSlice & CalendarSlice & CalendarConnectSlice & EventDialogSlice;
 
 /** One slice: its own state and actions, with the whole store to call other slices' actions. */
 export type Slice<T> = StateCreator<AppState, [], [], T>;
