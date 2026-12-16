@@ -23,6 +23,7 @@ export const VIEWS: Record<number, { name: string; role: Folder["role"] }> = {
   [-9]: { name: "Priority", role: "custom" },
   [-10]: { name: "Follow up", role: "sent" },
   [-11]: { name: "Due", role: "custom" },
+  [-12]: { name: "Screener", role: "inbox" },
 };
 export const OUTBOX = -8;
 

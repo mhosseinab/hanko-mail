@@ -24,6 +24,7 @@ import { createTemplates } from "./templates";
 import { createFollowUps } from "./followUps";
 import { createDeadlines } from "./deadlines";
 import { createKinds } from "./kinds";
+import { createScreening } from "./screening";
 import type { AppState } from "./types";
 import { createUi } from "./ui";
 import { createWork } from "./work";
@@ -51,6 +52,7 @@ export const createAppStore = () =>
     ...createFollowUps(...a),
     ...createDeadlines(...a),
     ...createKinds(...a),
+    ...createScreening(...a),
     ...createUi(...a),
     ...createWork(...a),
     ...createCalendar(...a),

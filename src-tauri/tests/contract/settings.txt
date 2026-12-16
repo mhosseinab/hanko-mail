@@ -28,6 +28,8 @@ notify_details
 notify_muted
 onboarded
 reading_pane
+screen_allowed
+screen_new_senders
 start_at_login
 tray_hint_shown
 update_check

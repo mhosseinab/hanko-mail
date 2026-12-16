@@ -46,7 +46,7 @@ const FOLDERS: &str = "SELECT f.id, f.account_id, f.name, f.role, f.favorite, CO
            FROM folders f JOIN accounts a ON a.id = f.account_id
            LEFT JOIN (SELECT mf.folder_id, count(*) AS unread FROM messages m
                         JOIN message_folders mf ON mf.message_id = m.id
-                       WHERE m.unread = 1 GROUP BY mf.folder_id) u ON u.folder_id = f.id
+                       WHERE m.unread = 1 AND m.screened = 0 GROUP BY mf.folder_id) u ON u.folder_id = f.id
           ORDER BY a.position, a.id,
                    CASE f.role WHEN 'inbox' THEN 0 WHEN 'drafts' THEN 1 WHEN 'sent' THEN 2 WHEN 'trash' THEN 3
                                WHEN 'junk' THEN 4 WHEN 'archive' THEN 5 ELSE 6 END,

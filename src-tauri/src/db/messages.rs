@@ -57,6 +57,8 @@ pub const ALL_PRIORITY: i64 = -9;
 pub const ALL_FOLLOW_UP: i64 = -10;
 /// Mail with a deadline, anywhere but Trash and Junk, once per message.
 pub const ALL_DUE: i64 = -11;
+/// Gatekeeper's Screener: first messages from people not yet allowed, in every account.
+pub const ALL_SCREENER: i64 = -12;
 
 /// Mail whose sender is on the "priority_senders" list: an address, or "@domain" with its
 /// subdomains (as blocked senders are matched).
@@ -86,6 +88,7 @@ fn in_folder(folder_id: i64) -> &'static str {
         ALL_TRASH => "f.role = 'trash' AND ?1 < 0",
         ALL_PRIORITY => "f.role = 'inbox' AND ?1 < 0",
         ALL_FOLLOW_UP => "f.role = 'sent' AND ?1 < 0",
+        ALL_SCREENER => "f.role = 'inbox' AND ?1 < 0 AND m.screened = 1",
         ALL_DUE => {
             "EXISTS (SELECT 1 FROM deadlines d WHERE d.message_id = m.id) AND ?1 < 0 AND f.role NOT IN ('trash', 'junk')
              AND mf.folder_id = (SELECT min(mf2.folder_id) FROM message_folders mf2 JOIN folders f2 ON f2.id = mf2.folder_id
@@ -188,7 +191,7 @@ fn listing_where(folder_id: i64) -> String {
         _ => String::new(),
     };
     format!(
-        "WHERE {}{priority} AND (?2 IS NULL OR m.focused = ?2) AND {snoozed}
+        "WHERE {}{priority} AND (?2 IS NULL OR m.focused = ?2) AND {snoozed} AND (m.screened = 0 OR f.role != 'inbox' OR ?1 = -12)
             AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)
             AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
                  OR (?6 = 'files' AND m.has_attachment = 1)

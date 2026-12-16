@@ -57,6 +57,8 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
         for recipient in &recipients {
             let _ = db::remember_contact(conn, "", recipient, 5, now());
         }
+        // People you write to may reach your inbox (Gatekeeper).
+        let _ = db::allow_senders(conn, &recipients);
         Ok(())
     });
     let _ = remembering.await;

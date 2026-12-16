@@ -9,8 +9,9 @@ import { filesApi } from "./files";
 import { followUps } from "./followUps";
 import { deadlines } from "./deadlines";
 import { kinds } from "./kinds";
+import { screening } from "./screening";
 import { mail } from "./mail";
 import { system } from "./system";
 
 // calendarConnect's oauthCancelSignIn also cancels a calendar's browser wait, so it comes last.
-export const sampleBackend: Backend = { ...system, ...mail, ...compose, ...followUps, ...deadlines, ...kinds, ...ai, ...filesApi, ...calendar, ...calendarConnect };
+export const sampleBackend: Backend = { ...system, ...mail, ...compose, ...followUps, ...deadlines, ...kinds, ...screening, ...ai, ...filesApi, ...calendar, ...calendarConnect };

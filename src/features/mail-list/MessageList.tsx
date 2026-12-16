@@ -7,6 +7,7 @@ import { currentFolder, OUTBOX, useApp } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
 import { HeaderTools } from "./HeaderTools";
+import { ScreenerBar } from "./ScreenerBar";
 import { entries, inFile, initialsOf, otherEntries, timeOf } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
@@ -101,6 +102,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
           <HeaderTools />
         </ListHeader>
       )}
+      {folder?.role === "inbox" && !searching && <ScreenerBar />}
       {rowMenu && <RowMenu m={rowMenu.m} at={rowMenu} onClose={() => setRowMenu(null)} />}
       {s.ready && list.length === 0 && !searching ? (
         <div className="flex p-4">

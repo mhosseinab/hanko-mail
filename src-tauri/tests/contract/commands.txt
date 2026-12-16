@@ -17,6 +17,7 @@ ai_summary
 ai_switch_key
 ai_test
 ai_undo_memory
+allow_sender
 app_info
 attachment_page
 attachment_text
@@ -83,6 +84,7 @@ save_message
 save_rule
 save_signature
 save_template
+screened_senders
 search_messages
 search_server
 send_message
@@ -99,6 +101,7 @@ set_flags
 set_flags_many
 set_follow_up
 set_label_colour
+set_screening
 set_sender_focus
 set_sender_name
 set_setting

@@ -44,7 +44,9 @@ impl NewHeaders {
         if self.is_inbox && self.had_mail && crate::blocked::is_blocked(&self.blocked, &header.from_address) {
             self.to_junk.push(id);
         } else if self.is_inbox && unread && self.had_mail {
-            if self.announce.announces(header.focused, &header.from_address) {
+            if self.announce.screens(header.focused, &header.from_address) {
+                self.announce.screened.push(id);
+            } else if self.announce.announces(header.focused, &header.from_address) {
                 self.arrived.push((header.from_name.clone(), header.subject.clone()));
             }
             self.to_rule.push((id, header));
@@ -60,6 +62,7 @@ pub(crate) fn finish_new_headers(
     notifier: &dyn Notifier,
 ) -> Result<()> {
     let account_id = run.account_id;
+    db::set_screened(&db::lock(db), &run.announce.screened)?;
     for id in &run.to_junk {
         // No undo window: nobody is watching. An account without a Junk folder keeps the message.
         let _ = crate::actions::move_to_role(
@@ -85,6 +88,16 @@ pub(crate) fn finish_new_headers(
     Ok(())
 }
 
+/// Gatekeeper's allowed people and the accounts' own addresses, while it is on.
+fn screen_list(conn: &rusqlite::Connection) -> Result<Option<Vec<String>>> {
+    if db::get_setting(conn, "screen_new_senders")?.as_deref() != Some("on") {
+        return Ok(None);
+    }
+    let mut list = db::screen_allowed(conn)?;
+    list.extend(db::list_accounts(conn)?.into_iter().map(|a| a.address.to_lowercase()));
+    Ok(Some(list))
+}
+
 pub(crate) struct InboxFilters {
     pub(crate) blocked: Vec<String>,
     pub(crate) rules: Vec<crate::rules::Rule>,
@@ -95,16 +108,26 @@ pub(crate) struct InboxFilters {
 /// What new mail is announced: the "notify_for" choice (all, focused or priority) and the
 /// priority senders, who are always announced. Without a choice, notices follow the Focused
 /// inbox as before: only Focused mail while it is on, all mail while it is off.
+/// With Gatekeeper on, `screen` holds who may reach the inbox (allowed people and the accounts
+/// themselves); a first message from anyone else is collected in `screened`, not announced.
 #[derive(Clone)]
 pub(crate) struct Announce {
     pub(crate) focused_inbox: bool,
     pub(crate) notify_for: Option<String>,
     pub(crate) priority: Vec<String>,
+    pub(crate) screen: Option<Vec<String>>,
+    pub(crate) screened: Vec<i64>,
 }
 
 impl Announce {
     pub(crate) fn is_priority(&self, address: &str) -> bool {
         crate::blocked::is_blocked(&self.priority, address)
+    }
+
+    /// Whether Gatekeeper holds this mail back: a person (Focused mail) not allowed yet.
+    pub(crate) fn screens(&self, focused: bool, address: &str) -> bool {
+        let Some(allowed) = &self.screen else { return false };
+        focused && !self.is_priority(address) && !allowed.contains(&address.trim().to_lowercase())
     }
 
     pub(crate) fn announces(&self, focused: bool, address: &str) -> bool {
@@ -132,6 +155,8 @@ pub(crate) fn inbox_filters(db: &Db, is_inbox: bool) -> Result<InboxFilters> {
         focused_inbox: crate::settings::focused_inbox_on(&conn)?,
         notify_for: crate::settings::notify_for(&conn)?,
         priority: crate::settings::priority_senders(&conn)?,
+        screen: screen_list(&conn)?,
+        screened: Vec::new(),
     };
     let overrides: HashMap<String, bool> = db::get_setting(&conn, "focus_overrides")?
         .and_then(|json| serde_json::from_str(&json).ok())
@@ -158,6 +183,8 @@ mod tests {
             focused_inbox,
             notify_for: notify_for.map(str::to_string),
             priority: priority.iter().map(|s| s.to_string()).collect(),
+            screen: None,
+            screened: Vec::new(),
         }
     }
 
@@ -181,6 +208,17 @@ mod tests {
         assert!(!priority.announces(true, "ann@work.example"));
         assert!(priority.announces(true, "Lena@Work.example"));
         assert!(priority.announces(false, "kai@studio.example"));
+    }
+
+    #[test]
+    fn gatekeeper_holds_back_a_new_person_but_not_bulk_mail_priority_or_allowed_people() {
+        let mut a = notice(None, true, &["@studio.example"]);
+        assert!(!a.screens(true, "kai@new.example"), "off: nobody is screened");
+        a.screen = Some(vec!["lena@work.example".into()]);
+        assert!(a.screens(true, "Kai@New.example"));
+        assert!(!a.screens(true, "LENA@work.example"));
+        assert!(!a.screens(false, "news@shop.example"));
+        assert!(!a.screens(true, "kai@studio.example"));
     }
 
     #[test]

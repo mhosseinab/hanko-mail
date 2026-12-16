@@ -10,6 +10,7 @@ pub mod settings;
 pub mod deadlines;
 pub mod follow_ups;
 pub mod kinds;
+pub mod screening;
 pub mod signatures;
 pub mod templates;
 pub mod system;
