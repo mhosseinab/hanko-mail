@@ -279,6 +279,12 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
         }
         files.run(db).await;
     });
+    // Auto-Drafts: suggested replies for new mail, one at a time.
+    let suggesting = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let events = crate::events::Events::new(&suggesting);
+        crate::ai::suggest_forever(&suggesting.state::<AppState>(), &|p| events.suggestions_progress(p)).await
+    });
     for account in accounts {
         spawn_account(app.handle().clone(), account.id);
     }

@@ -8,5 +8,6 @@ mail-changed
 outbox-changed
 send-failed
 sent-copy-failed
+suggestions-progress
 sync-progress
 update-available

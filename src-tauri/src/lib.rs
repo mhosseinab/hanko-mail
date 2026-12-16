@@ -356,6 +356,8 @@ pub fn run() {
             ai::ai_allow,
             ai::ai_stop,
             ai::ai_summary,
+            ai::ai_suggestion,
+            ai::discard_ai_suggestion,
             ai::ai_requests,
             ai::ai_request,
             ai::set_contact_notes,

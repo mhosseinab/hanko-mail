@@ -159,9 +159,9 @@ export type AiRequest = { id: number,
  */
 at: number, 
 /**
- * "summary", "reply", "draft", "rewrite", "ask" or "search".
+ * "summary", "reply", "draft", "rewrite", "ask", "search" or "auto_reply" (a suggested reply).
  */
-kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search", 
+kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search" | "auto_reply", 
 /**
  * What it was about: a message's subject, or the question asked.
  */
@@ -259,6 +259,8 @@ read: number, total: number,
  * What it found, in a few words, once it is done: how many rows a search gave. None for others.
  */
 found?: string, done: boolean, };
+
+export type AiSuggestion = { html: string, requestId: number, };
 
 export type AppInfo = { version: string, schemaVersion: number, 
 /**
@@ -734,6 +736,8 @@ export type ServerSettings = { host: string, port: number, security: Security, u
 trustedCertificate?: string, };
 
 export type SignatureDefaults = { accountId: number, newId: number | null, replyId: number | null, };
+
+export type SuggestionsProgress = { done: number, total: number, };
 
 /**
  * What a List-Unsubscribe header offers.

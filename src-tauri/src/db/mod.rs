@@ -32,7 +32,12 @@ mod signatures;
 mod templates;
 mod turns;
 mod window;
+mod suggestions;
 
+pub use suggestions::{
+    ai_suggestion, auto_replies_since, discard_ai_suggestion, next_ai_suggestion,
+    queue_ai_suggestions, save_ai_suggestion, suggestion_facts, SuggestionFacts,
+};
 pub use accounts::{
     account_exists, account_identity, account_settings, set_delete_from_server, auth_server, default_account_name,
     delete_account, delete_account_messages, fill_sender_name, insert_account, learn_auth_server,

@@ -1,4 +1,6 @@
 ai_ask
+ai_auto_drafts
+ai_auto_drafts_per_hour
 ai_consent
 ai_files
 ai_look_up
@@ -10,6 +12,7 @@ ai_never_send
 ai_preview
 ai_server
 ai_thinking
+ai_write
 auth_server_{account_id}
 blocked_senders
 body_days

@@ -15,7 +15,7 @@ import type { AiRequest } from "../../../types";
 
 type Show = "all" | "sent" | "held";
 type Kind = "any" | AiRequest["kind"];
-const KINDS: [AiRequest["kind"], string, IconName][] = [["summary", "Summary", "sparkles"], ["reply", "Reply", "send"], ["draft", "Draft", "pencil"], ["rewrite", "Rewrite", "wand"], ["ask", "Ask", "info-circle"], ["search", "Search", "search"]];
+const KINDS: [AiRequest["kind"], string, IconName][] = [["summary", "Summary", "sparkles"], ["reply", "Reply", "send"], ["draft", "Draft", "pencil"], ["rewrite", "Rewrite", "wand"], ["ask", "Ask", "info-circle"], ["search", "Search", "search"], ["auto_reply", "Reply suggestion", "writing"]];
 const kindOf = (k: string) => KINDS.find((x) => x[0] === k) ?? [k, k, "sparkles" as IconName];
 
 function dayName(at: number) {

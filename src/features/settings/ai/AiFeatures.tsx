@@ -40,7 +40,7 @@ export function AiFeatures() {
         <SettingRow dense title="Writing assistance" description="Draft a reply or refine what you’ve already written.">
           <Switch label="Writing assistance" checked={on("ai_write")} onChange={flip("ai_write")} />
         </SettingRow>
-        <SettingRow dense title="Suggested replies" description={s.settings.ai_preview === "off" ? "When you open mail from a person, your model writes a reply you can use or discard. Same masking and never-send list as Help me write." : "Needs “Preview before sharing” off: a suggestion is written without asking each time."}>
+        <SettingRow dense title="Suggested replies" description={s.settings.ai_preview === "off" ? "When new mail from a person arrives, your model writes a reply waiting for you to use or discard. Same masking and never-send list as Help me write." : "Turn off request previews to use this"}>
           <div className="w-50"><Select label="Suggested replies" hideLabel disabled={s.settings.ai_preview !== "off"} value={s.settings.ai_auto_drafts ?? "off"} options={AUTO_DRAFTS} onChange={(v) => void s.setSetting("ai_auto_drafts", v)} /></div>
         </SettingRow>
         <SettingRow dense title="Look up facts for a reply" description={looksUp ? `The AI can search all your mail while it writes a reply. What it finds is sent to ${s.aiStatus?.host || "the AI you connect"}, with personal details masked.` : "A reply is written from your note and the open conversation only."}>

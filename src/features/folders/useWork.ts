@@ -11,6 +11,7 @@ const titleOf = ({ kind, account }: Work) =>
     removing: `Removing ${account}`,
     syncing: `Syncing ${account}`,
     reading: "Reading attached files",
+    suggesting: "Writing reply suggestions",
   })[kind];
 
 const count = (n: number) => n.toLocaleString("en-US");

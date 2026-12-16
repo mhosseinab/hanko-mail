@@ -13,6 +13,7 @@ ai_set_key
 ai_set_provider_key
 ai_status
 ai_stop
+ai_suggestion
 ai_summary
 ai_switch_key
 ai_test
@@ -36,6 +37,7 @@ delete_messages
 delete_rule
 delete_signature
 delete_template
+discard_ai_suggestion
 disconnect_calendar
 files_progress
 follow_up_of
