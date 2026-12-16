@@ -51,6 +51,15 @@ pub const ALL_SENT: i64 = -4;
 pub const ALL_DRAFTS: i64 = -5;
 pub const ALL_ARCHIVE: i64 = -6;
 pub const ALL_TRASH: i64 = -7;
+/// Inbox mail from priority senders, in every account.
+pub const ALL_PRIORITY: i64 = -9;
+
+/// Mail whose sender is on the "priority_senders" list: an address, or "@domain" with its
+/// subdomains (as blocked senders are matched).
+const FROM_PRIORITY: &str = "EXISTS (SELECT 1 FROM settings s, json_each(s.value) j
+      WHERE s.key = 'priority_senders' AND (lower(m.from_address) = j.value
+        OR (substr(j.value, 1, 1) = '@' AND (lower(m.from_address) LIKE '%' || j.value
+          OR lower(m.from_address) LIKE '%.' || substr(j.value, 2)))))";
 
 /// The SQL condition for "in this folder"; `?1` is the folder id and `?5` the time now.
 fn in_folder(folder_id: i64) -> &'static str {
@@ -71,6 +80,7 @@ fn in_folder(folder_id: i64) -> &'static str {
         ALL_DRAFTS => "f.role = 'drafts' AND ?1 < 0",
         ALL_ARCHIVE => "f.role = 'archive' AND ?1 < 0",
         ALL_TRASH => "f.role = 'trash' AND ?1 < 0",
+        ALL_PRIORITY => "f.role = 'inbox' AND ?1 < 0",
         _ => "mf.folder_id = ?1",
     }
 }
@@ -162,11 +172,13 @@ fn listing_where(folder_id: i64) -> String {
     } else {
         "(m.snoozed_until IS NULL OR m.snoozed_until <= ?5)"
     };
+    let priority = if folder_id == ALL_PRIORITY { format!(" AND {FROM_PRIORITY}") } else { String::new() };
     format!(
-        "WHERE {} AND (?2 IS NULL OR m.focused = ?2) AND {snoozed}
+        "WHERE {}{priority} AND (?2 IS NULL OR m.focused = ?2) AND {snoozed}
             AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)
             AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
                  OR (?6 = 'files' AND m.has_attachment = 1)
+                 OR (?6 = 'priority' AND {FROM_PRIORITY})
                  OR (?6 = 'to_me' AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id
                       AND (instr(lower(', ' || m.to_addresses || ','), ' ' || lower(a.address) || ',') > 0
                         OR instr(lower(m.to_addresses), '<' || lower(a.address) || '>') > 0))))",

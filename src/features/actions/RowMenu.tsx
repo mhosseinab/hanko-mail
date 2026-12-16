@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { matchesSender, senderList } from "../../lib/senders";
 import { useApp } from "../../state";
 import { Divider } from "../../ui/Divider";
 import { Menu, MenuItem } from "../../ui/Menu";
@@ -30,6 +31,7 @@ export function RowMenu({ m, at, onClose }: { m: MessageSummary; at: { x: number
         <MenuItem icon="mail" label={m.unread ? "Mark as read" : "Mark as unread"} onSelect={run(() => void s.markMany(ids, !m.unread))} />
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />
         <MenuItem icon="star" label={m.pinned ? "Unpin" : "Pin to the top"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { pinned: !m.pinned })))} />
+        <MenuItem icon="user-star" label={matchesSender(senderList(s.settings.priority_senders), m.fromAddress) ? "Remove from priority senders" : "Mark as priority sender"} onSelect={run(() => void s.togglePriority(m.fromAddress))} />
       </Menu>
     </>
   );

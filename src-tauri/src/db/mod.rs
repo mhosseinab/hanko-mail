@@ -73,7 +73,7 @@ pub use messages::{
     delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
     message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
     set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
-    ALL_DRAFTS, ALL_FLAGGED, ALL_INBOXES, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
+    ALL_DRAFTS, ALL_FLAGGED, ALL_INBOXES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
 pub use ops::{
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
@@ -217,6 +217,22 @@ mod tests {
         assert_eq!(subjects(&to_me), vec!["inbox 2"]);
         assert_eq!(list_ids(&conn, ALL_INBOXES, None, Some("files"), 0).unwrap(), vec![10]);
         assert_eq!(list_ids(&conn, ALL_INBOXES, None, Some("to_me"), 0).unwrap(), vec![20]);
+    }
+
+    #[test]
+    fn priority_narrows_to_priority_senders_by_address_or_domain() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET from_address = 'Lena@Work.example' WHERE id = 10", []).unwrap();
+        conn.execute("UPDATE messages SET from_address = 'kai@eu.studio.example' WHERE id = 20", []).unwrap();
+        let none = list_filtered(&conn, ALL_INBOXES, None, Some("priority"), 50, 0, 0).unwrap();
+        assert!(none.is_empty());
+        set_setting(&conn, "priority_senders", r#"["lena@work.example"]"#).unwrap();
+        let one = list_filtered(&conn, ALL_PRIORITY, None, None, 50, 0, 0).unwrap();
+        assert_eq!(subjects(&one), vec!["inbox 1"]);
+        set_setting(&conn, "priority_senders", r#"["lena@work.example", "@studio.example"]"#).unwrap();
+        let both = list_filtered(&conn, ALL_INBOXES, None, Some("priority"), 50, 0, 0).unwrap();
+        assert_eq!(subjects(&both), vec!["inbox 2", "inbox 1"]);
+        assert_eq!(list_ids(&conn, ALL_PRIORITY, None, None, 0).unwrap(), vec![20, 10]);
     }
 
     #[test]

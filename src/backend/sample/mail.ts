@@ -8,6 +8,7 @@ import { folderId, folders, messages } from "./data";
 import { sampleSeconds, SAMPLE_NOW } from "./clock";
 import { fileText, matchedFile } from "./files";
 import { changed, find, named, settings } from "./state";
+import { matchesSender, senderList } from "../../lib/senders";
 
 type MailApi = Pick<
   Backend,
@@ -39,6 +40,7 @@ const UNIFIED_ROLES: Record<number, FolderRole> = { [UNIFIED.inbox]: "inbox", [U
 function inView(id: number, m: MessageDetail): boolean {
   if (id === UNIFIED.flagged) return m.flagged && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   if (id === UNIFIED.snoozed) return snoozed(m);
+  if (id === UNIFIED.priority) return roleOf(m) === "inbox" && priorityMail(m);
   return id < 0 ? roleOf(m) === UNIFIED_ROLES[id] : m.folderId === id;
 }
 const size = (m: MessageDetail) => m.plain.length + m.attachments.reduce((n, a) => n + a.size, 0);
@@ -63,7 +65,10 @@ const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest"
     .filter((m) => (focused === null || m.focused === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
     .sort(order(sort, by))
     .map(named);
-const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me" };
+const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me", priority: (m) => priorityMail(m) };
+function priorityMail(m: MessageDetail) {
+  return matchesSender(senderList(settings.get("priority_senders")), m.fromAddress);
+}
 const narrowed = (list: MessageDetail[], only: ListOnly | null) => list.filter((m) => only === null || narrows[only](m));
 
 // Moves that can still be undone: operation id -> where the message was.

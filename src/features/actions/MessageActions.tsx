@@ -7,6 +7,7 @@ import type { MessageSummary } from "../../types";
 import { LabelPicker } from "./LabelPicker";
 import { MovePicker } from "./MovePicker";
 import { SnoozeMenu } from "./SnoozeMenu";
+import { matchesSender, senderList } from "../../lib/senders";
 
 // The reading pane's message actions: archive, delete, snooze, move and more. The pickers
 // open from these buttons or from a row's context menu (the store's `picker`).
@@ -47,6 +48,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         <MenuItem icon="mail" label={m.unread ? "Mark as read" : "Mark as unread"} onSelect={run(() => void s.markMany(ids, !m.unread))} />
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />
         <MenuItem icon="star" label={m.pinned ? "Unpin" : "Pin to the top"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { pinned: !m.pinned })))} />
+        <MenuItem icon="user-star" label={matchesSender(senderList(s.settings.priority_senders), m.fromAddress) ? "Remove from priority senders" : "Mark as priority sender"} onSelect={run(() => void s.togglePriority(m.fromAddress))} />
         {narrow && <MenuItem icon="clock" label="Snooze…" onSelect={() => s.setPicker("snooze")} />}
         {narrow && <MenuItem icon="folder" label="Move to…" onSelect={() => s.setPicker("move")} />}
         <MenuItem icon="folder" label="Label…" onSelect={() => s.setPicker("label")} />
