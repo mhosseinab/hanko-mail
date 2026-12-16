@@ -25,6 +25,7 @@ mod search;
 mod settings;
 mod deadlines;
 mod follow_ups;
+mod kinds;
 mod signatures;
 mod templates;
 mod turns;
@@ -100,6 +101,7 @@ pub use signatures::{
 };
 
 pub use deadlines::{announce_deadlines, list_deadlines, notice_time, set_deadline, Deadline};
+pub use kinds::{message_kinds, MessageKind};
 pub use follow_ups::{fire_due_follow_ups, fired_follow_ups, follow_up_of, message_key, outgoing_raw, set_follow_up, FollowUp};
 pub use templates::{delete_template, list_templates, save_template, Template};
 pub use turns::Turns;

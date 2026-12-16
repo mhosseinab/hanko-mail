@@ -44,6 +44,9 @@ export function MailSettings() {
         <SettingRow title="Split the inbox into Focused and Other" description="Adds Focused and Other to the inbox filters. Mail from people you write to goes to Focused.">
           <Switch label="Split the inbox into Focused and Other" checked={on("focused_inbox", false)} onChange={flip("focused_inbox")} />
         </SettingRow>
+        <SettingRow title="Sort Other into Newsletters and Notifications" description="With the split on, Other groups bulk mail by kind and folds a sender's messages into one row.">
+          <Switch label="Group mail from the same sender" checked={on("group_by_sender", true)} onChange={flip("group_by_sender")} />
+        </SettingRow>
         <SettingRow title="Keep pinned messages at the top" description="Pinned mail stays above the rest of its folder until you unpin it.">
           <Switch label="Keep pinned messages at the top" checked={on("pinned_top", true)} onChange={flip("pinned_top")} />
         </SettingRow>
