@@ -11,6 +11,11 @@ export function fraction(at: Date): number {
   return Math.min(1, Math.max(0, (h - FROM) / (TO - FROM)));
 }
 
+/** A pin's time: "17:00", or "Overdue" for a deadline from before `startOfDay`. */
+export function pinTime(at: number, startOfDay: number): string {
+  return at < startOfDay ? "Overdue" : new Date(at * 1000).toTimeString().slice(0, 5);
+}
+
 /** Lanes for pins on a line `width` px wide; a label is about 6.5 px a letter plus 40 for its icon
  * and padding, and may run 24 px past the end before it flips to the pin's left. */
 export function placePins<T extends Pin>(pins: T[], width: number): Placed<T>[] {
@@ -25,6 +30,8 @@ export function placePins<T extends Pin>(pins: T[], width: number): Placed<T>[] 
     // An upper pin's stem runs down through the lower lane: neither may cross the other's label.
     const stemFree = (lane: 0 | 1) => (lane === 0 ? spans.filter((s) => s[2] === 1).every(([l, r]) => px < l || px > r) : upperStems.every((x) => x < left || x > right));
     const fits = (lane: 0 | 1) => spans.filter((s) => s[2] === lane).every(([l, r]) => right + 8 < l || left > r + 8) && stemFree(lane);
+    // With no room in either lane the pin stays off the line; the lists below still show it.
+    if (!fits(0) && !fits(1)) continue;
     const lane: 0 | 1 = fits(0) ? 0 : 1;
     if (lane === 0) upperStems.push(px);
     out.push({ pin, x, lane, flip });

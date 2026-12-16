@@ -49,11 +49,13 @@ function Mail({ hoverId }: { hoverId?: number }) {
     if (e.kind === "group") return { key: `g-${e.firstId}`, height: 28, render: () => <GroupLabel label={e.label} icon={e.icon} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(e.ids!, false) }} /> };
     const m = e.message;
     const folded = e.kind === "sender" ? e : null;
+    // A folded sender row stands for all its messages.
+    const these = folded && !folded.open ? folded.ids : [m.id];
     return {
-      key: folded ? `s-${folded.key}` : m.id,
+      key: folded ? `s-${folded.key}-${folded.ids[0]}` : m.id,
       height: ROW_HEIGHT[density],
       render: () => (
-        <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.includes(m.id) ? s.selected : [m.id]))} onMouseEnter={() => s.prefetch(m.id)} onContextMenu={(ev) => (ev.preventDefault(), setRowMenu({ m, x: ev.clientX, y: ev.clientY }))}>
+        <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.includes(m.id) ? s.selected : these))} onMouseEnter={() => s.prefetch(m.id)} onContextMenu={(ev) => (ev.preventDefault(), setRowMenu({ m, x: ev.clientX, y: ev.clientY }))}>
           <MailRow
             sender={m.fromName || m.fromAddress}
             initials={initialsOf(m.fromName || m.fromAddress)}
@@ -74,9 +76,9 @@ function Mail({ hoverId }: { hoverId?: number }) {
             onClick={(ev) => (folded ? toggleSender(folded.key) : open(m.id, ev))}
             onCheck={() => s.checkMessage(m.id)}
             quick={{
-              archive: () => void s.moveMessages([m.id], { role: "archive" }),
-              remove: () => void s.deleteMessages([m.id]),
-              snooze: () => void s.snooze(m.id, Math.floor(now.getTime() / 1000) + 86400),
+              archive: () => void s.moveMessages(these, { role: "archive" }),
+              remove: () => void s.deleteMessages(these),
+              snooze: () => void s.snooze(these, Math.floor(now.getTime() / 1000) + 86400),
               flag: () => void s.setFlags(m.id, { flagged: !m.flagged }),
             }}
           />

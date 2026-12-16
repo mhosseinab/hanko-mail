@@ -55,9 +55,10 @@ pub fn set_screened(conn: &Connection, ids: &[i64]) -> Result<()> {
     Ok(())
 }
 
-/// How many people wait in the Screener.
+/// How many people wait in the Screener (blocked or deleted mail no longer waits).
 pub fn screened_senders(conn: &Connection) -> Result<i64> {
-    Ok(conn.query_row("SELECT count(DISTINCT lower(from_address)) FROM messages WHERE screened = 1", [], |r| r.get(0))?)
+    Ok(conn.query_row("SELECT count(DISTINCT lower(from_address)) FROM messages m WHERE screened = 1
+           AND NOT EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id WHERE mf.message_id = m.id AND f.role IN ('junk', 'trash'))", [], |r| r.get(0))?)
 }
 
 #[cfg(test)]
@@ -96,5 +97,20 @@ mod tests {
         set_screened(&conn, &[1]).unwrap();
         stop_screening(&conn).unwrap();
         assert_eq!(screened_senders(&conn).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_blocked_first_time_sender_no_longer_waits_and_their_junk_counts_as_unread() {
+        let conn = store();
+        conn.execute_batch(
+            "INSERT INTO folders (id, account_id, path, name, role) VALUES (11, 1, 'Junk', 'Junk', 'junk');
+             INSERT INTO message_folders (message_id, folder_id, date) VALUES (2, 11, 2);
+             UPDATE messages SET unread = 1 WHERE id = 2;",
+        )
+        .unwrap();
+        set_screened(&conn, &[2]).unwrap();
+        assert_eq!(screened_senders(&conn).unwrap(), 0);
+        let junk = crate::db::list_folders(&conn).unwrap().into_iter().find(|f| f.id == 11).unwrap();
+        assert_eq!(junk.unread, 1);
     }
 }
