@@ -15,8 +15,8 @@ const tones: Record<BannerTone, [string, string, IconName, "warning" | "danger" 
 interface BannerProps {
   tone: BannerTone;
   title: string;
-  text: ReactNode;
-  action?: { label: string; onClick: () => void };
+  text?: ReactNode;
+  action?: { label: string; onClick: () => void; icon?: IconName };
   /** Something after the action, such as a menu of more choices. */
   extra?: ReactNode;
   /** In place of the tone's icon (the browser sign-in's clock). */
@@ -27,9 +27,12 @@ interface BannerProps {
   actionVariant?: "neutral" | "subtle";
   /** One line, 44 high: the title and the action as a link (the narrow images notice). */
   line?: boolean;
+  /** One line, 52 high: the icon, the title as body text in the tone's colour, then the buttons
+   * (the follow-up and deadline bars, frames 5b and 6a). */
+  single?: boolean;
 }
 
-export function Banner({ tone, title, text, action, extra, icon: ownIcon, roomy, actionVariant = "neutral", line }: BannerProps) {
+export function Banner({ tone, title, text, action, extra, icon: ownIcon, roomy, actionVariant = "neutral", line, single }: BannerProps) {
   const [tint, titleTone, toneIcon, iconTone] = tones[tone];
   const icon = ownIcon ?? toneIcon;
   if (line)
@@ -37,6 +40,15 @@ export function Banner({ tone, title, text, action, extra, icon: ownIcon, roomy,
       <div role={tone === "info" ? "status" : "alert"} className={`flex h-11 w-full items-center gap-3 rounded-3 px-3 ${tint}`}>
         <span className={`min-w-0 flex-1 truncate text-small ${titleTone}`}>{title}</span>
         {action && <TextButton label={action.label} link onClick={action.onClick} />}
+      </div>
+    );
+  if (single)
+    return (
+      <div role={tone === "info" ? "status" : "alert"} className={`flex min-h-13 w-full items-center gap-3 rounded-4 py-2 pl-4 pr-2 ${tint}`}>
+        <Icon name={icon} size={20} tone={iconTone} />
+        <span className={`min-w-0 flex-1 text-ui ${titleTone}`}>{title}</span>
+        {action && <Button variant={actionVariant} iconStart={action.icon} onClick={action.onClick}>{action.label}</Button>}
+        {extra}
       </div>
     );
   return (

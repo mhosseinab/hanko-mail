@@ -63,6 +63,9 @@ interface MenuItemProps {
   selected?: boolean;
   /** A second, grey line ("12 unread in All inboxes"); the row grows to fit. */
   detail?: string;
+  /** Opens a submenu beside it ("Set a deadline", frame 6a): a chevron at the end, and while it is
+   * open the row stays active. Its name ends in "…" for screen readers. */
+  submenu?: "open" | "closed";
   onSelect: () => void;
 }
 
@@ -72,16 +75,18 @@ const ITEM = "group/item flex h-10 group-data-[tall=true]/rows:h-11 w-full curso
 const ACTIVE_ICON = "flex shrink-0 group-hover/item:[&_[data-icon]]:text-brand-text group-focus-visible/item:[&_[data-icon]]:text-brand-text";
 const HINT = "shrink-0 text-small group-hover/item:text-brand-text group-focus-visible/item:text-brand-text";
 
-export function MenuItem({ label, icon, hint, selected, detail, onSelect }: MenuItemProps) {
+export function MenuItem({ label, icon, hint, selected, detail, submenu, onSelect }: MenuItemProps) {
+  const lit = selected || submenu === "open";
   return (
-    <button type="button" role="menuitem" aria-current={selected || undefined} onClick={onSelect} className={`${ITEM} ${selected ? "bg-selected text-brand-text!" : ""} ${detail ? "h-auto! min-h-10 py-2" : ""}`}>
-      {icon && <span className={ACTIVE_ICON}><Icon name={icon} size={18} tone={selected ? "brand" : "secondary"} /></span>}
+    <button type="button" role="menuitem" aria-current={selected || undefined} aria-label={submenu && `${label}…`} aria-haspopup={submenu && "menu"} aria-expanded={submenu && submenu === "open"} onClick={onSelect} className={`${ITEM} ${lit ? "bg-selected text-brand-text!" : ""} ${detail ? "h-auto! min-h-10 py-2" : ""}`}>
+      {icon && <span className={ACTIVE_ICON}><Icon name={icon} size={18} tone={lit ? "brand" : "secondary"} /></span>}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className={`truncate ${selected || detail ? "text-label" : "text-ui"}`}>{label}</span>
         {detail && <span className="truncate text-small text-secondary">{detail}</span>}
       </span>
       {hint && <span className={`${HINT} ${selected ? "text-brand-text" : "text-muted"}`}>{hint}</span>}
       {selected && <Icon name="check" size={18} tone="brand" />}
+      {submenu && <span className={ACTIVE_ICON}><Icon name="chevron-right" size={16} tone={lit ? "brand" : "secondary"} /></span>}
     </button>
   );
 }

@@ -4,7 +4,7 @@ import {
   IconPlus, IconSearch, IconSend, IconSettings, IconShieldCheck, IconSparkles, IconStar, IconTrash, IconWand, IconWifiOff, IconX,
   IconAlignLeft, IconArrowBackUp, IconArrowForwardUp, IconBold, IconClearFormatting, IconDotsVertical, IconIndentDecrease, IconIndentIncrease,
   IconItalic, IconLink, IconList, IconListNumbers, IconMoodSmile, IconPhoto, IconQuote, IconSignature, IconTextColor, IconTextSize, IconUnderline,
-  IconMapPin, IconVideo, IconWorld, IconRepeat, IconUsers, IconLock, IconArrowRight, IconUserStar, IconBox, IconTemplate, IconBellRinging, IconMailQuestion, IconHourglass, IconCalendarDue, IconNews, IconReceipt, IconStack2, IconDoorEnter, IconUserCheck, IconBan, IconSun, IconSunrise, IconMoon, IconChessKnight, IconStack3, IconMessageReply, IconWriting, IconWebhook, IconForms,
+  IconMapPin, IconVideo, IconWorld, IconRepeat, IconUsers, IconLock, IconArrowRight, IconUserStar, IconBox, IconTemplate, IconBellRinging, IconMailQuestion, IconHourglass, IconCalendarDue, IconCalendar, IconNews, IconReceipt, IconStack2, IconDoorEnter, IconUserCheck, IconBan, IconSun, IconSunrise, IconMoon, IconChessKnight, IconStack3, IconMessageReply, IconWriting, IconWebhook, IconForms,
 } from "@tabler/icons-react";
 
 // The 64 icons of the design ("Icon/<name>"). The only importer of Tabler.
@@ -19,7 +19,7 @@ const icons = {
   italic: IconItalic, underline: IconUnderline, "text-size": IconTextSize, list: IconList, "list-numbers": IconListNumbers, "align-left": IconAlignLeft,
   "indent-increase": IconIndentIncrease, "indent-decrease": IconIndentDecrease, quote: IconQuote, "clear-formatting": IconClearFormatting,
   "arrow-back-up": IconArrowBackUp, "arrow-down": IconArrowDown, "arrows-sort": IconArrowsSort, refresh: IconRefresh, "arrow-forward-up": IconArrowForwardUp, "text-color": IconTextColor,
-  video: IconVideo, "map-pin": IconMapPin, world: IconWorld, repeat: IconRepeat, users: IconUsers, lock: IconLock, "arrow-right": IconArrowRight, "user-star": IconUserStar, box: IconBox, template: IconTemplate, "bell-ringing": IconBellRinging, "mail-question": IconMailQuestion, hourglass: IconHourglass, "calendar-due": IconCalendarDue, news: IconNews, receipt: IconReceipt, "stack-2": IconStack2, "door-enter": IconDoorEnter, "user-check": IconUserCheck, ban: IconBan, sun: IconSun, sunrise: IconSunrise, moon: IconMoon, "chess-knight": IconChessKnight, "stack-3": IconStack3, "message-reply": IconMessageReply, writing: IconWriting, webhook: IconWebhook, forms: IconForms,
+  video: IconVideo, "map-pin": IconMapPin, world: IconWorld, repeat: IconRepeat, users: IconUsers, lock: IconLock, "arrow-right": IconArrowRight, "user-star": IconUserStar, box: IconBox, template: IconTemplate, "bell-ringing": IconBellRinging, "mail-question": IconMailQuestion, hourglass: IconHourglass, "calendar-due": IconCalendarDue, calendar: IconCalendar, news: IconNews, receipt: IconReceipt, "stack-2": IconStack2, "door-enter": IconDoorEnter, "user-check": IconUserCheck, ban: IconBan, sun: IconSun, sunrise: IconSunrise, moon: IconMoon, "chess-knight": IconChessKnight, "stack-3": IconStack3, "message-reply": IconMessageReply, writing: IconWriting, webhook: IconWebhook, forms: IconForms, IconForms,
 } as const;
 
 export type IconName = keyof typeof icons;

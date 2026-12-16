@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useApp } from "../../state";
 import { IconButton } from "../../ui/IconButton";
 import { Menu, MenuItem } from "../../ui/Menu";
@@ -20,7 +20,10 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
   const clock = useRef<HTMLSpanElement>(null);
   const folder = useRef<HTMLSpanElement>(null);
   const dots = useRef<HTMLSpanElement>(null);
-  const close = () => s.setPicker(null);
+  const deadlineItem = useRef<HTMLSpanElement>(null);
+  // "Set a deadline" opens Due by beside the More menu, which stays open (frame 6a).
+  const [due, setDue] = useState(false);
+  const close = () => (setDue(false), s.setPicker(null));
   const ids = s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : [m.id];
   const shown = [...s.items, ...s.pinned];
   const messages = ids.map((id) => (id === m.id ? m : shown.find((x) => x.id === id))).filter((x): x is MessageSummary => !!x);
@@ -46,8 +49,13 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
       </span>
       <SnoozeMenu anchor={narrow ? dots : clock} open={s.picker === "snooze"} onClose={close} onSnooze={(until) => void s.snooze(ids, until)} />
       <SnoozeMenu anchor={dots} open={s.picker === "followup"} onClose={close} onSnooze={(at) => void s.setFollowUp(m.id, at)} title="Remind me if no reply by" verb="Remind" setAside={false} />
-      <SnoozeMenu anchor={dots} open={s.picker === "deadline"} onClose={close} onSnooze={(at) => void s.setDeadline(ids, at)} title="Due by" verb="Set" setAside={false} choices={deadlineChoices(new Date())}
-        extra={s.deadlines[m.id] && <><Divider /><MenuItem icon="x" label="Remove the deadline" onSelect={run(() => void s.setDeadline(ids, null))} /></>} />
+      {(["deadline", "more"] as const).map((from) => (
+        <SnoozeMenu key={from} anchor={from === "more" ? deadlineItem : dots} placement={from === "more" ? "right-start" : undefined} width={300}
+          open={from === "more" ? s.picker === "more" && due : s.picker === "deadline"} onClose={from === "more" ? () => setDue(false) : close}
+          onSnooze={(at) => (close(), void s.setDeadline(ids, at))} title="Due by" verb="Set" setAside={false} choices={deadlineChoices(new Date())}
+          icon="calendar" pickLabel="Pick a date…" selectedAt={s.deadlines[m.id]}
+          extra={s.deadlines[m.id] && <><Divider /><MenuItem icon="x" label="Remove the deadline" onSelect={run(() => void s.setDeadline(ids, null))} /></>} />
+      ))}
       {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} />}
       {s.picker === "label" && <LabelPicker anchor={dots} open onClose={close} messages={messages} />}
       <Menu anchor={dots} open={s.picker === "more"} onClose={close} label="More actions" width={280}>
@@ -55,7 +63,9 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />
         <MenuItem icon="star" label={m.pinned ? "Unpin" : "Pin to the top"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { pinned: !m.pinned })))} />
         <MenuItem icon="user-star" label={matchesSender(senderList(s.settings.priority_senders), m.fromAddress) ? "Remove from priority senders" : "Mark as priority sender"} onSelect={run(() => void s.togglePriority(m.fromAddress))} />
-        <MenuItem icon="hourglass" label={s.deadlines[m.id] ? "Change the deadline…" : "Set a deadline…"} onSelect={() => s.setPicker("deadline")} />
+        <span ref={deadlineItem} className="flex flex-col">
+          <MenuItem icon="hourglass" label={s.deadlines[m.id] ? "Change the deadline" : "Set a deadline"} submenu={due ? "open" : "closed"} onSelect={() => setDue(!due)} />
+        </span>
         {mine && <MenuItem icon="bell-ringing" label="Remind me if no reply…" onSelect={() => s.setPicker("followup")} />}
         {m.snoozedUntil !== null && <MenuItem icon="clock" label="Bring back now" onSelect={run(() => void s.wake(ids))} />}
         {narrow && <MenuItem icon="clock" label="Snooze…" onSelect={() => s.setPicker("snooze")} />}
