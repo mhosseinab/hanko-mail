@@ -38,6 +38,8 @@ export interface Seed {
   date: number;
   account: number;
   role?: FolderRole;
+  /** Who it went to; "me" unless said (a sent message's recipient). */
+  to?: string;
   html?: string;
   unread?: boolean;
   flagged?: boolean;
@@ -61,7 +63,7 @@ export function make(s: Seed): MessageDetail {
     auth: "id=mx.example.com;spf=pass;dkim=pass;dmarc=pass",
     unsubscribeTo: s.list ? "northstar.example" : null,
     unsubscribe: s.list ? "one-click" : null,
-    to: "me",
+    to: s.to ?? "me",
     cc: "",
     subject: s.subject,
     preview: s.preview,
@@ -145,7 +147,7 @@ export const messages: MessageDetail[] = [
   make({ from: "Atlas Travel", address: "trips@atlastravel.example", subject: "Your itinerary is ready", preview: "Everything you need for your trip.", body: ["Everything you need for your trip.", "Atlas Travel"], date: at(1, 9, 15), account: PERSONAL, labels: ["Travel"] }),
   // The two earlier messages of Lena's thread ("2 earlier messages · Alex, Theo").
   make({ from: "Theo Grant", address: THEO, subject: "Re: Launch checklist — final review", preview: "The release notes look good from my side.", body: ["The release notes look good from my side.", "Theo"], date: at(1, 15, 10), account: WORK, role: "archive", thread: LAUNCH }),
-  make({ from: "Alex Morgan", address: "alex@northstar.example", subject: "Re: Launch checklist — final review", preview: "I can review the remaining items on Friday morning.", body: ["I can review the remaining items on Friday morning.", "Alex"], date: at(1, 17, 20), account: WORK, role: "sent", thread: LAUNCH }),
+  make({ from: "Alex Morgan", address: "alex@northstar.example", subject: "Re: Launch checklist — final review", preview: "I can review the remaining items on Friday morning.", body: ["I can review the remaining items on Friday morning.", "Alex"], date: at(1, 17, 20), account: WORK, role: "sent", thread: LAUNCH, to: `Lena Meyer <${LENA}>` }),
   // Below the fold of frame 01: the rest of the 24 messages of "1 of 24", nine of them unread, so
   // All inboxes counts the drawn "12".
   ...OLDER.map(([from, subject, preview, days, account, unread], i) =>

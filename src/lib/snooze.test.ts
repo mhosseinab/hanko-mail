@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSetAside, SET_ASIDE, snoozeChoices } from "./snooze";
+import { isSetAside, sendLaterChoices, SET_ASIDE, snoozeChoices } from "./snooze";
 
 const hints = (d: Date) => snoozeChoices(d).map((c) => `${c.label}: ${c.hint}`);
 
@@ -22,4 +22,9 @@ describe("set aside", () => {
     expect(isSetAside(snoozeChoices(new Date(2026, 11, 10, 10, 30))[3].at)).toBe(false);
     expect(isSetAside(null)).toBe(false);
   });
+});
+
+describe("send later choices", () => {
+  it("later today, tomorrow morning and Monday morning", () =>
+    expect(sendLaterChoices(new Date(2026, 11, 10, 10, 30)).map((c) => `${c.label}: ${c.hint}`)).toEqual(["Later today: 18:00", "Tomorrow morning: Fri 08:00", "Monday morning: Mon 08:00"]));
 });

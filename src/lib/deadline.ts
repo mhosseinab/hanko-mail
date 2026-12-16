@@ -23,6 +23,19 @@ export function deadlineChoices(now: Date) {
     .filter(([key, , days], i) => at(days) > now && (key !== "friday" || days > 1) && all.findIndex((x) => x[2] === days) === i)
     .map(([key, label, days]) => {
       const d = at(days);
-      return { key, label, hint: days === 0 ? "18:00" : `${DAY[d.getDay()]} 18:00`, at: Math.floor(d.getTime() / 1000) };
+      // As the menu shows it: the time today, the weekday tomorrow, otherwise the date.
+      const shown = days === 0 ? "18:00" : days === 1 ? DAY[d.getDay()] : key === "friday" ? `${d.getDate()} ${MONTH[d.getMonth()]}` : `${DAY[d.getDay()]} ${d.getDate()} ${MONTH[d.getMonth()]}`;
+      return { key, label, hint: days === 0 ? "18:00" : `${DAY[d.getDay()]} 18:00`, shown, at: Math.floor(d.getTime() / 1000) };
     });
+}
+
+const LONG_DAY = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const two = (n: number) => String(n).padStart(2, "0");
+
+/** The bar above a message: "Due today at 18:00", "Due Friday at 15:00", "Due Mon 21 Dec at 18:00". */
+export function dueLine(at: number, now: Date): string {
+  const due = new Date(at * 1000);
+  const days = daysBetween(now, due);
+  const day = days === 0 ? "today" : days < 7 ? LONG_DAY[due.getDay()] : `${DAY[due.getDay()]} ${due.getDate()} ${MONTH[due.getMonth()]}`;
+  return `Due ${day} at ${two(due.getHours())}:${two(due.getMinutes())}`;
 }

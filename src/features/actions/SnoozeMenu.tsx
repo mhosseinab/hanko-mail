@@ -1,4 +1,6 @@
 import { useState, type ReactNode, type RefObject } from "react";
+import type { Placement } from "@floating-ui/dom";
+import type { IconName } from "../../ui/Icon";
 import { SET_ASIDE, snoozeChoices } from "../../lib/snooze";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
@@ -24,41 +26,58 @@ interface SnoozeMenuProps {
   /** Offer "Set aside" (no date); not for Send later. */
   setAside?: boolean;
   /** In place of the snooze times (the deadline menu's). */
-  choices?: { key: string; label: string; hint: string; at: number }[];
+  choices?: { key: string; label: string; hint: string; at: number; shown?: string }[];
+  /** The choices' icon: a clock, unless said. */
+  icon?: IconName;
+  /** The last row's label; "Pick a date and time…" unless said. */
+  pickLabel?: string;
+  /** The current choice, ticked (the deadline already set). */
+  selectedAt?: number;
+  width?: number;
+  placement?: Placement;
   /** More choices at the end, such as Send later's "Remind me if no reply". */
   extra?: ReactNode;
 }
 
 const local = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 
-export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze", setAside = title === "Snooze until", extra, choices }: SnoozeMenuProps) {
+export function SnoozeMenu({ anchor, open, onClose, onSnooze, now = new Date(), inline, title = "Snooze until", verb = "Snooze", setAside = title === "Snooze until", extra, choices, icon = "clock", pickLabel = "Pick a date and time…", selectedAt, width = 338, placement }: SnoozeMenuProps) {
   const [picking, setPicking] = useState(false);
-  const [when, setWhen] = useState("");
   const choose = (at: number) => (onClose(), onSnooze(at));
-  const picked = when ? Math.floor(new Date(when).getTime() / 1000) : NaN;
-  const valid = Number.isFinite(picked) && picked * 1000 > now.getTime();
   return (
     <>
-      <Menu anchor={anchor} open={open} onClose={onClose} label={title} title={title} width={338} inline={inline}>
+      <Menu anchor={anchor} open={open} onClose={onClose} label={title} title={title} width={width} inline={inline} placement={placement}>
         {(choices ?? snoozeChoices(now)).map((c) => (
-          <MenuItem key={c.key} icon={choices ? "calendar-due" : "clock"} label={c.label} hint={c.hint} onSelect={() => choose(c.at)} />
+          <MenuItem key={c.key} icon={icon} label={c.label} hint={"shown" in c && c.shown ? c.shown : c.hint} selected={selectedAt === c.at} onSelect={() => choose(c.at)} />
         ))}
-        <Divider />
-        <MenuItem icon="plus" label="Pick a date and time…" onSelect={() => (onClose(), setWhen(local(new Date(now.getTime() + 86_400_000))), setPicking(true))} />
+        {!choices && <Divider />}
+        <MenuItem icon="plus" label={pickLabel} onSelect={() => (onClose(), setPicking(true))} />
         {setAside && <Divider />}
         {setAside && <MenuItem icon="box" label="Set aside" hint="No date" onSelect={() => choose(SET_ASIDE)} />}
         {extra}
       </Menu>
-      <Dialog open={picking} onClose={() => setPicking(false)} label={title} width={400}>
-        <div className="flex flex-col gap-4 p-6">
-          <Text variant="heading">{title}</Text>
-          <Field label="Date and time" type="datetime-local" value={when} onChange={setWhen} autoFocus error={when && !valid ? "Pick a time after now." : undefined} />
-          <div className="flex justify-end gap-2">
-            <Button onClick={() => setPicking(false)}>Cancel</Button>
-            <Button variant="primary" disabled={!valid} onClick={() => (setPicking(false), onSnooze(picked))}>{verb}</Button>
-          </div>
-        </div>
-      </Dialog>
+      <PickDialog open={picking} onClose={() => setPicking(false)} title={title} verb={verb} now={now} onPick={onSnooze} />
     </>
+  );
+}
+
+/** The date-and-time dialog behind "Pick a date…". */
+export function PickDialog({ open, onClose, title, verb, now = new Date(), onPick }: { open: boolean; onClose: () => void; title: string; verb: string; now?: Date; onPick: (at: number) => void }) {
+  const [when, setWhen] = useState("");
+  const [was, setWas] = useState(false);
+  if (open !== was) (setWas(open), open && setWhen(local(new Date(now.getTime() + 86_400_000))));
+  const picked = when ? Math.floor(new Date(when).getTime() / 1000) : NaN;
+  const valid = Number.isFinite(picked) && picked * 1000 > now.getTime();
+  return (
+    <Dialog open={open} onClose={onClose} label={title} width={400}>
+      <div className="flex flex-col gap-4 p-6">
+        <Text variant="heading">{title}</Text>
+        <Field label="Date and time" type="datetime-local" value={when} onChange={setWhen} autoFocus error={when && !valid ? "Pick a time after now." : undefined} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!valid} onClick={() => (onClose(), onPick(picked))}>{verb}</Button>
+        </div>
+      </div>
+    </Dialog>
   );
 }

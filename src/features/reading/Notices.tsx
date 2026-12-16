@@ -8,8 +8,6 @@ import { Menu, MenuItem } from "../../ui/Menu";
 import { Text } from "../../ui/Text";
 import type { MessageDetail } from "../../types";
 import { imageSenders, privacyNote, type Warnings } from "./warnings";
-import { FollowUpNotice } from "./FollowUpNotice";
-import { DeadlineNotice } from "./DeadlineNotice";
 import { ScreenerNotice } from "./ScreenerNotice";
 
 // The notices between the sender and the body, in this order, each only when it applies.
@@ -38,8 +36,6 @@ export function Notices({ m, w, imagesShown, onShowImages }: NoticesProps) {
   return (
     <>
       <ScreenerNotice m={m} />
-      <DeadlineNotice id={m.id} />
-      <FollowUpNotice id={m.id} />
       {w.reasons.length > 0 && (
         <Banner
           tone="danger"

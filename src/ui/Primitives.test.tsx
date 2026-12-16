@@ -78,3 +78,16 @@ describe("IconTile", () => {
     done();
   });
 });
+
+describe("MenuItem that opens a submenu", () => {
+  it("ends in a chevron, says it has a menu, and is shown active while open", () => {
+    const { container, done } = render(<MenuItem label="Set a deadline" icon="hourglass" submenu="open" onSelect={vi.fn()} />);
+    const item = container.querySelector('[role="menuitem"]')!;
+    expect(item.getAttribute("aria-haspopup")).toBe("menu");
+    expect(item.getAttribute("aria-expanded")).toBe("true");
+    expect(item.getAttribute("aria-label")).toBe("Set a deadline…");
+    expect(item.querySelector('[data-icon="chevron-right"]')).not.toBeNull();
+    expect(item.className).toContain("bg-selected");
+    done();
+  });
+});

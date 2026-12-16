@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { SuggestedReply } from "./SuggestedReply";
 import { longTime } from "../../lib/dates";
+import { DeadlineNotice } from "./DeadlineNotice";
+import { FollowUpNotice } from "./FollowUpNotice";
 import { ConversationHeader } from "../../patterns/ConversationHeader";
 import { EmptyReading } from "./EmptyReading";
 import { timeOf } from "../mail-list/rows";
@@ -83,6 +85,8 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
       <div className={narrow ? "p-4" : "px-8 py-6"}>
         <Stack gap={narrow ? 3 : 5}>
           <ConversationHeader narrow={narrow} subject={m.subject || "(no subject)"} tags={[...(folder && !narrow ? [{ label: folder.name, tone: "neutral" as const }] : []), ...m.categories.map((c) => ({ label: c, tone: "brand" as const }))]} count={s.thread.length > 1 ? `${s.thread.length} messages` : narrow ? "1 message" : undefined} />
+          <DeadlineNotice id={m.id} />
+          <FollowUpNotice m={m} />
           <SummaryBar messageId={m.id} warned={w.reasons.length > 0} narrow={narrow} chip={!narrow} />
           {earlier.length > 0 && (
             <ExpandBar label={`${earlier.length} earlier message${earlier.length > 1 ? "s" : ""}`} detail={[...new Set(earlier.map((t) => firstName(t.fromName)))].join(", ")} expanded={earlierOpen} onToggle={() => setEarlierOpen(!earlierOpen)} compact={narrow} />
