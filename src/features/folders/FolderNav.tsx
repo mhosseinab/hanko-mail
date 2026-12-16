@@ -12,6 +12,7 @@ import { SyncStatus } from "./SyncStatus";
 // The folder navigation: 220 wide on the canvas, padding 16, gap 4.
 
 const VIEWS: { id: number; icon: IconName; label: string }[] = [
+  { id: -13, icon: "sun", label: "Today" },
   { id: ALL_INBOXES, icon: "inbox", label: "All inboxes" },
   { id: -9, icon: "user-star", label: "Priority" },
   { id: -2, icon: "flag", label: "Flagged" },
