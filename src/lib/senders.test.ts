@@ -18,4 +18,8 @@ describe("sender lists", () => {
     expect(toggleSender([], "Lena@Work.example")).toEqual(["lena@work.example"]);
     expect(toggleSender(["lena@work.example"], "LENA@work.example")).toEqual([]);
   });
+
+  it("taking out a sender covered by a domain takes out what covers it", () => {
+    expect(toggleSender(["@studio.example", "ann@x.example"], "kai@studio.example")).toEqual(["ann@x.example"]);
+  });
 });

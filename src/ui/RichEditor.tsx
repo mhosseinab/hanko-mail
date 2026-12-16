@@ -61,8 +61,10 @@ const commandsOf = (editor: Editor): EditorCommands => ({
   insertHtml: (html) => {
     const at = editor.state.selection.from;
     editor.chain().focus().insertContent(html).run();
+    const end = editor.state.selection.from;
+    // To the first fill-in of what was put in, or else after it.
     editor.commands.setTextSelection(at);
-    nextFill(editor);
+    if (!nextFill(editor) || editor.state.selection.from < at || editor.state.selection.from > end) editor.commands.setTextSelection(end);
   },
   nextFill: () => nextFill(editor),
   fill: () => void editor.chain().focus().toggleMark("fill").run(),

@@ -11,7 +11,7 @@ import type { Draft } from "../../types";
 import { SnoozeMenu } from "../actions/SnoozeMenu";
 import { EmojiPicker } from "./EmojiPicker";
 import { LinkPopover } from "./LinkPopover";
-import { FillWarningDialog, SaveTemplateDialog } from "./TemplateDialogs";
+import { SaveTemplateDialog } from "./TemplateDialogs";
 import { Divider } from "../../ui/Divider";
 import { fillsLeft } from "../../lib/fills";
 import { followUpChoices } from "../../lib/followUp";
@@ -112,7 +112,6 @@ export function ComposerActions({ draft, marks, commands, tools, onTools }: Prop
         <MenuItem icon="settings" label="Manage templates…" onSelect={() => (close(), s.setDialog("settings", "signatures"))} />
       </Menu>
       <SaveTemplateDialog draft={draft} open={open === "save-template"} onClose={close} />
-      <FillWarningDialog onBack={() => commands.current?.nextFill()} />
       <Menu anchor={refs.more} open={open === "more"} onClose={close} label="More options" width={260} placement="top-end">
         <MenuItem label="Plain text mode" selected={tools.plain} onSelect={() => {
           close();

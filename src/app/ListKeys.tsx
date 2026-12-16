@@ -15,7 +15,7 @@ export function ListKeys() {
     delete: () => void s.deleteMessages(s.targets()),
     flag: () => s.targets().forEach((id) => void s.setFlags(id, { flagged: !flagOf(id) })),
     markUnread: () => s.targets().forEach((id) => void s.setFlags(id, { unread: true })),
-    setAside: () => s.targets().forEach((id) => void s.snooze(id, SET_ASIDE)),
+    setAside: () => void s.snooze(s.targets(), SET_ASIDE),
     markRead: () => s.targets().forEach((id) => void s.setFlags(id, { unread: false })),
     undo: () => s.undoLast(),
     selectAll: () => useApp.setState({ selected: visible.map((m) => m.id) }),

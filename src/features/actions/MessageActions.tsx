@@ -44,7 +44,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
       <span ref={dots} className="flex">
         <IconButton icon="dots" label="More" size={size} onClick={() => s.setPicker("more")} />
       </span>
-      <SnoozeMenu anchor={narrow ? dots : clock} open={s.picker === "snooze"} onClose={close} onSnooze={(until) => ids.forEach((id) => void s.snooze(id, until))} />
+      <SnoozeMenu anchor={narrow ? dots : clock} open={s.picker === "snooze"} onClose={close} onSnooze={(until) => void s.snooze(ids, until)} />
       <SnoozeMenu anchor={dots} open={s.picker === "followup"} onClose={close} onSnooze={(at) => void s.setFollowUp(m.id, at)} title="Remind me if no reply by" verb="Remind" setAside={false} />
       <SnoozeMenu anchor={dots} open={s.picker === "deadline"} onClose={close} onSnooze={(at) => void s.setDeadline(ids, at)} title="Due by" verb="Set" setAside={false} choices={deadlineChoices(new Date())}
         extra={s.deadlines[m.id] && <><Divider /><MenuItem icon="x" label="Remove the deadline" onSelect={run(() => void s.setDeadline(ids, null))} /></>} />
@@ -57,6 +57,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         <MenuItem icon="user-star" label={matchesSender(senderList(s.settings.priority_senders), m.fromAddress) ? "Remove from priority senders" : "Mark as priority sender"} onSelect={run(() => void s.togglePriority(m.fromAddress))} />
         <MenuItem icon="hourglass" label={s.deadlines[m.id] ? "Change the deadline…" : "Set a deadline…"} onSelect={() => s.setPicker("deadline")} />
         {mine && <MenuItem icon="bell-ringing" label="Remind me if no reply…" onSelect={() => s.setPicker("followup")} />}
+        {m.snoozedUntil !== null && <MenuItem icon="clock" label="Bring back now" onSelect={run(() => void s.wake(ids))} />}
         {narrow && <MenuItem icon="clock" label="Snooze…" onSelect={() => s.setPicker("snooze")} />}
         {narrow && <MenuItem icon="folder" label="Move to…" onSelect={() => s.setPicker("move")} />}
         <MenuItem icon="folder" label="Label…" onSelect={() => s.setPicker("label")} />
