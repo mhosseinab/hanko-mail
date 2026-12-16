@@ -38,6 +38,8 @@ export function MailSettings() {
   const images = list(s.settings.image_senders);
   const blocked = list(s.settings.blocked_senders);
   const priority = list(s.settings.priority_senders);
+  // Names mail gave the senders on a list, for its rows (2b).
+  const names = Object.fromEntries(s.items.map((m) => [m.fromAddress.toLowerCase(), m.fromName]));
   const domains = blocked.filter((b) => !b.includes("@") || b.startsWith("@")).length;
   const people = blocked.length - domains;
   return (
@@ -87,7 +89,7 @@ export function MailSettings() {
       <SenderNames />
       <ManageList open={manage === "images"} onClose={() => setManage(null)} title="Senders whose images always load" text="Their messages show pictures from the internet without asking. Only senders your server confirmed can be added from a message." entries={images} onChange={(e) => void s.setSetting("image_senders", JSON.stringify(e))} adding="Add a sender" />
       <SendToPlaces open={manage === "sendto"} onClose={() => setManage(null)} />
-      <ManageList open={manage === "priority"} onClose={() => setManage(null)} title="Priority senders" text="Their mail is always Focused, always announced unless the account is muted, and marked before their name. Start with @ for a whole domain." entries={priority} onChange={(e) => void s.setSetting("priority_senders", JSON.stringify(e))} adding="Add an address or domain" />
+      <ManageList open={manage === "priority"} onClose={() => setManage(null)} title="Priority senders" icon="user-star" iconTone="warning" names={names} text="Their mail is always Focused, always announced unless the account is muted, and marked with this icon before their name. Start an entry with @ for a whole domain." entries={priority} onChange={(e) => void s.setSetting("priority_senders", JSON.stringify(e))} adding="Add an address or domain" />
       <ManageList open={manage === "blocked"} onClose={() => setManage(null)} title="Blocked senders" text="Mail from these addresses and domains goes to Junk as it arrives." entries={blocked} onChange={(e) => void s.setSetting("blocked_senders", JSON.stringify(e))} adding="Block an address or domain" />
     </SettingsPage>
   );

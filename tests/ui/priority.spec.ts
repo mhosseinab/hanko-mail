@@ -49,3 +49,30 @@ test("settings · mail: priority senders are managed like blocked senders", asyn
   await dialog.getByRole("button", { name: "Add" }).click();
   await expect.poll(() => setting(page, "priority_senders")).toBe('["lena@work.example"]');
 });
+
+test("settings · mail: each priority sender shows a name, its address and a Remove button", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=settings-mail&theme=light");
+  await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { setSetting: (k: string, v: string) => Promise<void> } } } }).hankomail.store.getState().setSetting("priority_senders", '["theo.grant@northstar.example","@studio-north.example"]'));
+  await settings(page).getByRole("button", { name: "Manage priority senders" }).click();
+  const dialog = page.getByRole("dialog", { name: "Priority senders" });
+  const entries = dialog.getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText("Theo Grant");
+  await expect(entries.first()).toContainText("theo.grant@northstar.example");
+  await expect(entries.nth(1)).toContainText("Studio North");
+  await dialog.getByRole("button", { name: "Remove @studio-north.example" }).click();
+  await expect.poll(() => setting(page, "priority_senders")).toBe('["theo.grant@northstar.example"]');
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toBeHidden();
+});
+
+test("notify me about: each choice has an icon and a line that explains it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=settings-notifications&theme=light");
+  await expect(settings(page).getByText("“Focused mail only” needs the Focused inbox.", { exact: false })).toBeVisible();
+  await settings(page).getByRole("button", { name: /Notify me about/ }).click();
+  await expect(page.getByRole("menuitem", { name: /All new mail/ })).toContainText("Every message that arrives in an inbox");
+  await expect(page.getByRole("menuitem", { name: /Focused mail only/ })).toContainText("People, not newsletters or notices");
+  await expect(page.getByRole("menuitem", { name: /Priority senders only/ })).toContainText("Only the people on your priority list");
+});
