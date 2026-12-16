@@ -8,15 +8,20 @@ interface GroupLabelProps {
   icon?: IconName;
   /** How many items the group holds, after the label in muted text. */
   count?: number;
+  /** Muted words after the label: "9 · 3 unread", "1 person". */
+  note?: string;
   action?: { label: string; onClick: () => void };
+  /** 32 high, as the Other tab and Screener headings (frames 7b, 9a). */
+  tall?: boolean;
 }
 
-export function GroupLabel({ label, icon, count, action }: GroupLabelProps) {
+export function GroupLabel({ label, icon, count, note, action, tall }: GroupLabelProps) {
   return (
-    <div role="presentation" className="flex h-7 w-full items-center gap-2 bg-subtle px-4">
+    <div role="presentation" className={`flex ${tall ? "h-8" : "h-7"} w-full items-center gap-2 bg-subtle px-4`}>
       {icon && <Icon name={icon} size={14} />}
       <span className="flex min-w-0 flex-1 items-center gap-1.5">
         <span className="min-w-0 truncate text-small text-secondary">{label}</span>
+        {note && <>{" "}<span className="shrink-0 text-small text-secondary">· {note}</span></>}
         {count !== undefined && <span className="shrink-0 text-small text-muted">{count}</span>}
       </span>
       {action && <TextButton label={action.label} accent onClick={action.onClick} />}
