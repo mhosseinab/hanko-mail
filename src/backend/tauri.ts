@@ -128,6 +128,7 @@ export const tauriBackend: Backend = {
   followUpsWaiting: () => invoke("follow_ups_waiting"),
   setDeadline: (ids, at) => change("set_deadline", { ids, at }),
   listDeadlines: () => invoke("list_deadlines"),
+  messageKinds: (ids) => invoke("message_kinds", { ids }),
 
   listRules: () => invoke("list_rules"),
   saveRule: (rule) => change("save_rule", { rule }),

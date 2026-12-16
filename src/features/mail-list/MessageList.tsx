@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { EmptyState } from "../../patterns/EmptyState";
 import { GroupLabel } from "../../patterns/GroupLabel";
 import { card, STATES } from "../states/states";
@@ -7,7 +7,7 @@ import { currentFolder, OUTBOX, useApp } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
 import { HeaderTools } from "./HeaderTools";
-import { entries, inFile, initialsOf, timeOf } from "./rows";
+import { entries, inFile, initialsOf, otherEntries, timeOf } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
@@ -29,8 +29,12 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const searching = !!s.query.trim();
   const now = new Date();
   const priority = senderList(s.settings.priority_senders);
+  const [openSenders, setOpenSenders] = useState<Set<string>>(new Set());
+  const otherTab = s.settings.focused_inbox === "on" && folder?.role === "inbox" && s.tab === "other" && !searching && s.sortBy === "date";
+  useEffect(() => void (otherTab && useApp.getState().loadKinds(useApp.getState().items.map((m) => m.id))), [otherTab, s.items]);
+  const toggleSender = (key: string) => setOpenSenders((o) => (o.has(key) ? new Set([...o].filter((k) => k !== key)) : new Set([...o, key])));
   // "Keep pinned messages at the top" off: pinned mail sits by date with the rest.
-  const list = entries(s.items, s.pinned, now, searching || s.settings.pinned_top === "off");
+  const list = otherTab ? otherEntries(s.items, s.kinds, s.settings.group_by_sender !== "off", openSenders) : entries(s.items, s.pinned, now, searching || s.settings.pinned_top === "off");
   const visible = s.visibleMessages();
   const bulk = s.checking || s.selected.length > 1;
   const split = s.settings.focused_inbox === "on" && folder?.role === "inbox";
@@ -41,10 +45,11 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const open = (id: number, e: MouseEvent) => void s.selectMessage(id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single");
   // The narrow list draws no day groups.
   const items: VirtualItem[] = list.filter((e) => !(s.narrow && e.kind === "group")).map((e) => {
-    if (e.kind === "group") return { key: `g-${e.firstId}`, height: 28, render: () => <GroupLabel label={e.label} /> };
+    if (e.kind === "group") return { key: `g-${e.firstId}`, height: 28, render: () => <GroupLabel label={e.label} icon={e.icon} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(e.ids!, false) }} /> };
     const m = e.message;
+    const folded = e.kind === "sender" ? e : null;
     return {
-      key: m.id,
+      key: folded ? `s-${folded.key}` : m.id,
       height: ROW_HEIGHT[density],
       render: () => (
         <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.includes(m.id) ? s.selected : [m.id]))} onMouseEnter={() => s.prefetch(m.id)} onContextMenu={(ev) => (ev.preventDefault(), setRowMenu({ m, x: ev.clientX, y: ev.clientY }))}>
@@ -64,7 +69,8 @@ function Mail({ hoverId }: { hoverId?: number }) {
             checked={bulk && s.selected.includes(m.id)}
             hover={hoverId === m.id}
             density={density}
-            onClick={(ev) => open(m.id, ev)}
+            group={folded ? { more: folded.ids.length - 1, open: folded.open } : undefined}
+            onClick={(ev) => (folded ? toggleSender(folded.key) : open(m.id, ev))}
             onCheck={() => s.checkMessage(m.id)}
             quick={{
               archive: () => void s.moveMessages([m.id], { role: "archive" }),

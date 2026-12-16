@@ -566,6 +566,8 @@ auth: string | null,
  */
 matchedFile?: MatchedFile | null, };
 
+export type MessageKind = { id: number, kind: "person" | "newsletter" | "notice", };
+
 export type MessageSummary = { id: number, accountId: number, folderId: number, folderName: string, accountAddress: string, fromName: string, fromAddress: string, to: string, subject: string, preview: string, 
 /**
  * Unix seconds, UTC.
