@@ -26,6 +26,7 @@ mod lookup;
 mod memory;
 mod prompts;
 mod question;
+mod reasoning;
 mod run;
 mod service;
 mod stop;

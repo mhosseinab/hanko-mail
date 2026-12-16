@@ -14,6 +14,8 @@ pub(super) enum Says {
     Calls(&'static str, serde_json::Value),
     /// An error, as a server words one.
     Fails(&'static str),
+    /// A refusal of the request as it was sent (400), as a server words one.
+    Refuses(&'static str),
     /// No answer until the other side closes the connection.
     Nothing,
 }
@@ -69,6 +71,7 @@ pub(super) async fn model(says: impl Fn(usize, &str) -> Says + Send + Sync + 'st
                     ("200 OK", serde_json::json!({ "choices": [{ "message": { "content": null, "tool_calls": [call] }, "finish_reason": "tool_calls" }] }))
                 }
                 Says::Fails(why) => ("500 Internal Server Error", serde_json::json!({ "error": { "message": why } })),
+                Says::Refuses(why) => ("400 Bad Request", serde_json::json!({ "error": { "message": why } })),
                 Says::Nothing => {
                     let ended = stream.read(&mut [0u8; 16]).await;
                     assert!(matches!(ended, Ok(0) | Err(_)));
