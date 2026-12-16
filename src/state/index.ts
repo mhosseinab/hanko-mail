@@ -26,6 +26,7 @@ import { createDeadlines } from "./deadlines";
 import { createKinds } from "./kinds";
 import { createScreening } from "./screening";
 import { createToday } from "./today";
+import { createSuggestions } from "./suggestions";
 import type { AppState } from "./types";
 import { createUi } from "./ui";
 import { createWork } from "./work";
@@ -55,6 +56,7 @@ export const createAppStore = () =>
     ...createKinds(...a),
     ...createScreening(...a),
     ...createToday(...a),
+    ...createSuggestions(...a),
     ...createUi(...a),
     ...createWork(...a),
     ...createCalendar(...a),
