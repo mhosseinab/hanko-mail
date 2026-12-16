@@ -125,6 +125,22 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn loopback_page_shows_the_logo_and_what_to_do_next() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let waiting = tokio::spawn(async move {
+            wait_for_code(listener.into(), "good", Duration::from_secs(5)).await
+        });
+        let page = get(port, "/?state=good&code=4%2Fabc").await;
+        waiting.await.unwrap().unwrap();
+        assert!(page.contains("<svg"), "logo missing");
+        assert!(page.contains("Go back to HankoMail"));
+        // Only the page's own style block may run; nothing else is loaded.
+        assert!(page.contains("default-src 'none'; style-src 'sha256-"));
+        assert!(!page.contains("unsafe-inline"));
+    }
+
+    #[tokio::test]
     async fn loopback_accepts_only_the_matching_state() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();

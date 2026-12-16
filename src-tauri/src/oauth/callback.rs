@@ -92,20 +92,32 @@ async fn handle_callback(mut stream: TcpStream, expected_state: &str) -> Option<
         Ok(Ok(request)) => parse_callback(&request, expected_state),
         _ => ("400 Bad Request", None),
     };
-    let page = match &outcome {
-        Some(Ok(_)) => "Sign-in received. You can close this tab and return to HankoMail.",
-        Some(Err(_)) => "Sign-in was not completed. Return to HankoMail for details.",
-        None => "This is not a valid sign-in response. You can close this tab.",
+    let (title, next) = match &outcome {
+        Some(Ok(_)) => ("Sign-in received", "Go back to HankoMail to finish setting up your account. You can close this tab."),
+        Some(Err(_)) => ("Sign-in was not completed", "Go back to HankoMail to see what happened and try again."),
+        None => ("This is not a valid sign-in response", "Go back to HankoMail and start the sign-in again. You can close this tab."),
     };
     // Nothing from the URL or provider is echoed into this page.
-    let body = format!("<!doctype html><meta charset=utf-8><title>HankoMail</title><p>{page}</p>");
-    let response = format!("HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nPragma: no-cache\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n{body}", body.len());
+    let response = format!("HTTP/1.1 {status}\r\n{}", page(title, next));
     let _ = tokio::time::timeout(
         CALLBACK_REQUEST_TIMEOUT,
         stream.write_all(response.as_bytes()),
     )
     .await;
     outcome
+}
+
+const PAGE_STYLE: &str = "body{margin:0;min-height:100vh;display:grid;place-items:center;font:15px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;background:#f6f7f9;color:#1d2330}main{max-width:360px;padding:40px 32px;text-align:center;background:#fff;border:1px solid #e3e6eb;border-radius:16px}svg{width:56px;height:56px}h1{margin:20px 0 8px;font-size:20px;font-weight:600}p{margin:0;color:#5b6472}@media(prefers-color-scheme:dark){body{background:#14171c;color:#e8eaee}main{background:#1c2027;border-color:#2c313a}p{color:#a3abb8}}";
+
+/// The page the browser shows after coming back, with its headers. Only its own style block may
+/// run: the policy names that block by hash, and the logo is drawn inline, so nothing is fetched.
+fn page(title: &str, next: &str) -> String {
+    use base64::Engine;
+    use sha2::{Digest, Sha256};
+    let hash = base64::engine::general_purpose::STANDARD.encode(Sha256::digest(PAGE_STYLE));
+    let logo = include_str!("../../../src/assets/hankomail-logo.svg");
+    let body = format!("<!doctype html><meta charset=utf-8><meta name=viewport content=\"width=device-width\"><title>HankoMail</title><style>{PAGE_STYLE}</style><main>{logo}<h1>{title}</h1><p>{next}</p></main>");
+    format!("Content-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nCache-Control: no-store\r\nPragma: no-cache\r\nReferrer-Policy: no-referrer\r\nContent-Security-Policy: default-src 'none'; style-src 'sha256-{hash}'; frame-ancestors 'none'\r\nConnection: close\r\n\r\n{body}", body.len())
 }
 
 async fn read_callback_request(stream: &mut TcpStream) -> Result<String> {

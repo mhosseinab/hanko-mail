@@ -41,3 +41,13 @@ test("folders: an account opens to its own folders, Inbox first, and a click sho
   await expect(page.getByRole("list", { name: "Message list" })).toContainText("Launch checklist — final review");
   await expect(page.getByRole("list", { name: "Message list" })).not.toContainText("Your monthly receipt");
 });
+
+test("folders: opening accounts on a short window scrolls the list instead of squeezing Favorites", async ({ page }) => {
+  await page.goto("/?screen=inbox&theme=light");
+  const row = nav(page).getByRole("button", { name: /All inboxes/ });
+  const natural = (await row.boundingBox())!.height;
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await nav(page).locator("button[aria-expanded=false]").first().click();
+  await expect(nav(page).getByRole("group").first()).toBeVisible();
+  expect((await row.boundingBox())!.height).toBe(natural);
+});

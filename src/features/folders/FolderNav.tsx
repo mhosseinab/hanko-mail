@@ -80,7 +80,8 @@ export function FolderNav() {
     void setSetting("nav_expanded", JSON.stringify(expanded.includes(key) ? expanded.filter((k) => k !== key) : [...expanded, key]));
   };
   return (
-    <nav aria-label="Folders" onKeyDown={arrows} className="flex size-full flex-col gap-1 overflow-y-auto p-4">
+    <nav aria-label="Folders" onKeyDown={arrows} className="size-full overflow-y-auto p-4">
+      <div className="flex min-h-full flex-col gap-1">
       <ViewSwitch view="mail" onChange={useApp.getState().setView} onNewEvent={() => useApp.getState().openNewEvent()} />
       <Button variant="primary" size={44} iconStart="pencil" wide onClick={() => compose()}>New message</Button>
       <div className="flex h-9 shrink-0 items-end px-3 pb-1"><Text variant="caption" tone="muted">FAVORITES</Text></div>
@@ -125,6 +126,7 @@ export function FolderNav() {
       ))}
       <span className="flex-1" />
       <SyncStatus />
+      </div>
     </nav>
   );
 }
