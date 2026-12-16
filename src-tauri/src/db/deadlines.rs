@@ -47,7 +47,8 @@ pub fn list_deadlines(conn: &Connection) -> Result<Vec<Deadline>> {
 /// Deadlines not yet announced whose notice time `remind_at(due_at)` has come: marked as
 /// announced, and returned (account, subject).
 pub fn announce_deadlines(conn: &Connection, now: i64, remind_at: impl Fn(i64) -> i64) -> Result<Vec<(i64, String)>> {
-    let mut stmt = conn.prepare("SELECT d.message_id, d.due_at, m.account_id, m.subject FROM deadlines d JOIN messages m ON m.id = d.message_id WHERE d.notified = 0")?;
+    let mut stmt = conn.prepare("SELECT d.message_id, d.due_at, m.account_id, m.subject FROM deadlines d JOIN messages m ON m.id = d.message_id WHERE d.notified = 0
+           AND NOT EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id WHERE mf.message_id = m.id AND f.role IN ('trash', 'junk'))")?;
     let rows: Vec<(i64, i64, i64, String)> = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
     let mut out = Vec::new();
     for (id, due, account, subject) in rows {
@@ -103,5 +104,17 @@ mod tests {
         // Moving the deadline announces it again.
         set_deadline(&conn, &[1], Some(3000)).unwrap();
         assert_eq!(announce_deadlines(&conn, 2900, morning).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_deadline_on_mail_in_trash_or_junk_is_not_announced() {
+        let conn = store();
+        conn.execute_batch(
+            "INSERT INTO folders (id, account_id, path, name, role) VALUES (1, 1, 'INBOX', 'Inbox', 'inbox'), (2, 1, 'Trash', 'Trash', 'trash');
+             INSERT INTO message_folders (message_id, folder_id) VALUES (1, 2), (2, 1);",
+        )
+        .unwrap();
+        set_deadline(&conn, &[1, 2], Some(1000)).unwrap();
+        assert_eq!(announce_deadlines(&conn, 1000, |d| d).unwrap(), vec![(1, "Launch".to_string())]);
     }
 }

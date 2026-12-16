@@ -11,7 +11,7 @@ use crate::error::Result;
 /// Whether a reply to follow-up `u` has arrived (SQL, for `u` a row of follow_ups).
 pub(crate) const REPLIED: &str = "EXISTS (SELECT 1 FROM messages r JOIN accounts a ON a.id = r.account_id
       WHERE r.account_id = u.account_id AND lower(r.from_address) != lower(a.address)
-        AND (r.in_reply_to = u.message_id OR (' ' || coalesce(r.refs, '') || ' ') LIKE '% ' || u.message_id || ' %'))";
+        AND ((' ' || coalesce(r.in_reply_to, '') || ' ' || coalesce(r.refs, '') || ' ') LIKE '% ' || u.message_id || ' %'))";
 
 /// A message's reminder, for the reading pane.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -70,14 +70,10 @@ pub fn fire_due_follow_ups(conn: &Connection, now: i64) -> Result<Vec<(i64, Stri
     Ok(due.into_iter().map(|(_, account, subject)| (account, subject)).collect())
 }
 
-/// A queued message's account and raw bytes, to read its Message-ID before it is sent.
-pub fn outgoing_raw(conn: &Connection, outbox_id: i64) -> Result<Option<(i64, Vec<u8>)>> {
-    Ok(conn.query_row("SELECT account_id, raw FROM outbox WHERE id = ?1", [outbox_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
-}
-
 /// How many sent messages wait for a reply past their reminder.
 pub fn fired_follow_ups(conn: &Connection) -> Result<i64> {
-    Ok(conn.query_row(&format!("SELECT count(*) FROM follow_ups u WHERE fired = 1 AND NOT {REPLIED}"), [], |r| r.get(0))?)
+    Ok(conn.query_row(&format!("SELECT count(*) FROM follow_ups u WHERE fired = 1 AND NOT {REPLIED}
+        AND EXISTS (SELECT 1 FROM messages s WHERE s.account_id = u.account_id AND s.message_id = u.message_id)"), [], |r| r.get(0))?)
 }
 
 #[cfg(test)]
@@ -96,6 +92,23 @@ mod tests {
     }
     fn arrive(conn: &Connection, id: i64, from: &str, in_reply_to: &str, refs: &str) {
         conn.execute("INSERT INTO messages (id, account_id, message_id, from_address, in_reply_to, refs, date) VALUES (?1, 1, ?2, ?3, ?4, ?5, 200)", params![id, format!("m{id}@x.example"), from, in_reply_to, refs]).unwrap();
+    }
+
+    #[test]
+    fn a_reply_naming_several_messages_in_in_reply_to_counts() {
+        let conn = store();
+        set_follow_up(&conn, 1, "sent-1@work.example", "Sign-off", Some(500)).unwrap();
+        arrive(&conn, 2, "ben@x.example", "a@x.example sent-1@work.example", "");
+        assert!(fire_due_follow_ups(&conn, 500).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_fired_reminder_whose_sent_message_is_gone_is_not_counted() {
+        let conn = store();
+        set_follow_up(&conn, 1, "sent-1@work.example", "Sign-off", Some(500)).unwrap();
+        fire_due_follow_ups(&conn, 500).unwrap();
+        conn.execute("DELETE FROM messages WHERE id = 1", []).unwrap();
+        assert_eq!(fired_follow_ups(&conn).unwrap(), 0);
     }
 
     #[test]

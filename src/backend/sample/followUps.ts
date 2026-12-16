@@ -6,7 +6,7 @@ import { folders, messages } from "./data";
 import { changed, find } from "./state";
 import { SAMPLE_NOW } from "./clock";
 
-type FollowUpsApi = Pick<Backend, "followUpOutgoing" | "setFollowUp" | "followUpOf" | "followUpsWaiting">;
+type FollowUpsApi = Pick<Backend, "setFollowUp" | "followUpOf" | "followUpsWaiting">;
 
 const now = () => Math.floor(SAMPLE_NOW.getTime() / 1000);
 const reminders = new Map<number, FollowUp>();
@@ -17,8 +17,6 @@ if (firstSent) reminders.set(firstSent.id, { dueAt: now() - 3600, fired: true })
 export const waitingForReply = (m: MessageDetail) => reminders.get(m.id)?.fired === true;
 
 export const followUps: FollowUpsApi = {
-  // The sample's outbox is not stored as messages; the reminder is accepted and forgotten.
-  followUpOutgoing: async () => {},
   setFollowUp: async (id, at) => {
     if (!find(id)) throw new Error("This message no longer exists.");
     if (at === null) reminders.delete(id);

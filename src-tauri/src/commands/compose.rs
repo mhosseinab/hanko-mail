@@ -94,7 +94,7 @@ pub(crate) fn decode_image(data_url: &str) -> Result<(String, Vec<u8>)> {
 /// Build the message and put it in the outbox. It leaves at `send_at`,
 /// which is a few seconds ahead for "undo send" or later for "send later".
 #[tauri::command]
-pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft) -> Result<i64> {
+pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, follow_up: Option<i64>) -> Result<i64> {
     let account_id = draft.account_id;
     let (address, display_name, _) = state.read(move |conn| db::account_identity(conn, account_id)).await?;
     let mut files = Vec::new();
@@ -158,11 +158,18 @@ pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft) -> R
         inline,
         ..Default::default()
     })?;
-    let queueing = state.write(move |conn| {
-        db::queue_outgoing(conn, account_id, &built.raw, &built.mail_from, &built.recipients, &draft.to, &draft.subject, draft.send_at)
-    });
-    let id = queueing.await?;
+    let id = state.write(move |conn| queue(conn, account_id, &built, &draft.to, &draft.subject, draft.send_at, follow_up)).await?;
     state.outbox_wake.notify_one();
+    Ok(id)
+}
+
+/// Queue a message and, in the same write, the "remind me if no reply" set on it: the worker may
+/// send it the moment it is queued.
+fn queue(conn: &mut rusqlite::Connection, account: i64, built: &smtp::Built, to: &str, subject: &str, send_at: i64, follow_up: Option<i64>) -> Result<i64> {
+    let id = db::queue_outgoing(conn, account, &built.raw, &built.mail_from, &built.recipients, to, subject, send_at)?;
+    if let (Some(at), Some(message_id)) = (follow_up, parse::parse_header(&built.raw).message_id) {
+        db::set_follow_up(conn, account, &message_id, subject, Some(at))?;
+    }
     Ok(id)
 }
 
@@ -190,7 +197,18 @@ pub async fn list_outbox(state: State<'_, AppState>) -> Result<Vec<OutboxItem>> 
 
 #[cfg(test)]
 mod tests {
-    use super::decode_image;
+    use super::{decode_image, queue};
+
+    #[test]
+    fn a_reminder_is_stored_with_the_message_it_follows() {
+        let mut conn = crate::store::open_in_memory().unwrap();
+        conn.execute("INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap')", []).unwrap();
+        let built = crate::smtp::Built { raw: b"Message-ID: <q1@work.example>\r\nSubject: Sign-off\r\n\r\nHi".to_vec(), mail_from: "ann@work.example".into(), recipients: vec!["ben@x.example".into()] };
+        let id = queue(&mut conn, 1, &built, "ben@x.example", "Sign-off", 0, Some(500)).unwrap();
+        // The message may leave at once: the reminder must not depend on it still being queued.
+        crate::db::remove_outgoing(&conn, id).unwrap();
+        assert_eq!(conn.query_row("SELECT message_id, due_at FROM follow_ups", [], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?))).unwrap(), ("q1@work.example".into(), 500));
+    }
 
     #[test]
     fn a_picture_url_gives_its_type_and_bytes() {

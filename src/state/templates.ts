@@ -19,12 +19,8 @@ export interface TemplatesSlice {
   answerFillWarning: (send: boolean) => Promise<void>;
 }
 
-/** Send the open message; a "remind me if no reply" set on it follows it into the outbox. */
-async function sendWithReminder(get: () => AppState, sendAt?: number) {
-  const at = get().draft?.followUpAt;
-  const id = await get().sendOpen(sendAt);
-  if (id !== undefined && at) await backend.followUpOutgoing(id, at).catch((e: unknown) => get().showToast(errorText(e)));
-}
+/** Send the open message; a "remind me if no reply" set on it is stored with it (sendOpen). */
+const sendWithReminder = (get: () => AppState, sendAt?: number) => get().sendOpen(sendAt);
 
 const byName = (list: SavedTemplate[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
 
@@ -34,7 +30,8 @@ export const createTemplates: Slice<TemplatesSlice> = (set, get) => ({
   saveTemplate: async (t) => {
     try {
       const id = await backend.saveTemplate(t);
-      set((s) => ({ templates: byName([...s.templates.filter((x) => x.id !== id), { ...t, id }]) }));
+      // The engine cleans what it keeps (name, subject, html): show what it kept.
+      await get().loadTemplates();
       return id;
     } catch (e) {
       get().showToast(errorText(e));
@@ -42,8 +39,12 @@ export const createTemplates: Slice<TemplatesSlice> = (set, get) => ({
     }
   },
   deleteTemplate: async (id) => {
-    set((s) => ({ templates: s.templates.filter((x) => x.id !== id) }));
-    await backend.deleteTemplate(id);
+    try {
+      await backend.deleteTemplate(id);
+    } catch (e) {
+      get().showToast(errorText(e));
+    }
+    await get().loadTemplates();
   },
   fillWarning: null,
   sendChecked: async (sendAt) => {

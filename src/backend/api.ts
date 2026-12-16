@@ -140,7 +140,7 @@ export interface AccountApi {
 export interface ComposeApi {
 
   /** Queues a message; returns its outbox id. */
-  sendMessage(message: Outgoing): Promise<number>;
+  sendMessage(message: Outgoing, followUpAt?: number | null): Promise<number>;
   /** Takes a queued message back. False when it has already been sent. */
   cancelSend(id: number): Promise<boolean>;
   /** What waits in the outbox: queued, sending, or failed with the reason. */
