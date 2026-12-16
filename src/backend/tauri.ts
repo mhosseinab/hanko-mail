@@ -122,6 +122,10 @@ export const tauriBackend: Backend = {
   listTemplates: () => invoke("list_templates"),
   saveTemplate: (template) => change("save_template", { template }),
   deleteTemplate: (id) => change("delete_template", { id }),
+  followUpOutgoing: (outboxId, at) => change("follow_up_outgoing", { outboxId, at }),
+  setFollowUp: (id, at) => change("set_follow_up", { id, at }),
+  followUpOf: (id) => invoke("follow_up_of", { id }),
+  followUpsWaiting: () => invoke("follow_ups_waiting"),
 
   listRules: () => invoke("list_rules"),
   saveRule: (rule) => change("save_rule", { rule }),

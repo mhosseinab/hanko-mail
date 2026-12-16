@@ -23,6 +23,7 @@ mod pop3;
 mod rows;
 mod search;
 mod settings;
+mod follow_ups;
 mod signatures;
 mod templates;
 mod turns;
@@ -74,7 +75,7 @@ pub use messages::{
     delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
     message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
     set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
-    ALL_DRAFTS, ALL_FLAGGED, ALL_INBOXES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
+    ALL_DRAFTS, ALL_FLAGGED, ALL_FOLLOW_UP, ALL_INBOXES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
 pub use ops::{
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
@@ -97,6 +98,7 @@ pub use signatures::{
     delete_signature, list_signatures, save_signature, set_signature_defaults, signature_defaults,
 };
 
+pub use follow_ups::{fire_due_follow_ups, fired_follow_ups, follow_up_of, message_key, outgoing_raw, set_follow_up, FollowUp};
 pub use templates::{delete_template, list_templates, save_template, Template};
 pub use turns::Turns;
 pub use window::{Rows, Table, Window, FUNCTIONS};
@@ -247,6 +249,19 @@ mod tests {
         let both = list_filtered(&conn, ALL_INBOXES, None, Some("priority"), 50, 0, 0).unwrap();
         assert_eq!(subjects(&both), vec!["inbox 2", "inbox 1"]);
         assert_eq!(list_ids(&conn, ALL_PRIORITY, None, None, 0).unwrap(), vec![20, 10]);
+    }
+
+    #[test]
+    fn follow_up_lists_sent_mail_whose_reminder_fired_without_a_reply() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET message_id = 'out-' || id WHERE id IN (11, 21)", []).unwrap();
+        set_follow_up(&conn, 1, "out-11", "sent 1", Some(50)).unwrap();
+        set_follow_up(&conn, 2, "out-21", "sent 2", Some(5000)).unwrap();
+        assert!(list_filtered(&conn, ALL_FOLLOW_UP, None, None, 50, 0, 0).unwrap().is_empty());
+        fire_due_follow_ups(&conn, 100).unwrap();
+        let waiting = list_filtered(&conn, ALL_FOLLOW_UP, None, None, 50, 0, 100).unwrap();
+        assert_eq!(subjects(&waiting), vec!["sent 1"]);
+        assert_eq!(list_ids(&conn, ALL_FOLLOW_UP, None, None, 100).unwrap(), vec![11]);
     }
 
     #[test]

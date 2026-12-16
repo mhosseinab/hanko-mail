@@ -7,6 +7,7 @@ pub mod folders;
 pub mod messages;
 pub mod rules;
 pub mod settings;
+pub mod follow_ups;
 pub mod signatures;
 pub mod templates;
 pub mod system;

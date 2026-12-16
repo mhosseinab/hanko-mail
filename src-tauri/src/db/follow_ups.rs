@@ -1,0 +1,141 @@
+//! Follow-up reminders: "remind me if nobody replies to this by then". Kept on this computer.
+//! A reply is any message in the account, from someone other than the account itself, whose
+//! In-Reply-To or References names the sent message. Checked when the time comes, so the order
+//! in which mail syncs does not matter.
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+
+use crate::error::Result;
+
+/// Whether a reply to follow-up `u` has arrived (SQL, for `u` a row of follow_ups).
+pub(crate) const REPLIED: &str = "EXISTS (SELECT 1 FROM messages r JOIN accounts a ON a.id = r.account_id
+      WHERE r.account_id = u.account_id AND lower(r.from_address) != lower(a.address)
+        AND (r.in_reply_to = u.message_id OR (' ' || coalesce(r.refs, '') || ' ') LIKE '% ' || u.message_id || ' %'))";
+
+/// A message's reminder, for the reading pane.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct FollowUp {
+    pub due_at: i64,
+    /// The time came and nobody had replied.
+    pub fired: bool,
+}
+
+/// Remind about `message_id` (a Message-ID, without angle brackets) at `due_at`; `None` removes it.
+pub fn set_follow_up(conn: &Connection, account_id: i64, message_id: &str, subject: &str, due_at: Option<i64>) -> Result<()> {
+    match due_at {
+        Some(at) => conn.execute(
+            "INSERT INTO follow_ups (account_id, message_id, subject, due_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (account_id, message_id) DO UPDATE SET due_at = excluded.due_at, fired = 0",
+            params![account_id, message_id, subject, at],
+        )?,
+        None => conn.execute("DELETE FROM follow_ups WHERE account_id = ?1 AND message_id = ?2", params![account_id, message_id])?,
+    };
+    Ok(())
+}
+
+/// The reminder on a stored message, unless a reply has come.
+pub fn follow_up_of(conn: &Connection, id: i64) -> Result<Option<FollowUp>> {
+    Ok(conn
+        .query_row(
+            &format!("SELECT u.due_at, u.fired FROM follow_ups u JOIN messages m ON m.account_id = u.account_id AND m.message_id = u.message_id
+              WHERE m.id = ?1 AND NOT {REPLIED}"),
+            [id],
+            |r| Ok(FollowUp { due_at: r.get(0)?, fired: r.get(1)? }),
+        )
+        .optional()?)
+}
+
+/// The account and Message-ID of a stored message, for setting its reminder.
+pub fn message_key(conn: &Connection, id: i64) -> Result<Option<(i64, String, String)>> {
+    Ok(conn
+        .query_row("SELECT account_id, message_id, subject FROM messages WHERE id = ?1 AND message_id IS NOT NULL", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .optional()?)
+}
+
+/// Reminders whose time has come: those answered meanwhile are dropped, the others are marked
+/// fired and returned (account, subject) for a notice. A message still in the outbox waits.
+pub fn fire_due_follow_ups(conn: &Connection, now: i64) -> Result<Vec<(i64, String)>> {
+    conn.execute(&format!("DELETE FROM follow_ups AS u WHERE fired = 0 AND due_at <= ?1 AND {REPLIED}"), [now])?;
+    let mut stmt = conn.prepare(
+        "SELECT u.id, u.account_id, u.subject FROM follow_ups u WHERE fired = 0 AND due_at <= ?1
+           AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id = u.account_id AND m.message_id = u.message_id)",
+    )?;
+    let due: Vec<(i64, i64, String)> = stmt.query_map([now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+    for (id, ..) in &due {
+        conn.execute("UPDATE follow_ups SET fired = 1 WHERE id = ?1", [id])?;
+    }
+    Ok(due.into_iter().map(|(_, account, subject)| (account, subject)).collect())
+}
+
+/// A queued message's account and raw bytes, to read its Message-ID before it is sent.
+pub fn outgoing_raw(conn: &Connection, outbox_id: i64) -> Result<Option<(i64, Vec<u8>)>> {
+    Ok(conn.query_row("SELECT account_id, raw FROM outbox WHERE id = ?1", [outbox_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?)
+}
+
+/// How many sent messages wait for a reply past their reminder.
+pub fn fired_follow_ups(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row(&format!("SELECT count(*) FROM follow_ups u WHERE fired = 1 AND NOT {REPLIED}"), [], |r| r.get(0))?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Account 1 is ann@work.example; message 1 is what she sent, id "sent-1@work.example".
+    fn store() -> Connection {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO messages (id, account_id, message_id, subject, from_address, date) VALUES (1, 1, 'sent-1@work.example', 'Sign-off', 'ann@work.example', 100);",
+        )
+        .unwrap();
+        conn
+    }
+    fn arrive(conn: &Connection, id: i64, from: &str, in_reply_to: &str, refs: &str) {
+        conn.execute("INSERT INTO messages (id, account_id, message_id, from_address, in_reply_to, refs, date) VALUES (?1, 1, ?2, ?3, ?4, ?5, 200)", params![id, format!("m{id}@x.example"), from, in_reply_to, refs]).unwrap();
+    }
+
+    #[test]
+    fn with_no_reply_the_reminder_fires_once() {
+        let conn = store();
+        set_follow_up(&conn, 1, "sent-1@work.example", "Sign-off", Some(500)).unwrap();
+        assert!(fire_due_follow_ups(&conn, 499).unwrap().is_empty());
+        assert_eq!(fire_due_follow_ups(&conn, 500).unwrap(), vec![(1, "Sign-off".to_string())]);
+        assert!(fire_due_follow_ups(&conn, 600).unwrap().is_empty());
+        assert_eq!(follow_up_of(&conn, 1).unwrap(), Some(FollowUp { due_at: 500, fired: true }));
+        assert_eq!(fired_follow_ups(&conn).unwrap(), 1);
+    }
+
+    #[test]
+    fn a_reply_from_someone_else_clears_it_but_your_own_follow_up_does_not() {
+        let conn = store();
+        set_follow_up(&conn, 1, "sent-1@work.example", "Sign-off", Some(500)).unwrap();
+        arrive(&conn, 2, "Ann@Work.example", "sent-1@work.example", "");
+        assert_eq!(fire_due_follow_ups(&conn, 500).unwrap().len(), 1);
+        arrive(&conn, 3, "lena@work.example", "", "root@x.example sent-1@work.example");
+        assert_eq!(follow_up_of(&conn, 1).unwrap(), None);
+        assert_eq!(fired_follow_ups(&conn).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_reply_before_the_time_drops_the_reminder_without_a_notice() {
+        let conn = store();
+        set_follow_up(&conn, 1, "sent-1@work.example", "Sign-off", Some(500)).unwrap();
+        arrive(&conn, 2, "lena@work.example", "sent-1@work.example", "");
+        assert!(fire_due_follow_ups(&conn, 500).unwrap().is_empty());
+        assert_eq!(conn.query_row("SELECT count(*) FROM follow_ups", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_message_not_yet_sent_waits_and_none_removes_the_reminder() {
+        let conn = store();
+        set_follow_up(&conn, 1, "queued@work.example", "Later", Some(500)).unwrap();
+        assert!(fire_due_follow_ups(&conn, 600).unwrap().is_empty());
+        set_follow_up(&conn, 1, "queued@work.example", "Later", None).unwrap();
+        assert_eq!(conn.query_row("SELECT count(*) FROM follow_ups", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(message_key(&conn, 1).unwrap(), Some((1, "sent-1@work.example".into(), "Sign-off".into())));
+    }
+}

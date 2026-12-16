@@ -2,7 +2,7 @@ import { useRef, useState, type RefObject } from "react";
 import { useApp } from "../../state";
 import { FilePicker } from "../../ui/FilePicker";
 import { IconButton } from "../../ui/IconButton";
-import { Menu, MenuItem } from "../../ui/Menu";
+import { Menu, MenuCaption, MenuItem } from "../../ui/Menu";
 import { asDataUrl, type EditorCommands, type Marks } from "../../ui/RichEditor";
 import { SplitButton } from "../../ui/SplitButton";
 import { Text } from "../../ui/Text";
@@ -14,6 +14,9 @@ import { LinkPopover } from "./LinkPopover";
 import { FillWarningDialog, SaveTemplateDialog } from "./TemplateDialogs";
 import { Divider } from "../../ui/Divider";
 import { fillsLeft } from "../../lib/fills";
+import { followUpChoices } from "../../lib/followUp";
+import { longTime } from "../../lib/dates";
+import { InfoChip } from "../../ui/InfoChip";
 
 // The composer's last row, as in Gmail: Send with "Send later", then Aa (the formatting bar), the
 // wand (Help me write), attach, link, emoji, photo, signature, schedule and more; the key hint
@@ -76,10 +79,19 @@ export function ComposerActions({ draft, marks, commands, tools, onTools }: Prop
       <FilePicker ref={photo} accept="image/*" onFiles={(files) => {
         for (const f of files) void asDataUrl(f).then((src) => commands.current?.insertImage(src));
       }} />
+      {draft.followUpAt && <InfoChip icon="bell-ringing" text={`Remind me ${longTime(new Date(draft.followUpAt * 1000), new Date())} if no reply`} removeLabel="Don't remind me" onRemove={() => s.touchDraft({ ...(useApp.getState().draft ?? draft), followUpAt: undefined })} />}
       <span className="flex-1" />
       <Text variant="small" tone="muted">{mac ? "⌘ + Enter to send" : "Ctrl + Enter to send"}</Text>
       <IconButton icon="trash" label="Discard draft" onClick={() => void s.discardOpen()} />
-      <SnoozeMenu anchor={refs.later} open={open === "later"} onClose={close} onSnooze={(at) => void s.sendChecked(at)} title="Send later" verb="Schedule" />
+      <SnoozeMenu anchor={refs.later} open={open === "later"} onClose={close} onSnooze={(at) => void s.sendChecked(at)} title="Send later" verb="Schedule" extra={
+        <>
+          <Divider />
+          <MenuCaption text="Remind me if no reply" />
+          {followUpChoices(new Date()).map((c) => (
+            <MenuItem key={c.key} icon="bell-ringing" label={c.label} hint={c.hint} selected={draft.followUpAt === c.at} onSelect={() => (close(), s.touchDraft({ ...(useApp.getState().draft ?? draft), followUpAt: c.at }))} />
+          ))}
+        </>
+      } />
       <LinkPopover anchor={refs.link} open={open === "link"} onClose={close} selected={selected} onApply={(text, href) => commands.current?.link(text, href)} />
       <EmojiPicker anchor={refs.emoji} open={open === "emoji"} onClose={close} onPick={(e) => commands.current?.insertText(e)} />
       <Menu anchor={refs.signature} open={open === "signature"} onClose={close} label="Signature" width={240} placement="top-start">

@@ -24,6 +24,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
   const messages = ids.map((id) => (id === m.id ? m : shown.find((x) => x.id === id))).filter((x): x is MessageSummary => !!x);
   const run = (f: () => void) => () => (close(), f());
   const size = narrow ? 44 : 32;
+  const mine = s.accounts.some((a) => a.address.toLowerCase() === m.fromAddress.toLowerCase());
   return (
     <>
       <IconButton icon="archive" label="Archive" size={size} onClick={() => void s.moveMessages(ids, { role: "archive" })} />
@@ -42,6 +43,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         <IconButton icon="dots" label="More" size={size} onClick={() => s.setPicker("more")} />
       </span>
       <SnoozeMenu anchor={narrow ? dots : clock} open={s.picker === "snooze"} onClose={close} onSnooze={(until) => ids.forEach((id) => void s.snooze(id, until))} />
+      <SnoozeMenu anchor={dots} open={s.picker === "followup"} onClose={close} onSnooze={(at) => void s.setFollowUp(m.id, at)} title="Remind me if no reply by" verb="Remind" setAside={false} />
       {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} />}
       {s.picker === "label" && <LabelPicker anchor={dots} open onClose={close} messages={messages} />}
       <Menu anchor={dots} open={s.picker === "more"} onClose={close} label="More actions" width={280}>
@@ -49,6 +51,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />
         <MenuItem icon="star" label={m.pinned ? "Unpin" : "Pin to the top"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { pinned: !m.pinned })))} />
         <MenuItem icon="user-star" label={matchesSender(senderList(s.settings.priority_senders), m.fromAddress) ? "Remove from priority senders" : "Mark as priority sender"} onSelect={run(() => void s.togglePriority(m.fromAddress))} />
+        {mine && <MenuItem icon="bell-ringing" label="Remind me if no reply…" onSelect={() => s.setPicker("followup")} />}
         {narrow && <MenuItem icon="clock" label="Snooze…" onSelect={() => s.setPicker("snooze")} />}
         {narrow && <MenuItem icon="folder" label="Move to…" onSelect={() => s.setPicker("move")} />}
         <MenuItem icon="folder" label="Label…" onSelect={() => s.setPicker("label")} />

@@ -37,6 +37,9 @@ delete_signature
 delete_template
 disconnect_calendar
 files_progress
+follow_up_of
+follow_up_outgoing
+follow_ups_waiting
 get_event
 get_message
 get_setting
@@ -91,6 +94,7 @@ set_delete_from_server
 set_favorite
 set_flags
 set_flags_many
+set_follow_up
 set_label_colour
 set_sender_focus
 set_sender_name

@@ -51,7 +51,7 @@ export interface UiSlice {
   askMax: boolean;
   toggleAskMax: () => void;
   toggleComposeMax: () => void;
-  picker: "snooze" | "move" | "label" | "more" | null;
+  picker: "snooze" | "move" | "label" | "more" | "followup" | null;
   setPicker: (picker: UiSlice["picker"]) => void;
   toggleAsk: () => void;
   /** The window buttons of the header. */
