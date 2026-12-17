@@ -30,12 +30,14 @@ export function forwardedText(m: MessageDetail): string {
 
 export const prefixed = (prefix: string, subject: string) => (new RegExp(`^${prefix}:`, "i").test(subject) ? subject : `${prefix}: ${subject}`);
 
-/** Who a reply to `m` goes to: the sender, and with `everyone` also the other recipients, leaving out `own` (the account's address). */
+/** Who a reply to `m` goes to: the sender, and with `everyone` also the other recipients, leaving out `own` (the account's address).
+ * On your own sent message (a follow-up), as in Gmail: to whom it was sent, never to yourself. */
 export function replyRecipients(m: MessageDetail, everyone: boolean, own: string): { to: string; cc: string } {
-  const sender = m.fromName && m.fromName !== m.fromAddress ? `${m.fromName.replace(/[,;<>"]/g, " ")} <${m.fromAddress}>` : m.fromAddress;
-  if (!everyone) return { to: sender, cc: "" };
   const notMe = (list: string) => list.split(",").map((x) => x.trim()).filter((x) => x && !x.toLowerCase().includes(own.toLowerCase())).join(", ");
-  return { to: [sender, notMe(m.toAddresses)].filter(Boolean).join(", "), cc: notMe(m.ccAddresses) };
+  const mine = !!own && m.fromAddress.trim().toLowerCase() === own.trim().toLowerCase();
+  const sender = mine ? notMe(m.toAddresses) : m.fromName && m.fromName !== m.fromAddress ? `${m.fromName.replace(/[,;<>"]/g, " ")} <${m.fromAddress}>` : m.fromAddress;
+  if (!everyone) return { to: sender, cc: "" };
+  return { to: [sender, ...(mine ? [] : [notMe(m.toAddresses)])].filter(Boolean).join(", "), cc: notMe(m.ccAddresses) };
 }
 
 /** A reply to `m` for the composer: nothing typed yet; the original kept apart as `quote`, read-only until edited. */
