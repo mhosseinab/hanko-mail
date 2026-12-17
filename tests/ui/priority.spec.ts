@@ -76,3 +76,63 @@ test("notify me about: each choice has an icon and a line that explains it", asy
   await expect(page.getByRole("menuitem", { name: /Focused mail only/ })).toContainText("People, not newsletters or notices");
   await expect(page.getByRole("menuitem", { name: /Priority senders only/ })).toContainText("Only the people on your priority list");
 });
+
+const setSetting = (page: Page, key: string, value: string) => page.evaluate(([k, v]) => (window as unknown as { hankomail: { store: { getState: () => { setSetting: (k: string, v: string) => Promise<void> } } } }).hankomail.store.getState().setSetting(k, v), [key, value]);
+
+test("settings · mail: a domain typed without @ is kept as a whole domain, in priority and blocked senders", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=settings-mail&theme=light");
+  await setSetting(page, "blocked_senders", "[]");
+  await settings(page).getByRole("button", { name: "Manage priority senders" }).click();
+  const priority = page.getByRole("dialog", { name: "Priority senders" });
+  await priority.getByRole("textbox").fill("Studio.Example");
+  await priority.getByRole("button", { name: "Add" }).click();
+  await expect.poll(() => setting(page, "priority_senders")).toBe('["@studio.example"]');
+  await expect(priority.getByRole("listitem").first()).toContainText("@studio.example");
+  await priority.getByRole("button", { name: "Done" }).click();
+  await settings(page).getByRole("button", { name: "Manage", exact: true }).last().click();
+  const blocked = page.getByRole("dialog", { name: "Blocked senders" });
+  await blocked.getByRole("textbox").fill("spam.example");
+  await blocked.getByRole("button", { name: "Add" }).click();
+  await expect.poll(() => setting(page, "blocked_senders")).toBe('["@spam.example"]');
+});
+
+test("settings · mail: something that is neither an address nor a domain is not added", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=settings-mail&theme=light");
+  await setSetting(page, "priority_senders", "[]");
+  await settings(page).getByRole("button", { name: "Manage priority senders" }).click();
+  const dialog = page.getByRole("dialog", { name: "Priority senders" });
+  await dialog.getByRole("textbox").fill("lena");
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await expect(dialog.getByText("Type an address, such as name@example.com, or a domain, such as example.com.")).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveValue("lena");
+  expect(await setting(page, "priority_senders")).toBe("[]");
+});
+
+test("settings · mail: senders whose images always load take addresses only", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=settings-mail&theme=light");
+  await setSetting(page, "image_senders", "[]");
+  await settings(page).getByRole("button", { name: "Manage", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "Senders whose images always load" });
+  await expect(dialog.getByRole("textbox")).toHaveAttribute("placeholder", "name@example.com");
+  await dialog.getByRole("textbox").fill("example.com");
+  await dialog.getByRole("button", { name: "Add" }).click();
+  await expect(dialog.getByText("Type an address, such as name@example.com.")).toBeVisible();
+  expect(await setting(page, "image_senders")).toBe("[]");
+});
+
+test("notify me about: priority senders only warns while the priority list is empty", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=settings-notifications&theme=light");
+  await setSetting(page, "priority_senders", "[]");
+  await setSetting(page, "notify_for", "priority");
+  const hint = settings(page).getByText("Nobody is on your priority list yet, so no new mail is announced.", { exact: false });
+  await expect(hint).toBeVisible();
+  await setSetting(page, "priority_senders", '["lena@work.example"]');
+  await expect(hint).toBeHidden();
+  await setSetting(page, "priority_senders", "[]");
+  await setSetting(page, "notify_for", "all");
+  await expect(hint).toBeHidden();
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { entryName, initialsOf, matchesSender, senderList, toggleSender } from "./senders";
+import { entryName, initialsOf, matchesSender, senderEntry, senderList, toggleSender } from "./senders";
 
 describe("sender lists", () => {
   it("match an address in any case, or a domain with its subdomains", () => {
@@ -33,5 +33,34 @@ describe("entryName", () => {
   it("gives two initials, or @ for a domain", () => {
     expect(initialsOf("Lena Meyer", "lena@x.example")).toBe("LM");
     expect(initialsOf("Studio North", "@studio-north.example")).toBe("@");
+  });
+});
+
+describe("senderEntry", () => {
+  it("keeps an address, and stores a domain, typed with or without @, as @domain", () => {
+    expect(senderEntry(" Lena@Work.example ")).toBe("lena@work.example");
+    expect(senderEntry("@Studio.example")).toBe("@studio.example");
+    expect(senderEntry("studio.example")).toBe("@studio.example");
+  });
+  it("turns down anything that is neither an address nor a domain", () => {
+    expect(senderEntry("")).toBeNull();
+    expect(senderEntry("lena")).toBeNull();
+    expect(senderEntry("lena@")).toBeNull();
+    expect(senderEntry("@")).toBeNull();
+    expect(senderEntry("a@b@c.example")).toBeNull();
+    expect(senderEntry("lena meyer@work.example")).toBeNull();
+  });
+  it("takes addresses only for a list that has no domains", () => {
+    expect(senderEntry("lena@work.example", false)).toBe("lena@work.example");
+    expect(senderEntry("studio.example", false)).toBeNull();
+    expect(senderEntry("@studio.example", false)).toBeNull();
+  });
+});
+
+describe("toggleSender with no address", () => {
+  it("leaves the list as it is for a message without a sender address", () => {
+    expect(toggleSender([], "")).toEqual([]);
+    expect(toggleSender(["ann@x.example"], "  ")).toEqual(["ann@x.example"]);
+    expect(toggleSender([], "undisclosed")).toEqual([]);
   });
 });
