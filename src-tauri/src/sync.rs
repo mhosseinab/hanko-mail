@@ -112,12 +112,13 @@ pub async fn sync_headers(
 
 /// A changed UIDVALIDITY means the server renumbered everything: start over.
 /// The new number is stored last, so that a start cut short is made again.
-fn check_uid_validity(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Result<()> {
+fn check_uid_validity(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Result<bool> {
     let known = db::folder_uid_validity(&db::lock(db), folder_id)?;
     if known.is_some() && known != uid_validity {
         db::delete_folder_messages(db, folder_id)?;
     }
-    db::set_folder_uid_validity(&db::lock(db), folder_id, uid_validity)
+    db::set_folder_uid_validity(&db::lock(db), folder_id, uid_validity)?;
+    Ok(known.is_some() && known == uid_validity)
 }
 
 /// Flags of messages we already have (read elsewhere, flagged elsewhere).
@@ -182,7 +183,7 @@ fn store_header_chunk(
                 flagged,
             },
         )?;
-        run.note(id, header, unread);
+        run.note_stored(&tx, id, header, unread)?;
     }
     tx.commit()?;
     Ok(())
@@ -230,7 +231,8 @@ async fn sync_folder(
     let is_inbox = path.eq_ignore_ascii_case("INBOX");
     let filters = inbox_filters(db, is_inbox)?;
 
-    in_turns(db, move |db| check_uid_validity(db, folder_id, mailbox.uid_validity)).await?;
+    // Synced before under the same UIDVALIDITY: the first import is done, even if the folder is empty now.
+    let imported = in_turns(db, move |db| check_uid_validity(db, folder_id, mailbox.uid_validity)).await?;
 
     let remote = if mailbox.exists == 0 {
         Default::default()
@@ -262,18 +264,7 @@ async fn sync_folder(
     let new = new_uids_newest_first(&remote, &local, &leaving);
     let total = new.len() as u32;
     let mut done = 0;
-    let mut run = NewHeaders {
-        account_id,
-        folder_id,
-        is_inbox,
-        had_mail: !local.is_empty(),
-        blocked: filters.blocked,
-        overrides: filters.overrides,
-        announce: filters.announce,
-        to_junk: Vec::new(),
-        arrived: Vec::new(),
-        to_rule: Vec::new(),
-    };
+    let mut run = NewHeaders::new((account_id, folder_id), is_inbox, imported || !local.is_empty(), &filters);
     for chunk in new.chunks(HEADER_CHUNK) {
         let fetches = imap::fetch(session, &imap::uid_set(chunk), HEADER_QUERY).await?;
         store_header_chunk(db, &fetches, &mut run)?;
@@ -496,5 +487,19 @@ mod tests {
         let set = |uids: &[u32]| uids.iter().copied().collect::<HashSet<u32>>();
         let new = new_uids_newest_first(&set(&[1, 2, 3, 4, 5]), &set(&[1, 2]), &set(&[4]));
         assert_eq!(new, [5, 3]);
+    }
+
+    #[test]
+    fn a_folder_synced_before_under_the_same_uid_validity_has_had_its_first_import_even_when_empty() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES (10, 1, 'INBOX', 'Inbox', 'inbox');",
+        )
+        .unwrap();
+        let db: Db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        assert!(!check_uid_validity(&db, 10, Some(7)).unwrap(), "the first sync imports");
+        assert!(check_uid_validity(&db, 10, Some(7)).unwrap());
+        assert!(!check_uid_validity(&db, 10, Some(8)).unwrap(), "a new UIDVALIDITY imports again");
     }
 }

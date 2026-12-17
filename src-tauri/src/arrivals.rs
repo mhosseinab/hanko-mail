@@ -14,7 +14,7 @@ pub(crate) struct NewHeaders {
     pub(crate) account_id: i64,
     pub(crate) folder_id: i64,
     pub(crate) is_inbox: bool,
-    /// Whether the folder already had mail: the first sync announces and filters nothing.
+    /// Whether the folder's first import is done: the first sync announces and filters nothing.
     pub(crate) had_mail: bool,
     pub(crate) blocked: Vec<String>,
     pub(crate) overrides: HashMap<String, bool>,
@@ -36,6 +36,33 @@ impl NewHeaders {
             header.focused = true;
         }
         header
+    }
+
+    /// Nothing noted yet. `had_mail`: whether the folder's first import is done.
+    pub(crate) fn new((account_id, folder_id): (i64, i64), is_inbox: bool, had_mail: bool, filters: &InboxFilters) -> Self {
+        NewHeaders {
+            account_id,
+            folder_id,
+            is_inbox,
+            had_mail,
+            blocked: filters.blocked.clone(),
+            overrides: filters.overrides.clone(),
+            announce: filters.announce.clone(),
+            to_junk: Vec::new(),
+            arrived: Vec::new(),
+            to_rule: Vec::new(),
+        }
+    }
+
+    /// `note`, with Gatekeeper's choice kept by the transaction that stores the message: mail
+    /// stored before a sync is cut short still waits in the Screener.
+    pub(crate) fn note_stored(&mut self, conn: &rusqlite::Connection, id: i64, header: Header, unread: bool) -> Result<()> {
+        let before = self.announce.screened.len();
+        self.note(id, header, unread);
+        if self.announce.screened.len() > before {
+            db::set_screened(conn, &[id])?;
+        }
+        Ok(())
     }
 
     /// Note a stored message: Junk for a blocked sender, otherwise rules and the notice.
@@ -66,7 +93,6 @@ pub(crate) fn finish_new_headers(
     notifier: &dyn Notifier,
 ) -> Result<()> {
     let account_id = run.account_id;
-    db::set_screened(&db::lock(db), &run.announce.screened)?;
     for id in &run.to_junk {
         // No undo window: nobody is watching. An account without a Junk folder keeps the message.
         let _ = crate::actions::move_to_role(
@@ -251,6 +277,43 @@ mod tests {
         assert!(run.arrived.is_empty(), "only priority senders are announced");
         finish_new_headers(&db, &[], &run, &crate::sync::Silent).unwrap();
         assert_eq!(db::next_ai_suggestion(&db::lock(&db)).unwrap(), (Some(1), 1));
+    }
+
+    #[test]
+    fn a_screened_message_waits_in_the_screener_as_soon_as_it_is_stored_not_when_the_sync_ends() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO messages (id, account_id, from_address, date) VALUES (1, 1, 'kai@new.example', 1), (2, 1, 'lena@work.example', 2);",
+        )
+        .unwrap();
+        let mut announce = notice(None, true, &[]);
+        announce.screen = Some(vec!["lena@work.example".into()]);
+        let mut run = NewHeaders { account_id: 1, folder_id: 10, is_inbox: true, had_mail: true, blocked: Vec::new(), overrides: HashMap::new(), announce, to_junk: Vec::new(), arrived: Vec::new(), to_rule: Vec::new() };
+        for (id, from) in [(1, "kai@new.example"), (2, "lena@work.example")] {
+            run.note_stored(&conn, id, Header { from_address: from.into(), focused: true, ..Default::default() }, true).unwrap();
+        }
+        let screened: Vec<i64> = conn.prepare("SELECT id FROM messages WHERE screened = 1").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(screened, [1]);
+    }
+
+    #[test]
+    fn mail_from_someone_allowed_while_the_sync_runs_is_not_screened_again_at_its_end() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO messages (id, account_id, from_address, date) VALUES (1, 1, 'kai@new.example', 1);",
+        )
+        .unwrap();
+        let mut announce = notice(None, true, &[]);
+        announce.screen = Some(Vec::new());
+        let mut run = NewHeaders { account_id: 1, folder_id: 10, is_inbox: true, had_mail: true, blocked: Vec::new(), overrides: HashMap::new(), announce, to_junk: Vec::new(), arrived: Vec::new(), to_rule: Vec::new() };
+        run.note_stored(&conn, 1, Header { from_address: "kai@new.example".into(), focused: true, ..Default::default() }, true).unwrap();
+        db::allow_senders(&conn, &["kai@new.example".to_string()]).unwrap();
+        let db: Db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        finish_new_headers(&db, &[], &run, &crate::sync::Silent).unwrap();
+        let screened: i64 = db::lock(&db).query_row("SELECT screened FROM messages WHERE id = 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(screened, 0);
     }
 
     #[test]
