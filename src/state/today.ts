@@ -5,7 +5,7 @@ import type { MessageSummary } from "../types";
 import type { AppState, Slice } from "./types";
 
 interface TodayData {
-  /** Unread mail from people (Focused): your move. */
+  /** Recent mail from people to you that nothing has answered yet (Focused): your move. */
   yourMove: MessageSummary[];
   /** Sent mail past its follow-up reminder with no reply: their move. */
   theirMove: (MessageSummary & { waitDays: number })[];
@@ -16,6 +16,8 @@ interface TodayData {
   /** Today's meetings that are not cancelled, from the shown calendars. */
   meetings: { id: number; title: string; at: number }[];
   pile: { newsletters: number; notices: number; aside: number };
+  /** Everyone waiting, beyond the rows shown. */
+  counts: { yourMove: number; theirMove: number };
 }
 
 export interface TodaySlice {
@@ -43,12 +45,14 @@ async function gather(get: () => AppState): Promise<TodayData> {
   const split = get().settings.focused_inbox === "on";
   const end = endOfToday();
   // Focused mail only, asked for before the limit, whether or not the inbox is split.
-  const [yourMove, theirMove, snoozed, otherIds, meetingsToday] = await Promise.all([
-    backend.listMessages(-1, true, 4, 0, "unread"),
+  const [yourMove, theirMove, snoozed, otherIds, meetingsToday, yourIds, theirIds] = await Promise.all([
+    backend.listMessages(-1, true, 4, 0, "your_move"),
     backend.listMessages(-10, null, 4, 0, null),
     backend.listMessages(-3, null, 200, 0, null),
     backend.listMessageIds(-1, split ? false : null, null),
     meetings(end),
+    backend.listMessageIds(-1, true, "your_move"),
+    backend.listMessageIds(-10, null, null),
   ]);
   const kinds = await backend.messageKinds(otherIds.slice(0, 500));
   const dueIds = Object.entries(get().deadlines).filter(([, at]) => at < end).map(([id, at]) => ({ id: Number(id), at }));
@@ -63,6 +67,7 @@ async function gather(get: () => AppState): Promise<TodayData> {
     returning: snoozed.filter((m) => m.snoozedUntil !== null && !isSetAside(m.snoozedUntil) && m.snoozedUntil < end),
     meetings: meetingsToday,
     pile: { newsletters: kinds.filter((k) => k.kind === "newsletter").length, notices: kinds.filter((k) => k.kind === "notice").length, aside: snoozed.filter((m) => isSetAside(m.snoozedUntil)).length },
+    counts: { yourMove: yourIds.length, theirMove: theirIds.length },
   };
 }
 

@@ -178,6 +178,21 @@ pub fn list_filtered(
     )
 }
 
+/// "Your move": mail from a person, to you, in the last week, that nothing has answered yet: no
+/// message since names it as the one it replies to, neither yours nor theirs.
+fn your_move() -> String {
+    let automatic: Vec<String> = super::kinds::AUTOMATIC.iter().map(|a| format!("lower(m.from_address) LIKE '{a}%'")).collect();
+    format!(
+        "m.date > ?5 - 7 * 86400 AND m.unsubscribe = '' AND NOT ({}) AND coalesce(m.message_id, '') != ''
+         AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND lower(m.from_address) != lower(a.address)
+               AND (instr(lower(', ' || m.to_addresses || ', ' || m.cc_addresses || ','), ' ' || lower(a.address) || ',') > 0
+                 OR instr(lower(m.to_addresses || m.cc_addresses), '<' || lower(a.address) || '>') > 0))
+         AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.account_id = m.account_id AND r.id != m.id
+               AND (' ' || coalesce(r.in_reply_to, '') || ' ' || coalesce(r.refs, '') || ' ') LIKE '% ' || m.message_id || ' %')",
+        automatic.join(" OR ")
+    )
+}
+
 /// The condition shared by a page of a folder and the ids of the whole folder (E11).
 fn listing_where(folder_id: i64) -> String {
     // The snoozed view shows exactly what the others hide.
@@ -197,10 +212,12 @@ fn listing_where(folder_id: i64) -> String {
             AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
                  OR (?6 = 'files' AND m.has_attachment = 1)
                  OR (?6 = 'priority' AND {FROM_PRIORITY})
+                 OR (?6 = 'your_move' AND {})
                  OR (?6 = 'to_me' AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id
                       AND (instr(lower(', ' || m.to_addresses || ','), ' ' || lower(a.address) || ',') > 0
                         OR instr(lower(m.to_addresses), '<' || lower(a.address) || '>') > 0))))",
-        in_folder(folder_id)
+        in_folder(folder_id),
+        your_move()
     )
 }
 

@@ -72,7 +72,7 @@ const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest"
     .filter((m) => (focused === null || (m.focused || priorityMail(m)) === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
     .sort(order(sort, by))
     .map(named);
-const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me", priority: (m) => priorityMail(m) };
+const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me", priority: (m) => priorityMail(m), your_move: (m) => m.to === "me" && !/^(no-?reply|notif)/i.test(m.fromAddress) };
 function priorityMail(m: MessageDetail) {
   return matchesSender(senderList(settings.get("priority_senders")), m.fromAddress);
 }

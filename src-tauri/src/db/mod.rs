@@ -278,6 +278,41 @@ mod tests {
     }
 
     #[test]
+    fn your_move_is_recent_mail_from_people_to_you_that_you_have_not_answered() {
+        let conn = two_accounts();
+        let now = 1_000_000;
+        // id, from, to, cc, unsubscribe, focused, days old, in reply to
+        let inbox: [(i64, &str, &str, &str, &str, bool, i64, &str); 12] = [
+            (30, "lena@work.example", "A <a1@example.com>", "", "", true, 1, ""),
+            (31, "no-reply@shop.example", "a1@example.com", "", "", true, 1, ""),
+            (32, "news@paper.example", "a1@example.com", "", "<mailto:leave@paper.example>", true, 1, ""),
+            (33, "kai@work.example", "a1@example.com", "", "", true, 8, ""),
+            (34, "bo@work.example", "a1@example.com", "", "", true, 2, ""),
+            (35, "mia@work.example", "team@work.example", "A1@Example.com", "", true, 3, ""),
+            (36, "al@work.example", "team@work.example", "", "", true, 1, ""),
+            (37, "a1@example.com", "a1@example.com", "", "", true, 1, ""),
+            (38, "sam@work.example", "a1@example.com", "", "", true, 4, ""),
+            (39, "sam@work.example", "a1@example.com", "", "", true, 3, "in-38@x"),
+            (40, "zoe@home.example", "a1@example.com", "", "", false, 1, ""),
+            (41, "eve@work.example", "xa1@example.com", "", "", true, 1, ""),
+        ];
+        for (id, from, to, cc, unsubscribe, focused, days, reply) in inbox {
+            let date = now - days * 86_400;
+            conn.execute(
+                "INSERT INTO messages (id, account_id, subject, from_address, to_addresses, cc_addresses, unsubscribe, focused, date, message_id, in_reply_to)
+                 VALUES (?1, 1, 'in ' || ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'in-' || ?1 || '@x', nullif(?8, ''))",
+                params![id, from, to, cc, unsubscribe, focused, date, reply],
+            ).unwrap();
+            conn.execute("INSERT INTO message_folders (message_id, folder_id, date) VALUES (?1, 10, ?2)", params![id, date]).unwrap();
+        }
+        // Your answer to Bo, in Sent, names his message among its references.
+        conn.execute("UPDATE messages SET from_address = 'A1@example.com', message_id = 'out-11@x', refs = 'in-0@x in-34@x' WHERE id = 11", []).unwrap();
+        let yours = list_filtered(&conn, ALL_INBOXES, Some(true), Some("your_move"), 50, 0, now).unwrap();
+        assert_eq!(subjects(&yours), vec!["in 30", "in 39", "in 35"]);
+        assert_eq!(list_ids(&conn, ALL_INBOXES, Some(true), Some("your_move"), now).unwrap(), vec![30, 39, 35]);
+    }
+
+    #[test]
     fn due_lists_mail_with_a_deadline_once_and_not_from_trash() {
         let conn = two_accounts();
         set_deadline(&conn, &[10, 14], Some(500)).unwrap(); // 14: account 1's trash

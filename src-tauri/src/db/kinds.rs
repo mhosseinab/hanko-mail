@@ -18,7 +18,7 @@ pub struct MessageKind {
 }
 
 /// Local parts of automatic senders (the part before "@", at its start).
-const AUTOMATIC: [&str; 16] = ["noreply", "no-reply", "no_reply", "donotreply", "do-not-reply", "notification", "notify", "alert", "mailer-daemon", "billing", "receipt", "invoice", "security", "account", "order", "postmaster"];
+pub(super) const AUTOMATIC: [&str; 16] = ["noreply", "no-reply", "no_reply", "donotreply", "do-not-reply", "notification", "notify", "alert", "mailer-daemon", "billing", "receipt", "invoice", "security", "account", "order", "postmaster"];
 
 pub fn message_kinds(conn: &Connection, ids: &[i64]) -> Result<Vec<MessageKind>> {
     let mut stmt = conn.prepare_cached("SELECT lower(from_address), unsubscribe != '', focused FROM messages WHERE id = ?1")?;
