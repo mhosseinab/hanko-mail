@@ -14,13 +14,15 @@ pub struct Deadline {
     pub due_at: i64,
 }
 
-/// Set (or with `None` clear) the deadline of each message.
+/// Set (or with `None` clear) the deadline of each message. A deadline that moves is announced
+/// again; choosing the one already set changes nothing.
 pub fn set_deadline(conn: &Connection, ids: &[i64], due_at: Option<i64>) -> Result<()> {
     for id in ids {
         match due_at {
             Some(at) => conn.execute(
                 "INSERT INTO deadlines (message_id, due_at) VALUES (?1, ?2)
-                 ON CONFLICT (message_id) DO UPDATE SET due_at = excluded.due_at, notified = 0",
+                 ON CONFLICT (message_id) DO UPDATE SET due_at = excluded.due_at,
+                   notified = CASE WHEN deadlines.due_at = excluded.due_at THEN deadlines.notified ELSE 0 END",
                 params![id, at],
             )?,
             None => conn.execute("DELETE FROM deadlines WHERE message_id = ?1", [id])?,
@@ -116,5 +118,14 @@ mod tests {
         .unwrap();
         set_deadline(&conn, &[1, 2], Some(1000)).unwrap();
         assert_eq!(announce_deadlines(&conn, 1000, |d| d).unwrap(), vec![(1, "Launch".to_string())]);
+    }
+
+    #[test]
+    fn choosing_the_same_deadline_again_does_not_announce_it_again() {
+        let conn = store();
+        set_deadline(&conn, &[1], Some(1000)).unwrap();
+        assert_eq!(announce_deadlines(&conn, 1000, |d| d).unwrap().len(), 1);
+        set_deadline(&conn, &[1], Some(1000)).unwrap();
+        assert!(announce_deadlines(&conn, 1100, |d| d).unwrap().is_empty());
     }
 }

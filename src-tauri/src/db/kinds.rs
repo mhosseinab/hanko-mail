@@ -3,7 +3,7 @@
 //! automatic one ("no-reply", "notifications", "billing", …); other bulk mail and mail from
 //! automatic senders are notifications; the rest is from people.
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 
 use crate::error::Result;
@@ -24,7 +24,8 @@ pub fn message_kinds(conn: &Connection, ids: &[i64]) -> Result<Vec<MessageKind>>
     let mut stmt = conn.prepare_cached("SELECT lower(from_address), unsubscribe != '', focused FROM messages WHERE id = ?1")?;
     let mut out = Vec::with_capacity(ids.len());
     for &id in ids {
-        let Ok((from, unsubscribe, focused)) = stmt.query_row([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?))) else { continue };
+        // A message that is gone is left out; any other error is reported.
+        let Some((from, unsubscribe, focused)) = stmt.query_row([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?, r.get::<_, bool>(2)?))).optional()? else { continue };
         let local = from.split('@').next().unwrap_or_default();
         let automatic = AUTOMATIC.iter().any(|a| local.starts_with(a));
         let kind = if unsubscribe && !automatic { "newsletter" } else if automatic || !focused { "notice" } else { "person" };
@@ -52,5 +53,17 @@ mod tests {
         .unwrap();
         let kinds: Vec<String> = message_kinds(&conn, &[1, 2, 3, 4, 5, 99]).unwrap().into_iter().map(|k| k.kind).collect();
         assert_eq!(kinds, vec!["newsletter", "notice", "notice", "notice", "person"]);
+    }
+
+    #[test]
+    fn a_missing_message_is_skipped_but_a_database_error_is_reported() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO messages (id, account_id, from_address, focused, date) VALUES (1, 1, 'lena@work.example', 1, 1), (2, 1, 'kai@new.example', 'yes', 1);",
+        )
+        .unwrap();
+        assert_eq!(message_kinds(&conn, &[1, 99]).unwrap().len(), 1);
+        assert!(message_kinds(&conn, &[1, 2]).is_err());
     }
 }

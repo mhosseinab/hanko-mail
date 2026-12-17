@@ -13,6 +13,12 @@ pub(crate) const REPLIED: &str = "EXISTS (SELECT 1 FROM messages r JOIN accounts
       WHERE r.account_id = u.account_id AND lower(r.from_address) != lower(a.address)
         AND ((' ' || coalesce(r.in_reply_to, '') || ' ' || coalesce(r.refs, '') || ' ') LIKE '% ' || u.message_id || ' %'))";
 
+/// Whether the sent message of follow-up `u` is where the Follow up list shows it: in a Sent
+/// folder (or in no folder yet). A sent message moved to Trash or elsewhere is not reminded of.
+const SENT_COPY: &str = "EXISTS (SELECT 1 FROM messages s WHERE s.account_id = u.account_id AND s.message_id = u.message_id
+      AND (EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id WHERE mf.message_id = s.id AND f.role = 'sent')
+        OR NOT EXISTS (SELECT 1 FROM message_folders mf WHERE mf.message_id = s.id)))";
+
 /// A message's reminder, for the reading pane.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
@@ -59,10 +65,7 @@ pub fn message_key(conn: &Connection, id: i64) -> Result<Option<(i64, String, St
 /// fired and returned (account, subject) for a notice. A message still in the outbox waits.
 pub fn fire_due_follow_ups(conn: &Connection, now: i64) -> Result<Vec<(i64, String)>> {
     conn.execute(&format!("DELETE FROM follow_ups AS u WHERE fired = 0 AND due_at <= ?1 AND {REPLIED}"), [now])?;
-    let mut stmt = conn.prepare(
-        "SELECT u.id, u.account_id, u.subject FROM follow_ups u WHERE fired = 0 AND due_at <= ?1
-           AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id = u.account_id AND m.message_id = u.message_id)",
-    )?;
+    let mut stmt = conn.prepare(&format!("SELECT u.id, u.account_id, u.subject FROM follow_ups u WHERE fired = 0 AND due_at <= ?1 AND {SENT_COPY}"))?;
     let due: Vec<(i64, i64, String)> = stmt.query_map([now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
     for (id, ..) in &due {
         conn.execute("UPDATE follow_ups SET fired = 1 WHERE id = ?1", [id])?;
@@ -72,8 +75,7 @@ pub fn fire_due_follow_ups(conn: &Connection, now: i64) -> Result<Vec<(i64, Stri
 
 /// How many sent messages wait for a reply past their reminder.
 pub fn fired_follow_ups(conn: &Connection) -> Result<i64> {
-    Ok(conn.query_row(&format!("SELECT count(*) FROM follow_ups u WHERE fired = 1 AND NOT {REPLIED}
-        AND EXISTS (SELECT 1 FROM messages s WHERE s.account_id = u.account_id AND s.message_id = u.message_id)"), [], |r| r.get(0))?)
+    Ok(conn.query_row(&format!("SELECT count(*) FROM follow_ups u WHERE fired = 1 AND NOT {REPLIED} AND {SENT_COPY}"), [], |r| r.get(0))?)
 }
 
 #[cfg(test)]
@@ -150,5 +152,21 @@ mod tests {
         set_follow_up(&conn, 1, "queued@work.example", "Later", None).unwrap();
         assert_eq!(conn.query_row("SELECT count(*) FROM follow_ups", [], |r| r.get::<_, i64>(0)).unwrap(), 0);
         assert_eq!(message_key(&conn, 1).unwrap(), Some((1, "sent-1@work.example".into(), "Sign-off".into())));
+    }
+
+    #[test]
+    fn a_reminder_on_sent_mail_moved_to_trash_neither_fires_nor_counts() {
+        let conn = store();
+        conn.execute_batch(
+            "INSERT INTO folders (id, account_id, path, name, role) VALUES (1, 1, 'Sent', 'Sent', 'sent'), (2, 1, 'Trash', 'Trash', 'trash');
+             INSERT INTO message_folders (message_id, folder_id) VALUES (1, 2);",
+        )
+        .unwrap();
+        set_follow_up(&conn, 1, "sent-1@work.example", "Sign-off", Some(500)).unwrap();
+        assert!(fire_due_follow_ups(&conn, 500).unwrap().is_empty());
+        conn.execute("UPDATE follow_ups SET fired = 1", []).unwrap();
+        assert_eq!(fired_follow_ups(&conn).unwrap(), 0);
+        conn.execute("UPDATE message_folders SET folder_id = 1", []).unwrap();
+        assert_eq!(fired_follow_ups(&conn).unwrap(), 1, "back in Sent, it counts");
     }
 }
