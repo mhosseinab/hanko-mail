@@ -155,3 +155,22 @@ test("translate: while it runs, the bar says only what it is translating into", 
   await expect(bar).toBeVisible();
   await expect(bar.getByText("may be sent to the AI", { exact: false })).toHaveCount(0);
 });
+
+test("translate: the bar has one colour while it runs and another once it is done", async ({ page }) => {
+  await lena(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { hankomail: { backend: Record<string, (...a: unknown[]) => Promise<unknown>> }; release?: () => void };
+    const real = w.hankomail.backend.aiRun;
+    w.hankomail.backend.aiRun = (...a) => new Promise((done) => { w.release = () => done(real(...a)); });
+  });
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  const picker = page.getByRole("dialog", { name: "Translate this message" });
+  await picker.getByRole("textbox").fill("germ");
+  await picker.getByRole("menuitem", { name: /German/ }).click();
+  await picker.getByRole("button", { name: "Translate", exact: true }).click();
+  const background = (name: string) => pane(page).getByRole("region", { name }).evaluate((e) => getComputedStyle(e).backgroundColor);
+  const busy = await background("Translating into German…");
+  await page.evaluate(() => (window as unknown as { release: () => void }).release());
+  const done = await background("Translated into German");
+  expect(done).not.toBe(busy);
+});

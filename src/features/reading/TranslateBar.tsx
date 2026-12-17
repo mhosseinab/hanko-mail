@@ -34,6 +34,7 @@ export function TranslateBar({ messageId, warned }: { messageId: number; warned:
     <AiSurface
       icon="world"
       title={`Translated into ${t.to}`}
+      tone="done"
       action={t.original ? { label: "Show translation", onClick: () => s.showOriginal(messageId, false) } : { label: "Show original", onClick: () => s.showOriginal(messageId, true) }}
     >
       {r.incomplete && <Text tone="secondary">{r.incomplete}</Text>}
