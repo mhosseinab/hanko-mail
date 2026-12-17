@@ -102,22 +102,44 @@ fn a_child_that_takes_memory_without_end_is_stopped() {
     assert_eq!(bad("try-memory", 15_000, b"x").0.parts[0].text, "refused");
 }
 
+// A user namespace may show an unmapped root as the overflow UID. Ask the same
+// kernel what a known non-dumpable process looks like in this namespace.
+#[cfg(target_os = "linux")]
+fn reference_owners() -> (u32, u32) {
+    let output = std::process::Command::new(bad_child()).arg("protected-owner").output().unwrap();
+    assert!(output.status.success(), "could not measure the protected process owner");
+    let (before, after) = std::str::from_utf8(&output.stdout).unwrap().trim().split_once(' ').unwrap();
+    (before.parse().unwrap(), after.parse().unwrap())
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn an_unprotected_child_has_a_different_owner_for_non_root_users() {
+    let (before, after) = reference_owners();
+    if before == 0 {
+        assert_eq!(after, 0);
+    } else {
+        assert_ne!(before, after);
+    }
+}
+
 // A crash leaves no copy of the child's memory, and of the file in it, even where crashes go to
 // a program, which does not keep to the size limit of zero.
 #[cfg(target_os = "linux")]
 #[test]
 fn a_child_that_crashes_leaves_no_copy_of_its_memory() {
     use std::os::unix::fs::MetadataExt;
+    let (_, protected) = reference_owners();
     let mut child = std::process::Command::new(bad_child()).arg("limited-hang").spawn().unwrap();
     let proc = format!("/proc/{}/status", child.id());
     let start = Instant::now();
-    while std::fs::metadata(&proc).unwrap().uid() != 0 && start.elapsed() < Duration::from_secs(5) {
+    while std::fs::metadata(&proc).unwrap().uid() != protected && start.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(20));
     }
     let owner = std::fs::metadata(&proc).unwrap().uid();
     child.kill().unwrap();
     child.wait().unwrap();
-    assert_eq!(owner, 0, "the kernel may copy the child's memory when it crashes");
+    assert_eq!(owner, protected, "the kernel may copy the child's memory when it crashes");
 }
 
 #[cfg(unix)]

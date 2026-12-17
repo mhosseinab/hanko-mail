@@ -46,10 +46,6 @@ Each desktop launch uses a disposable home and private keyring. Its data is remo
 Use test accounts only. WebKit's helper paths are mapped with PRoot when installed locally.
 The debug build uses unoptimized dependencies to fit the cloud worker. Release settings are unchanged.
 
-The full native suite includes a Linux check that expects a non-dumpable child’s
-`/proc/<pid>/status` to be owned by UID 0. In cloud user namespaces without a mapping for
-UID 0 this can report 65534 and fail. Run that check on a regular Linux host or CI as well.
-
 ## Test
 
 ```bash
