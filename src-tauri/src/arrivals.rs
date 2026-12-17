@@ -46,9 +46,12 @@ impl NewHeaders {
         } else if self.is_inbox && unread && self.had_mail {
             if self.announce.screens(header.focused, &header.from_address) {
                 self.announce.screened.push(id);
-            } else if self.announce.announces(header.focused, &header.from_address) {
-                self.arrived.push((header.from_name.clone(), header.subject.clone()));
+            } else {
+                // Auto-Drafts makes its own choice of this mail, whatever the notice is.
                 self.announce.announced.push(id);
+                if self.announce.announces(header.focused, &header.from_address) {
+                    self.arrived.push((header.from_name.clone(), header.subject.clone()));
+                }
             }
             self.to_rule.push((id, header));
         }
@@ -83,7 +86,7 @@ pub(crate) fn finish_new_headers(
             chrono::Utc::now().timestamp(),
         )?;
     }
-    // Auto-Drafts: announced mail waits for a suggested reply, while that is on.
+    // Auto-Drafts: new inbox mail that is not screened waits for a suggested reply, while that is on.
     crate::ai::queue_suggestions(&db::lock(db), &run.announce.announced, chrono::Utc::now().timestamp())?;
     if !run.arrived.is_empty() {
         notifier.new_mail(account_id, &run.arrived);
@@ -93,7 +96,7 @@ pub(crate) fn finish_new_headers(
 
 /// Gatekeeper's allowed people and the accounts' own addresses, while it is on.
 fn screen_list(conn: &rusqlite::Connection) -> Result<Option<Vec<String>>> {
-    if db::get_setting(conn, "screen_new_senders")?.as_deref() != Some("on") {
+    if !crate::settings::screen_new_senders_on(conn)? {
         return Ok(None);
     }
     let mut list = db::screen_allowed(conn)?;
@@ -120,7 +123,8 @@ pub(crate) struct Announce {
     pub(crate) priority: Vec<String>,
     pub(crate) screen: Option<Vec<String>>,
     pub(crate) screened: Vec<i64>,
-    /// The announced mail, for Auto-Drafts.
+    /// New unread inbox mail that is not screened, announced or not: for Auto-Drafts, which
+    /// decides for itself which of it gets a suggestion.
     pub(crate) announced: Vec<i64>,
 }
 
@@ -226,6 +230,27 @@ mod tests {
         assert!(!a.screens(true, "LENA@work.example"));
         assert!(!a.screens(false, "news@shop.example"));
         assert!(!a.screens(true, "kai@studio.example"));
+    }
+
+    #[test]
+    fn new_inbox_mail_waits_for_a_suggestion_whatever_the_notice_choice_but_not_screened_or_blocked_mail() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO messages (id, account_id, from_address, date) VALUES (1, 1, 'omar@haddad.example', 1), (2, 1, 'kai@new.example', 2), (3, 1, 'spam@bad.example', 3);",
+        )
+        .unwrap();
+        db::set_setting(&conn, "ai_auto_drafts", "focused").unwrap();
+        let db: Db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        let mut announce = notice(Some("priority"), true, &[]);
+        announce.screen = Some(vec!["omar@haddad.example".into()]);
+        let mut run = NewHeaders { account_id: 1, folder_id: 10, is_inbox: true, had_mail: true, blocked: vec!["spam@bad.example".into()], overrides: HashMap::new(), announce, to_junk: Vec::new(), arrived: Vec::new(), to_rule: Vec::new() };
+        for (id, from) in [(1, "omar@haddad.example"), (2, "kai@new.example"), (3, "spam@bad.example")] {
+            run.note(id, Header { from_address: from.into(), focused: true, ..Default::default() }, true);
+        }
+        assert!(run.arrived.is_empty(), "only priority senders are announced");
+        finish_new_headers(&db, &[], &run, &crate::sync::Silent).unwrap();
+        assert_eq!(db::next_ai_suggestion(&db::lock(&db)).unwrap(), (Some(1), 1));
     }
 
     #[test]

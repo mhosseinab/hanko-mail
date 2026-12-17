@@ -263,7 +263,7 @@ pub struct Suggestion {
 /// The reply suggested for a message, once written (Auto-Drafts). It is kept on this computer only.
 #[tauri::command]
 pub async fn ai_suggestion(state: State<'_, AppState>, message_id: i64) -> Result<Option<Suggestion>> {
-    let kept = state.read(move |conn| db::ai_suggestion(conn, message_id)).await?;
+    let kept = state.read(move |conn| super::suggest::shown_suggestion(conn, message_id)).await?;
     Ok(kept.map(|(html, request_id)| Suggestion { html, request_id }))
 }
 
