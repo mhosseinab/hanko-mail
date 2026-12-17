@@ -18,6 +18,10 @@ export interface KindsSlice {
   toggleSender: (key: string) => void;
 }
 
+// The groups belong to one folder and filter; an answer for another, or an older one, is dropped.
+let groupsRequest = 0;
+let groupsKey = "";
+
 export const createKinds: Slice<KindsSlice> = (set, get) => ({
   kinds: {},
   kindsFailed: false,
@@ -42,16 +46,23 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
     const folder = currentFolder(get());
     if (!folder) return;
     const { only } = get();
+    const request = ++groupsRequest;
+    const key = `${folder.id}:${only}`;
+    if (key !== groupsKey) set({ otherGroups: null });
+    groupsKey = key;
+    const current = () => request === groupsRequest;
     try {
       const [all, unread] = await Promise.all([backend.listMessageIds(folder.id, false, only === "all" ? null : only), backend.listMessageIds(folder.id, false, "unread")]);
+      if (!current()) return;
       await get().loadKinds(all);
+      if (!current()) return;
       if (get().kindsFailed) return set({ otherGroups: null });
       const ids: Record<Kind, number[]> = { newsletter: [], notice: [], person: [] };
       for (const id of all) ids[get().kinds[id] ?? "person"].push(id);
       set({ otherGroups: { ids, unread } });
     } catch (e) {
       console.error("list_message_ids failed", e);
-      set({ otherGroups: null });
+      if (current()) set({ otherGroups: null });
     }
   },
 });
