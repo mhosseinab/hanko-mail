@@ -16,8 +16,10 @@ export default defineConfig({
     { name: "tz-berlin", testMatch: calendarSpecs, use: { timezoneId: "Europe/Berlin" } },
     { name: "tz-la", testMatch: calendarSpecs, use: { timezoneId: "America/Los_Angeles" } },
   ],
+  // Vite itself, not `pnpm dev`: pnpm puts the script in its own process group, which Playwright's
+  // stop does not reach, so Vite kept the output open and the run never ended.
   webServer: {
-    command: ownPort ? `pnpm dev --port ${ownPort} --strictPort` : "pnpm dev",
+    command: `node node_modules/vite/bin/vite.js${ownPort ? ` --port ${ownPort} --strictPort` : ""}`,
     url: `http://localhost:${port}`,
     reuseExistingServer: !ownPort,
     timeout: 60_000,

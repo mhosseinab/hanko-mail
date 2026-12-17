@@ -24,8 +24,8 @@ before calling it done.
   sign-in, sync or sending.
 - The CalDAV tests skip themselves unless `HANKOMAIL_TEST_CALDAV` is set (a local Radicale, see
   docs/development.md).
-- Playwright reuses whatever answers on port 1420. If UI tests fail with `ERR_CONNECTION_REFUSED`, or
-  the run hangs at the end, start `pnpm dev` separately and run them again.
+- Playwright reuses whatever answers on port 1420. If UI tests fail with `ERR_CONNECTION_REFUSED`,
+  start `pnpm dev` separately and run them again.
 
 ## Interface rules
 
