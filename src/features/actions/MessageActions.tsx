@@ -9,7 +9,8 @@ import { MovePicker } from "./MovePicker";
 import { SnoozeMenu } from "./SnoozeMenu";
 import { matchesSender, senderList } from "../../lib/senders";
 import { deadlineChoices } from "../../lib/deadline";
-import { placeList } from "../../lib/places";
+import { SendToMenu } from "../sendto/SendToMenu";
+import { SendToPlaces } from "../settings/SendToPlaces";
 
 // The reading pane's message actions: archive, delete, snooze, move and more. The pickers
 // open from these buttons or from a row's context menu (the store's `picker`).
@@ -23,6 +24,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
   const deadlineItem = useRef<HTMLSpanElement>(null);
   // "Set a deadline" opens Due by beside the More menu, which stays open (frame 6a).
   const [due, setDue] = useState(false);
+  const [adding, setAdding] = useState(false);
   const close = () => (setDue(false), s.setPicker(null));
   const ids = s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : [m.id];
   const shown = [...s.items, ...s.pinned];
@@ -58,7 +60,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
       ))}
       {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} />}
       {s.picker === "label" && <LabelPicker anchor={dots} open onClose={close} messages={messages} />}
-      <Menu anchor={dots} open={s.picker === "more"} onClose={close} label="More actions" width={280}>
+      <Menu anchor={dots} open={s.picker === "more" || s.picker === "sendto"} onClose={close} label="More actions" width={280}>
         <MenuItem icon="mail" label={m.unread ? "Mark as read" : "Mark as unread"} onSelect={run(() => void s.markMany(ids, !m.unread))} />
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />
         <MenuItem icon="star" label={m.pinned ? "Unpin" : "Pin to the top"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { pinned: !m.pinned })))} />
@@ -71,13 +73,14 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         {narrow && <MenuItem icon="clock" label="Snooze…" onSelect={() => s.setPicker("snooze")} />}
         {narrow && <MenuItem icon="folder" label="Move to…" onSelect={() => s.setPicker("move")} />}
         <MenuItem icon="folder" label="Label…" onSelect={() => s.setPicker("label")} />
-        {placeList(s.settings.send_to_places).map((p, i) => <MenuItem key={i} icon="webhook" label={`Send to ${p.name}…`} onSelect={run(() => void s.openSendTo(m.id, i))} />)}
+        <SendToMenu messageId={m.id} onAdd={() => setAdding(true)} />
         <Divider />
         <MenuItem icon="trash" label={`Delete all from ${m.fromName || m.fromAddress}`} onSelect={run(() => void s.sweep(m.id))} />
         <MenuItem icon="x" label="Block sender" onSelect={run(() => void s.blockSender(m.id, false))} />
         {narrow && s.detail?.id === m.id && s.detail.unsubscribe && <MenuItem icon="mail" label="Unsubscribe" onSelect={run(() => void s.unsubscribe())} />}
         <MenuItem icon="copy" label="View source" onSelect={run(() => s.showSource(m.id))} />
       </Menu>
+      <SendToPlaces open={adding} onClose={() => setAdding(false)} />
     </>
   );
 }
