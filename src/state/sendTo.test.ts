@@ -45,3 +45,16 @@ describe("send to", () => {
     expect(store.getState().toast?.text).toContain("no longer exists");
   });
 });
+
+it("keeps the places saved after a restart, and adding one more keeps the others", async () => {
+  const slack = { name: "Slack", url: "https://hooks.slack.example/T0" };
+  const n8n = { name: "n8n", url: "https://n8n.example/webhook/1" };
+  await createAppStore().getState().setPlaces([slack]);
+  const restarted = createAppStore();
+  await restarted.getState().loadPreferences();
+  expect(JSON.parse(restarted.getState().settings.send_to_places ?? "[]")).toEqual([slack]);
+  await restarted.getState().setPlaces([...JSON.parse(restarted.getState().settings.send_to_places ?? "[]"), n8n]);
+  const again = createAppStore();
+  await again.getState().loadPreferences();
+  expect(JSON.parse(again.getState().settings.send_to_places ?? "[]")).toEqual([slack, n8n]);
+});
