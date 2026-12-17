@@ -135,7 +135,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
           </div>
         </div>
       ) : (
-        <VirtualRows items={items} label="Message list" onNearEnd={() => void s.loadMore()} scrollTo={s.jump && { key: s.jump.id, n: s.jump.n }} />
+        <VirtualRows items={items} label="Message list" onNearEnd={s.hasMore && folder && !searching ? () => s.loadMore() : undefined} scrollTo={s.jump && { key: s.jump.id, n: s.jump.n }} />
       )}
     </div>
   );
