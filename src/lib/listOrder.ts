@@ -12,11 +12,12 @@ export function sections(items: MessageSummary[], pinned: MessageSummary[], sear
   return { pinned: pinnedTop ? pinned : [], aside: kept.filter((m) => isSetAside(m.snoozedUntil)), rest: kept.filter((m) => !isSetAside(m.snoozedUntil)) };
 }
 
-/** One row of the Other tab: a message, or a sender's messages folded into their newest. */
+/** One row of the Other tab: a message, or a sender's row with their read mail folded under it. */
 interface SenderRow {
   message: MessageSummary;
+  /** The message, and the read mail folded under it. */
   ids: number[];
-  /** Set for a sender with several messages. */
+  /** Set for a sender's row with read mail folded under it. */
   key?: string;
   open: boolean;
 }
@@ -24,9 +25,11 @@ interface SenderRow {
 /** The Other tab's groups in order; "person" is the rest, headed "Other". */
 const KIND_ORDER: Kind[] = ["newsletter", "notice", "person"];
 
-/** Newsletters, then Notifications, then the rest; a sender with several messages folded into one
- * row unless `bySender` is off or the sender is in `open`. Mail of no known kind goes with the rest. */
-export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>) {
+/** Newsletters, then Notifications, then the rest. Unread mail never folds (frame 7b): a sender's
+ * newest message and each unread one (or one in `kept`, read during this visit) keep their rows, and
+ * the rest of their mail folds under the last of them, unless `bySender` is off. Mail of no known
+ * kind goes with the rest. */
+export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, kept: Set<number> = new Set()) {
   return KIND_ORDER.map((kind) => {
     const these = items.filter((m) => (kinds[m.id] ?? "person") === kind);
     const rows: SenderRow[] = [];
@@ -36,14 +39,16 @@ export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number
       if (seen.has(key)) continue;
       const same = bySender ? these.filter((x) => x.fromAddress.toLowerCase() === key) : [m];
       if (bySender) seen.add(key);
-      rows.push(same.length === 1 ? { message: m, ids: [m.id], open: false } : { message: m, ids: same.map((x) => x.id), key, open: open.has(key) });
+      const shown = same.filter((x, i) => i === 0 || x.unread || kept.has(x.id));
+      const folded = same.filter((x) => !shown.includes(x)).map((x) => x.id);
+      shown.forEach((x, i) => rows.push(folded.length && i === shown.length - 1 ? { message: x, ids: [x.id, ...folded], key, open: open.has(key) } : { message: x, ids: [x.id], open: false }));
     }
     return { kind, ids: these.map((m) => m.id), rows, these };
   }).filter((g) => g.rows.length);
 }
 
-/** The rows a reader moves through, with the messages each stands for: a folded sender row is its
- * newest message and stands for all; an opened sender's heading is skipped for its messages. */
+/** The rows a reader moves through, with the messages each stands for: a sender's row stands for
+ * the read mail folded under it, and once that is opened each of those is a row of its own. */
 export function otherRows(groups: ReturnType<typeof kindGroups>): { message: MessageSummary; ids: number[] }[] {
-  return groups.flatMap((g) => g.rows.flatMap((r) => (r.key && r.open ? g.these.filter((m) => r.ids.includes(m.id)).map((m) => ({ message: m, ids: [m.id] })) : [{ message: r.message, ids: r.ids }])));
+  return groups.flatMap((g) => g.rows.flatMap((r) => (r.key && r.open ? [r.message, ...g.these.filter((m) => m.id !== r.message.id && r.ids.includes(m.id))].map((m) => ({ message: m, ids: [m.id] })) : [{ message: r.message, ids: r.ids }])));
 }

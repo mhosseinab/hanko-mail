@@ -27,8 +27,6 @@ interface MailRowProps {
   flagged?: boolean;
   /** From a priority sender: the user-star mark before the name. */
   priority?: boolean;
-  /** Several messages from this sender folded into this row: how many more, and whether they are shown. */
-  group?: { more: number; open: boolean };
   /** An icon in place of the time, named for assistive tech (the box of a set-aside message, frame 3a). */
   timeIcon?: { icon: IconName; label: string };
   /** A deadline: a chip in place of the time (warning, or danger once overdue). */
@@ -71,15 +69,7 @@ export function MailRow(p: MailRowProps) {
       <button type="button" onClick={p.onClick} aria-current={p.selected || undefined} className={`flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left after:absolute after:inset-0 ${FOCUS}`}>
         <span className="flex h-5 w-full items-center gap-2">
           {p.priority && <span role="img" aria-label="Priority sender" className="-mr-1 flex shrink-0"><Icon name="user-star" size={16} tone="brand" /></span>}
-          <span className={`min-w-0 truncate text-primary ${p.group ? "" : "flex-1"} ${text}`}>{p.sender}</span>
-          {p.group && (
-            <span className="flex flex-1 items-center">
-              <span aria-label={`${p.group.more} more from this sender${p.group.open ? ", shown" : ""}`} className="flex shrink-0 items-center gap-0.5 rounded-pill bg-soft px-1.5 text-small text-brand-text">
-                <Icon name="stack-2" size={14} tone="brand" />
-                {p.group.more + 1}
-              </span>
-            </span>
-          )}
+          <span className={`min-w-0 flex-1 truncate text-primary ${text}`}>{p.sender}</span>
           {(p.threadCount ?? 0) > 1 || indicators.length ? (
             <span className="flex items-center gap-1.5">
               {(p.threadCount ?? 0) > 1 && <span className="text-small text-secondary">{p.threadCount}</span>}

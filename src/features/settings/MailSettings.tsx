@@ -51,7 +51,7 @@ export function MailSettings() {
         <SettingRow title="Screen people who write to you for the first time" description="Their first mail waits in Screener, without a notice, until you allow or block them. Everyone you have written to or who is in your inbox now is allowed. Works while HankoMail runs; your phone still shows the mail.">
           <Switch label="Screen people who write to you for the first time" checked={s.settings.screen_new_senders === "on"} onChange={(v) => void s.setScreening(v)} />
         </SettingRow>
-        <SettingRow title="Sort Other into Newsletters and Notifications" description="With the split on, Other groups bulk mail by kind and folds a sender's messages into one row.">
+        <SettingRow title="Sort Other into Newsletters and Notifications" description="With the split on, Other groups bulk mail by kind and folds a sender's read mail into one line under their row.">
           <Switch label="Group mail from the same sender" checked={on("group_by_sender", true)} onChange={flip("group_by_sender")} />
         </SettingRow>
         <SettingRow title="Keep pinned messages at the top" description="Pinned mail stays above the rest of its folder until you unpin it.">

@@ -1,5 +1,5 @@
 // The open message and the messages ticked for a bulk action.
-import { drawnRows } from "./listOrder";
+import { drawnRows, senderMail } from "./listOrder";
 import type { Slice } from "./types";
 
 export interface SelectionSlice {
@@ -11,8 +11,11 @@ export interface SelectionSlice {
   checking: boolean;
   /** Tick or untick a message from its circle, keeping the rest of a multi-selection; a folded row ticks all its messages. */
   checkMessage: (id: number | number[]) => void;
-  /** Open a message. `mode` extends the selection instead (Ctrl- or Shift-click). */
-  selectMessage: (id: number, mode?: "single" | "toggle" | "range") => Promise<void>;
+  /** On the Other tab, the sender whose mail the reading pane lists (their address, lower case). */
+  senderGroup: string | null;
+  /** Open a message, or on the Other tab list its sender's mail when there are several; "message"
+   * opens it all the same. `mode` "toggle" or "range" extends the selection instead (Ctrl- or Shift-click). */
+  selectMessage: (id: number, mode?: "single" | "toggle" | "range" | "message") => Promise<void>;
   /** Leave the open message or draft, back to the list. */
   closeMessage: () => void;
   /** Move to the next (1) or previous (-1) message in the list. */
@@ -28,6 +31,7 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
   messageId: null,
   selected: [],
   checking: false,
+  senderGroup: null,
 
   checkMessage: (id) =>
     set((s) => {
@@ -51,13 +55,15 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
       return;
     }
     const order = get().visibleMessages();
-    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false });
+    const group = mode === "single" && !get().narrow ? senderMail(get(), id) : null;
+    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false, senderGroup: group ? group[0].fromAddress.toLowerCase() : null });
+    if (group) return get().clearDetail();
     await get().openDetail(id, order.find((m) => m.id === id), order);
   },
 
   closeMessage: () => {
     get().clearDetail();
-    set({ messageId: null, selected: [], checking: false, draft: null });
+    set({ messageId: null, selected: [], checking: false, draft: null, senderGroup: null });
   },
 
   step: (direction) => {

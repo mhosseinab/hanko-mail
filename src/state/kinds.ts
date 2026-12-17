@@ -16,6 +16,11 @@ export interface KindsSlice {
   /** Senders whose folded row is opened on the Other tab. */
   openSenders: string[];
   toggleSender: (key: string) => void;
+  /** Messages seen unread on this visit of the Other tab: they keep their rows once read, so rows
+   * never move under the pointer; they fold on the next visit (frame 7b). */
+  kept: number[];
+  /** Keeps these rows, or with null forgets them all (the Other tab is left). */
+  keepRows: (ids: number[] | null) => void;
 }
 
 // The groups belong to one folder and filter; an answer for another, or an older one, is dropped.
@@ -27,6 +32,13 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
   kindsFailed: false,
   otherGroups: null,
   openSenders: [],
+  kept: [],
+  keepRows: (ids) => {
+    const kept = get().kept;
+    if (ids === null) return void (kept.length && set({ kept: [] }));
+    const more = ids.filter((id) => !kept.includes(id));
+    if (more.length) set({ kept: [...kept, ...more] });
+  },
   toggleSender: (key) => set((s) => ({ openSenders: s.openSenders.includes(key) ? s.openSenders.filter((k) => k !== key) : [...s.openSenders, key] })),
   loadKinds: async (ids) => {
     const missing = ids.filter((id) => !(id in get().kinds));

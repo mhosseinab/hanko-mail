@@ -33,7 +33,7 @@ const tones: Record<IconTone, string> = {
 
 interface IconProps {
   name: IconName;
-  size?: 14 | 16 | 18 | 20 | 24;
+  size?: 12 | 14 | 16 | 18 | 20 | 24;
   tone?: IconTone;
 }
 

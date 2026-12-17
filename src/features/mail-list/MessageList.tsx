@@ -6,6 +6,7 @@ import { ListHeader } from "../../patterns/ListHeader";
 import { currentFolder, drawnRows, kindsShown, otherTab, OUTBOX, useApp } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
+import { FoldLine } from "../../ui/FoldLine";
 import { HeaderTools } from "./HeaderTools";
 import { ScreenerBar } from "./ScreenerBar";
 import { entries, inFile, initialsOf, otherEntries, timeOf } from "./rows";
@@ -36,14 +37,17 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const priority = senderList(s.settings.priority_senders);
   const other = otherTab(s);
   useEffect(() => {
+    const st = useApp.getState();
+    // Unread mail seen on this visit keeps its row once read; leaving the tab forgets it.
+    st.keepRows(other ? st.items.filter((m) => m.unread).map((m) => m.id) : null);
     if (!other) return;
-    void useApp.getState().loadKinds(useApp.getState().items.map((m) => m.id));
-    void useApp.getState().loadOtherGroups();
+    void st.loadKinds(st.items.map((m) => m.id));
+    void st.loadOtherGroups();
   }, [other, s.items]);
   // "Keep pinned messages at the top" off: pinned mail sits by date with the rest.
   const pinnedTop = s.settings.pinned_top !== "off";
   // Until the kinds are read (or when they cannot be), the Other tab is listed by date.
-  const list = kindsShown(s) ? otherEntries(s.items, s.kinds, s.settings.group_by_sender !== "off", new Set(s.openSenders), s.pinned, pinnedTop) : entries(s.items, s.pinned, now, searching, pinnedTop);
+  const list = kindsShown(s) ? otherEntries(s.items, s.kinds, s.settings.group_by_sender !== "off", new Set(s.openSenders), s.pinned, pinnedTop, new Set(s.kept)) : entries(s.items, s.pinned, now, searching, pinnedTop);
   // Every message the rows on screen stand for, folded ones included.
   const visible = drawnRows(s).flatMap((r) => r.ids);
   const bulk = s.checking || s.selected.length > 1;
@@ -63,18 +67,20 @@ function Mail({ hoverId }: { hoverId?: number }) {
     return unread ? `${ids.length} · ${unread} unread` : `${ids.length}`;
   };
   const open = (id: number, e: MouseEvent) => void s.selectMessage(id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single");
+  // An opened sender's line hangs under their row, which follows it in the list.
+  const lines = new Map(list.flatMap((e) => (e.kind === "sender" && e.open ? [[e.message.id, e] as const] : [])));
   // The narrow list draws no day groups.
   const shown = screener ? list.filter((e, i) => e.kind !== "group" || i === 0) : list;
-  const items: VirtualItem[] = shown.filter((e) => !(s.narrow && e.kind === "group")).map((e) => {
+  const items: VirtualItem[] = shown.filter((e) => !(s.narrow && e.kind === "group") && !(e.kind === "sender" && e.open)).map((e) => {
     if (e.kind === "group" && screener) return { key: "g-screener", height: 32, render: () => <GroupLabel tall label="Waiting for you" note={people(s.screenedCount)} /> };
     if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={e.ids && groupNote(groupIds(e))} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(unreadOf(groupIds(e)), false) }} /> };
     const m = e.message;
-    const folded = e.kind === "sender" ? e : null;
-    // A folded sender row stands for all its messages.
-    const these = folded && !folded.open ? folded.ids : [m.id];
+    // A sender's row stands for the read mail folded under it.
+    const fold = e.kind === "sender" ? e : lines.get(m.id);
+    const these = e.kind === "sender" ? e.ids : [m.id];
     return {
-      key: folded ? `s-${folded.key}-${folded.ids[0]}` : m.id,
-      height: ROW_HEIGHT[density],
+      key: m.id,
+      height: ROW_HEIGHT[density] + (fold ? 32 : 0),
       render: () => (
         <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : these))} onMouseEnter={() => s.prefetch(m.id)} onContextMenu={(ev) => (ev.preventDefault(), setRowMenu({ m, ids: these, x: ev.clientX, y: ev.clientY }))}>
           <MailRow
@@ -94,8 +100,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
             checked={bulk && s.selected.includes(m.id)}
             hover={hoverId === m.id}
             density={density}
-            group={folded ? { more: folded.ids.length - 1, open: folded.open } : undefined}
-            onClick={(ev) => (folded ? s.toggleSender(folded.key) : open(m.id, ev))}
+            onClick={(ev) => open(m.id, ev)}
             onCheck={() => s.checkMessage(these)}
             quick={screener ? undefined : {
               archive: () => void s.moveMessages(these, { role: "archive" }),
@@ -104,6 +109,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
               flag: () => void s.setFlags(m.id, { flagged: !m.flagged }),
             }}
           />
+          {fold && <FoldLine label={fold.fold} open={fold.open} onClick={() => s.toggleSender(fold.key)} />}
         </div>
       ),
     };

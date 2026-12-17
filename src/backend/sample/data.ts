@@ -6,6 +6,7 @@ import { ASK_MAIL } from "./askMail";
 import { at, sampleSeconds } from "./clock";
 import { FILE_MAIL } from "./fileMail";
 import { NEWSLETTER_HTML } from "./newsletter";
+import { OTHER_MAIL, toOther } from "./otherMail";
 
 export const PERSONAL = 1;
 export const WORK = 2;
@@ -167,6 +168,12 @@ for (let i = 0; i < many; i++) {
 
 // Last, so the ids of the mail above stay as they are.
 messages.push(...[...ASK_MAIL, ...FILE_MAIL].map(make));
+
+// "?other" fills the Other tab as frame 7b draws it (otherMail.ts).
+if (typeof location !== "undefined" && new URLSearchParams(location.search).has("other")) {
+  toOther(messages);
+  messages.push(...OTHER_MAIL.map((seed) => ({ ...make(seed), focused: false })));
+}
 
 /** The outbox: empty, as frame 01 draws no Outbox in the navigation. The outbox screen adds OUTBOX_FRAME. */
 export const outbox: OutboxItem[] = [];

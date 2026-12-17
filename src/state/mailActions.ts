@@ -36,8 +36,8 @@ export interface MailActions {
   setSenderFocus: (id: number, focused: boolean) => Promise<void>;
   /** Send this sender's mail (or their whole domain's) to Junk from now on. */
   blockSender: (id: number, wholeDomain: boolean) => Promise<void>;
-  /** Ask the sender of the open mailing to stop writing. */
-  unsubscribe: () => Promise<void>;
+  /** Ask the sender of the open mailing to stop writing, or of this message (the sender group, frame 7b). */
+  unsubscribe: (m?: Pick<MessageSummary, "id" | "fromName">) => Promise<void>;
   /** Take messages out of the list on screen, opening the one that followed them. */
   leaveMessages: (ids: number[]) => void;
 }
@@ -228,8 +228,8 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
       await get().refresh();
     },
 
-    unsubscribe: async () => {
-      const m = get().detail;
+    unsubscribe: async (given) => {
+      const m = given ?? get().detail;
       if (!m) return;
       try {
         const done = await backend.unsubscribe(m.id);

@@ -9,7 +9,8 @@ import { EmptyReading } from "./EmptyReading";
 import { timeOf } from "../mail-list/rows";
 import { PaneToolbar } from "../../patterns/PaneToolbar";
 import { SenderLine } from "../../patterns/SenderLine";
-import { OUTBOX, useApp } from "../../state";
+import { OUTBOX, senderMail, useApp } from "../../state";
+import { SenderGroup } from "./SenderGroup";
 import { OutboxPane } from "../outbox/OutboxPane";
 import { Button } from "../../ui/Button";
 import { Divider } from "../../ui/Divider";
@@ -39,6 +40,9 @@ export function ReadingPane() {
   /** The message whose images the reader asked to see: for that message only. */
   const [imagesFor, setImagesFor] = useState<number | null>(null);
   if (s.folderId === OUTBOX && s.outboxOpen !== null) return <OutboxPane />;
+  // On the Other tab a sender's row lists their mail first (frame 7b).
+  const group = s.senderGroup && !m && s.messageId !== null ? senderMail(s, s.messageId) : null;
+  if (group) return <SenderGroup mail={group} />;
   if (!m) {
     if (s.detailError) return <Text tone="danger">{s.detailError}</Text>;
     if (s.messageId !== null) return null; // loading: the cached copy usually shows at once
