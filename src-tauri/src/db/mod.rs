@@ -72,8 +72,8 @@ pub use files::{
 };
 pub use folders::{
     account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
-    folder_path, folder_uid_validity, keep_only_folders, list_folders, list_labels,
-    mark_folder_read, rename_label, set_favorite, set_folder_uid_validity, set_label_colour,
+    folder_imported, folder_path, folder_uid_validity, keep_only_folders, list_folders, list_labels,
+    mark_folder_read, rename_label, set_favorite, set_folder_imported, set_folder_uid_validity, set_label_colour,
     upsert_folder,
 };
 pub use mailbox::{

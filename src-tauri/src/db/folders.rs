@@ -115,9 +115,21 @@ pub fn set_folder_uid_validity(
     uid_validity: Option<u32>,
 ) -> Result<()> {
     conn.execute(
-        "UPDATE folders SET uid_validity = ?2 WHERE id = ?1",
+        // A new UIDVALIDITY means a new first import.
+        "UPDATE folders SET imported = imported AND uid_validity IS ?2, uid_validity = ?2 WHERE id = ?1",
         params![folder_id, uid_validity],
     )?;
+    Ok(())
+}
+
+/// Whether the folder's first import completed under its current UIDVALIDITY.
+pub fn folder_imported(conn: &Connection, folder_id: i64) -> Result<bool> {
+    Ok(conn.query_row("SELECT imported FROM folders WHERE id = ?1", [folder_id], |r| r.get(0))?)
+}
+
+/// The folder's first import has completed.
+pub fn set_folder_imported(conn: &Connection, folder_id: i64) -> Result<()> {
+    conn.execute("UPDATE folders SET imported = 1 WHERE id = ?1", [folder_id])?;
     Ok(())
 }
 

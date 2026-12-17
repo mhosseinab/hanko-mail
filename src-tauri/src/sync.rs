@@ -121,6 +121,12 @@ fn check_uid_validity(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Res
     Ok(known.is_some() && known == uid_validity)
 }
 
+/// Whether the folder's first import completed under this UIDVALIDITY, even if it is empty now.
+fn first_import_done(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Result<bool> {
+    check_uid_validity(db, folder_id, uid_validity)?;
+    db::folder_imported(&db::lock(db), folder_id)
+}
+
 /// Flags of messages we already have (read elsewhere, flagged elsewhere).
 async fn sync_known_flags(
     db: &Db,
@@ -231,8 +237,7 @@ async fn sync_folder(
     let is_inbox = path.eq_ignore_ascii_case("INBOX");
     let filters = inbox_filters(db, is_inbox)?;
 
-    // Synced before under the same UIDVALIDITY: the first import is done, even if the folder is empty now.
-    let imported = in_turns(db, move |db| check_uid_validity(db, folder_id, mailbox.uid_validity)).await?;
+    let imported = in_turns(db, move |db| first_import_done(db, folder_id, mailbox.uid_validity)).await?;
 
     let remote = if mailbox.exists == 0 {
         Default::default()
@@ -264,7 +269,7 @@ async fn sync_folder(
     let new = new_uids_newest_first(&remote, &local, &leaving);
     let total = new.len() as u32;
     let mut done = 0;
-    let mut run = NewHeaders::new((account_id, folder_id), is_inbox, imported || !local.is_empty(), &filters);
+    let mut run = NewHeaders::new((account_id, folder_id), is_inbox, imported, &filters);
     for chunk in new.chunks(HEADER_CHUNK) {
         let fetches = imap::fetch(session, &imap::uid_set(chunk), HEADER_QUERY).await?;
         store_header_chunk(db, &fetches, &mut run)?;
@@ -273,6 +278,7 @@ async fn sync_folder(
         notifier.changed(account_id);
     }
     db::drop_stale_placeholders(&db::lock(db), account_id, folder_id)?;
+    db::set_folder_imported(&db::lock(db), folder_id)?;
     finish_new_headers(db, &filters.rules, &run, notifier)
 }
 
@@ -501,5 +507,24 @@ mod tests {
         assert!(!check_uid_validity(&db, 10, Some(7)).unwrap(), "the first sync imports");
         assert!(check_uid_validity(&db, 10, Some(7)).unwrap());
         assert!(!check_uid_validity(&db, 10, Some(8)).unwrap(), "a new UIDVALIDITY imports again");
+    }
+
+    /// A first import cut short (the app closed, the network dropped) is a first import again at
+    /// the next start: the rest of the old mail is not taken for new mail.
+    #[test]
+    fn a_first_import_counts_as_done_only_once_it_completed() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES (10, 1, 'INBOX', 'Inbox', 'inbox');",
+        )
+        .unwrap();
+        let db: Db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        assert!(!first_import_done(&db, 10, Some(7)).unwrap());
+        assert!(!first_import_done(&db, 10, Some(7)).unwrap(), "cut short, it is still the first import");
+        db::set_folder_imported(&db::lock(&db), 10).unwrap();
+        assert!(first_import_done(&db, 10, Some(7)).unwrap(), "done, even when the folder is empty later");
+        assert!(!first_import_done(&db, 10, Some(8)).unwrap(), "a new UIDVALIDITY imports again");
+        assert!(!first_import_done(&db, 10, Some(8)).unwrap(), "and that import too must complete");
     }
 }
