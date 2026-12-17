@@ -1,20 +1,57 @@
-// Mail kinds for the Other tab's groups, read for the rows on screen.
+// Mail kinds for the Other tab's groups, read for the rows on screen; and each group over all of Other.
 import { backend } from "../backend";
 import type { Kind } from "../lib/kinds";
+import { currentFolder } from "./accounts";
 import type { Slice } from "./types";
 
 export interface KindsSlice {
   kinds: Record<number, Kind>;
+  /** The last reading of kinds failed: the Other tab shows its plain date list. */
+  kindsFailed: boolean;
   /** Reads the kinds of these messages that are not known yet. */
   loadKinds: (ids: number[]) => Promise<void>;
+  /** Every message of the Other tab by kind, and the unread ones, for the group headings. */
+  otherGroups: { ids: Record<Kind, number[]>; unread: number[] } | null;
+  loadOtherGroups: () => Promise<void>;
+  /** Senders whose folded row is opened on the Other tab. */
+  openSenders: string[];
+  toggleSender: (key: string) => void;
 }
 
 export const createKinds: Slice<KindsSlice> = (set, get) => ({
   kinds: {},
+  kindsFailed: false,
+  otherGroups: null,
+  openSenders: [],
+  toggleSender: (key) => set((s) => ({ openSenders: s.openSenders.includes(key) ? s.openSenders.filter((k) => k !== key) : [...s.openSenders, key] })),
   loadKinds: async (ids) => {
     const missing = ids.filter((id) => !(id in get().kinds));
     if (!missing.length) return;
-    const found = await backend.messageKinds(missing);
-    set((s) => ({ kinds: { ...s.kinds, ...Object.fromEntries(found.map((k) => [k.id, k.kind])) } }));
+    try {
+      const found = await backend.messageKinds(missing);
+      // A message the engine has no kind for goes with the rest, and is not asked about again.
+      const known: Record<number, Kind> = Object.fromEntries(missing.map((id) => [id, "person"]));
+      for (const k of found) known[k.id] = k.kind;
+      set((s) => ({ kinds: { ...s.kinds, ...known }, kindsFailed: false }));
+    } catch (e) {
+      console.error("message_kinds failed", e);
+      set({ kindsFailed: true });
+    }
+  },
+  loadOtherGroups: async () => {
+    const folder = currentFolder(get());
+    if (!folder) return;
+    const { only } = get();
+    try {
+      const [all, unread] = await Promise.all([backend.listMessageIds(folder.id, false, only === "all" ? null : only), backend.listMessageIds(folder.id, false, "unread")]);
+      await get().loadKinds(all);
+      if (get().kindsFailed) return set({ otherGroups: null });
+      const ids: Record<Kind, number[]> = { newsletter: [], notice: [], person: [] };
+      for (const id of all) ids[get().kinds[id] ?? "person"].push(id);
+      set({ otherGroups: { ids, unread } });
+    } catch (e) {
+      console.error("list_message_ids failed", e);
+      set({ otherGroups: null });
+    }
   },
 });

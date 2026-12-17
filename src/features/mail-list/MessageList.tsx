@@ -3,7 +3,7 @@ import { EmptyState } from "../../patterns/EmptyState";
 import { GroupLabel } from "../../patterns/GroupLabel";
 import { card, STATES } from "../states/states";
 import { ListHeader } from "../../patterns/ListHeader";
-import { currentFolder, OUTBOX, useApp } from "../../state";
+import { currentFolder, drawnRows, kindsShown, otherTab, OUTBOX, useApp } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
 import { HeaderTools } from "./HeaderTools";
@@ -12,6 +12,7 @@ import { entries, inFile, initialsOf, otherEntries, timeOf } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
+import type { Kind } from "../../lib/kinds";
 import { matchesSender, senderList } from "../../lib/senders";
 import { dueLabel } from "../../lib/deadline";
 import { isSetAside } from "../../lib/snooze";
@@ -27,19 +28,24 @@ export function MessageList({ hoverId }: { hoverId?: number }) {
 
 function Mail({ hoverId }: { hoverId?: number }) {
   const s = useApp();
-  const [rowMenu, setRowMenu] = useState<{ m: MessageSummary; x: number; y: number } | null>(null);
+  const [rowMenu, setRowMenu] = useState<{ m: MessageSummary; ids: number[]; x: number; y: number } | null>(null);
   const folder = currentFolder(s);
   const density = (s.settings.list_density as Density | undefined) ?? "cozy";
   const searching = !!s.query.trim();
   const now = new Date();
   const priority = senderList(s.settings.priority_senders);
-  const [openSenders, setOpenSenders] = useState<Set<string>>(new Set());
-  const otherTab = s.settings.focused_inbox === "on" && folder?.role === "inbox" && s.tab === "other" && !searching && s.sortBy === "date";
-  useEffect(() => void (otherTab && useApp.getState().loadKinds(useApp.getState().items.map((m) => m.id))), [otherTab, s.items]);
-  const toggleSender = (key: string) => setOpenSenders((o) => (o.has(key) ? new Set([...o].filter((k) => k !== key)) : new Set([...o, key])));
+  const other = otherTab(s);
+  useEffect(() => {
+    if (!other) return;
+    void useApp.getState().loadKinds(useApp.getState().items.map((m) => m.id));
+    void useApp.getState().loadOtherGroups();
+  }, [other, s.items]);
   // "Keep pinned messages at the top" off: pinned mail sits by date with the rest.
-  const list = otherTab ? otherEntries(s.items, s.kinds, s.settings.group_by_sender !== "off", openSenders) : entries(s.items, s.pinned, now, searching || s.settings.pinned_top === "off");
-  const visible = s.visibleMessages();
+  const pinnedTop = s.settings.pinned_top !== "off";
+  // Until the kinds are read (or when they cannot be), the Other tab is listed by date.
+  const list = kindsShown(s) ? otherEntries(s.items, s.kinds, s.settings.group_by_sender !== "off", new Set(s.openSenders), s.pinned, pinnedTop) : entries(s.items, s.pinned, now, searching, pinnedTop);
+  // Every message the rows on screen stand for, folded ones included.
+  const visible = drawnRows(s).flatMap((r) => r.ids);
   const bulk = s.checking || s.selected.length > 1;
   const split = s.settings.focused_inbox === "on" && folder?.role === "inbox";
   const tabs = split ? [{ value: "focused" as const, label: "Focused" }, { value: "other" as const, label: "Other" }] : [];
@@ -48,8 +54,12 @@ function Mail({ hoverId }: { hoverId?: number }) {
 
   // The Screener lists people: one heading, the address in place of the subject, no mail actions.
   const screener = s.folderId === -12 && !searching;
+  // A heading counts its group over all of Other once that is read, not only the loaded rows.
+  const groupIds = (e: { ids?: number[]; group?: Kind }) => (s.otherGroups && e.group ? s.otherGroups.ids[e.group] : e.ids!);
+  const unreadIds = new Set(s.otherGroups?.unread);
+  const unreadOf = (ids: number[]) => (s.otherGroups ? ids.filter((id) => unreadIds.has(id)) : s.items.filter((m) => ids.includes(m.id) && m.unread).map((m) => m.id));
   const groupNote = (ids: number[]) => {
-    const unread = s.items.filter((m) => ids.includes(m.id) && m.unread).length;
+    const unread = unreadOf(ids).length;
     return unread ? `${ids.length} · ${unread} unread` : `${ids.length}`;
   };
   const open = (id: number, e: MouseEvent) => void s.selectMessage(id, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "single");
@@ -57,7 +67,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const shown = screener ? list.filter((e, i) => e.kind !== "group" || i === 0) : list;
   const items: VirtualItem[] = shown.filter((e) => !(s.narrow && e.kind === "group")).map((e) => {
     if (e.kind === "group" && screener) return { key: "g-screener", height: 32, render: () => <GroupLabel tall label="Waiting for you" note={people(s.screenedCount)} /> };
-    if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={e.ids && groupNote(e.ids)} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(e.ids!, false) }} /> };
+    if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={e.ids && groupNote(groupIds(e))} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(unreadOf(groupIds(e)), false) }} /> };
     const m = e.message;
     const folded = e.kind === "sender" ? e : null;
     // A folded sender row stands for all its messages.
@@ -66,7 +76,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
       key: folded ? `s-${folded.key}-${folded.ids[0]}` : m.id,
       height: ROW_HEIGHT[density],
       render: () => (
-        <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.includes(m.id) ? s.selected : these))} onMouseEnter={() => s.prefetch(m.id)} onContextMenu={(ev) => (ev.preventDefault(), setRowMenu({ m, x: ev.clientX, y: ev.clientY }))}>
+        <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : these))} onMouseEnter={() => s.prefetch(m.id)} onContextMenu={(ev) => (ev.preventDefault(), setRowMenu({ m, ids: these, x: ev.clientX, y: ev.clientY }))}>
           <MailRow
             sender={m.fromName || m.fromAddress}
             initials={initialsOf(m.fromName || m.fromAddress)}
@@ -85,8 +95,8 @@ function Mail({ hoverId }: { hoverId?: number }) {
             hover={hoverId === m.id}
             density={density}
             group={folded ? { more: folded.ids.length - 1, open: folded.open } : undefined}
-            onClick={(ev) => (folded ? toggleSender(folded.key) : open(m.id, ev))}
-            onCheck={() => s.checkMessage(m.id)}
+            onClick={(ev) => (folded ? s.toggleSender(folded.key) : open(m.id, ev))}
+            onCheck={() => s.checkMessage(these)}
             quick={screener ? undefined : {
               archive: () => void s.moveMessages(these, { role: "archive" }),
               remove: () => void s.deleteMessages(these),
@@ -111,13 +121,13 @@ function Mail({ hoverId }: { hoverId?: number }) {
           filters={tabs}
           filter={s.tab}
           onFilter={(t) => s.setTab(t)}
-          selectAll={{ checked: bulk && s.selected.length >= visible.length && visible.every((m) => s.selected.includes(m.id)), mixed: bulk, onChange: (all) => useApp.setState({ selected: all ? visible.map((m) => m.id) : [] }) }}
+          selectAll={{ checked: bulk && s.selected.length >= visible.length && visible.every((id) => s.selected.includes(id)), mixed: bulk, onChange: (all) => useApp.setState({ selected: all ? visible : [] }) }}
         >
           <HeaderTools />
         </ListHeader>
       )}
       {folder?.role === "inbox" && !searching && <ScreenerBar />}
-      {rowMenu && <RowMenu m={rowMenu.m} at={rowMenu} onClose={() => setRowMenu(null)} />}
+      {rowMenu && <RowMenu m={rowMenu.m} ids={rowMenu.ids} at={rowMenu} onClose={() => setRowMenu(null)} />}
       {s.ready && list.length === 0 && !searching ? (
         <div className="flex p-4">
           <div className="h-[340px] w-full max-w-[389px]">

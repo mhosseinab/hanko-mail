@@ -1,4 +1,5 @@
 // The open message and the messages ticked for a bulk action.
+import { drawnRows } from "./listOrder";
 import type { Slice } from "./types";
 
 export interface SelectionSlice {
@@ -8,8 +9,8 @@ export interface SelectionSlice {
   selected: number[];
   /** Ticking from the avatar circles: the list shows checks even for one message. */
   checking: boolean;
-  /** Tick or untick a message from its circle, keeping the rest of a multi-selection. */
-  checkMessage: (id: number) => void;
+  /** Tick or untick a message from its circle, keeping the rest of a multi-selection; a folded row ticks all its messages. */
+  checkMessage: (id: number | number[]) => void;
   /** Open a message. `mode` extends the selection instead (Ctrl- or Shift-click). */
   selectMessage: (id: number, mode?: "single" | "toggle" | "range") => Promise<void>;
   /** Leave the open message or draft, back to the list. */
@@ -31,7 +32,8 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
   checkMessage: (id) =>
     set((s) => {
       const base = s.checking || s.selected.length > 1 ? s.selected : [];
-      const selected = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+      const ids = Array.isArray(id) ? id : [id];
+      const selected = base.includes(ids[0]) ? base.filter((x) => !ids.includes(x)) : [...base, ...ids.filter((x) => !base.includes(x))];
       return { selected, checking: selected.length > 0 };
     }),
 
@@ -40,14 +42,15 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
       set((s) => ({ selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id] }));
       return;
     }
-    const order = get().visibleMessages();
     if (mode === "range") {
-      const ids = order.map((m) => m.id);
-      const anchor = get().messageId ?? id;
-      const [a, b] = [ids.indexOf(anchor), ids.indexOf(id)].sort((x, y) => x - y);
-      if (a >= 0) set({ selected: ids.slice(a, b + 1) });
+      // A range of rows as drawn; a folded row brings all its messages.
+      const rows = drawnRows(get());
+      const at = (x: number) => rows.findIndex((r) => r.ids.includes(x));
+      const [a, b] = [at(get().messageId ?? id), at(id)].sort((x, y) => x - y);
+      if (a >= 0) set({ selected: rows.slice(a, b + 1).flatMap((r) => r.ids) });
       return;
     }
+    const order = get().visibleMessages();
     set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false });
     await get().openDetail(id, order.find((m) => m.id === id), order);
   },

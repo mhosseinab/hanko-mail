@@ -4,6 +4,7 @@ import type { MessageDetail, MessageSummary } from "../types";
 import type { ListOnly, ListSort, ListSortBy } from "../backend";
 import { answeredBy } from "./ai";
 import { currentFolder } from "./accounts";
+import { drawnRows } from "./listOrder";
 import { load, opened, prefetch } from "./cache";
 import { noFilters } from "./search";
 import type { Only, Slice, Tab } from "./types";
@@ -234,9 +235,6 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       set((s) => ({ items: s.items.map(apply), pinned: s.pinned.map(apply), detail: s.detail && apply(s.detail) }));
     },
 
-    visibleMessages: () => {
-      const { items, pinned, query, settings } = get();
-      return query.trim() || settings.pinned_top === "off" ? items : [...pinned, ...items.filter((m) => !m.pinned)];
-    },
+    visibleMessages: () => drawnRows(get()).map((r) => r.message),
   };
 };

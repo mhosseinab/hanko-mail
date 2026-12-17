@@ -1,4 +1,4 @@
-import { useApp } from "../state";
+import { drawnRows, useApp } from "../state";
 import { SET_ASIDE } from "../lib/snooze";
 import { useKeymap } from "./keymap";
 
@@ -18,7 +18,7 @@ export function ListKeys() {
     setAside: () => void s.snooze(s.targets(), SET_ASIDE),
     markRead: () => s.targets().forEach((id) => void s.setFlags(id, { unread: false })),
     undo: () => s.undoLast(),
-    selectAll: () => useApp.setState({ selected: visible.map((m) => m.id) }),
+    selectAll: () => useApp.setState({ selected: drawnRows(useApp.getState()).flatMap((r) => r.ids) }),
   });
   return null;
 }
