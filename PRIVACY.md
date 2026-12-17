@@ -19,7 +19,7 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 | Opening a link | When you click one | Your browser opens it |
 | Looking for a new version | A few times a day, unless switched off | GitHub (this project's releases) |
 | Installing an update | Only when you click "Install and restart" (AppImage, Windows, macOS) | GitHub (this project's releases) |
-| A summary, a translation, a draft, a rewrite or an answer from a model | Only if you entered a model server in **Settings → AI**, and only when you ask for one | The model server you entered; if you saved several, only the one in use |
+| A summary, a translation, a draft, a rewrite, an answer or a suggested reply from a model | Only if you entered a model server in **Settings → AI**: when you ask for one, and, only if you switch on Suggested replies, in the background as new mail arrives, while the preview of requests is off | The model server you entered; if you saved several, only the one in use |
 
 Nothing else. No usage counting, no analytics library, no crash reporter.
 
@@ -54,15 +54,15 @@ HankoMail uses this data only to work as your mail program and, if you switch it
 - to protect you while you read: removing tracking pixels, warning about suspected phishing, and showing whether a sender was confirmed
 - to show your calendars and events, to create, change and delete the events you choose and answer invitations, and to remind you before an event with a notice from your system
 
-All of this happens on your computer, the reading of attached files included, with one exception that is off unless you switch it on: the AI features described under "The optional AI features" below. HankoMail does not use Google user data for advertising, for profiling, for market research or for any purpose other than these features.
+All of this happens on your computer, the reading of attached files included, with two exceptions that are off unless you set them up: the AI features described under "The optional AI features" below, and Send to, which sends a message you choose to an https address you added. HankoMail does not use Google user data for advertising, for profiling, for market research or for any purpose other than these features.
 
 ### How Google user data is shared, transferred or disclosed
 
-HankoMail does not share, transfer, sell or disclose Google user data to anyone, with one exception that you set up and start yourself: when you have switched the AI features on and ask for a summary, a translation, a draft or an answer, the text of the messages concerned is sent to the model server you entered.
+HankoMail does not share, transfer, sell or disclose Google user data to anyone, with two exceptions that you set up yourself. When you have switched the AI features on, the text of the messages concerned is sent to the model server you entered when you ask for a summary, a translation, a draft or an answer, and, only if you switch on Suggested replies, in the background as new mail arrives, while the preview of requests is off; a suggested reply is never sent as mail. When you press Send in Send to, the subject, the sender and the date of the message you chose, and its text only if you include it, are sent to the https address you added.
 
 - Your mail travels directly between Google's servers and your computer. There is no HankoMail server in between, and the developer of HankoMail has no access to your mail, your address or your sign-in.
 - No Google user data is included in the check for a new version, described above.
-- Data leaves your computer only when you ask for it yourself: when you send a message, it goes to Google's mail server for delivery; when you click "Show images" (or have switched off "Hide images from the internet"), your computer loads the pictures from the servers the message names; when you confirm "Unsubscribe", a request goes to the mailing's sender; when you create, change, delete or answer an event, it goes to Google Calendar, and Google tells the event's guests; when you have switched the AI features on and ask for a summary, a translation, a draft or an answer, the text of the messages concerned goes to the model server you entered, with names, email addresses, phone numbers, bank and card numbers replaced by placeholders.
+- Data leaves your computer only when you ask for it yourself, apart from suggested replies if you switch them on: when you send a message, it goes to Google's mail server for delivery; when you click "Show images" (or have switched off "Hide images from the internet"), your computer loads the pictures from the servers the message names; when you confirm "Unsubscribe", a request goes to the mailing's sender; when you create, change, delete or answer an event, it goes to Google Calendar, and Google tells the event's guests; when you have switched the AI features on and ask for a summary, a translation, a draft or an answer, the text of the messages concerned goes to the model server you entered, with names, email addresses, phone numbers, bank and card numbers replaced by placeholders; if you switched on Suggested replies, new mail from a person goes there in the same masked form as it arrives, while the preview of requests is off; when you press Send in Send to, the subject, the sender and the date of the message, and its text if you include it, go to the https address you added.
 - No person other than you reads your mail or your calendars.
 
 ### How Google user data is stored and protected
@@ -86,11 +86,11 @@ HankoMail does not share, transfer, sell or disclose Google user data to anyone,
 
 HankoMail's use and transfer of information received from Google APIs to any other app adheres to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
-HankoMail does not use Google user data, or data obtained through Google Workspace APIs, to develop, improve or train artificial intelligence or machine learning models, and does not transfer it to anyone for that purpose. The optional AI features send text to the model server you chose only to produce the result you asked for. What that server keeps, and whether its provider uses it for training, is governed by your own agreement with that provider; HankoMail has no part in it.
+HankoMail does not use Google user data, or data obtained through Google Workspace APIs, to develop, improve or train artificial intelligence or machine learning models, and does not transfer it to anyone for that purpose. The optional AI features send text to the model server you chose only to produce the result you asked for, or the suggested replies you switched on. What that server keeps, and whether its provider uses it for training, is governed by your own agreement with that provider; HankoMail has no part in it.
 
 ### Changes
 
-If the way HankoMail uses Google user data changes, this page is updated first, and the app asks for your consent again before using the data in a new way. The AI features are such a change: they stay off until you read what they send and switch them on, in Settings, AI. The calendar is another: it stays off until you switch it on for an account and give Google its own permission. Last updated: 14 December 2026.
+If the way HankoMail uses Google user data changes, this page is updated first, and the app asks for your consent again before using the data in a new way. The AI features are such a change: they stay off until you read what they send and switch them on, in Settings, AI. The calendar is another: it stays off until you switch it on for an account and give Google its own permission. Last updated: 17 December 2026.
 
 ## Microsoft account data
 
@@ -100,7 +100,7 @@ When you add an Outlook account, you sign in with Microsoft in your browser. Han
 
 HankoMail can summarise a conversation, draft a reply or a new mail from a short note, rewrite text you select, and answer a question from your mail. These features are off. They work only after you switch them on in **Settings → AI**, and enter a model server that speaks the OpenAI API, with your own key. You can save several model servers, each with its own key in your system's password store; requests go only to the one in use, and the others are not contacted. HankoMail offers no model and no AI service of its own.
 
-- **Nothing is sent on its own.** A request goes out only when you click "Summarise", press "Write" or "Change", or press Enter on a question. Before it goes, the app shows you the exact text, unless you switched that off.
+- **Sent when you ask, with one exception.** A request goes out when you click "Summarise", press "Write" or "Change", or press Enter on a question. Before it goes, the app shows you the exact text, unless you switched that off. The one exception is Suggested replies, if you switch them on: see below.
 - **To whom.** Only the server you entered. The key is kept in your system's password store. Plain `http://` is accepted only for a server on your own computer.
 - **What is held back, always.** Mail from senders, domains, folders or accounts on your never-send list; mail with a sign-in code or a password reset; encrypted mail.
 - **What is held back unless you say otherwise.** Mail that carries a warning. For a summary, a translation or a reply you can choose **Use AI anyway** for that one message, which lasts until you close the app. A question never looks into mail whose sender check failed.
