@@ -22,10 +22,11 @@ export interface TemplatesSlice {
 /** Send the open message; a "remind me if no reply" set on it is stored with it (sendOpen). The
  * reminder's choices count from now, so a scheduled message's reminder moves on by as long as the
  * message waits: "In 1 day" stays a day after it leaves. */
-const sendWithReminder = (get: () => AppState, set: (p: Partial<AppState>) => void, sendAt?: number) => {
-  const d = get().draft;
-  if (sendAt && d?.followUpAt) set({ draft: { ...d, followUpAt: d.followUpAt + Math.max(0, sendAt - nowSeconds()) } });
-  return get().sendOpen(sendAt);
+const sendWithReminder = (get: () => AppState, sendAt?: number) => {
+  // Only what is sent moves on: the draft keeps the reminder as chosen, so a retry or an Edit
+  // from the Outbox does not move it again.
+  const at = get().draft?.followUpAt;
+  return get().sendOpen(sendAt, sendAt && at ? at + Math.max(0, sendAt - nowSeconds()) : at);
 };
 
 const byName = (list: SavedTemplate[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
@@ -56,11 +57,11 @@ export const createTemplates: Slice<TemplatesSlice> = (set, get) => ({
   sendChecked: async (sendAt) => {
     const d = get().draft;
     if (d && fillsLeft(d.html) > 0) return set({ fillWarning: { sendAt } });
-    await sendWithReminder(get, set, sendAt);
+    await sendWithReminder(get, sendAt);
   },
   answerFillWarning: async (send) => {
     const w = get().fillWarning;
     set({ fillWarning: null });
-    if (send && w) await sendWithReminder(get, set, w.sendAt);
+    if (send && w) await sendWithReminder(get, w.sendAt);
   },
 });
