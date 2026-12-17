@@ -219,7 +219,8 @@ export function Composer() {
       </div>
       {/* The narrow frame leaves 101 under the tools. */}
       {narrow && <div className="flex shrink-0 flex-col pb-[101px]"><NarrowComposeTools draft={d} marks={marks} commands={commands} /></div>}
-      <FillWarningDialog onBack={() => commands.current?.nextFill()} />
+      {/* After the dialog has closed and given the keyboard back to Send. */}
+      <FillWarningDialog onBack={() => setTimeout(() => commands.current?.firstFill())} />
     </Surface>
   );
 }
