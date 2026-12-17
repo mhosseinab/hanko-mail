@@ -139,3 +139,19 @@ test("translate: a translation into German keeps reading left to right", async (
   await expect(frame.getByRole("heading", { name: "Ein ruhigerer Arbeitsplatz, ein klarerer Posteingang" })).toBeVisible();
   await expect(frame.locator('[dir="rtl"]')).toHaveCount(0);
 });
+
+test("translate: while it runs, the bar says only what it is translating into", async ({ page }) => {
+  await lena(page);
+  await page.evaluate(() => {
+    const w = window as unknown as { hankomail: { backend: Record<string, unknown> } };
+    w.hankomail.backend.aiRun = () => new Promise(() => {});
+  });
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  const picker = page.getByRole("dialog", { name: "Translate this message" });
+  await picker.getByRole("textbox").fill("germ");
+  await picker.getByRole("menuitem", { name: /German/ }).click();
+  await picker.getByRole("button", { name: "Translate", exact: true }).click();
+  const bar = pane(page).getByRole("region", { name: "Translating into German…" });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByText("may be sent to the AI", { exact: false })).toHaveCount(0);
+});

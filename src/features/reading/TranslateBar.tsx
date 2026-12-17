@@ -14,9 +14,7 @@ export function TranslateBar({ messageId, warned }: { messageId: number; warned:
   const again = () => void s.translate(messageId, warned, t.to);
   if (t.busy)
     return (
-      <AiSurface icon="world" title={`Translating into ${t.to}…`} action={{ label: "Stop", onClick: () => s.stopTranslation(messageId) }}>
-        <Text tone="secondary">Reading the message that may be sent to the AI.</Text>
-      </AiSurface>
+      <AiSurface icon="world" title={`Translating into ${t.to}…`} action={{ label: "Stop", onClick: () => s.stopTranslation(messageId) }} />
     );
   if (t.failed)
     return (
