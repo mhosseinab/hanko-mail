@@ -205,4 +205,13 @@ mod tests {
         let translated = answer(&line(&state, &server, "t"), prepared).await.unwrap();
         assert_eq!((translated.html, translated.text.as_str()), (None, "Der Preis beträgt 45 Franken pro Person."));
     }
+    #[tokio::test]
+    async fn chosen_to_think_only_to_plan_a_translation_is_written_without_thinking() {
+        let state = AppState::new(mailbox());
+        let (server, got) = model(|_, _| Says::Text("Der Preis beträgt 45 Franken.".into())).await;
+        let prepared = prepare(&state.conn(), &into(3, "German", false, false)).unwrap();
+        answer(&line(&state, &server, "t").thinking_only_to_plan(), prepared).await.unwrap();
+        let bodies = got.bodies.lock().unwrap();
+        assert_eq!(bodies[0]["reasoning"], serde_json::json!({ "enabled": false, "effort": "none" }), "{}", bodies[0]);
+    }
 }

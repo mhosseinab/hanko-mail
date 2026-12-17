@@ -169,8 +169,9 @@ impl Asking<'_, '_> {
         } else {
             CompletionRequest::new(prompt).messages(history).tools(tools.clone())
         };
-        // Chosen so, the model thinks out its plan at the first request and not at each one after.
-        let quiet = line.only_to_plan && *step > 1;
+        // Chosen so, the model thinks out its plan at the first request and not at each one after;
+        // a request without tools, such as a translation, has no plan to think out.
+        let quiet = line.only_to_plan && (*step > 1 || tools.is_empty());
         let config = Config { server: line.config.server.clone(), model: line.config.model.clone(), on: line.config.on, no_thinking: line.config.no_thinking || quiet };
         let request = request.preamble(task.instruction.to_string());
         if let Some(hidden) = task.review {
