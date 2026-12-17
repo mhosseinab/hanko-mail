@@ -1,9 +1,10 @@
 //! Auto-Drafts: a suggested reply written for new mail in the background, while the user chose
-//! it in Settings. Announced mail is queued as it arrives (`arrivals.rs`); one request at a time
+//! it in Settings. New inbox mail is queued as it arrives (`arrivals.rs`); one request at a time
 //! goes, a few an hour at most, only for recent mail from a person, and only while requests are
 //! not previewed: approvals are never queued. Each is the request of a reply from a note, so
 //! masking, the never-send list, one-time codes and encrypted mail hold it as they hold that
-//! one. The text is kept on this computer only, never as a server draft.
+//! one; with nobody there, it looks nothing up and learns nothing for the memory. The text is
+//! kept on this computer only, never as a server draft.
 
 use std::time::Duration;
 
@@ -11,7 +12,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 use tokio::sync::Notify;
 
-use super::prompts::{prepare, Request};
+use super::prompts::prepare_suggestion;
 use super::run::{self, settled, Line};
 use crate::db;
 use crate::error::Result;
@@ -46,7 +47,7 @@ pub(super) enum Outcome {
     Skipped(&'static str),
 }
 
-/// Queue announced mail for a suggestion, while Auto-Drafts is on.
+/// Queue new mail for a suggestion, while Auto-Drafts is on.
 pub fn queue_suggestions(conn: &Connection, ids: &[i64], now: i64) -> Result<()> {
     if ids.is_empty() || settings::ai_auto_drafts(conn)?.is_none() {
         return Ok(());
@@ -54,6 +55,18 @@ pub fn queue_suggestions(conn: &Connection, ids: &[i64], now: i64) -> Result<()>
     db::queue_ai_suggestions(conn, ids, now)?;
     WAKE.notify_one();
     Ok(())
+}
+
+/// The suggestion kept for a message, (html, request id): only while suggestions and AI are on
+/// and the message still waits in the inbox, so none shows in Junk or Trash or once switched off.
+pub(super) fn shown_suggestion(conn: &Connection, message_id: i64) -> Result<Option<(String, i64)>> {
+    if settings::ai_auto_drafts(conn)?.is_none() || settings::ai_consent(conn)? != "yes" {
+        return Ok(None);
+    }
+    match db::suggestion_facts(conn, message_id)? {
+        Some(m) if m.in_inbox && !m.screened => db::ai_suggestion(conn, message_id),
+        _ => Ok(None),
+    }
 }
 
 /// Why this message gets no suggestion now, if it does not.
@@ -98,8 +111,7 @@ fn ready(conn: &Connection, message_id: i64) -> Result<std::result::Result<super
     }
     let account: i64 = conn.query_row("SELECT account_id FROM messages WHERE id = ?1", [message_id], |r| r.get(0))?;
     let signed = db::signature_defaults(conn)?.iter().any(|d| d.account_id == account && d.reply_id.is_some());
-    let request = Request::Reply { message_id, note: NOTE.into(), warned: false, allowed: false, signed };
-    let mut prepared = prepare(conn, &request)?;
+    let mut prepared = prepare_suggestion(conn, message_id, &NOTE.into(), signed)?;
     prepared.kind = "auto_reply";
     Ok(match settled(conn, prepared, None)? {
         Ok(prepared) => Ok(prepared),
@@ -267,6 +279,42 @@ mod tests {
         let outcomes = drain(&state, &server).await;
         assert_eq!(outcomes[2], (3, Outcome::Skipped("the hour's suggestions are used up")));
         assert_eq!(got.texts().len(), 2);
+    }
+
+    #[test]
+    fn a_kept_suggestion_shows_only_while_it_is_on_and_the_message_waits_in_the_inbox() {
+        let state = state(&[(1, OMAR, 10, "Lunch?")]);
+        let conn = state.conn();
+        db::save_ai_suggestion(&conn, 1, "<p>Yes.</p>", 7, crate::now()).unwrap();
+        assert_eq!(shown_suggestion(&conn, 1).unwrap(), Some(("<p>Yes.</p>".to_string(), 7)));
+        conn.execute("UPDATE message_folders SET folder_id = 13 WHERE message_id = 1", []).unwrap();
+        assert_eq!(shown_suggestion(&conn, 1).unwrap(), None, "moved to Junk");
+        conn.execute("UPDATE message_folders SET folder_id = 10 WHERE message_id = 1", []).unwrap();
+        db::set_setting(&conn, "ai_consent", "no").unwrap();
+        assert_eq!(shown_suggestion(&conn, 1).unwrap(), None, "AI switched off");
+        db::set_setting(&conn, "ai_consent", "yes").unwrap();
+        db::set_setting(&conn, "ai_auto_drafts", "off").unwrap();
+        assert_eq!(shown_suggestion(&conn, 1).unwrap(), None, "suggestions switched off");
+    }
+
+    #[tokio::test]
+    async fn a_suggestion_never_looks_things_up_or_changes_the_memory() {
+        let state = state(&[(1, OMAR, 10, "Could you send me the amount of your last invoice?")]);
+        db::set_setting(&state.conn(), "ai_look_up", "on").unwrap();
+        db::set_contact_notes(&state.conn(), OMAR.1, &["Handles expenses".to_string()]).unwrap();
+        queue_all(&state);
+        let said = r#"{"text": "Hi.", "remember": [{"about": "recipient", "note": "Likes boats"}], "forget": [{"about": "recipient", "note": "Handles expenses"}]}"#;
+        let (server, got) = model(move |_, _| Says::Text(said.into())).await;
+        assert_eq!(drain(&state, &server).await, [(1, Outcome::Written)]);
+        assert_eq!(got.texts().len(), 1);
+        let body = got.bodies.lock().unwrap()[0].clone();
+        assert!(body["tools"].as_array().map_or(true, Vec::is_empty), "no tools are offered: {body}");
+        let instruction = got.requests.lock().unwrap()[0].0.clone();
+        assert!(!instruction.contains("with sql") && !instruction.contains("\"remember\""), "{instruction}");
+        let conn = state.conn();
+        assert_eq!(db::contact_notes(&conn, OMAR.1).unwrap(), ["Handles expenses"]);
+        assert!(super::super::memory::pending_notes(&conn).unwrap().is_empty());
+        assert!(db::get_setting(&conn, "ai_memory_undo").unwrap().is_none());
     }
 
     #[tokio::test]

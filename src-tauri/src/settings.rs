@@ -214,6 +214,11 @@ pub fn notify_for(conn: &Connection) -> Result<Option<String>> {
     Ok(db::get_setting(conn, NOTIFY_FOR)?.filter(|v| matches!(v.as_str(), "all" | "focused" | "priority")))
 }
 
+/// Gatekeeper: whether a first message from someone new waits in the Screener.
+pub fn screen_new_senders_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, SCREEN_NEW_SENDERS)?.as_deref() == Some("on"))
+}
+
 /// Priority senders: addresses or "@domain" entries, lowercased.
 pub fn priority_senders(conn: &Connection) -> Result<Vec<String>> {
     Ok(json_or_default(db::get_setting(conn, PRIORITY_SENDERS)?))
@@ -403,6 +408,16 @@ mod tests {
         db::set_setting(&conn, AI_ASK, "off").unwrap();
         db::set_setting(&conn, AI_FILES, "on").unwrap();
         assert!(!ai_ask_on(&conn).unwrap() && ai_files_on(&conn).unwrap());
+    }
+
+    #[test]
+    fn gatekeeper_screens_new_senders_only_once_switched_on() {
+        let conn = conn();
+        assert!(!screen_new_senders_on(&conn).unwrap(), "absent is off");
+        for (value, on) in [("off", false), ("", false), ("on", true)] {
+            put(&conn, SCREEN_NEW_SENDERS, value);
+            assert_eq!(screen_new_senders_on(&conn).unwrap(), on, "{value:?}");
+        }
     }
 
     #[test]
