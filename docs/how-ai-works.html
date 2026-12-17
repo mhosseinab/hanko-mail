@@ -8,7 +8,7 @@
 <link rel="icon" href="assets/hankomail-logo.png">
 <link rel="canonical" href="https://mhosseinab.github.io/hanko-mail/how-ai-works.html">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#262B40">
+<meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="HankoMail">
 <meta property="og:title" content="How the AI works — HankoMail">
@@ -24,63 +24,70 @@
 <meta name="twitter:image" content="https://mhosseinab.github.io/hanko-mail/assets/og.png">
 <link rel="apple-touch-icon" href="assets/hankomail-logo.png">
 <style>
-:root{--sapphire:#0474C4;--dusk:#5379AE;--mist:#A8C4EC;--ink:#171a28;--night:#262B40;--line:#ffffff17;
-  --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
-  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+:root{--bg:#000;--panel:#0d0c0b;--line:#26241f;--paper:#f6f3ec;--text:#ddd9d1;--muted:#8a877f;--blue:#5aa9f0;
+  --mono:"DM Mono",ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:"DM Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box;margin:0}
-html{background:var(--night);color:var(--mist);font:17px/1.65 var(--sans)}
-a{color:#fff;text-underline-offset:3px;text-decoration-color:var(--sapphire)}
-.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
-.mono{font-family:var(--mono);font-size:.82rem;letter-spacing:.02em}
-.rail .wrap{max-width:1120px;display:flex;justify-content:space-between;align-items:center;height:60px}
-.rail nav a{margin-left:24px;text-decoration:none;color:var(--dusk)}
-.rail nav a:hover,.rail nav a[aria-current]{color:var(--mist)}
-.brand{display:flex;gap:10px;align-items:center;text-decoration:none;color:#fff;font-weight:600}
-.brand img{width:26px;height:26px}
-main.wrap{padding-top:64px;padding-bottom:96px}
-h1{font-size:clamp(2rem,4vw,3rem);line-height:1.05;letter-spacing:-.03em;color:#fff;font-weight:650;margin-bottom:24px}
-h2{color:#fff;font-size:1.45rem;letter-spacing:-.01em;margin:2.2em 0 .6em;padding-top:1.4em;border-top:1px solid var(--line)}
-h3{color:#fff;font-size:1.1rem;margin:1.8em 0 .5em}
+html{background:var(--bg);color:var(--text);font:17px/1.6 var(--sans)}
+a{color:var(--blue);text-underline-offset:3px}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+.rail{border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;background:#000d;backdrop-filter:blur(10px)}
+.rail .bar{display:flex;justify-content:space-between;align-items:center;height:72px;padding:0 40px}
+.brand{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--paper);font-weight:700;font-size:15px;letter-spacing:.4em}
+.brand img{width:22px;height:22px;border-radius:5px}
+.rail nav{display:flex;gap:32px;font-size:14px}
+.rail a{text-decoration:none;color:var(--text)}
+.rail nav a:hover,.rail nav a[aria-current],.right a:hover{color:var(--paper)}
+.right{display:flex;gap:20px;align-items:center;font-size:14px}
+.rail .pill{background:var(--paper);color:#000;font-weight:600;font-size:13px;padding:8px 14px;border-radius:8px}
+main.wrap{padding-top:96px;padding-bottom:120px}
+.eyebrow{font:500 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--blue)}
+h1{font-size:clamp(2.6rem,6vw,72px);line-height:1.05;letter-spacing:-.04em;color:var(--paper);font-weight:700;margin:16px 0 24px}
+h2{color:var(--paper);font-size:clamp(1.8rem,3.5vw,40px);line-height:1.15;letter-spacing:-.04em;font-weight:700;margin:0 0 .5em;padding-top:72px;border-top:1px solid var(--line)}
+h3{color:var(--paper);font-size:19px;font-weight:600;margin:1.8em 0 .5em}
 p,ul,table{margin-bottom:1em}
 li{margin:.35em 0}
-code{font-family:var(--mono);font-size:.85em;background:#ffffff10;padding:1px 5px;border-radius:4px}
-strong{color:#fff;font-weight:600}
-table{border-collapse:collapse;width:100%;font-size:.9rem}
-th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
-th{color:#fff;font-weight:550}
-footer{padding:48px 0 64px;color:var(--dusk);border-top:1px solid var(--line)}
-footer .wrap{max-width:1120px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
-footer a{color:inherit}
+code{font-family:var(--mono);font-size:.85em;color:var(--paper);background:var(--panel);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
+strong{color:var(--paper);font-weight:600}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid var(--line)}
+th{color:var(--paper);font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.intro{font-size:19px;line-height:1.5}
 .intro,section>p{max-width:42rem}
-section{padding-top:56px}
-h2{margin-top:0}
+section{padding-top:72px}
 figure{margin:28px 0 0}
-.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--ink)}
-.scroll:focus-visible{outline:2px solid var(--mist);outline-offset:3px}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.scroll:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
 .scroll img{display:block;width:100%;min-width:900px;height:auto}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:20px}
-.card{border:1px solid var(--line);border-radius:12px;padding:20px 22px}
-.card h3{margin:0 0 .5em}
-.card p{margin:0;font-size:.95rem}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);margin-top:24px}
+.card{border-top:1px solid var(--line);padding:24px 40px 28px 0}
+.card h3{margin:0 0 8px}
+.card p{margin:0;font-size:15px;color:var(--muted)}
 details{margin-top:16px}
-summary{cursor:pointer;color:#fff;width:max-content;max-width:100%}
+summary{cursor:pointer;color:var(--paper);width:max-content;max-width:100%}
 details ol{margin:.8em 0 0;padding-left:1.4em;max-width:42rem}
-@media (max-width:860px){.cards{grid-template-columns:1fr}}
-@media (max-width:600px){table{display:block;overflow-x:auto}.rail nav a{margin-left:14px}}
+footer{border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+footer .bar{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:28px 40px}
+footer nav{display:flex;gap:20px}
+footer a{text-decoration:none;color:inherit}footer a:hover{color:var(--paper)}
+.m{font-family:var(--mono)}
+@media (max-width:960px){.rail nav{display:none}}
+@media (max-width:760px){.cards{grid-template-columns:1fr}.rail .bar{padding:0 20px}footer .bar{padding:24px 20px}.right > a:first-child{display:none}}
+@media (max-width:600px){table{display:block;overflow-x:auto}}
 </style>
 </head>
 <body>
 <header class="rail">
-  <div class="wrap">
-    <a class="brand" href="./"><img src="assets/hankomail-logo.png" alt="">HankoMail</a>
-    <nav class="mono">
-      <a href="how-ai-works.html" aria-current="page">AI</a>
-      <a href="privacy.html">Privacy</a>
-      <a href="https://github.com/mhosseinab/hanko-mail">GitHub</a>
+  <div class="bar">
+    <a class="brand" href="./"><img src="assets/hankomail-logo.png" alt="">HANKOMAIL</a>
+    <nav>
+      <a href="./#focus">Focus</a><a href="how-ai-works.html" aria-current="page">AI</a><a href="./#privacy">Privacy</a><a href="./#attachments">Attachments</a><a href="./#calendar">Calendar</a><a href="./#connect">Connect</a><a href="./#install">Install</a>
     </nav>
+    <div class="right"><a href="https://github.com/mhosseinab/hanko-mail">GitHub ↗</a><a class="pill" href="./#install">Download</a></div>
   </div>
 </header>
 <main class="wrap">
+<span class="eyebrow">AI</span>
 <h1>How the AI works</h1>
 <p class="intro">HankoMail has no AI of its own. You connect a model, on your computer or at a provider you choose, and HankoMail decides what that model may see. It is off until you switch it on.</p>
 
@@ -193,10 +200,10 @@ details ol{margin:.8em 0 0;padding-left:1.4em;max-width:42rem}
 <p>Only to the address you enter. With Ollama, LM Studio or another server on your own computer, nothing leaves it. With a hosted provider, that provider receives the masked text and its own terms apply. Your API key is kept in your system's password store. Every connection the app makes is listed in the <a href="privacy.html">Privacy Policy</a>.</p>
 </section>
 </main>
-<footer class="mono">
-  <div class="wrap">
-    <span>HankoMail · GPL-3.0-or-later</span>
-    <span><a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="https://github.com/mhosseinab/hanko-mail">Source</a></span>
+<footer>
+  <div class="bar">
+    <span class="m">© 2026 HankoMail · GPL-3.0-or-later</span>
+    <nav><a href="how-ai-works.html">How the AI works</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/mhosseinab/hanko-mail">Source</a></nav>
   </div>
 </footer>
 </body>
