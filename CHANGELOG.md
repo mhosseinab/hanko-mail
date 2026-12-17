@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0
+
+- Today: one page with what needs you. Your move lists mail from people that nobody has answered yet, Their move lists your reminders, and every deadline and meeting is there; a meeting opens in the calendar.
+- Screener: people who write to you for the first time wait in the Screener, with their address and a warning when the sender may be forged; choose Allow, Block or Decide later.
+- Other is sorted into Newsletters and Notifications. A sender's mail is one row with a count that opens into its messages, and Mark all read, Archive all and Delete all act on all of it. Newsletters and Notifications can also have views of their own, under All inboxes; Settings, Mail can switch the sorting off, and each section of the Other tab can be closed.
+- Notifications: choose what you are notified about, and mark priority senders, whose mail always shows in Focused. Clicking a new-mail notification opens that message, on Linux, macOS and Windows.
+- New ways to keep track: set mail aside without picking a time, set a deadline on a message, and have HankoMail remind you if nobody replies. Templates can have fill-ins.
+- Send to: post a message to a web address you added in Settings; the preview shows exactly what goes, and where.
+- AI: suggested replies are written as mail from a person arrives. A message can be translated into another language, keeping its formatting; right-to-left languages read right to left. With Thinking set to "Only when planning", a translation is faster.
+- Archiving or moving several messages now asks first and says how many it affects, as Delete does. Archive on a Gmail account moves mail to All Mail.
+- Accounts can sign in with a username that is not the email address, for incoming and outgoing mail.
+- Mail rows keep their top line on one line, with shorter dates for older mail, and a short list goes on loading older mail until it is full.
+- Fixes: a first sync that was cut short finishes at the next start without treating old mail as new; Send to places are kept after a restart; Undo send also removes the message's reply reminder.
+
 ## 0.9.5
 
 - AI: save several model servers, each with its own key, and switch between them in AI & privacy or right in Ask Hanko, without typing the key again. Each one keeps its own Thinking choice. Requests go only to the one in use.
