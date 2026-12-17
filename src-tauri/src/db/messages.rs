@@ -62,6 +62,7 @@ pub const ALL_SCREENER: i64 = -12;
 
 /// Mail whose sender is on the "priority_senders" list: an address, or "@domain" with its
 /// subdomains (as blocked senders are matched).
+/// Such mail is always Focused, whatever was stored when it arrived.
 const FROM_PRIORITY: &str = "EXISTS (SELECT 1 FROM settings s, json_each(s.value) j
       WHERE s.key = 'priority_senders' AND (lower(m.from_address) = j.value
         OR (substr(j.value, 1, 1) = '@' AND (lower(m.from_address) LIKE '%' || j.value
@@ -191,7 +192,7 @@ fn listing_where(folder_id: i64) -> String {
         _ => String::new(),
     };
     format!(
-        "WHERE {}{priority} AND (?2 IS NULL OR m.focused = ?2) AND {snoozed} AND (m.screened = 0 OR f.role != 'inbox' OR ?1 = -12)
+        "WHERE {}{priority} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2) AND {snoozed} AND (m.screened = 0 OR f.role != 'inbox' OR ?1 = -12)
             AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)
             AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
                  OR (?6 = 'files' AND m.has_attachment = 1)
@@ -345,7 +346,7 @@ pub fn list_pinned(
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let sql = format!(
-        "{SUMMARY} WHERE m.id = ?3 AND {} AND (?2 IS NULL OR m.focused = ?2)",
+        "{SUMMARY} WHERE m.id = ?3 AND {} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2)",
         in_folder(folder_id)
     );
     let mut stmt = conn.prepare_cached(&sql)?;

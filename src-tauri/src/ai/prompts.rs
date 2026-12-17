@@ -158,7 +158,7 @@ fn mask_of_known_names(conn: &Connection) -> Result<Mask> {
 /// A reply asked for in the background, with nobody there to start or check it (Auto-Drafts).
 /// Only mail from someone else is behind it, so it looks nothing up and learns nothing.
 pub(super) fn prepare_suggestion(conn: &Connection, message_id: i64, note: &String, signed: bool) -> Result<Prepared> {
-    super::write::reply(conn, (message_id, note, false, false, signed), (false, false), mask_of_known_names(conn)?)
+    super::write::reply(conn, (message_id, note, false, false, signed), (false, false, true), mask_of_known_names(conn)?)
 }
 
 /// Build the request from mail on this computer. Sends nothing.
@@ -181,7 +181,7 @@ pub fn prepare(conn: &Connection, request: &Request) -> Result<Prepared> {
         } => super::write::reply(
             conn,
             (*message_id, note, *warned, *allowed, *signed),
-            (learns, settings::ai_look_up_on(conn)?),
+            (learns, settings::ai_look_up_on(conn)?, false),
             mask,
         ),
         Request::Draft {
@@ -228,7 +228,7 @@ fn summary(
     allowed: bool,
     mut mask: Mask,
 ) -> Result<Prepared> {
-    Ok(match conversation(conn, message_id, warned, allowed, &mut mask)? {
+    Ok(match conversation(conn, message_id, (warned, allowed, false), &mut mask)? {
         Err((subject, reason)) => held("summary", subject, reason),
         Ok((subject, text)) => Prepared {
             kind: "summary",

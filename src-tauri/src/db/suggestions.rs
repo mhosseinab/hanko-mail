@@ -1,5 +1,5 @@
 //! Auto-Drafts: the suggested replies kept for new mail, and the new mail waiting for one. A
-//! waiting row has request_id 0 and no text.
+//! waiting row has request_id 0 and no text; -1 while its message's text is not downloaded yet.
 
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -28,13 +28,22 @@ pub fn queue_ai_suggestions(conn: &Connection, ids: &[i64], now: i64) -> Result<
     Ok(())
 }
 
+/// Mail that can have its turn: queued, or waiting for its text and that text is here now.
+const READY: &str = "(request_id = 0 OR (request_id = -1 AND EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = ai_suggestions.message_id)))";
+
 /// The oldest mail waiting for a suggestion, and how many wait.
 pub fn next_ai_suggestion(conn: &Connection) -> Result<(Option<i64>, i64)> {
     let next = conn
-        .query_row("SELECT message_id FROM ai_suggestions WHERE request_id = 0 ORDER BY created_at, message_id LIMIT 1", [], |r| r.get(0))
+        .query_row(&format!("SELECT message_id FROM ai_suggestions WHERE {READY} ORDER BY created_at, message_id LIMIT 1"), [], |r| r.get(0))
         .optional()?;
-    let waiting = conn.query_row("SELECT count(*) FROM ai_suggestions WHERE request_id = 0", [], |r| r.get(0))?;
+    let waiting = conn.query_row(&format!("SELECT count(*) FROM ai_suggestions WHERE {READY}"), [], |r| r.get(0))?;
     Ok((next, waiting))
+}
+
+/// Keep queued mail waiting until its text is downloaded; it has its turn again then.
+pub fn wait_for_text(conn: &Connection, message_id: i64) -> Result<()> {
+    conn.execute("UPDATE ai_suggestions SET request_id = -1 WHERE message_id = ?1 AND request_id = 0", [message_id])?;
+    Ok(())
 }
 
 pub fn suggestion_facts(conn: &Connection, message_id: i64) -> Result<Option<SuggestionFacts>> {
@@ -73,7 +82,7 @@ pub fn save_ai_suggestion(conn: &Connection, message_id: i64, html: &str, reques
 /// The suggestion written for a message: its HTML and the request that wrote it.
 pub fn ai_suggestion(conn: &Connection, message_id: i64) -> Result<Option<(String, i64)>> {
     Ok(conn
-        .query_row("SELECT html, request_id FROM ai_suggestions WHERE message_id = ?1 AND request_id <> 0", [message_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row("SELECT html, request_id FROM ai_suggestions WHERE message_id = ?1 AND request_id > 0", [message_id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?)
 }
 

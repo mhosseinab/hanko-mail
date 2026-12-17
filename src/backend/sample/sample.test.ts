@@ -69,6 +69,15 @@ describe("sample backend", () => {
     expect(detail.unsubscribe).toBe("one-click");
   });
 
+  it("lists a priority sender's Other mail under Focused while they are on the list", async () => {
+    const other = (await b.listMessages(-1, false, 50, 0, null))[0];
+    const tab = async (focused: boolean) => (await b.listMessageIds(-1, focused, null)).includes(other.id);
+    await b.setSetting("priority_senders", JSON.stringify([other.fromAddress]));
+    expect([await tab(true), await tab(false)]).toEqual([true, false]);
+    await b.setSetting("priority_senders", "[]");
+    expect([await tab(true), await tab(false)]).toEqual([false, true]);
+  });
+
   it("finds Lena's message when searching for sign-off", () => {
     const found = searchMessages(messages, "sign-off", { accountId: null, hasAttachment: false, date: "any", after: null, before: null }, SAMPLE_NOW);
     expect(found[0]?.subject).toBe("Launch checklist — final review");

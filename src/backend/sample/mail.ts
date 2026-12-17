@@ -69,7 +69,7 @@ function order(sort: ListSort, by: ListSortBy) {
 const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest", by: ListSortBy = "date") =>
   messages
     .filter((m) => inView(id, m))
-    .filter((m) => (focused === null || m.focused === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
+    .filter((m) => (focused === null || (m.focused || priorityMail(m)) === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
     .sort(order(sort, by))
     .map(named);
 const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me", priority: (m) => priorityMail(m) };

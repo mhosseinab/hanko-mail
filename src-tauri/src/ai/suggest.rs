@@ -45,6 +45,8 @@ pub(super) enum Outcome {
     Held,
     /// Not asked for, and why.
     Skipped(&'static str),
+    /// The message's text is not on this computer yet; it stays queued until it is.
+    Waiting,
 }
 
 /// Queue new mail for a suggestion, while Auto-Drafts is on.
@@ -108,6 +110,11 @@ fn ready(conn: &Connection, message_id: i64) -> Result<std::result::Result<super
     if let Some(why) = not_now(conn, message_id, crate::now())? {
         db::discard_ai_suggestion(conn, message_id)?;
         return Ok(Err(Outcome::Skipped(why)));
+    }
+    // Headers arrive before the text: an empty message is not held for good, it waits for it.
+    if !db::has_body(conn, message_id)? {
+        db::wait_for_text(conn, message_id)?;
+        return Ok(Err(Outcome::Waiting));
     }
     let account: i64 = conn.query_row("SELECT account_id FROM messages WHERE id = ?1", [message_id], |r| r.get(0))?;
     let signed = db::signature_defaults(conn)?.iter().any(|d| d.account_id == account && d.reply_id.is_some());
@@ -315,6 +322,34 @@ mod tests {
         assert_eq!(db::contact_notes(&conn, OMAR.1).unwrap(), ["Handles expenses"]);
         assert!(super::super::memory::pending_notes(&conn).unwrap().is_empty());
         assert!(db::get_setting(&conn, "ai_memory_undo").unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_suggestion_leaves_out_earlier_mail_of_the_conversation_that_waits_in_the_screener() {
+        let state = state(&[(1, NIKOS, 10, "My bank details are below."), (2, OMAR, 10, "Lunch on Friday?")]);
+        {
+            let conn = state.conn();
+            conn.execute("UPDATE messages SET thread_key = 't', screened = (id = 1), date = date - 60 * (id = 1)", []).unwrap();
+        }
+        queue_suggestions(&state.conn(), &[2], crate::now()).unwrap();
+        let (server, got) = model(|_, _| Says::Text(r#"{"text": "Friday works."}"#.into())).await;
+        assert_eq!(drain(&state, &server).await, [(2, Outcome::Written)]);
+        let sent = got.texts()[0].clone();
+        assert!(sent.contains("Lunch on Friday?"), "{sent}");
+        assert!(!sent.contains("bank details") && !sent.contains("left out"), "{sent}");
+    }
+
+    #[tokio::test]
+    async fn mail_whose_text_is_not_here_yet_waits_for_it_instead_of_being_held() {
+        let state = state(&[(1, OMAR, 10, "Lunch on Friday?")]);
+        state.conn().execute("DELETE FROM bodies", []).unwrap();
+        queue_all(&state);
+        let (server, got) = model(|_, _| Says::Text(r#"{"text": "Friday works."}"#.into())).await;
+        assert_eq!(drain(&state, &server).await, [(1, Outcome::Waiting)]);
+        assert!(got.texts().is_empty() && listed(&state).is_empty());
+        state.conn().execute("INSERT INTO bodies (message_id, plain) VALUES (1, 'Lunch on Friday?')", []).unwrap();
+        assert_eq!(drain(&state, &server).await, [(1, Outcome::Written)]);
+        assert_eq!(got.texts().len(), 1);
     }
 
     #[tokio::test]

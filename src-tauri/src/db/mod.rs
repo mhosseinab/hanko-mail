@@ -36,7 +36,7 @@ mod suggestions;
 
 pub use suggestions::{
     ai_suggestion, auto_replies_since, discard_ai_suggestion, next_ai_suggestion,
-    queue_ai_suggestions, save_ai_suggestion, suggestion_facts, SuggestionFacts,
+    queue_ai_suggestions, save_ai_suggestion, suggestion_facts, wait_for_text, SuggestionFacts,
 };
 pub use accounts::{
     account_exists, account_identity, account_settings, set_delete_from_server, auth_server, default_account_name,
@@ -293,6 +293,23 @@ mod tests {
         assert_eq!(subjects(&list_filtered(&conn, ALL_INBOXES, None, None, 50, 0, 0).unwrap()), vec!["inbox 2"]);
         assert_eq!(subjects(&list_filtered(&conn, ALL_SCREENER, None, None, 50, 0, 0).unwrap()), vec!["inbox 1"]);
         assert_eq!(subjects(&list_filtered(&conn, 15, None, None, 50, 0, 0).unwrap()), vec!["junk 1"]);
+    }
+
+    #[test]
+    fn a_priority_sender_s_mail_is_focused_while_they_are_on_the_list() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET focused = (id <> 10), from_address = CASE id WHEN 10 THEN 'Lena@Work.example' ELSE 'x@y.example' END", []).unwrap();
+        conn.execute("UPDATE messages SET pinned = 1 WHERE id = 10", []).unwrap();
+        let tab = |focused| subjects(&list_filtered(&conn, ALL_INBOXES, Some(focused), None, 50, 0, 0).unwrap());
+        let pinned = |focused| subjects(&list_pinned(&conn, 10, Some(focused)).unwrap());
+        let ids = |focused| list_ids(&conn, ALL_INBOXES, Some(focused), None, 0).unwrap();
+        assert_eq!((tab(true), tab(false)), (vec!["inbox 2".to_string()], vec!["inbox 1".to_string()]));
+        set_setting(&conn, "priority_senders", r#"["@work.example"]"#).unwrap();
+        assert_eq!((tab(true), tab(false)), (vec!["inbox 2".to_string(), "inbox 1".to_string()], vec![]));
+        assert_eq!((pinned(true), pinned(false)), (vec!["inbox 1".to_string()], vec![]));
+        assert_eq!((ids(true), ids(false)), (vec![20, 10], vec![]));
+        set_setting(&conn, "priority_senders", "[]").unwrap();
+        assert_eq!((tab(true), tab(false)), (vec!["inbox 2".to_string()], vec!["inbox 1".to_string()]));
     }
 
     #[test]

@@ -48,18 +48,18 @@ fn who(name: &str, address: &str) -> String {
 /// `(message_id, note, warned, allowed, signed)` of a reply.
 type ReplyOf<'a> = (i64, &'a String, bool, bool, bool);
 
-/// `abilities` is (learns, looks up): whether the model is asked what to remember, and whether
-/// it may look facts up in the user's mail.
+/// `abilities` is (learns, looks up, unattended): whether the model is asked what to remember,
+/// whether it may look facts up in the user's mail, and whether nobody started the request.
 pub(super) fn reply(
     conn: &Connection,
     request: ReplyOf,
-    abilities: (bool, bool),
+    abilities: (bool, bool, bool),
     mut mask: Mask,
 ) -> Result<Prepared> {
     let (message_id, note, warned, allowed, signed) = request;
-    let (learns, looks_up) = abilities;
+    let (learns, looks_up, unattended) = abilities;
     Ok(
-        match conversation(conn, message_id, warned, allowed, &mut mask)? {
+        match conversation(conn, message_id, (warned, allowed, unattended), &mut mask)? {
             Err((subject, reason)) => held("reply", subject, reason),
             Ok((subject, text)) => {
                 let account: i64 = conn.query_row(
@@ -160,7 +160,7 @@ pub(super) fn rewrite(
     // The conversation a reply answers gives the model the same view as for a draft. When
     // the rules hold that message back, the rewrite goes without it and is not held itself.
     let answered = match message_id {
-        Some(id) => conversation(conn, id, warned, allowed, &mut mask)?
+        Some(id) => conversation(conn, id, (warned, allowed, false), &mut mask)?
             .ok()
             .map(|(_, text)| text),
         None => None,
