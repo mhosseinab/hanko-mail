@@ -18,6 +18,10 @@ export interface SetupForm {
   incoming: "imap" | "pop3";
   imap: ServerForm;
   smtp: ServerForm;
+  /** The incoming login when it is not the address; empty means the address. */
+  username?: string;
+  /** The outgoing login when it differs; empty means the incoming one. */
+  smtpUsername?: string;
 }
 
 export const PORTS: Record<"imap" | "smtp", Record<Security, number>> = {
@@ -77,8 +81,9 @@ export function toNewAccount(form: SetupForm): NewAccount | string {
   if (form.incoming === "pop3" && form.imap.security !== "tls") return "HankoMail connects to POP3 servers only with TLS (usually port 995).";
   // The engine refuses an unencrypted connection anywhere but this computer; say so first.
   if ([form.imap, form.smtp].some((s) => s.host.trim() && s.security === "none" && !isOnThisComputer(s.host))) return "An unencrypted connection is only allowed to a server on this computer.";
-  const server = (s: ServerForm): ServerSettings => ({ host: s.host.trim(), port: +s.port, security: s.security, username: address });
-  return { address, displayName: form.name.trim(), password: form.password, imap: form.incoming === "imap" ? server(form.imap) : null, pop3: form.incoming === "pop3" ? server(form.imap) : null, smtp: form.smtp.host.trim() ? server(form.smtp) : null };
+  const login = form.username?.trim() || address;
+  const server = (s: ServerForm, username: string): ServerSettings => ({ host: s.host.trim(), port: +s.port, security: s.security, username });
+  return { address, displayName: form.name.trim(), password: form.password, imap: form.incoming === "imap" ? server(form.imap, login) : null, pop3: form.incoming === "pop3" ? server(form.imap, login) : null, smtp: form.smtp.host.trim() ? server(form.smtp, form.smtpUsername?.trim() || login) : null };
 }
 
 /** A Gmail account with an app password (a copy without Google sign-in). Google shows app

@@ -240,3 +240,20 @@ test("onboarding: Back sits just left of the sign-in action", async ({ page }) =
   expect(back!.x).toBeLessThan(go!.x);
   expect(go!.x - (back!.x + back!.width)).toBeLessThan(24);
 });
+
+test("onboarding: a login username that is not the address is sent for each server", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { added: unknown[] };
+    w.added = [];
+    w.hankomail.backend.addAccount = async (a: unknown) => (w.added.push(a), { id: 1 });
+  });
+  await page.getByRole("button", { name: /Other email account/ }).click();
+  await page.getByLabel("Email address").fill("alex@northstar.example");
+  await expect(page.getByLabel("Incoming username")).toHaveAttribute("placeholder", "Same as email address");
+  await page.getByLabel("Incoming username").fill("alex");
+  await page.getByLabel("Outgoing username").fill("alex-out");
+  await page.getByLabel("Password").fill("right");
+  await page.getByRole("button", { name: "Connect account" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { added: unknown[] }).added)).toEqual([expect.objectContaining({ imap: expect.objectContaining({ username: "alex" }), smtp: expect.objectContaining({ username: "alex-out" }) })]);
+});

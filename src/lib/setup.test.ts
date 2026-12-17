@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyForm, toNewAccount, withAddress, withSecurity } from "./setup";
+import { emptyForm, toNewAccount, withAddress, withIncoming, withSecurity, type SetupForm } from "./setup";
 
 describe("account set-up form", () => {
   it("fills the servers from the address until the user types one", () => {
@@ -66,5 +66,27 @@ describe("POP3 set-up", () => {
   it("an IMAP account sends no POP3 server", async () => {
     const { withAddress, emptyForm, toNewAccount } = await import("./setup");
     expect(toNewAccount({ ...withAddress(emptyForm(), "a@b.example"), password: "pw" })).toMatchObject({ pop3: null });
+  });
+});
+
+describe("login username (issue 10)", () => {
+  const filled = () => ({ ...withAddress(emptyForm(), "ann@b.example"), password: "pw" });
+
+  it("signs in with the address when no username is typed", () => {
+    expect(toNewAccount(filled())).toMatchObject({ imap: { username: "ann@b.example" }, smtp: { username: "ann@b.example" } });
+  });
+
+  it("signs in with a typed username, and outgoing follows the incoming one", () => {
+    expect(toNewAccount({ ...filled(), username: " ann " })).toMatchObject({ imap: { username: "ann" }, smtp: { username: "ann" } });
+  });
+
+  it("can sign in to the outgoing server with its own username", () => {
+    expect(toNewAccount({ ...filled(), username: "ann", smtpUsername: "ann-out" })).toMatchObject({ imap: { username: "ann" }, smtp: { username: "ann-out" } });
+  });
+
+  it("keeps the typed usernames when the address or the incoming kind changes", () => {
+    let f: SetupForm = { ...filled(), username: "ann", smtpUsername: "ann-out" };
+    f = withIncoming(withAddress(f, "ann@c.example"), "pop3");
+    expect(toNewAccount(f)).toMatchObject({ pop3: { username: "ann" }, smtp: { username: "ann-out" } });
   });
 });

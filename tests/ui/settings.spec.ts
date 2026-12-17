@@ -113,3 +113,23 @@ test("settings: Hide images from the internet can be switched off", async ({ pag
   await expect(hide).not.toBeChecked();
   await expect.poll(() => page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { settings: Record<string, string> } } } }).hankomail.store.getState().settings.remote_images)).toBe("on");
 });
+
+test("settings: the incoming username is shown but fixed, and the outgoing one can change", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const w = window as unknown as Win & { hankomail: { store: { setState: (s: object) => void } } };
+    w.hankomail.backend.pop3Settings = async () => ({ server: { host: "pop.northstar.example", port: 995, security: "tls", username: "alex" }, deleteFromServer: false });
+    const accounts = w.hankomail.store.getState().accounts.map((a) => (a.id === 2 ? { ...a, kind: "pop3", oauth: false, imap: null } : a));
+    w.hankomail.store.setState({ accounts });
+  });
+  const incoming = settings(page).getByRole("textbox", { name: "Incoming username" });
+  await expect(incoming).toHaveValue("alex");
+  await expect(incoming).toBeDisabled();
+  await settings(page).getByRole("textbox", { name: "Outgoing server (SMTP)" }).fill("smtp.northstar.example");
+  await settings(page).getByRole("textbox", { name: "Outgoing username" }).fill("alex-out");
+  await settings(page).getByRole("button", { name: "Save changes" }).click();
+  await expect.poll(() => calls(page, "updateAccount").then((c) => c.length)).toBe(1);
+  const [[, update]] = (await calls(page, "updateAccount")) as [number, { imap: unknown; smtp: unknown }][];
+  expect(update.imap).toBeNull();
+  expect(update.smtp).toEqual({ host: "smtp.northstar.example", port: 465, security: "tls", username: "alex-out" });
+});
