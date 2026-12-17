@@ -47,7 +47,7 @@ export const compose: ComposeApi = {
       timers.delete(id);
       outbox.splice(outbox.findIndex((o) => o.id === id), 1);
       const text = out.html.replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").trim();
-      const sent = make({ from: "Alex Morgan", address: account.address, subject: out.subject, preview: text.slice(0, 80), body: [text], date: Math.floor(Date.now() / 1000), account: account.id, role: "sent", html: out.html });
+      const sent = make({ from: "Alex Morgan", address: account.address, subject: out.subject, preview: text.slice(0, 80), body: [text], date: Math.floor(Date.now() / 1000), account: account.id, role: "sent", html: out.html, to: out.to });
       messages.push({ ...sent, folderId: folderId(account.id, "sent") });
       if (followUpAt) remindAbout(sent.id, followUpAt);
       changed(account.id);

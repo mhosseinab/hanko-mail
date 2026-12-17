@@ -78,7 +78,8 @@ export function make(s: Seed): MessageDetail {
     snoozedUntil: null,
     messageIdHeader: `sample-${nextId}@hankomail.test`,
     references: s.thread ? `<${s.thread}@hankomail.test>` : null,
-    toAddresses: "Alex Morgan <alex@northstar.example>",
+    // A sent message went to its recipient; the rest came to Alex.
+    toAddresses: s.to ?? "Alex Morgan <alex@northstar.example>",
     ccAddresses: "",
     hasAttachment: (s.files ?? []).length > 0,
     attachments: (s.files ?? []).map(([name, size]) => ({ name, size, mimeType: name.endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf" })),
