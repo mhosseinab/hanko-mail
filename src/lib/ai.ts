@@ -6,7 +6,7 @@ function aiModelReady(settings: Record<string, string>): boolean {
 }
 
 /** True when the AI features are switched on, a model is set up and this feature is not switched off. */
-export function aiOn(settings: Record<string, string>, feature: "summaries" | "write" | "ask"): boolean {
+export function aiOn(settings: Record<string, string>, feature: "summaries" | "write" | "ask" | "translate"): boolean {
   return settings.ai_consent === "yes" && aiModelReady(settings) && settings[`ai_${feature}`] !== "off";
 }
 

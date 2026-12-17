@@ -84,4 +84,5 @@ export type AiRequestInput =
   | { kind: "summary"; messageId: number; warned: boolean; /** "Use AI anyway" was chosen for this message. */ allowed?: boolean }
   | { kind: "reply"; messageId: number; note: string; warned: boolean; allowed?: boolean; signed: boolean }
   | { kind: "draft"; accountId: number; to: string; note: string; signed: boolean }
-  | { kind: "rewrite"; text: string; instruction: string; /** The whole mail being written. */ context?: string; /** The message a reply answers, whose conversation goes along. */ messageId?: number; warned?: boolean; allowed?: boolean };
+  | { kind: "rewrite"; text: string; instruction: string; /** The whole mail being written. */ context?: string; /** The message a reply answers, whose conversation goes along. */ messageId?: number; warned?: boolean; allowed?: boolean }
+  | { kind: "translate"; messageId: number; /** The language to translate into, by its English name. */ to: string; warned: boolean; allowed?: boolean };

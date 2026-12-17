@@ -159,9 +159,9 @@ export type AiRequest = { id: number,
  */
 at: number, 
 /**
- * "summary", "reply", "draft", "rewrite", "ask", "search" or "auto_reply" (a suggested reply).
+ * "summary", "reply", "draft", "rewrite", "ask", "search", "auto_reply" (a suggested reply) or "translate".
  */
-kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search" | "auto_reply", 
+kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search" | "auto_reply" | "translate", 
 /**
  * What it was about: a message's subject, or the question asked.
  */

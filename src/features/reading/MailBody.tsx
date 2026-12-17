@@ -14,11 +14,12 @@ import { Text } from "../../ui/Text";
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 /** `shortLinks` (an event's description): a long link is cut to one line; hovering shows its address.
- * `links={false}` (the Screener): links show their address but do not open. */
-export function MailBody({ html, plain, images, shortLinks, links = true }: { html: string | null; plain: string; images: boolean; shortLinks?: boolean; links?: boolean }) {
+ * `links={false}` (the Screener): links show their address but do not open.
+ * `dir="rtl"` (a translation into Arabic, say): the text reads right to left. */
+export function MailBody({ html, plain, images, shortLinks, links = true, dir }: { html: string | null; plain: string; images: boolean; shortLinks?: boolean; links?: boolean; dir?: "rtl" | "ltr" }) {
   if (!html) {
     return (
-      <div className="flex w-full select-text flex-col gap-3">
+      <div dir={dir === "rtl" ? "rtl" : undefined} className="flex w-full select-text flex-col gap-3">
         {plain.split(/\n{2,}/).map((p, i) => (
           <p key={i} className="m-0 max-w-[720px] whitespace-pre-line">
             <Text variant="body">{p}</Text>
@@ -27,10 +28,10 @@ export function MailBody({ html, plain, images, shortLinks, links = true }: { ht
       </div>
     );
   }
-  return <MailFrame html={html} images={images} shortLinks={shortLinks} links={links} />;
+  return <MailFrame html={html} images={images} shortLinks={shortLinks} links={links} rtl={dir === "rtl"} />;
 }
 
-function MailFrame({ html, images, shortLinks, links }: { html: string; images: boolean; shortLinks?: boolean; links: boolean }) {
+function MailFrame({ html, images, shortLinks, links, rtl }: { html: string; images: boolean; shortLinks?: boolean; links: boolean; rtl: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const openLink = useApp((s) => s.openLink);
   const systemFont = useApp((s) => s.systemFont);
@@ -127,9 +128,9 @@ function MailFrame({ html, images, shortLinks, links }: { html: string; images: 
   blockquote { margin: 0 0 0 8px; padding-left: 10px; border-left: 3px solid ${token(ink.line)}; }
   /* Text the mail's own style sheet hid, such as a preheader (the engine marks it). */
   .hanko-hidden { display: none !important; }
-</style></head><body><div class="sheet">${framed}</div></body></html>`;
+</style></head><body><div class="sheet"${rtl ? ' dir="rtl"' : ""}>${framed}</div></body></html>`;
       // theme: the tokens read above change with it.
-  }, [framed, images, font, systemFont, textSize, authored, theme, narrow, shortLinks]);
+  }, [framed, images, font, systemFont, textSize, authored, theme, narrow, shortLinks, rtl]);
 
   function onLoad() {
     try {

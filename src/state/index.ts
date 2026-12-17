@@ -11,6 +11,7 @@ import { createEventDialog } from "./eventDialog";
 import { createOutbox } from "./outbox";
 import { createAssistant } from "./assistant";
 import { createRewrite } from "./rewrite";
+import { createTranslations } from "./translations";
 import { createAiConnection } from "./aiConnection";
 import { createAiProviders } from "./aiProviders";
 import { createFiles } from "./files";
@@ -46,6 +47,7 @@ export const createAppStore = () =>
     ...createOutbox(...a),
     ...createAssistant(...a),
     ...createRewrite(...a),
+    ...createTranslations(...a),
     ...createAiConnection(...a),
     ...createAiProviders(...a),
     ...createFiles(...a),

@@ -73,6 +73,16 @@ pub enum Request {
         #[serde(default)]
         allowed: bool,
     },
+    /// One message, put into another language. The model finds out which language it is in.
+    Translate {
+        message_id: i64,
+        /// The language to translate into, by its English name, such as "German".
+        to: String,
+        #[serde(default)]
+        warned: bool,
+        #[serde(default)]
+        allowed: bool,
+    },
 }
 
 /// A request ready to go: what to send, or why it is held back.
@@ -90,6 +100,10 @@ pub struct Prepared {
     pub(super) written: Option<Written>,
     /// True when the model may look facts up in the user's mail while it writes.
     pub(super) looks_up: bool,
+    /// True when only the start of the message went, so the answer covers only that part.
+    pub(super) partly: bool,
+    /// Set for a translation of HTML: the message's own tags, put back by their numbers.
+    pub(super) tags: Option<Vec<String>>,
 }
 
 /// How the answer to a reply or a new mail is read.
@@ -203,6 +217,12 @@ pub fn prepare(conn: &Connection, request: &Request) -> Result<Prepared> {
             (*message_id, *warned, *allowed),
             mask,
         ),
+        Request::Translate {
+            message_id,
+            to,
+            warned,
+            allowed,
+        } => super::translate::translate(conn, (*message_id, to), (*warned, *allowed), mask),
     }
 }
 
@@ -218,6 +238,8 @@ pub(super) fn held(kind: &'static str, subject: String, reason: String) -> Prepa
         summary_of: None,
         written: None,
         looks_up: false,
+        partly: false,
+        tags: None,
     }
 }
 
@@ -240,6 +262,8 @@ fn summary(
             summary_of: Some(message_id),
             written: None,
             looks_up: false,
+            partly: false,
+            tags: None,
         },
     })
 }

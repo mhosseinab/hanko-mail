@@ -91,6 +91,8 @@ pub(super) fn reply(
                 summary_of: None,
                 written: Some(Written { learns, recipient: Some(recipient.trim().to_lowercase()).filter(|address| address.contains('@')) }),
                 looks_up,
+                partly: false,
+                tags: None,
             }
             }
         },
@@ -143,6 +145,8 @@ pub(super) fn draft(
         summary_of: None,
         written: Some(Written { learns, recipient }),
         looks_up: false,
+        partly: false,
+        tags: None,
     })
 }
 
@@ -191,5 +195,7 @@ pub(super) fn rewrite(
         summary_of: None,
         written: None,
         looks_up: false,
+        partly: false,
+        tags: None,
     })
 }

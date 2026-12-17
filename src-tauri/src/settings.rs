@@ -27,6 +27,7 @@ pub const AI_NEVER_SEND: &str = "ai_never_send";
 pub const AI_PREVIEW: &str = "ai_preview";
 pub const AI_SERVER: &str = "ai_server";
 pub const AI_THINKING: &str = "ai_thinking";
+pub const AI_TRANSLATE_PLAIN: &str = "ai_translate_plain";
 pub const AI_WRITE: &str = "ai_write";
 /// The key of one account's sender-check server is `auth_server_{account_id}`.
 pub const AUTH_SERVER_PREFIX: &str = "auth_server_";
@@ -124,6 +125,11 @@ pub fn ai_look_up_on(conn: &Connection) -> Result<bool> {
 /// On unless the user switched it off.
 pub fn ai_memory_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "ai_memory")?.as_deref() != Some("off"))
+}
+
+/// Whether a translation is of the words alone: only when the user chose it. Otherwise it keeps the message's formatting.
+pub fn ai_translate_plain_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "ai_translate_plain")?.as_deref() == Some("on"))
 }
 
 pub fn ai_model(conn: &Connection) -> Result<String> {
@@ -316,6 +322,7 @@ mod tests {
             AI_PREVIEW,
             AI_SERVER,
             AI_THINKING,
+            AI_TRANSLATE_PLAIN,
             AI_WRITE,
             BLOCKED_SENDERS,
             BODY_DAYS,
@@ -384,6 +391,17 @@ mod tests {
             assert_eq!(ai_look_up_on(&conn).unwrap(), on, "{value:?}");
         }
         assert!(!db::setting_allowed(AI_LOOK_UP, "yes"));
+    }
+
+    #[test]
+    fn a_translation_keeps_the_formatting_unless_the_user_chose_plain_text() {
+        let conn = crate::store::open_in_memory().unwrap();
+        assert!(!ai_translate_plain_on(&conn).unwrap(), "absent keeps the formatting");
+        for (value, plain) in [("off", false), ("", false), ("yes", false), ("on", true)] {
+            store(&conn, AI_TRANSLATE_PLAIN, value).unwrap();
+            assert_eq!(ai_translate_plain_on(&conn).unwrap(), plain, "{value:?}");
+        }
+        assert!(!db::setting_allowed(AI_TRANSLATE_PLAIN, "yes"));
     }
 
     #[test]

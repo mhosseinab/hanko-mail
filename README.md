@@ -49,7 +49,7 @@ The macOS app is signed. The Windows installer from the release is not yet, so S
 
 ## AI, if you want it
 
-Point it at a model you run or pay for yourself. It can draft replies from a few words, rewrite a selection, and summarise long threads.
+Point it at a model you run or pay for yourself. It can draft replies from a few words, rewrite a selection, summarise long threads, and translate a message into your language with its formatting kept.
 
 Before anything is sent, the names of people who write to you, email addresses, phone numbers and card numbers are replaced with placeholders, and you can see the exact request. One-time codes, encrypted mail and anything on your never-send list are never sent. Requests go only to the endpoint you set.
 

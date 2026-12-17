@@ -39,6 +39,7 @@ a{color:var(--blue);text-underline-offset:3px}
 .rail a{text-decoration:none;color:var(--text)}
 .rail nav a:hover,.rail nav a[aria-current],.right a:hover{color:var(--paper)}
 .right{display:flex;gap:20px;align-items:center;font-size:14px}
+.right a.repo{display:inline-flex;align-items:center;gap:6px}
 .rail .pill{background:var(--paper);color:#000;font-weight:600;font-size:13px;padding:8px 14px;border-radius:8px}
 main.wrap{padding-top:96px;padding-bottom:120px}
 .eyebrow{font:500 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--blue)}
@@ -83,7 +84,7 @@ footer a{text-decoration:none;color:inherit}footer a:hover{color:var(--paper)}
     <nav>
       <a href="./#focus">Focus</a><a href="how-ai-works.html" aria-current="page">AI</a><a href="./#privacy">Privacy</a><a href="./#attachments">Attachments</a><a href="./#calendar">Calendar</a><a href="./#connect">Connect</a><a href="./#install">Install</a>
     </nav>
-    <div class="right"><a href="https://github.com/mhosseinab/hanko-mail">GitHub ↗</a><a class="pill" href="./#install">Download</a></div>
+    <div class="right"><a class="repo" href="https://github.com/mhosseinab/hanko-mail"><svg class="gh" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub ↗</a><a class="pill" href="./#install">Download</a></div>
   </div>
 </header>
 <main class="wrap">
@@ -180,6 +181,7 @@ footer a{text-decoration:none;color:inherit}footer a:hover{color:var(--paper)}
 <section id="write">
 <h2>Write, Rewrite and Summarise</h2>
 <p>These need no searching. You point at the text, and one request does the job. Only a reply can do more, if you switch that on.</p>
+<p>Translate works the same way: one masked request for the message you are reading. To keep its layout, only the names of its tags go, such as paragraph or list. Links, pictures and styles stay on your computer and are put back around the translated words. Switch on <strong>Translate as plain text</strong> in Settings, AI, to send and get back the words alone.</p>
 <figure>
   <div class="scroll" tabindex="0" role="group" aria-label="Diagram: write, rewrite and summarise each send one masked request that you can look at first"><img src="assets/ai-write.svg" width="1064" height="438" alt="Diagram: write, rewrite and summarise each send one masked request that you can look at first"></div>
 </figure>
