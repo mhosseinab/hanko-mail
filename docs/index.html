@@ -8,7 +8,7 @@
 <link rel="icon" href="assets/hankomail-logo.png">
 <link rel="canonical" href="https://mhosseinab.github.io/hanko-mail/">
 <meta name="robots" content="index, follow">
-<meta name="theme-color" content="#262B40">
+<meta name="theme-color" content="#000000">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="HankoMail">
 <meta property="og:title" content="HankoMail — email with an AI you choose">
@@ -27,209 +27,248 @@
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "HankoMail", "applicationCategory": "CommunicationApplication", "operatingSystem": "Linux, Windows, macOS", "description": "Open-source desktop email client for Gmail, Outlook and IMAP. Draft, rewrite and summarise mail with a local model or any AI provider you choose. Mail stays encrypted on your computer.", "url": "https://mhosseinab.github.io/hanko-mail/", "downloadUrl": "https://github.com/mhosseinab/hanko-mail/releases/latest", "codeRepository": "https://github.com/mhosseinab/hanko-mail", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "image": "https://mhosseinab.github.io/hanko-mail/assets/og.png", "screenshot": "https://mhosseinab.github.io/hanko-mail/assets/inbox.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <style>
 :root{
-  --sapphire:#0474C4; --dusk:#5379AE; --pine:#2C444C;
-  --mist:#A8C4EC; --deep:#06457F; --night:#262B40;
-  --ink:#171a28; --line:#ffffff17;
-  --mono:ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
-  --sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --bg:#000; --panel:#0d0c0b; --line:#26241f; --paper:#f6f3ec; --text:#ddd9d1; --muted:#8a877f;
+  --blue:#5aa9f0; --green:#5fd08a; --red:#e5483a;
+  --mono:"DM Mono",ui-monospace,"JetBrains Mono","SF Mono",Menlo,Consolas,monospace;
+  --sans:"DM Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
 }
 *{box-sizing:border-box;margin:0}
-html{background:var(--night);color:var(--mist);font:17px/1.6 var(--sans)}
+html{background:var(--bg);color:var(--text);font:16px/1.5 var(--sans);scroll-behavior:smooth}
 a{color:inherit}
 img{max-width:100%;height:auto;display:block}
-.wrap{max-width:1120px;margin:0 auto;padding:0 28px}
-.mono{font-family:var(--mono);font-size:.82rem;letter-spacing:.02em}
-.label{font-family:var(--mono);font-size:.78rem;letter-spacing:.12em;text-transform:uppercase;color:var(--dusk)}
-h2{font-size:clamp(1.8rem,3.4vw,2.6rem);line-height:1.1;letter-spacing:-.02em;color:#fff;font-weight:600;margin:.35em 0 .5em}
-section{padding:96px 0;border-top:1px solid var(--line)}
-.intro{max-width:38rem}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px}
+.m{font-family:var(--mono);font-size:.92em}
 
 /* nav */
-.rail .wrap{display:flex;justify-content:space-between;align-items:center;height:60px}
-.rail nav a{margin-left:24px;text-decoration:none;color:var(--dusk)}
-.rail nav a:hover{color:var(--mist)}
-.brand{display:flex;gap:10px;align-items:center;text-decoration:none;color:#fff;font-weight:600}
-.brand img{width:26px;height:26px}
+.rail{border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;background:#000d;backdrop-filter:blur(10px)}
+.rail .bar{display:flex;justify-content:space-between;align-items:center;height:72px;padding:0 40px}
+.brand{display:flex;gap:10px;align-items:center;text-decoration:none;color:var(--paper);font-weight:700;font-size:15px;letter-spacing:.4em}
+.brand img{width:22px;height:22px;border-radius:5px}
+.rail nav{display:flex;gap:32px;font-size:14px}
+.rail a{text-decoration:none}
+.rail nav a:hover,.right a:hover{color:var(--paper)}
+.right{display:flex;gap:20px;align-items:center;font-size:14px}
+.pill{background:var(--paper);color:#000;font-weight:600;font-size:13px;padding:8px 14px;border-radius:8px}
 
 /* hero */
-.hero{padding:72px 0 96px;border:0}
-.hero .wrap{display:grid;grid-template-columns:5fr 6fr;gap:56px;align-items:center}
-h1{font-size:clamp(2.4rem,5vw,4rem);line-height:1.02;letter-spacing:-.03em;color:#fff;font-weight:650}
-h1 em{font-style:normal;color:var(--mist)}
-.lede{margin:24px 0 32px;font-size:1.1rem;max-width:30rem}
-.links{display:flex;gap:24px;align-items:center;flex-wrap:wrap}
-.btn{background:var(--sapphire);color:#fff;text-decoration:none;padding:11px 18px;border-radius:6px;font-weight:550}
-.btn:hover{background:#1583d3}
-.quiet{color:var(--mist);text-underline-offset:4px;text-decoration-color:var(--dusk)}
-.hero figure img{border-radius:8px;border:1px solid var(--line);box-shadow:0 30px 70px -30px #000b}
-.hero figcaption{margin-top:12px;color:var(--dusk)}
+.hero{text-align:center;padding:120px 0 64px}
+.hero .logo{width:120px;height:120px;margin:0 auto 28px;border-radius:26px}
+h1{font-size:clamp(2.6rem,6vw,72px);line-height:1.05;letter-spacing:-.04em;color:var(--paper);font-weight:700}
+h1 em{font-style:normal;color:var(--blue)}
+.lede{margin:28px auto 0;max-width:680px;font-size:19px;line-height:1.5}
+.ctas{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px}
+.cmd{display:flex;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 18px}
+.cmd code{font:15px var(--mono);color:var(--paper)}
+.cmd b{color:var(--blue);font-weight:400}
+.cmd a{text-decoration:none}.cmd a:hover code{text-decoration:underline;text-decoration-color:var(--muted)}
+.copy{background:none;border:0;color:var(--muted);font:15px var(--sans);cursor:pointer;padding:0}
+.copy:hover{color:var(--paper)}
+.dl{background:var(--paper);color:#000;text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px;border-radius:10px;white-space:pre}
+.dl:hover{background:#fff}
+.versions{margin-top:28px;font:13px var(--mono);color:var(--muted)}
+.stats{display:flex;justify-content:center;flex-wrap:wrap;max-width:966px;margin:28px auto 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats div{padding:22px 28px;flex:1 1 auto}
+.stats div + div{border-left:1px solid var(--line)}
+.stats strong{display:flex;gap:6px;align-items:center;justify-content:center;font-size:24px;letter-spacing:-.08em;color:var(--paper)}
+.stats strong::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--blue)}
+.stats span{display:block;margin-top:6px;font:11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 
-/* AI jobs */
-.jobs{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-top:48px;border-top:1px solid var(--line)}
-.job{padding:28px 28px 8px 0}
-.job + .job{padding-left:28px;border-left:1px solid var(--line)}
-.job h3{color:#fff;font-size:1.2rem;margin:.4em 0}
-.job .ex{margin-top:16px;font-family:var(--mono);font-size:.8rem;color:var(--dusk);border-left:2px solid var(--sapphire);padding-left:12px}
-.job .ex b{color:var(--mist);font-weight:400}
+/* product shot: one screen in front, four behind */
+.stage{position:relative;height:720px;max-width:1440px;margin:24px auto 0;overflow:hidden}
+.stage::before{content:"";position:absolute;left:50%;top:46%;width:900px;height:420px;transform:translate(-50%,-50%);
+  background:radial-gradient(closest-side,#256ef355,transparent);filter:blur(30px)}
+.stage img{position:absolute;border-radius:12px;border:1px solid #ffffff1c;box-shadow:0 30px 60px #000c}
+.stage .main{left:50%;top:40px;width:min(900px,calc(100% - 96px));transform:translateX(-50%);z-index:3;border-color:#ffffff30}
+.stage .side{width:560px;opacity:.55;z-index:1}
+.stage .side.near{z-index:2;opacity:.75}
+.stage .l1{left:calc(50% - 760px);top:150px}.stage .l2{left:calc(50% - 600px);top:330px}
+.stage .r1{left:calc(50% + 200px);top:150px}.stage .r2{left:calc(50% + 40px);top:330px}
+.stage::after{content:"";position:absolute;inset:auto 0 0;height:220px;background:linear-gradient(transparent,#000);z-index:4}
+.tag{position:absolute;z-index:5;display:flex;gap:8px;align-items:center;padding:7px 13px 7px 11px;border-radius:99px;
+  background:#0d0c0bee;border:1px solid #ffffff24;color:var(--paper);font:13px/1 var(--mono);white-space:nowrap;
+  box-shadow:0 10px 24px #0009;backdrop-filter:blur(8px)}
+.tag i{width:8px;height:8px;border-radius:50%;background:var(--blue)}
+.tag.red i{background:var(--red)}.tag.green i{background:var(--green)}
 
-.providers{margin-top:64px;display:grid;grid-template-columns:1fr 2fr;gap:40px;align-items:start}
-.providers h3{color:#fff;font-size:1.2rem}
-.chips{display:flex;flex-wrap:wrap;gap:8px}
-.chips span{font-family:var(--mono);font-size:.82rem;padding:6px 12px;border:1px solid var(--line);border-radius:999px}
-.chips span.local{border-color:var(--sapphire);color:#fff}
-.providers p{margin-top:14px;font-size:.95rem;color:var(--dusk)}
+/* providers */
+.providers{text-align:center;padding:72px 0;border-bottom:1px solid var(--line)}
+.providers .eyebrow{color:var(--muted);font-weight:400;font-size:13px;letter-spacing:.08em}
+.chips{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:20px 0}
+.chips span{display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:500}
+.chips span::before,.legend i{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--blue)}
+.chips .local::before,.legend i.local{background:var(--green)}
+.legend{font:12px var(--mono);color:var(--muted)}
+.legend i{margin-right:6px}
 
-/* privacy of AI */
-.guard{background:var(--pine)}
-.guard .grid{display:grid;grid-template-columns:repeat(4,1fr);margin-top:40px;border:1px solid var(--line)}
-.guard .cell{padding:24px 20px;border-right:1px solid var(--line);min-height:160px;display:flex;flex-direction:column;justify-content:space-between}
-.guard .cell:last-child{border-right:0}
-.guard .cell strong{color:#fff;font-size:1.1rem;font-weight:550;line-height:1.3}
-.redact{background:var(--mist);color:transparent;border-radius:2px;user-select:none}
-.guard .foot{margin-top:24px;max-width:40rem}
+/* feature groups */
+.group{padding:96px 0;border-bottom:1px solid var(--line)}
+.eyebrow{font:500 12px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--blue)}
+h2{font-size:clamp(2rem,4vw,48px);line-height:1.3;letter-spacing:-.05em;color:var(--paper);font-weight:700;margin-top:16px}
+.intro{max-width:640px;margin-top:16px;font-size:19px;line-height:1.5}
+.cells{display:grid;grid-template-columns:repeat(3,1fr);margin-top:32px}
+.cells div{border-top:1px solid var(--line);padding:24px 40px 28px 0}
+.cells h3{font-size:19px;font-weight:600;color:var(--paper)}
+.cells p{margin-top:8px;font-size:15px;line-height:1.5;color:var(--muted)}
+.more{display:inline-block;margin-top:16px;color:var(--blue);font-weight:500;font-size:15px;text-decoration:none;white-space:pre}
+.more:hover{text-decoration:underline}
 
-/* Gmail access, for Google's review of the sign-in */
+/* Google access details, kept for Google's review of the sign-in */
+.access{max-width:760px;margin-top:40px;font-size:15px;color:var(--muted)}
+.access h2{font-size:32px}
+.access .sub{font-size:19px;font-weight:600;color:var(--paper);margin-bottom:12px}
+.access .intro{font-size:inherit;color:var(--text);margin-top:16px}
 .access .intro p + p{margin-top:16px}
-.access ul{margin:24px 0 0;padding-left:1.2em;max-width:46rem}
+.access ul{margin:20px 0 0;padding-left:1.2em}
 .access li{margin-top:12px}
-.access li strong{color:#fff;font-weight:550}
-.access code{font-family:var(--mono);font-size:.85em;color:#fff}
-
-/* client features */
-.feats{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:48px}
-.feats img{border-radius:6px;border:1px solid var(--line);margin-bottom:18px}
-.feats h3{color:#fff;font-size:1.1rem;margin-bottom:6px}
-.feats p{font-size:.95rem}
-
-/* speed */
-.speed .wrap{display:grid;grid-template-columns:1fr 1fr;gap:56px}
-table{width:100%;border-collapse:collapse;font-size:.95rem}
-td{padding:10px 0;border-bottom:1px solid var(--line)}
-td:last-child{text-align:right;font-family:var(--mono);color:#fff}
-.speed p{font-size:.95rem}
+.access li strong{color:var(--paper);font-weight:600}
+.access code{font-family:var(--mono);font-size:.9em;color:var(--paper);overflow-wrap:anywhere}
+.access a{color:var(--blue)}
+section.access{max-width:none;margin:0;padding:72px 0;border-bottom:1px solid var(--line)}
+section.access .wrap > *{max-width:760px}
 
 /* install */
-.install{background:var(--deep)}
-pre{background:var(--night);font-family:var(--mono);font-size:.85rem;padding:16px 20px;margin-top:24px;overflow-x:auto;border-radius:6px}
-.note{margin-top:16px;font-size:.92rem}
-.dls{margin-top:18px;color:var(--mist);opacity:.85;line-height:2}
-.dls a{color:#fff;text-underline-offset:3px;text-decoration-color:var(--sapphire)}
+.install{text-align:center;padding:120px 0}
+.install h2{font-size:clamp(2.4rem,5vw,56px);letter-spacing:-.05em;margin:0}
+.install .sub{margin-top:20px;font:15px var(--mono);color:var(--muted)}
+.platforms{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 24px;margin-top:24px;font:14px var(--mono)}
+.platforms a{color:var(--text);text-decoration:none}
+.platforms a:hover{color:var(--paper);text-decoration:underline}
+.apt{max-width:760px;margin:40px auto 0;font-size:14px;color:var(--muted)}
+.apt a{color:var(--blue)}
+.apt-modal{margin:auto;max-width:min(760px,calc(100% - 32px));background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:28px;font-size:14px}
+.apt-modal::backdrop{background:rgba(0,0,0,.7)}
+.apt-modal h3{margin:0;color:var(--paper);font-size:20px}
+.apt-modal .apt-status{color:var(--green);font:13px var(--mono);margin:8px 0 0}
+.apt-modal .apt-status:empty{display:none}
+.apt-modal p{color:var(--muted)}
+.apt-modal pre{background:#000;border:1px solid var(--line);border-radius:10px;color:var(--paper);font:13px var(--mono);padding:16px 20px;margin:16px 0;overflow-x:auto}
+.apt-modal form{text-align:right}
+.apt-modal button{background:var(--paper);color:#000;border:0;border-radius:8px;font:600 14px var(--sans);padding:8px 18px;cursor:pointer}
 
-.flow{overflow-x:auto;margin:40px 0 24px;border:1px solid var(--line);border-radius:12px;background:var(--ink)}
-.flow:focus-visible{outline:2px solid var(--mist);outline-offset:3px}
-.flow img{display:block;width:100%;min-width:900px;height:auto}
-footer{padding:48px 0 64px;color:var(--dusk)}
-footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
+footer{border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+footer .bar{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px;padding:28px 40px}
+footer nav{display:flex;gap:20px}
+footer a{text-decoration:none}footer a:hover{color:var(--paper)}
 
-@media (max-width:860px){
-  .hero .wrap,.providers,.speed .wrap{grid-template-columns:1fr}
-  .jobs,.feats{grid-template-columns:1fr}
-  .job + .job{padding-left:0;border-left:0;border-top:1px solid var(--line)}
-  .guard .grid{grid-template-columns:1fr 1fr}
-  .guard .cell:nth-child(2){border-right:0}
-  .guard .cell:nth-child(-n+2){border-bottom:1px solid var(--line)}
-  .rail nav a:not(:last-child){display:none}
+@media (max-width:1300px){.tag{display:none}}
+@media (max-width:960px){.rail nav{display:none}}
+@media (max-width:760px){
+  .rail .bar,footer .bar{padding:0 20px}footer .bar{padding:24px 20px}
+  .right > a:first-child{display:none}
+  .cells{grid-template-columns:1fr}
+  .stats div + div{border-left:0}
+  .stage{height:auto;padding:0 16px 24px}.stage .side,.tag,.stage::after{display:none}.stage .main{position:static;width:100%;transform:none}
+  .cmd code{font-size:13px}
 }
 </style>
 </head>
 <body>
-
 <header class="rail">
-  <div class="wrap">
-    <a class="brand" href="#"><img src="assets/hankomail-logo.png" alt="">HankoMail</a>
-    <nav class="mono">
-      <a href="#ai">AI</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#install">Install</a>
-      <a href="https://github.com/mhosseinab/hanko-mail">GitHub</a>
+  <div class="bar">
+    <a class="brand" href="#"><img src="assets/hankomail-logo.png" alt="">HANKOMAIL</a>
+    <nav>
+      <a href="#focus">Focus</a><a href="#ai">AI</a><a href="#privacy">Privacy</a><a href="#attachments">Attachments</a><a href="#calendar">Calendar</a><a href="#connect">Connect</a><a href="#install">Install</a>
     </nav>
+    <div class="right"><a href="https://github.com/mhosseinab/hanko-mail">GitHub ↗</a><a class="pill" href="#install">Download</a></div>
   </div>
 </header>
-
 <section class="hero">
   <div class="wrap">
-    <div>
-      <h1>Email with an AI <em>you choose.</em></h1>
-      <p class="lede">HankoMail drafts replies, rewrites what you've written and summarises long threads, using a model on your own computer or any provider you already use. A desktop client for Linux, Windows and macOS.</p>
-      <div class="links">
-        <a class="btn" href="#install">Download</a>
-        <a class="quiet" href="how-ai-works.html">How the AI works</a>
-      </div>
+    <img class="logo" src="assets/hankomail-logo.png" alt="" width="120" height="120">
+    <h1>Email with an AI<br><em>you choose.</em></h1>
+    <p class="lede">A fast desktop mail client for Linux, Windows and macOS. It drafts, rewrites and summarises with a model on your own computer or a provider you already use. Rust core, open source.</p>
+    <div class="ctas">
+      <div class="cmd"><a href="#apt"><code><b>$</b> add the apt repo &amp;&amp; sudo apt install hankomail</code></a><button class="copy" type="button" aria-label="Copy the three apt commands" title="Copies all three commands">⧉</button></div>
+      <a class="dl dl-primary" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Download  ↓</a>
     </div>
-    <figure>
-      <img src="assets/rewrite.png" alt="Composer showing a draft next to a shorter AI suggestion, with Use draft, Try again and Discard" width="1440" height="960">
-      <figcaption class="mono">Rewriting a selection. You see the result before it replaces anything.</figcaption>
-    </figure>
+    <p class="versions"><span class="dl-version">v0.9.5</span> · macOS · Windows · Debian/Ubuntu · Fedora · AppImage · Arch</p>
+    <div class="stats">
+      <div><strong>0.49 s</strong><span>launch to inbox</span></div>
+      <div><strong>24 MB</strong><span>installer</span></div>
+      <div><strong>29 ms</strong><span>search, rare word</span></div>
+      <div><strong>266 MB</strong><span>memory, inbox open</span></div>
+      <div><strong>0.2%</strong><span>idle CPU</span></div>
+      <div><strong>GPL-3.0</strong><span>free &amp; open</span></div>
+    </div>
   </div>
 </section>
 
-<section id="ai">
+<section class="shot">
+  <div class="stage" role="img" aria-label="HankoMail rewriting a reply with AI, with Ask Hanko, the calendar, dark reading view and search behind it">
+    <img class="side l1" src="assets/calendar-week.png" alt="" width="1440" height="960" loading="lazy">
+    <img class="side near l2" src="assets/mosaic/ask-hanko.png" alt="" width="960" height="640" loading="lazy">
+    <img class="side r1" src="assets/mosaic/dark-reading.png" alt="" width="960" height="640" loading="lazy">
+    <img class="side near r2" src="assets/search.png" alt="" width="1440" height="960" loading="lazy">
+    <img class="main" src="assets/rewrite.png" alt="" width="1440" height="960">
+    <span class="tag" style="left:calc(50% + 330px);top:110px"><i></i>Rewrite, on your device</span>
+    <span class="tag" style="left:calc(50% - 560px);top:300px"><i></i>Ask Hanko</span>
+    <span class="tag red" style="left:calc(50% - 640px);top:120px"><i></i>Calendar beside your mail</span>
+    <span class="tag green" style="left:calc(50% + 480px);top:400px"><i></i>Search by meaning</span>
+  </div>
+</section>
+
+<section class="providers">
   <div class="wrap">
-    <span class="label">AI</span>
-    <h2>Three things it helps with.</h2>
-    <p class="intro">Each one runs only when you ask, on the text you point at.</p>
-
-    <div class="jobs">
-      <div class="job">
-        <span class="label">Write</span>
-        <h3>A reply from a few words</h3>
-        <p>Type the gist and get a complete reply or a new message, in the thread's context.</p>
-        <p class="ex">you: <b>yes, thursday works, bring the slides</b></p>
-      </div>
-      <div class="job">
-        <span class="label">Rewrite</span>
-        <h3>Change what you selected</h3>
-        <p>Select a passage, say what to change, and preview it inside your draft. Keep it, try again or discard.</p>
-        <p class="ex">you: <b>shorter, less formal</b></p>
-      </div>
-      <div class="job">
-        <span class="label">Summarise</span>
-        <h3>Catch up on a thread</h3>
-        <p>A long conversation becomes a few lines, including anything you're expected to do.</p>
-        <p class="ex">→ <b>Lena needs your sign-off by Friday 15:00.</b></p>
-      </div>
+    <span class="eyebrow">Works with the model you pick — local or hosted</span>
+    <div class="chips">
+      <span class="local">Ollama</span><span class="local">LM Studio</span><span class="local">llama.cpp</span><span class="local">vLLM</span><span>OpenAI</span><span>OpenRouter</span><span>Groq</span><span>Any OpenAI-compatible API</span>
     </div>
-
-    <div class="providers">
-      <h3>Works with the model you pick</h3>
-      <div>
-        <div class="chips">
-          <span class="local">Ollama</span><span class="local">LM Studio</span><span class="local">llama.cpp</span><span class="local">vLLM</span>
-          <span>OpenAI</span><span>OpenRouter</span><span>Groq</span><span>any OpenAI-compatible API</span>
-        </div>
-        <p>Run a model locally and it costs nothing. Use a hosted one and you pay that provider directly. HankoMail has no AI service of its own, no relay and no subscription. API keys are kept in your system keychain. AI is off until you turn it on.</p>
-      </div>
-    </div>
+    <p class="legend"><i class="local"></i>on your computer &nbsp; <i></i>hosted, billed by that provider · no relay, no subscription</p>
   </div>
 </section>
-
-<section id="ask">
+<section class="group" id="focus">
   <div class="wrap">
-    <span class="label">Ask Hanko</span>
-    <h2>Ask your mailbox a question.</h2>
-    <p class="intro">Your model looks for the answer with tools that run on your computer. It never gets the mailbox, only what the tools found, with email addresses, phone numbers and the names of people who write to you hidden.</p>
-    <div class="flow" tabindex="0" role="group" aria-label="How Ask Hanko answers"><img src="assets/ask-hanko.svg" width="1064" height="792" loading="lazy" alt="Diagram: a question goes from you, through masking, to your model, which uses tools on your computer until it can answer"></div>
-    <p><a class="quiet" href="how-ai-works.html">See how each part works</a></p>
+    <span class="eyebrow">Focus</span>
+    <h2>People first. The rest can wait.</h2>
+    <p class="intro">HankoMail sorts what needs you from what doesn’t, so you can get through the inbox and back to work.</p>
+    <div class="cells"><div><h3>Today</h3><p>One page for what needs you today: deadlines, follow-ups and mail from the people who matter.</p></div><div><h3>Priority senders</h3><p>Mail from the people who matter sits on top, highlighted.</p></div><div><h3>Newsletters and Notifications</h3><p>Mail from people stays in your inbox. Newsletters and notifications get their own place.</p></div><div><h3>Gatekeeper</h3><p>Someone writing for the first time? You decide whether they get in.</p></div><div><h3>Notifications your way</h3><p>Get pinged for everything, for Focused mail, or only for priority senders.</p></div><div><h3>Set Aside</h3><p>Not now, not never. Set it aside with no date and come back when you’re ready.</p></div><div><h3>Group by sender</h3><p>Batch mail from the same sender and clear it in one go.</p></div></div>
   </div>
 </section>
-
-<section class="guard" id="privacy">
+<section class="group" id="ai">
   <div class="wrap">
-    <span class="label" style="color:var(--mist)">What gets sent</span>
-    <h2>Before a request leaves your machine.</h2>
-    <div class="grid">
-      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Names of people who write to you, email addresses, phone numbers <span class="redact">jane@doe.com</span></strong></div>
-      <div class="cell"><span class="mono">replaced with placeholders</span><strong>Bank account and card numbers <span class="redact">4111 1111</span></strong></div>
-      <div class="cell"><span class="mono">never sent</span><strong>One-time codes and encrypted mail</strong></div>
-      <div class="cell"><span class="mono">never sent</span><strong>Anything on your never-send list</strong></div>
-    </div>
-    <p class="foot">You can view the exact request first, and it goes only to the endpoint you entered. The rest of your mail stays in an encrypted database on your computer. HankoMail runs no server of its own; the full list of network connections is in the <a href="privacy.html">Privacy Policy</a>.</p>
+    <span class="eyebrow">AI</span>
+    <h2>Write less. Say it right.</h2>
+    <p class="intro">An assistant for the mail you write and the mail you read. It works only when you ask, on the text you point at.</p>
+    <div class="cells"><div><h3>Write</h3><p>Type the gist. Get a complete reply in the thread’s context.</p></div><div><h3>Rewrite</h3><p>Select a passage and say what to change. Preview it in your draft, then keep it or try again.</p></div><div><h3>Summarise</h3><p>A long thread becomes a few lines, including anything you’re expected to do.</p></div><div><h3>Auto-Drafts</h3><p>A reply is waiting in your drafts before you open the thread. Nothing goes out until you send it.</p></div><div><h3>Ask Hanko</h3><p>Ask your mailbox a question. Tools on your computer find the answer.</p></div><div><h3>Your model, your call</h3><p>Ollama, LM Studio, OpenAI, OpenRouter or any compatible API. Switch any time.</p></div><div><h3>Off until you say so</h3><p>AI stays off until you turn it on. No subscription, no relay.</p></div></div>
+    <a class="more" href="how-ai-works.html">Explore the AI  →</a>
   </div>
 </section>
-
+<section class="group" id="workflow">
+  <div class="wrap">
+    <span class="eyebrow">Workflow</span>
+    <h2>Stay on top of every thread.</h2>
+    <p class="intro">Tools that remember what you promised, so you don’t have to.</p>
+    <div class="cells"><div><h3>Templates</h3><p>Stop retyping the same email. Save it once, then Tab through the parts that change.</p></div><div><h3>Follow-up reminders</h3><p>No reply yet? HankoMail brings the thread back so you can nudge.</p></div><div><h3>Deadlines</h3><p>Put a due date on an email and see where it stands.</p></div></div>
+  </div>
+</section>
+<section class="group" id="privacy">
+  <div class="wrap">
+    <span class="eyebrow">Privacy</span>
+    <h2>Keep your mail yours.</h2>
+    <p class="intro">The model gets what it needs to help, and nothing it could use to know who you are.</p>
+    <div class="cells"><div><h3>Masked before sending</h3><p>Names, email addresses and phone numbers become placeholders before a request leaves.</p></div><div><h3>Card numbers stay put</h3><p>Bank account and card numbers are masked too.</p></div><div><h3>Never sent</h3><p>One-time codes and encrypted mail never go to a model.</p></div><div><h3>Never-send list</h3><p>Add anyone or anything you want kept out. It stays out.</p></div><div><h3>Keys in your keychain</h3><p>API keys live in your system keychain, not in a file.</p></div><div><h3>Images stay hidden</h3><p>Remote images stay off until you choose. Trackers can’t tell you opened it.</p></div></div>
+    <a class="more" href="how-ai-works.html">How the AI works  →</a>
+  </div>
+</section>
+<section class="group" id="attachments">
+  <div class="wrap">
+    <span class="eyebrow">Attachments</span>
+    <h2>Open anything. Trust nothing.</h2>
+    <p class="intro">Attachments come from strangers. HankoMail treats them that way.</p>
+    <div class="cells"><div><h3>Sandboxed PDFs</h3><p>Each page is drawn in a sealed process and handed back as a picture. Scripts never run.</p></div><div><h3>Locked by the kernel</h3><p>Landlock and seccomp on Linux, Seatbelt on macOS, an AppContainer on Windows.</p></div><div><h3>Forgets on close</h3><p>The file lives in memory only. Close it and it’s gone.</p></div><div><h3>Your app, if you prefer</h3><p>“Open in Default App” and “Save” are one click away.</p></div></div>
+  </div>
+</section>
+<section class="group" id="mail">
+  <div class="wrap">
+    <span class="eyebrow">Mail</span>
+    <h2>Every inbox. One place.</h2>
+    <p class="intro">A fast mail client first, with or without the AI.</p>
+    <div class="cells"><div><h3>Unified Inbox</h3><p>Gmail, Outlook, Microsoft 365 and any IMAP or POP3 server, all in one inbox.</p></div><div><h3>Search everything</h3><p>A local index over every message. <span class="m">from:</span>, <span class="m">has:attachment</span>, <span class="m">before:</span> and more.</p></div><div><h3>Snooze</h3><p>Not now? Snooze it. It comes back when you’re ready.</p></div><div><h3>Rules</h3><p>Sort mail the moment it lands.</p></div><div><h3>Undo</h3><p>Sent, moved or deleted by mistake? Take it back.</p></div><div><h3>Phishing flags</h3><p>Spoofed senders and misleading links are flagged before you click.</p></div></div>
+  </div>
+</section>
 <section class="access" id="gmail">
   <div class="wrap">
-    <span class="label">Gmail access</span>
+    <span class="eyebrow">Gmail access</span>
     <h2>Why HankoMail asks for access to your Gmail.</h2>
     <div class="intro">
       <p>When you add a Gmail account, HankoMail opens Google's sign-in page in your browser and asks for your permission. You sign in on Google's own page; HankoMail never sees your password. It asks for:</p>
@@ -245,10 +284,14 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
   </div>
 </section>
 
-<section class="access" id="calendar">
+<section class="group" id="calendar">
   <div class="wrap">
-    <span class="label">Calendar</span>
-    <h2>Your calendars beside your mail, if you want them.</h2>
+    <span class="eyebrow">Calendar</span>
+    <h2>Your day, beside your mail.</h2>
+    <p class="intro">Google, Outlook and other calendars next to your inbox. Off until you switch it on.</p>
+    <div class="cells"><div><h3>Day, week, month, agenda</h3><p>All your calendars in one view. Click an empty spot to add an event.</p></div><div><h3>Plan with the day in view</h3><p>See your day while you plan, spot overlaps, and drag to a new time.</p></div><div><h3>Answer in place</h3><p>Join, say Yes, Maybe or No, or reply to the organiser without leaving the event.</p></div><div><h3>Reminders</h3><p>A nudge before every event starts.</p></div></div>
+    <div class="access">
+    <h3 class="sub">What Calendar asks Google for</h3>
     <div class="intro">
       <p>HankoMail shows the calendars of your Google, Outlook and other accounts in day, week, month and agenda views, lets you create, change and answer events, and reminds you before they start. Calendar is off for every account until you switch it on in Settings → Accounts. For a Gmail account, that opens Google's permission page once more, in your browser, and asks for:</p>
     </div>
@@ -259,132 +302,59 @@ footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:16px}
     <div class="intro">
       <p style="margin-top:24px">Outlook calendars are read and written over Microsoft Graph with <code>Calendars.ReadWrite</code>. Other accounts use the CalDAV server their mail domain names, or one you type; the mail password goes to it only after its certificate is accepted. Events are stored in the same encrypted database as your mail, reminders are made on your computer from that copy, and calendar data never goes to an AI model. Switching Calendar off deletes the account's calendars from your computer. The Limited Use statement above applies to calendar data as well; details are in the <a href="privacy.html">Privacy Policy</a>.</p>
     </div>
-    <div class="feats">
-      <div>
-        <img src="assets/calendar-week.png" alt="Week view with events from a work and a personal calendar" width="1440" height="960" loading="lazy">
-        <h3>Day, week, month, agenda</h3>
-        <p>All your calendars in one view. Click an empty spot to make an event at that time.</p>
-      </div>
-      <div>
-        <img src="assets/calendar-new-event.png" alt="New event dialog with the day beside it" width="1440" height="960" loading="lazy">
-        <h3>Plan with the day in view</h3>
-        <p>The new event dialog shows the day beside it, notes any overlap, and lets you drag to a new time.</p>
-      </div>
-      <div>
-        <img src="assets/calendar-event.png" alt="Event card with a meeting link and Yes, Maybe, No" width="1440" height="960" loading="lazy">
-        <h3>Answer in place</h3>
-        <p>Join the meeting, answer Yes, Maybe or No, or reply to the organiser.</p>
-      </div>
     </div>
   </div>
 </section>
-
-<section id="attachments">
+<section class="group" id="connect">
   <div class="wrap">
-    <span class="label">Attachments</span>
-    <h2>Look at an attached file without trusting it.</h2>
-    <p class="intro">An attached PDF is a stranger's file. Click one and HankoMail opens it in a sandbox: a process of its own draws each page and hands back a picture. Scripts in the file never run, and its links lead nowhere. Word files and sheets show their text and tables, and a web page is cleaned like your mail.</p>
-    <div class="flow" tabindex="0" role="group" aria-label="How an attached PDF is shown"><img src="assets/pdf-sandbox.svg" width="1064" height="456" loading="lazy" alt="Diagram: an attached PDF goes to a separate, locked-down process that draws a page and hands back a picture; its way to your files, the internet and other programs is closed"></div>
-    <div class="jobs">
-      <div class="job">
-        <span class="label">Linux</span>
-        <h3>Locked by the kernel</h3>
-        <p>Landlock and seccomp refuse the process every file, every connection and every other program.</p>
-      </div>
-      <div class="job">
-        <span class="label">macOS</span>
-        <h3>Locked by the kernel</h3>
-        <p>Seatbelt, the sandbox of macOS, refuses the process every file, every connection and every other program.</p>
-      </div>
-      <div class="job">
-        <span class="label">Windows</span>
-        <h3>Kept in a container</h3>
-        <p>An AppContainer without any permission: the process cannot reach your files or the network, and can start no other program.</p>
-      </div>
-    </div>
-    <p class="note">The viewer keeps the file in memory only, and forgets it when you close it. Prefer your own app? "Open in Default App" and "Save" are right there.</p>
+    <span class="eyebrow">Connect</span>
+    <h2>Plug HankoMail into your stack.</h2>
+    <p class="intro">Send mail to the tools you already use, and let your agents read along, on access you control.</p>
+    <div class="cells"><div><h3>Send to…</h3><p>One webhook for Notion, Slack, Asana and the rest. Turn an email into a task or note in a click.</p></div><div><h3>Agent access</h3><p>Claude, Cursor and other agents work with your mail through an MCP server on your own computer.</p></div></div>
   </div>
 </section>
-
-<section>
-  <div class="wrap">
-    <span class="label">The mail client</span>
-    <h2>Also a good mail client without it.</h2>
-    <div class="feats">
-      <div>
-        <img src="assets/inbox.png" alt="Unified inbox across several accounts" width="1440" height="960" loading="lazy">
-        <h3>All accounts in one inbox</h3>
-        <p>Gmail, Outlook, Microsoft 365 and any IMAP or POP3 server. Snooze, rules, drag-and-drop, undo.</p>
-      </div>
-      <div>
-        <img src="assets/search.png" alt="Search results with operators" width="1440" height="960" loading="lazy">
-        <h3>Search all of it</h3>
-        <p>A local index over every message, with <span class="mono">from:</span> <span class="mono">has:attachment</span> <span class="mono">before:</span> and more.</p>
-      </div>
-      <div>
-        <img src="assets/warnings.png" alt="Message with a phishing warning" width="1440" height="960" loading="lazy">
-        <h3>Trackers and phishing</h3>
-        <p>Tracking pixels and link trackers are removed. Spoofed senders and misleading links are flagged.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="speed">
-  <div class="wrap">
-    <div>
-      <span class="label">Speed</span>
-      <h2>Rust core, small install.</h2>
-      <p>Measured on an encrypted 200,000-message mailbox (Intel Core Ultra 7 155H, Ubuntu). Medians. Launch, memory and idle CPU from <span class="mono">scripts/bench.sh</span>; folder, message and search times are database work in the core (<span class="mono">cargo bench --bench engine</span>); rendering comes on top.</p>
-    </div>
-    <table>
-      <tr><td>Launch to inbox</td><td>0.49 s</td></tr>
-      <tr><td>Open a folder (first 100 messages)</td><td>0.12 ms</td></tr>
-      <tr><td>Open a message</td><td>0.06 ms</td></tr>
-      <tr><td>Search, a rare word</td><td>29 ms</td></tr>
-      <tr><td>Search, a common word</td><td>189 ms</td></tr>
-      <tr><td>Memory with inbox open</td><td>266 MB</td></tr>
-      <tr><td>Idle CPU</td><td>0.2%</td></tr>
-      <tr><td>Installer (.deb)</td><td>24 MB</td></tr>
-    </table>
-  </div>
-</section>
-
 <section class="install" id="install">
   <div class="wrap">
-    <span class="label" style="color:var(--mist)">Free and open source · GPL-3.0-or-later</span>
-    <h2>Install</h2>
-    <p class="links" style="margin-top:28px">
-      <a class="btn" id="dl-primary" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Download</a>
-      <a class="quiet" href="https://github.com/mhosseinab/hanko-mail">Source on GitHub</a>
-    </p>
-    <p class="dls mono" id="downloads">
-      <span id="dl-version">v0.4.0</span> ·
-      <a data-os="mac" data-match="_universal.dmg" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_universal.dmg">macOS (universal, .dmg)</a> ·
-      <a data-os="win" href="https://apps.microsoft.com/detail/9n8nfhf1g42v">Microsoft Store</a> ·
-      <a data-match="_x64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/HankoMail_0.4.0_x64-setup.exe">Windows installer</a> ·
-      <a data-match="_arm64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Windows on Arm</a> ·
-      <a data-os="linux" data-match="_amd64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.deb">Debian/Ubuntu .deb</a> ·
-      <a data-os="linux-arm" data-match="_arm64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.deb for Arm</a> ·
-      <a data-match=".x86_64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail-0.4.0-1.x86_64.rpm">Fedora .rpm</a> ·
-      <a data-match=".aarch64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.rpm for Arm</a> ·
-      <a data-match="_amd64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/download/v0.4.0/hankomail_0.4.0_amd64.AppImage">AppImage</a> ·
-      <a data-match="_aarch64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/latest">AppImage for Arm</a> ·
-      <a href="https://aur.archlinux.org/packages/hankomail-bin">Arch (AUR)</a> ·
+    <h2>Get HankoMail.</h2>
+    <p class="sub">Free and open source · GPL-3.0-or-later</p>
+    <div class="ctas">
+      <div class="cmd"><a href="#apt"><code><b>$</b> add the apt repo &amp;&amp; sudo apt install hankomail</code></a><button class="copy" type="button" aria-label="Copy the three apt commands" title="Copies all three commands">⧉</button></div>
+      <a class="dl dl-primary" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Download  ↓</a>
+    </div>
+    <p class="platforms" id="downloads">
+      <a data-os="mac" data-match="_universal.dmg" href="https://github.com/mhosseinab/hanko-mail/releases/latest">macOS .dmg</a>
+      <a data-os="win" href="https://apps.microsoft.com/detail/9n8nfhf1g42v">Microsoft Store</a>
+      <a data-match="_x64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Windows .exe</a>
+      <a data-match="_arm64-setup.exe" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Windows Arm</a>
+      <a data-os="linux" data-match="_amd64.deb" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.deb</a>
+      <a data-os="linux-arm" data-match="_arm64.deb" hidden href="https://github.com/mhosseinab/hanko-mail/releases/latest">.deb for Arm</a>
+      <a data-match=".x86_64.rpm" href="https://github.com/mhosseinab/hanko-mail/releases/latest">.rpm</a>
+      <a data-match=".aarch64.rpm" hidden href="https://github.com/mhosseinab/hanko-mail/releases/latest">.rpm for Arm</a>
+      <a data-match="_amd64.AppImage" href="https://github.com/mhosseinab/hanko-mail/releases/latest">AppImage</a>
+      <a data-match="_aarch64.AppImage" hidden href="https://github.com/mhosseinab/hanko-mail/releases/latest">AppImage for Arm</a>
+      <a href="https://aur.archlinux.org/packages/hankomail-bin">AUR</a>
       <a href="https://github.com/mhosseinab/hanko-mail/releases">All releases</a>
     </p>
-    <p class="note">On Debian or Ubuntu, add the apt repository instead and updates arrive with your system updates:</p>
-<pre>curl -fsSL https://github.com/mhosseinab/hanko-mail/releases/latest/download/hankomail.gpg | sudo tee /usr/share/keyrings/hankomail.gpg &gt; /dev/null
-echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhosseinab/hanko-mail/releases/latest/download/ ./" | sudo tee /etc/apt/sources.list.d/hankomail.list
-sudo apt update &amp;&amp; sudo apt install hankomail</pre>
-    <p class="note">The macOS app is signed. The Windows installer isn't yet, so SmartScreen shows a warning the first time; the Microsoft Store version doesn't. <a href="https://github.com/mhosseinab/hanko-mail/blob/main/docs/install.md">Install notes</a> explain what to do.</p>
+    <div class="apt">
+      <p>The macOS app is signed. The Windows installer isn't yet, so SmartScreen shows a warning the first time; the Microsoft Store version doesn't. <a href="https://github.com/mhosseinab/hanko-mail/blob/main/docs/install.md">Install notes</a> explain what to do.</p>
+    </div>
   </div>
 </section>
 
-<footer class="mono">
-  <div class="wrap">
-    <span>HankoMail · GPL-3.0-or-later</span>
-    <span><a href="how-ai-works.html">How the AI works</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a> · <a href="https://github.com/mhosseinab/hanko-mail">Source</a></span>
+<dialog class="apt-modal" id="apt" aria-labelledby="apt-title">
+  <h3 id="apt-title">Install on Debian or Ubuntu</h3>
+  <p class="apt-status" aria-live="polite"></p>
+  <p>Paste these three commands into a terminal. They add the HankoMail repository once; after that, updates arrive with your system updates.</p>
+<pre id="apt-setup">curl -fsSL https://github.com/mhosseinab/hanko-mail/releases/latest/download/hankomail.gpg | sudo tee /usr/share/keyrings/hankomail.gpg &gt; /dev/null
+echo "deb [signed-by=/usr/share/keyrings/hankomail.gpg] https://github.com/mhosseinab/hanko-mail/releases/latest/download/ ./" | sudo tee /etc/apt/sources.list.d/hankomail.list
+sudo apt update &amp;&amp; sudo apt install hankomail</pre>
+  <form method="dialog"><button type="submit">Done</button></form>
+</dialog>
+
+<footer>
+  <div class="bar">
+    <span class="m">© 2026 HankoMail · GPL-3.0-or-later</span>
+    <nav><a href="how-ai-works.html">How the AI works</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/mhosseinab/hanko-mail">Source</a></nav>
   </div>
 </footer>
 
@@ -394,7 +364,7 @@ sudo apt update &amp;&amp; sudo apt install hankomail</pre>
   var os = /Mac/.test(navigator.platform) ? 'mac' : /Win/.test(navigator.platform) ? 'win' : /Linux aarch64/.test(navigator.platform) ? 'linux-arm' : /Linux/.test(navigator.platform) ? 'linux' : null;
   function primary() {
     var link = os && document.querySelector('#downloads a[data-os="' + os + '"]');
-    if (link) { var p = document.getElementById('dl-primary'); p.href = link.href; p.textContent = os === 'win' ? 'Get it from the Microsoft Store' : 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux', 'linux-arm': 'Linux on Arm' }[os]; }
+    if (link) { document.querySelectorAll('.dl-primary').forEach(function (p) { p.href = link.href; p.textContent = os === 'win' ? 'Get it from the Microsoft Store' : 'Download for ' + { mac: 'macOS', win: 'Windows', linux: 'Linux', 'linux-arm': 'Linux on Arm' }[os] + '  ↓'; }); }
   }
   primary();
   fetch('https://api.github.com/repos/mhosseinab/hanko-mail/releases/latest')
@@ -405,11 +375,27 @@ sudo apt update &amp;&amp; sudo apt install hankomail</pre>
         var asset = release.assets.find(function (x) { return x.name.endsWith(a.dataset.match); });
         if (asset) a.href = asset.browser_download_url;
       });
-      document.getElementById('dl-version').textContent = release.tag_name;
+      document.querySelectorAll('.dl-version').forEach(function (v) { v.textContent = release.tag_name; });
       primary();
     })
     .catch(function () {});
 })();
+var aptModal = document.getElementById('apt');
+function openApt(copy) {
+  var status = aptModal.querySelector('.apt-status');
+  status.textContent = '';
+  if (copy && navigator.clipboard) {
+    navigator.clipboard.writeText(document.getElementById('apt-setup').textContent).then(function () { status.textContent = '✓ Copied to your clipboard'; }, function () {});
+  }
+  aptModal.showModal();
+}
+document.querySelectorAll('.cmd a').forEach(function (a) {
+  a.addEventListener('click', function (e) { e.preventDefault(); openApt(false); });
+});
+document.querySelectorAll('.copy').forEach(function (b) {
+  b.addEventListener('click', function () { openApt(true); });
+});
+aptModal.addEventListener('click', function (e) { if (e.target === aptModal) aptModal.close(); });
 </script>
 </body>
 </html>
