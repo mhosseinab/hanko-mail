@@ -24,7 +24,12 @@ export const createScreening: Slice<ScreeningSlice> = (set, get) => ({
     }
   },
   allowSender: async (address) => {
-    await backend.allowSender(address);
+    try {
+      await backend.allowSender(address);
+    } catch (e) {
+      get().showToast(errorText(e));
+      return;
+    }
     await get().loadScreened();
     get().showToast(`${address} can now reach your inbox.`);
     await get().refresh();

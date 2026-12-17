@@ -65,8 +65,9 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
   const account = s.accounts.find((a) => a.id === m.accountId);
   const folder = s.folders.find((f) => f.id === m.folderId);
   const narrow = s.narrow;
-  // A first-time sender in the Screener: the decision first, and no reply buttons.
-  const screening = s.folderId === -12;
+  // A first-time sender in the Screener: the decision first, and no reply buttons. Search results
+  // come from every folder, so a search opened from the Screener reads as usual.
+  const screening = s.folderId === -12 && !s.query.trim();
   return (
     <div className="flex size-full flex-col">
       {narrow ? (
