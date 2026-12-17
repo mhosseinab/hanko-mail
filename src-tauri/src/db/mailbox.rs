@@ -41,11 +41,12 @@ pub fn insert_message(conn: &Connection, m: &NewMessage) -> Result<i64> {
     let h = m.header;
     conn.execute(
         "INSERT INTO messages (account_id, message_id, in_reply_to, refs, from_name, from_address, to_list, cc_list,
-                               subject, date, size, unread, flagged, focused, has_attachment, thread_key, to_addresses, cc_addresses, auth, unsubscribe)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
+                               subject, date, size, unread, flagged, focused, has_attachment, thread_key, to_addresses, cc_addresses, auth, unsubscribe, kind)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
         params![
             m.account_id, h.message_id, h.in_reply_to, h.refs, h.from_name, h.from_address, h.to_list, h.cc_list,
-            h.subject, h.date.unwrap_or(m.fallback_date), m.size, m.unread, m.flagged, h.focused, h.maybe_attachment, h.thread_key(), h.to_addresses, h.cc_addresses, h.auth, h.unsubscribe
+            h.subject, h.date.unwrap_or(m.fallback_date), m.size, m.unread, m.flagged, h.focused, h.maybe_attachment, h.thread_key(), h.to_addresses, h.cc_addresses, h.auth, h.unsubscribe,
+            super::kinds::kind_of(&h.from_address, !h.unsubscribe.is_empty(), h.focused)
         ],
     )?;
     let id = conn.last_insert_rowid();

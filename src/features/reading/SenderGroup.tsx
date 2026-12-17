@@ -1,5 +1,5 @@
 import { PaneToolbar } from "../../patterns/PaneToolbar";
-import { useApp } from "../../state";
+import { kindView, useApp } from "../../state";
 import { Avatar } from "../../ui/Avatar";
 import { BriefRow } from "../../ui/BriefRow";
 import { Button } from "../../ui/Button";
@@ -11,7 +11,7 @@ import { initialsOf } from "../mail-list/rows";
 import { briefTime } from "../../lib/dates";
 import type { MessageSummary } from "../../types";
 
-// A sender's mail on the Other tab, in the reading pane (frame 7b "Sender group"): who, how many and
+// A sender's mail on the Other tab or in a view of one kind, in the reading pane (frames 7b, 7 "Sender group"): who, how many and
 // how many unread; Mark all read, Archive all and, for a newsletter, Unsubscribe; then each message,
 // newest first, which opens on a click. Nothing here marks mail read.
 
@@ -26,6 +26,9 @@ export function SenderGroup({ mail }: { mail: MessageSummary[] }) {
   const unread = mail.filter((m) => m.unread).map((m) => m.id);
   const name = newest.fromName || newest.fromAddress;
   const now = new Date();
+  // In Newsletters or Notifications (frame 7) the view says the kind, and the line counts unread mail.
+  const view = kindView(s);
+  const count = view && unread.length ? `${unread.length} unread` : `${messages(mail.length)}${unread.length ? `, ${unread.length} unread` : ""}`;
   return (
     <div className="flex size-full flex-col">
       <PaneToolbar position={at >= 0 ? `${at + 1} of ${order.length}` : undefined} onPrevious={() => s.step(-1)} onNext={() => s.step(1)}>
@@ -41,13 +44,13 @@ export function SenderGroup({ mail }: { mail: MessageSummary[] }) {
               </div>
               <div className="flex min-w-0 flex-col gap-0.5">
                 <Text variant="subject" as="h2" truncate>{name}</Text>
-                <Text variant="small" tone="secondary" truncate>{`${newest.fromAddress} · ${messages(mail.length)}${unread.length ? `, ${unread.length} unread` : ""}`}</Text>
+                <Text variant="small" tone="secondary" truncate>{`${newest.fromAddress} · ${count}`}</Text>
               </div>
             </div>
             <div className="mt-[18px] flex flex-wrap gap-2">
               <Button size={38} iconStart="check" disabled={!unread.length} onClick={() => void s.markMany(unread, false)}>Mark all read</Button>
               <Button size={38} iconStart="archive" onClick={() => void s.moveMessages(mail.map((m) => m.id), { role: "archive" })}>Archive all</Button>
-              {s.kinds[newest.id] === "newsletter" && <Button size={38} onClick={() => void s.unsubscribe(newest)}>Unsubscribe</Button>}
+              {(s.kinds[newest.id] ?? view) === "newsletter" && <Button size={38} onClick={() => void s.unsubscribe(newest)}>Unsubscribe</Button>}
             </div>
             <div className="mt-[18px] flex flex-col">
               <Divider />

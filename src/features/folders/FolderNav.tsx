@@ -1,5 +1,5 @@
 import { useEffect, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
-import { ALL_INBOXES, OUTBOX, useApp } from "../../state";
+import { ALL_INBOXES, allInboxes, OUTBOX, useApp } from "../../state";
 import { ViewSwitch } from "../../patterns/ViewSwitch";
 import { AccountRow } from "../../ui/AccountRow";
 import { Button } from "../../ui/Button";
@@ -24,6 +24,12 @@ const VIEWS: { id: number; icon: IconName; label: string }[] = [
   { id: -5, icon: "pencil", label: "Drafts" },
   { id: -6, icon: "archive", label: "Archive" },
   { id: -7, icon: "trash", label: "Trash" },
+];
+
+/** The views of one kind of mail, under All inboxes (frame 7). */
+const KINDS: { id: number; icon: IconName; label: string }[] = [
+  { id: -14, icon: "news", label: "Newsletters" },
+  { id: -15, icon: "bell", label: "Notifications" },
 ];
 
 /** Rows dragged from the list carry their ids (MessageList). */
@@ -78,16 +84,18 @@ export function FolderNav() {
   const due = useApp((s) => Object.keys(s.deadlines).length);
   const screened = useApp((s) => s.screenedCount);
   const shownItems = useApp((s) => s.items);
+  const views = useApp((s) => s.settings.kind_views === "on");
+  const kindCounts = useApp((s) => s.kindCounts);
   // Mail changed (a delete, a move, a sync): the counts are read again, deadlines too, since the
   // engine drops one with its message.
-  useEffect(() => void (useApp.getState().loadFollowUpsWaiting(), useApp.getState().loadScreened(), useApp.getState().loadDeadlines()), [shownItems]);
+  useEffect(() => void (useApp.getState().loadFollowUpsWaiting(), useApp.getState().loadScreened(), useApp.getState().loadDeadlines(), useApp.getState().loadKindCounts()), [shownItems, views]);
   const outbox = useApp((s) => s.outbox.length);
   const expanded: string[] = JSON.parse(useApp((s) => s.settings.nav_expanded) ?? "[]");
   const labels = useApp((s) => s.labels);
   const navLabels = labels.filter((l) => l.inNav).map((l) => l.name).sort((a, b) => a.localeCompare(b));
   const { selectFolder, selectLabel, compose, setDialog, setSetting, moveMessages, deleteMessages, addLabel } = useApp.getState();
-  const unread = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0);
-  const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due, [-12]: screened };
+  const unread = allInboxes(folders, kindCounts).unread;
+  const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-14]: kindCounts?.newsletter ?? 0, [-15]: kindCounts?.notice ?? 0, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due, [-12]: screened };
   const toggle = (id: number) => {
     const key = String(id);
     void setSetting("nav_expanded", JSON.stringify(expanded.includes(key) ? expanded.filter((k) => k !== key) : [...expanded, key]));
@@ -103,6 +111,15 @@ export function FolderNav() {
         // Rows dropped on Archive or Trash go there, from whichever account they belong to.
         if (v.id === -6) return <Drop key={v.id} onIds={(ids) => void moveMessages(ids, { role: "archive" })}>{item}</Drop>;
         if (v.id === -7) return <Drop key={v.id} onIds={(ids) => void deleteMessages(ids)}>{item}</Drop>;
+        // Newsletters and Notifications sit under All inboxes, when they are views of their own (frame 7).
+        if (v.id === ALL_INBOXES && views) return (
+          <div key={v.id} className="flex flex-col gap-1">
+            {item}
+            <div role="group" aria-label="Kinds of mail" className="flex flex-col gap-1 pl-4">
+              {KINDS.map((k) => <NavItem key={k.id} sub icon={k.icon} label={k.label} count={counts[k.id]} selected={folderId === k.id && !label} onClick={() => selectFolder(k.id)} />)}
+            </div>
+          </div>
+        );
         return item;
       })}
       {outbox > 0 && <NavItem icon="mail" label="Outbox" count={outbox} selected={folderId === OUTBOX} onClick={() => selectFolder(OUTBOX)} />}

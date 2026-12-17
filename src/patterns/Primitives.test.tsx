@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { DialogHeader } from "./DialogHeader";
 import { GroupLabel } from "./GroupLabel";
+import { ListHeader } from "./ListHeader";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,5 +37,17 @@ describe("GroupLabel", () => {
     act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "Mark all read")!.click());
     expect(onClick).toHaveBeenCalled();
     done();
+  });
+});
+
+describe("ListHeader", () => {
+  it("names a view without tabs after select-all, and keeps the name for screen readers only otherwise", () => {
+    const shown = render(<ListHeader title="Newsletters" showTitle filters={[]} filter="" onFilter={() => {}} />);
+    expect(shown.container.querySelector("h2")?.className).not.toContain("sr-only");
+    expect(shown.container.querySelector("h2")?.textContent).toBe("Newsletters");
+    shown.done();
+    const hidden = render(<ListHeader title="All inboxes" filters={[]} filter="" onFilter={() => {}} />);
+    expect(hidden.container.querySelector("h2")?.className).toContain("sr-only");
+    hidden.done();
   });
 });

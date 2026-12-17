@@ -30,6 +30,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0015_screened.sql"),
     include_str!("../migrations/0016_ai_suggestions.sql"),
     include_str!("../migrations/0017_first_import.sql"),
+    include_str!("../migrations/0018_message_kind.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -208,6 +209,32 @@ mod tests {
         let mut stmt = conn.prepare("SELECT id FROM folders WHERE imported = 1 ORDER BY id").unwrap();
         let imported: Vec<i64> = stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
         assert_eq!(imported, [1, 3]);
+    }
+
+    /// Mail stored before kinds were kept is given its kind by the rule of db/kinds.rs.
+    #[test]
+    fn mail_stored_before_is_given_its_kind() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..17] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "PRAGMA user_version = 17;
+             INSERT INTO accounts (id, address, kind) VALUES (1, 'a@example.com', 'imap');
+             INSERT INTO messages (id, account_id, from_address, unsubscribe, focused, date) VALUES
+               (1, 1, 'news@shop.example', '{}', 0, 1),
+               (2, 1, 'No-Reply@bank.example', '{}', 0, 1),
+               (3, 1, 'builds@ci.example', '', 0, 1),
+               (4, 1, 'Notifications@github.example', '', 1, 1),
+               (5, 1, 'lena@work.example', '', 1, 1),
+               (6, 1, 'no_reply@shop.example', '', 1, 1),
+               (7, 1, 'noxreply@shop.example', '', 1, 1);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let mut stmt = conn.prepare("SELECT kind FROM messages ORDER BY id").unwrap();
+        let kinds: Vec<String> = stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(kinds, ["newsletter", "notice", "notice", "notice", "person", "notice", "person"]);
     }
 
     /// Builds that were never released had search by meaning as migration 7.

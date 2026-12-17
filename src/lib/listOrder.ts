@@ -1,5 +1,6 @@
 // The order the message list draws its messages in. The list (features/mail-list/rows.ts) and the
 // keyboard, range selection and "open the next one" (state/listOrder.ts) both read it from here.
+import { groupLabel } from "./dates";
 import { isSetAside } from "./snooze";
 import type { Kind } from "./kinds";
 import type { MessageSummary } from "../types";
@@ -51,4 +52,19 @@ export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number
  * the read mail folded under it, and once that is opened each of those is a row of its own. */
 export function otherRows(groups: ReturnType<typeof kindGroups>): { message: MessageSummary; ids: number[] }[] {
   return groups.flatMap((g) => g.rows.flatMap((r) => (r.key && r.open ? [r.message, ...g.these.filter((m) => m.id !== r.message.id && r.ids.includes(m.id))].map((m) => ({ message: m, ids: [m.id] })) : [{ message: r.message, ids: r.ids }])));
+}
+
+/** "This week" for the last seven days, today and yesterday included; then the month or year. */
+const period = (m: MessageSummary, now: Date) => {
+  const label = groupLabel(new Date(m.date * 1000), now);
+  return label === "Today" || label === "Yesterday" ? "This week" : label;
+};
+
+/** A view of one kind of mail (frame 7, Newsletters or Notifications): its rows as on the Other
+ * tab, under a heading per period of each row's date; a sender's folded mail stays with their row. */
+export function viewGroups(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, kept: Set<number>, now: Date) {
+  const [group] = kindGroups(items, Object.fromEntries(items.map((m) => [m.id, kind])), bySender, open, kept);
+  const periods = new Map<string, SenderRow[]>();
+  for (const r of group?.rows ?? []) periods.set(period(r.message, now), [...(periods.get(period(r.message, now)) ?? []), r]);
+  return [...periods].map(([label, rows]) => ({ kind, label, rows, ids: rows.flatMap((r) => r.ids), these: group.these }));
 }

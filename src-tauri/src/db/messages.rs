@@ -59,6 +59,10 @@ pub const ALL_FOLLOW_UP: i64 = -10;
 pub const ALL_DUE: i64 = -11;
 /// Gatekeeper's Screener: first messages from people not yet allowed, in every account.
 pub const ALL_SCREENER: i64 = -12;
+/// Inbox mail of one kind (db/kinds.rs), in every account: newsletters, and notifications
+/// (frame 7). Not from priority senders, who are always Focused. -13 is the interface's Today.
+pub const ALL_NEWSLETTERS: i64 = -14;
+pub const ALL_NOTICES: i64 = -15;
 
 /// Mail whose sender is on the "priority_senders" list: an address, or "@domain" with its
 /// subdomains (as blocked senders are matched).
@@ -87,7 +91,7 @@ fn in_folder(folder_id: i64) -> &'static str {
         ALL_DRAFTS => "f.role = 'drafts' AND ?1 < 0",
         ALL_ARCHIVE => "f.role = 'archive' AND ?1 < 0",
         ALL_TRASH => "f.role = 'trash' AND ?1 < 0",
-        ALL_PRIORITY => "f.role = 'inbox' AND ?1 < 0",
+        ALL_PRIORITY | ALL_NEWSLETTERS | ALL_NOTICES => "f.role = 'inbox' AND ?1 < 0",
         ALL_FOLLOW_UP => "f.role = 'sent' AND ?1 < 0",
         ALL_SCREENER => "f.role = 'inbox' AND ?1 < 0 AND m.screened = 1",
         ALL_DUE => {
@@ -178,8 +182,19 @@ pub fn list_filtered(
     )
 }
 
+/// The condition of the kind views; with `views` ("kind_views" on), All inboxes leaves their
+/// mail out. Empty for the other folders.
+fn kind_condition(folder_id: i64, views: bool) -> String {
+    match folder_id {
+        ALL_NEWSLETTERS => format!(" AND m.kind = 'newsletter' AND NOT {FROM_PRIORITY}"),
+        ALL_NOTICES => format!(" AND m.kind = 'notice' AND NOT {FROM_PRIORITY}"),
+        ALL_INBOXES if views => format!(" AND (coalesce(m.kind, 'person') = 'person' OR {FROM_PRIORITY})"),
+        _ => String::new(),
+    }
+}
+
 /// The condition shared by a page of a folder and the ids of the whole folder (E11).
-fn listing_where(folder_id: i64) -> String {
+fn listing_where(folder_id: i64, views: bool) -> String {
     // The snoozed view shows exactly what the others hide.
     let snoozed = if folder_id == ALL_SNOOZED {
         "1"
@@ -189,7 +204,7 @@ fn listing_where(folder_id: i64) -> String {
     let priority = match folder_id {
         ALL_PRIORITY => format!(" AND {FROM_PRIORITY}"),
         ALL_FOLLOW_UP => format!(" AND EXISTS (SELECT 1 FROM follow_ups u WHERE u.account_id = m.account_id AND u.message_id = m.message_id AND u.fired = 1 AND NOT {})", super::follow_ups::REPLIED),
-        _ => String::new(),
+        _ => kind_condition(folder_id, views),
     };
     format!(
         "WHERE {}{priority} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2) AND {snoozed} AND (m.screened = 0 OR f.role != 'inbox' OR ?1 = -12)
@@ -257,10 +272,11 @@ fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Res
         None => ("mf.date".to_string(), format!("mf.date {order}, mf.message_id {order}"), format!("sort_date {order}, sort_id {order}")),
         Some(key) => (key.to_string(), format!("{key} {order}, mf.date DESC, mf.message_id DESC"), format!("sort_key {order}, sort_date DESC, sort_id DESC")),
     };
+    let views = crate::settings::kind_views_on(conn)?;
     let Some(role) = unified_role(folder_id) else {
         return Ok(format!(
             "{SUMMARY} {} ORDER BY {by_date} LIMIT ?3 OFFSET ?4",
-            listing_where(folder_id)
+            listing_where(folder_id, views)
         ));
     };
     // Filtering on the role would read and sort every message of every such folder.
@@ -274,7 +290,7 @@ fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Res
         &format!(", {key} AS sort_key, mf.date AS sort_date, mf.message_id AS sort_id FROM messages m"),
         1,
     );
-    let rest = listing_where(folder_id).replacen(in_folder(folder_id), "?1 < 0", 1);
+    let rest = listing_where(folder_id, views).replacen(in_folder(folder_id), "?1 < 0", 1);
     let pages: Vec<String> = folders
         .iter()
         .map(|id| {
@@ -298,7 +314,7 @@ fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Res
 /// The folder role a unified view shows, for the views that are exactly one role.
 fn unified_role(folder_id: i64) -> Option<&'static str> {
     match folder_id {
-        ALL_INBOXES => Some("inbox"),
+        ALL_INBOXES | ALL_NEWSLETTERS | ALL_NOTICES => Some("inbox"),
         ALL_SENT => Some("sent"),
         ALL_DRAFTS => Some("drafts"),
         ALL_ARCHIVE => Some("archive"),
@@ -318,7 +334,7 @@ pub fn list_ids(
     let sql = format!(
         "SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id {}
          AND ?3 IS NULL AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC",
-        listing_where(folder_id)
+        listing_where(folder_id, crate::settings::kind_views_on(conn)?)
     );
     let mut stmt = conn.prepare(&sql)?;
     let none: Option<i64> = None;
@@ -334,8 +350,8 @@ pub fn list_pinned(
     folder_id: i64,
     focused: Option<bool>,
 ) -> Result<Vec<MessageSummary>> {
-    // The unified views other than the inbox have no pinned group.
-    if folder_id < ALL_INBOXES {
+    // The unified views other than the inbox and its kinds have no pinned group.
+    if folder_id < ALL_INBOXES && folder_id != ALL_NEWSLETTERS && folder_id != ALL_NOTICES {
         return Ok(Vec::new());
     }
     // Pinned mail is a handful of messages: start from those (a small index) and
@@ -346,8 +362,9 @@ pub fn list_pinned(
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let sql = format!(
-        "{SUMMARY} WHERE m.id = ?3 AND {} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2)",
-        in_folder(folder_id)
+        "{SUMMARY} WHERE m.id = ?3 AND {}{} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2)",
+        in_folder(folder_id),
+        kind_condition(folder_id, crate::settings::kind_views_on(conn)?)
     );
     let mut stmt = conn.prepare_cached(&sql)?;
     let mut out = Vec::new();
@@ -519,7 +536,8 @@ pub fn same_sender_in_folder(conn: &Connection, id: i64) -> Result<Vec<i64>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Move a sender between Focused and Other: all their mail in this account.
+/// Move a sender between Focused and Other: all their mail in this account, its kind kept by
+/// the rule of db/kinds.rs.
 pub fn set_sender_focus(conn: &Connection, id: i64, focused: bool) -> Result<String> {
     let (account_id, address): (i64, String) = conn.query_row(
         "SELECT account_id, from_address FROM messages WHERE id = ?1",
@@ -527,8 +545,9 @@ pub fn set_sender_focus(conn: &Connection, id: i64, focused: bool) -> Result<Str
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     conn.execute(
-        "UPDATE messages SET focused = ?3 WHERE account_id = ?1 AND from_address = ?2",
-        params![account_id, address, focused],
+        "UPDATE messages SET focused = ?3, kind = CASE WHEN unsubscribe != '' AND NOT ?4 THEN 'newsletter' WHEN ?4 OR NOT ?3 THEN 'notice' ELSE 'person' END
+          WHERE account_id = ?1 AND from_address = ?2",
+        params![account_id, address, focused, super::kinds::is_automatic(&address)],
     )?;
     Ok(address)
 }

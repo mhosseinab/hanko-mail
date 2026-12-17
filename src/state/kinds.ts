@@ -1,4 +1,5 @@
-// Mail kinds for the Other tab's groups, read for the rows on screen; and each group over all of Other.
+// Mail kinds for the Other tab's groups, read for the rows on screen; each group over all of Other;
+// and the unread counts of the Newsletters and Notifications views.
 import { backend } from "../backend";
 import type { Kind } from "../lib/kinds";
 import { currentFolder } from "./accounts";
@@ -13,6 +14,9 @@ export interface KindsSlice {
   /** Every message of the Other tab by kind, and the unread ones, for the group headings. */
   otherGroups: { ids: Record<Kind, number[]>; unread: number[] } | null;
   loadOtherGroups: () => Promise<void>;
+  /** Unread mail in Newsletters and Notifications, with "kind_views" on; else null (frame 7). */
+  kindCounts: { newsletter: number; notice: number } | null;
+  loadKindCounts: () => Promise<void>;
   /** Senders whose folded row is opened on the Other tab. */
   openSenders: string[];
   toggleSender: (key: string) => void;
@@ -31,6 +35,16 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
   kinds: {},
   kindsFailed: false,
   otherGroups: null,
+  kindCounts: null,
+  loadKindCounts: async () => {
+    if (get().settings.kind_views !== "on") return void (get().kindCounts && set({ kindCounts: null }));
+    try {
+      const [newsletter, notice] = await Promise.all([backend.listMessageIds(-14, null, "unread"), backend.listMessageIds(-15, null, "unread")]);
+      set({ kindCounts: { newsletter: newsletter.length, notice: notice.length } });
+    } catch (e) {
+      console.error("list_message_ids failed", e);
+    }
+  },
   openSenders: [],
   kept: [],
   keepRows: (ids) => {

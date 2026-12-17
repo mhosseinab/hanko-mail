@@ -1,12 +1,12 @@
 // The list as drawn: a Pinned group, a Set aside group (in Snoozed), then a group per day ("Today", "Yesterday", …).
 import { briefTime, groupLabel } from "../../lib/dates";
-import { kindGroups, sections } from "../../lib/listOrder";
+import { kindGroups, sections, viewGroups } from "../../lib/listOrder";
 import type { Kind } from "../../lib/kinds";
 import type { MatchedFile, MessageSummary } from "../../types";
 
 /** A label repeats when the list is not in date order, so a group is known by its first message. */
 type ListEntry =
-  | { kind: "group"; label: string; firstId: number; icon?: "news" | "receipt" | "box"; ids?: number[]; group?: Kind }
+  | { kind: "group"; label: string; firstId: number; icon?: "news" | "receipt" | "box"; ids?: number[]; group?: Kind; note?: string }
   | { kind: "row"; message: MessageSummary }
   /** A sender's row with their read mail folded under it in one line (`fold`), open or not; once
    * open, the row and the folded mail follow as rows, and the line hangs under the row (frame 7b). */
@@ -59,15 +59,34 @@ export function otherEntries(items: MessageSummary[], kinds: Partial<Record<numb
   pinnedGroup(out, parts.pinned);
   for (const g of kindGroups([...parts.aside, ...parts.rest], kinds, bySender, open, kept)) {
     out.push({ kind: "group", label: HEADINGS[g.kind].label, firstId: g.ids[0], icon: HEADINGS[g.kind].icon, ids: g.ids, group: g.kind });
-    for (const r of g.rows) {
-      if (!r.key) {
-        out.push({ kind: "row", message: r.message });
-        continue;
-      }
-      const folded = g.these.filter((m) => m.id !== r.message.id && r.ids.includes(m.id));
-      out.push({ kind: "sender", message: r.message, ids: r.ids, key: r.key, open: r.open, fold: foldLine(r.message, folded, g.kind) });
-      if (r.open) for (const x of [r.message, ...folded]) out.push({ kind: "row", message: x });
+    senderRows(out, g);
+  }
+  return out;
+}
+
+/** A group's rows: a sender's row with the line of their folded mail, and once opened that mail. */
+function senderRows(out: ListEntry[], g: ReturnType<typeof kindGroups>[number] | ReturnType<typeof viewGroups>[number]) {
+  for (const r of g.rows) {
+    if (!r.key) {
+      out.push({ kind: "row", message: r.message });
+      continue;
     }
+    const folded = g.these.filter((m) => m.id !== r.message.id && r.ids.includes(m.id));
+    out.push({ kind: "sender", message: r.message, ids: r.ids, key: r.key, open: r.open, fold: foldLine(r.message, folded, g.kind) });
+    if (r.open) for (const x of [r.message, ...folded]) out.push({ kind: "row", message: x });
+  }
+}
+
+/** Newsletters or Notifications as a view of its own (frame 7): pinned mail, then a heading per
+ * period ("This week · 3 unread") over the rows of the Other tab's group. */
+export function viewEntries(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, now: Date, pinned: MessageSummary[] = [], pinnedTop = true, kept: Set<number> = new Set()): ListEntry[] {
+  const out: ListEntry[] = [];
+  const parts = sections(items, pinned, false, pinnedTop);
+  pinnedGroup(out, parts.pinned);
+  for (const g of viewGroups([...parts.aside, ...parts.rest], kind, bySender, open, kept, now)) {
+    const unread = g.these.filter((m) => m.unread && g.ids.includes(m.id)).length;
+    out.push({ kind: "group", label: g.label, firstId: g.ids[0], icon: HEADINGS[kind].icon, ids: g.ids, note: unread ? `${unread} unread` : undefined });
+    senderRows(out, g);
   }
   return out;
 }

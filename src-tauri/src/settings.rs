@@ -40,6 +40,7 @@ pub const FOCUS_OVERRIDES: &str = "focus_overrides";
 pub const FOCUSED_INBOX: &str = "focused_inbox";
 pub const GOOGLE_CLIENT_ID: &str = "google_client_id";
 pub const GOOGLE_CLIENT_SECRET: &str = "google_client_secret";
+pub const KIND_VIEWS: &str = "kind_views";
 pub const LIST_DENSITY: &str = "list_density";
 pub const MICROSOFT_CLIENT_ID: &str = "microsoft_client_id";
 pub const NOTIFICATIONS: &str = "notifications";
@@ -202,6 +203,12 @@ pub fn focused_inbox_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "focused_inbox")?.as_deref() != Some("off"))
 }
 
+/// Off unless switched on: Newsletters and Notifications as views of their own, left out of
+/// All inboxes (frame 7).
+pub fn kind_views_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "kind_views")?.as_deref() == Some("on"))
+}
+
 pub fn google_client_id(conn: &Connection) -> Result<Option<String>> {
     Ok(entered(db::get_setting(conn, "google_client_id")?))
 }
@@ -320,6 +327,7 @@ mod tests {
             FOCUSED_INBOX,
             GOOGLE_CLIENT_ID,
             GOOGLE_CLIENT_SECRET,
+            KIND_VIEWS,
             LIST_DENSITY,
             MICROSOFT_CLIENT_ID,
             NOTIFICATIONS,
@@ -459,6 +467,17 @@ mod tests {
             put(&conn, key, "Off");
             assert!(reader(&conn).unwrap(), "{key} unexpected");
         }
+    }
+
+    /// Newsletters and Notifications get views of their own only once switched on (frame 7).
+    #[test]
+    fn kind_views_are_off_unless_switched_on() {
+        let conn = conn();
+        assert!(!kind_views_on(&conn).unwrap());
+        put(&conn, KIND_VIEWS, "on");
+        assert!(kind_views_on(&conn).unwrap());
+        put(&conn, KIND_VIEWS, "off");
+        assert!(!kind_views_on(&conn).unwrap());
     }
 
     #[test]

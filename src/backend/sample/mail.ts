@@ -12,6 +12,7 @@ import { matchesSender, senderList } from "../../lib/senders";
 import { waitingForReply } from "./followUps";
 import { hasDeadline } from "./deadlines";
 import { isScreened } from "./screening";
+import { inKindView, isKindView } from "./kinds";
 
 type MailApi = Pick<
   Backend,
@@ -47,6 +48,8 @@ function inView(id: number, m: MessageDetail): boolean {
   if (id === UNIFIED.followUp) return roleOf(m) === "sent" && waitingForReply(m);
   if (id === UNIFIED.screener) return roleOf(m) === "inbox" && isScreened(m);
   if (isScreened(m) && roleOf(m) === "inbox") return false;
+  const kind = inKindView(id, m, roleOf(m) === "inbox", priorityMail(m));
+  if (kind !== undefined) return kind;
   if (id === UNIFIED.due) return hasDeadline(m.id) && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   return id < 0 ? roleOf(m) === UNIFIED_ROLES[id] : m.folderId === id;
 }
@@ -104,7 +107,7 @@ export const mail: MailApi = {
   },
   listMessages: async (id, focused, limit, offset, only, sort, by) => narrowed(inFolder(id, focused, sort, by), only).slice(offset, offset + limit),
   listMessageIds: async (id, focused, only) => narrowed(inFolder(id, focused), only).map((m) => m.id),
-  listPinned: async (id, focused) => (id < UNIFIED.inbox ? [] : inFolder(id, focused).filter((m) => m.pinned)),
+  listPinned: async (id, focused) => (id < UNIFIED.inbox && !isKindView(id) ? [] : inFolder(id, focused).filter((m) => m.pinned)),
   search: async (query, filters) => searchMessages(messages, query, filters, SAMPLE_NOW, fileText).map((m) => ({ ...named(m), matchedFile: matchedFile(m, parseQuery(query).words) })),
   searchServer: async () => 0,
   getMessage: async (id) => {

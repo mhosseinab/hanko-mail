@@ -70,7 +70,7 @@ export const useApp = createAppStore();
 
 export type { AppState, Only, SettingsPage, Tab, Toast } from "./types";
 export { ALL_INBOXES, OUTBOX, VIEWS, allInboxes, currentFolder, selectAccounts, selectFolders, selectProgress } from "./accounts";
-export { drawnRows, kindsShown, otherTab, senderMail } from "./listOrder";
+export { drawnRows, KIND_VIEWS, kindsShown, kindView, otherTab, senderMail } from "./listOrder";
 export { PAGE, selectDetail, selectItems, selectPinned, selectThread } from "./mail";
 export { selectMessageId, selectSelected } from "./selection";
 export { SAVE_DELAY_MS, selectDraft, selectDrafts } from "./compose";

@@ -3,13 +3,13 @@ import { EmptyState } from "../../patterns/EmptyState";
 import { GroupLabel } from "../../patterns/GroupLabel";
 import { card, STATES } from "../states/states";
 import { ListHeader } from "../../patterns/ListHeader";
-import { currentFolder, drawnRows, kindsShown, otherTab, OUTBOX, useApp } from "../../state";
+import { currentFolder, drawnRows, kindsShown, kindView, otherTab, OUTBOX, useApp } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
 import { FoldLine } from "../../ui/FoldLine";
 import { HeaderTools } from "./HeaderTools";
 import { ScreenerBar } from "./ScreenerBar";
-import { entries, inFile, initialsOf, otherEntries, timeOf } from "./rows";
+import { entries, inFile, initialsOf, otherEntries, timeOf, viewEntries } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
@@ -36,18 +36,23 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const now = new Date();
   const priority = senderList(s.settings.priority_senders);
   const other = otherTab(s);
+  // Newsletters or Notifications as a view of its own (frame 7).
+  const view = kindView(s);
   useEffect(() => {
     const st = useApp.getState();
-    // Unread mail seen on this visit keeps its row once read; leaving the tab forgets it.
-    st.keepRows(other ? st.items.filter((m) => m.unread).map((m) => m.id) : null);
-    if (!other) return;
+    // Unread mail seen on this visit keeps its row once read; leaving the tab or view forgets it.
+    st.keepRows(other || view ? st.items.filter((m) => m.unread).map((m) => m.id) : null);
+    if (!other && !view) return;
     void st.loadKinds(st.items.map((m) => m.id));
-    void st.loadOtherGroups();
-  }, [other, s.items]);
+    if (other) void st.loadOtherGroups();
+  }, [other, view, s.items]);
+  // Another tab or view starts a new visit, whose read mail folds again.
+  useEffect(() => () => useApp.getState().keepRows(null), [other, view]);
   // "Keep pinned messages at the top" off: pinned mail sits by date with the rest.
   const pinnedTop = s.settings.pinned_top !== "off";
   // Until the kinds are read (or when they cannot be), the Other tab is listed by date.
-  const list = kindsShown(s) ? otherEntries(s.items, s.kinds, s.settings.group_by_sender !== "off", new Set(s.openSenders), s.pinned, pinnedTop, new Set(s.kept)) : entries(s.items, s.pinned, now, searching, pinnedTop);
+  const bySender = s.settings.group_by_sender !== "off";
+  const list = view ? viewEntries(s.items, view, bySender, new Set(s.openSenders), now, s.pinned, pinnedTop, new Set(s.kept)) : kindsShown(s) ? otherEntries(s.items, s.kinds, s.settings.group_by_sender !== "off", new Set(s.openSenders), s.pinned, pinnedTop, new Set(s.kept)) : entries(s.items, s.pinned, now, searching, pinnedTop);
   // Every message the rows on screen stand for, folded ones included.
   const visible = drawnRows(s).flatMap((r) => r.ids);
   const bulk = s.checking || s.selected.length > 1;
@@ -61,7 +66,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   // A heading counts its group over all of Other once that is read, not only the loaded rows.
   const groupIds = (e: { ids?: number[]; group?: Kind }) => (s.otherGroups && e.group ? s.otherGroups.ids[e.group] : e.ids!);
   const unreadIds = new Set(s.otherGroups?.unread);
-  const unreadOf = (ids: number[]) => (s.otherGroups ? ids.filter((id) => unreadIds.has(id)) : s.items.filter((m) => ids.includes(m.id) && m.unread).map((m) => m.id));
+  const unreadOf = (ids: number[]) => (other && s.otherGroups ? ids.filter((id) => unreadIds.has(id)) : s.items.filter((m) => ids.includes(m.id) && m.unread).map((m) => m.id));
   const groupNote = (ids: number[]) => {
     const unread = unreadOf(ids).length;
     return unread ? `${ids.length} · ${unread} unread` : `${ids.length}`;
@@ -73,7 +78,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const shown = screener ? list.filter((e, i) => e.kind !== "group" || i === 0) : list;
   const items: VirtualItem[] = shown.filter((e) => !(s.narrow && e.kind === "group") && !(e.kind === "sender" && e.open)).map((e) => {
     if (e.kind === "group" && screener) return { key: "g-screener", height: 32, render: () => <GroupLabel tall label="Waiting for you" note={people(s.screenedCount)} /> };
-    if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={e.ids && groupNote(groupIds(e))} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(unreadOf(groupIds(e)), false) }} /> };
+    if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={view ? e.note : e.ids && groupNote(groupIds(e))} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(unreadOf(groupIds(e)), false) }} /> };
     const m = e.message;
     // A sender's row stands for the read mail folded under it.
     const fold = e.kind === "sender" ? e : lines.get(m.id);
@@ -124,6 +129,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
           title={searching ? "Search results" : (folder?.name ?? "")}
           count={searching ? undefined : folder?.unread}
           look="underline"
+          showTitle={!!view}
           filters={tabs}
           filter={s.tab}
           onFilter={(t) => s.setTab(t)}

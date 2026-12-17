@@ -23,9 +23,11 @@ interface ListHeaderProps<F extends string> {
   children?: ReactNode;
   /** The narrow window's row: the filters and a note such as "12 unread", no title. */
   narrow?: { note: string };
+  /** The name shown after select-all, for a view without tabs (Newsletters, frame 7). */
+  showTitle?: boolean;
 }
 
-export function ListHeader<F extends string>({ title, count, onMenu, filters, filter, onFilter, look = "filter", sort, selectAll, children, narrow }: ListHeaderProps<F>) {
+export function ListHeader<F extends string>({ title, count, onMenu, filters, filter, onFilter, look = "filter", sort, selectAll, children, narrow, showTitle }: ListHeaderProps<F>) {
   if (narrow)
     return (
       <div className="flex h-11 w-full shrink-0 items-center gap-2 px-4 py-1">
@@ -37,8 +39,9 @@ export function ListHeader<F extends string>({ title, count, onMenu, filters, fi
   // One row, as Outlook: the folder's name and count are already in the sidebar.
   return (
     <div className="flex h-12 w-full shrink-0 items-center gap-2 border-b border-border px-4">
-      <h2 className="sr-only">{count ? `${title}, ${count} unread` : title}</h2>
+      {!showTitle && <h2 className="sr-only">{count ? `${title}, ${count} unread` : title}</h2>}
       {selectAll && <Checkbox label="Select all" checked={selectAll.checked} mixed={selectAll.mixed} onChange={selectAll.onChange} />}
+      {showTitle && <h2 className="ml-1 min-w-0 truncate text-heading text-primary">{title}{count ? <span className="sr-only">, {count} unread</span> : null}</h2>}
       <div className="flex min-w-0 items-center">
         {filters.length > 0 && <Tabs look={look} label="Show" tabs={filters} value={filter} onChange={onFilter} />}
       </div>
