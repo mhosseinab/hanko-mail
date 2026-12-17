@@ -38,7 +38,7 @@ import type { CalendarApi } from "./calendarApi";
 import type { AiHear } from "./hear";
 export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
 /** Narrows a list: unread, flagged, sent to me, or with files. */
-export type ListOnly = "unread" | "flagged" | "to_me" | "files" | "priority";
+export type ListOnly = "unread" | "flagged" | "to_me" | "files" | "priority" | "your_move";
 
 /** Folder ids of the unified views across accounts (engine: db.rs). */
 export const UNIFIED = { inbox: -1, flagged: -2, snoozed: -3, sent: -4, drafts: -5, archive: -6, trash: -7, priority: -9, followUp: -10, due: -11, screener: -12, newsletters: -14, notices: -15 } as const;

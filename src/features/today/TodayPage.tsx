@@ -51,8 +51,8 @@ export function TodayPage() {
             <Text variant="title" as="h1">{WEEKDAY[now.getDay()]}</Text>
             <div className="flex flex-wrap gap-2">
               <CountPill icon="hourglass" label={`${t?.due.length ?? 0} due`} tone="warning" />
-              <CountPill icon="chess-knight" label={`${your.length} your move`} tone="brand" />
-              <CountPill icon="mail-question" label={`${their.length} their move`} tone="neutral" />
+              <CountPill icon="chess-knight" label={`${t?.counts.yourMove ?? 0} your move`} tone="brand" />
+              <CountPill icon="mail-question" label={`${t?.counts.theirMove ?? 0} their move`} tone="neutral" />
               <CountPill icon="box" label={`${t?.pile.aside ?? 0} set aside`} tone="neutral" />
             </div>
           </div>

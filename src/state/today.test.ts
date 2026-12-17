@@ -31,6 +31,16 @@ describe("today", () => {
     expect(store.getState().today?.yourMove.map((m) => m.id)).toEqual([5]);
   });
 
+  it("counts everyone waiting, not only the four it shows", async () => {
+    const store = createAppStore();
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
+    vi.spyOn(backend, "listMessageIds").mockImplementation(async (folder, focused, only) =>
+      folder === -1 && focused === true && only === "your_move" ? ids(6) : folder === -10 ? ids(5) : []);
+    await store.getState().loadToday();
+    expect(backend.listMessages).toHaveBeenCalledWith(-1, true, 4, 0, "your_move");
+    expect(store.getState().today?.counts).toEqual({ yourMove: 6, theirMove: 5 });
+  });
+
   it("puts today's meetings on the line from the calendar, leaving out cancelled ones", async () => {
     const store = createAppStore();
     await store.getState().loadToday();
