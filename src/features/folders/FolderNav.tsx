@@ -78,7 +78,9 @@ export function FolderNav() {
   const due = useApp((s) => Object.keys(s.deadlines).length);
   const screened = useApp((s) => s.screenedCount);
   const shownItems = useApp((s) => s.items);
-  useEffect(() => void (useApp.getState().loadFollowUpsWaiting(), useApp.getState().loadScreened()), [shownItems]);
+  // Mail changed (a delete, a move, a sync): the counts are read again, deadlines too, since the
+  // engine drops one with its message.
+  useEffect(() => void (useApp.getState().loadFollowUpsWaiting(), useApp.getState().loadScreened(), useApp.getState().loadDeadlines()), [shownItems]);
   const outbox = useApp((s) => s.outbox.length);
   const expanded: string[] = JSON.parse(useApp((s) => s.settings.nav_expanded) ?? "[]");
   const labels = useApp((s) => s.labels);

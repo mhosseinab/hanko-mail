@@ -39,9 +39,10 @@ pub fn notice_time(due_at: i64) -> i64 {
     nine.map_or(due_at, |t| t.timestamp().min(due_at))
 }
 
-/// Every deadline, soonest first.
+/// Every deadline, soonest first, as the Due view lists them: mail in Trash or Junk is left out.
 pub fn list_deadlines(conn: &Connection) -> Result<Vec<Deadline>> {
-    let mut stmt = conn.prepare("SELECT message_id, due_at FROM deadlines ORDER BY due_at")?;
+    let mut stmt = conn.prepare("SELECT d.message_id, d.due_at FROM deadlines d WHERE NOT EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id
+           WHERE mf.message_id = d.message_id AND f.role IN ('trash', 'junk')) ORDER BY d.due_at")?;
     let rows = stmt.query_map([], |r| Ok(Deadline { id: r.get(0)?, due_at: r.get(1)? }))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
@@ -127,5 +128,17 @@ mod tests {
         assert_eq!(announce_deadlines(&conn, 1000, |d| d).unwrap().len(), 1);
         set_deadline(&conn, &[1], Some(1000)).unwrap();
         assert!(announce_deadlines(&conn, 1100, |d| d).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_deadline_on_mail_in_trash_or_junk_is_not_listed() {
+        let conn = store();
+        conn.execute_batch(
+            "INSERT INTO folders (id, account_id, path, name, role) VALUES (1, 1, 'INBOX', 'Inbox', 'inbox'), (2, 1, 'Junk', 'Junk', 'junk');
+             INSERT INTO message_folders (message_id, folder_id) VALUES (1, 2), (2, 1);",
+        )
+        .unwrap();
+        set_deadline(&conn, &[1, 2], Some(1000)).unwrap();
+        assert_eq!(list_deadlines(&conn).unwrap(), vec![Deadline { id: 2, due_at: 1000 }]);
     }
 }
