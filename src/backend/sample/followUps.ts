@@ -13,6 +13,9 @@ const reminders = new Map<number, FollowUp>();
 const firstSent = messages.find((m) => folders.find((f) => f.id === m.folderId)?.role === "sent");
 if (firstSent) reminders.set(firstSent.id, { dueAt: now() - 3600, fired: true });
 
+/** Remind about a message just sent, as the composer asked. */
+export const remindAbout = (id: number, at: number) => reminders.set(id, { dueAt: at, fired: at <= now() });
+
 /** A sent message past its reminder, for the Follow up view. */
 export const waitingForReply = (m: MessageDetail) => reminders.get(m.id)?.fired === true;
 

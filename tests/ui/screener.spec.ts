@@ -25,3 +25,16 @@ test("settings · mail: screening switches off, and waiting mail moves to the in
   await sw.click();
   await expect(sw).not.toBeChecked();
 });
+
+test("blocking a first-time sender in the Screener clears the waiting bar and the Screener", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=inbox&theme=light");
+  const list = page.getByRole("region", { name: "Messages" });
+  await list.getByRole("button", { name: "Review", exact: true }).click();
+  await list.getByRole("button").filter({ hasText: "Kai Nakamura" }).first().click();
+  await page.getByRole("region", { name: "Reading" }).getByRole("button", { name: "Block" }).click();
+  const nav = page.getByRole("region", { name: "Folders" });
+  await expect(nav.getByRole("button", { name: /^Screener/ })).toBeHidden();
+  await nav.getByRole("button", { name: /^All inboxes/ }).click();
+  await expect(list.getByText("1 new sender is waiting")).toBeHidden();
+});
