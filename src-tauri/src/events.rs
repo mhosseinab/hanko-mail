@@ -96,6 +96,35 @@ impl Events {
     }
 }
 
+impl Events {
+    /// A click on the notice opens `open`. Only Linux reports the click (the notification
+    /// plugin reports clicks only on phones), so elsewhere the notice just opens the app.
+    #[cfg(target_os = "linux")]
+    fn announce(&self, title: String, body: String, open: i64) {
+        let app = self.0.clone();
+        std::thread::spawn(move || {
+            let shown = notify_rust::Notification::new().appname("HankoMail").summary(&title).body(&body).action("default", "Open").show();
+            if let Ok(handle) = shown {
+                handle.wait_for_action(|action| {
+                    if action == "default" {
+                        crate::app::show_window(&app);
+                        Events(app.clone()).notice_opened(open);
+                    }
+                });
+            }
+        });
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn announce(&self, title: String, body: String, _open: i64) {
+        let _ = self.0.notification().builder().title(title).body(body).show();
+    }
+
+    fn notice_opened(&self, id: i64) {
+        let _ = self.0.emit("notice-opened", id);
+    }
+}
+
 impl sync::Notifier for Events {
     fn progress(&self, progress: Progress) {
         self.sync_progress(progress);
@@ -111,7 +140,7 @@ impl sync::Notifier for Events {
     fn files(&self, progress: FilesProgress) {
         self.files_progress(progress);
     }
-    fn new_mail(&self, account_id: i64, mail: &[(String, String)]) {
+    fn new_mail_opening(&self, account_id: i64, mail: &[(String, String)], open: i64) {
         let state = self.0.state::<AppState>();
         // Two or three rows of the connection that reads, which is never held for long.
         let conn = db::lock(&state.reader);
@@ -124,12 +153,6 @@ impl sync::Notifier for Events {
             return;
         };
         drop(conn);
-        let _ = self
-            .0
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show();
+        self.announce(title, body, open);
     }
 }

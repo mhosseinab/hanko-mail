@@ -234,7 +234,7 @@ export interface SystemApi {
   onUpdate(listener: (update: UpdateAvailable | null) => void): Unsubscribe;
   /** Tells the engine the first message list is on screen (used only for start-up timing). */
   markReady(): Promise<void>;
-
+  /** A new-mail notification was clicked: the message it was about. */ onNoticeOpened(listener: (id: number) => void): Unsubscribe;
   openLink(url: string): Promise<void>;
   /** Folders or messages of an account changed. */
   onChanged(listener: (accountId: number) => void): Unsubscribe;

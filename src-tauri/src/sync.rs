@@ -17,6 +17,10 @@ pub trait Notifier: Send + Sync {
     fn progress(&self, progress: Progress);
     /// New unread mail arrived in the inbox after the first sync: (sender, subject) each.
     fn new_mail(&self, _account_id: i64, _mail: &[(String, String)]) {}
+    /// The same, with the message a click on the notice opens (the first that arrived).
+    fn new_mail_opening(&self, account_id: i64, mail: &[(String, String)], _open: i64) {
+        self.new_mail(account_id, mail)
+    }
     /// A message came in whole, and its body is stored.
     fn downloaded(&self, _message_id: i64, _raw: &[u8]) {}
     /// How far downloading older mail for its files has come.

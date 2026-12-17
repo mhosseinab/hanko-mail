@@ -10,7 +10,7 @@ type SystemApi = Pick<
   Backend,
   | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "serverCertificate" | "updateAccount" | "retryAccount" | "pop3Settings" | "setDeleteFromServer" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
   | "reorderAccounts" | "renameAccount" | "setSenderName" | "syncNow" | "listRules" | "saveRule" | "deleteRule" | "updateStatus" | "checkUpdate" | "installUpdate" | "onUpdate" | "markReady"
-  | "getSetting" | "setSetting" | "openLink" | "onSaving" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed"
+  | "getSetting" | "setSetting" | "openLink" | "onSaving" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed" | "onNoticeOpened"
 >;
 
 let nextRule = 10;
@@ -120,4 +120,6 @@ export const system: SystemApi = {
     return () => void outboxListeners.delete(listener);
   },
   onSentCopyFailed: () => () => {},
+  // The preview shows no notifications.
+  onNoticeOpened: () => () => {},
 };

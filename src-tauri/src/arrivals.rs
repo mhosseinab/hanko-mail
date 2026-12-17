@@ -20,7 +20,7 @@ pub(crate) struct NewHeaders {
     pub(crate) overrides: HashMap<String, bool>,
     pub(crate) announce: Announce,
     pub(crate) to_junk: Vec<i64>,
-    pub(crate) arrived: Vec<(String, String)>,
+    pub(crate) arrived: Vec<(i64, String, String)>,
     pub(crate) to_rule: Vec<(i64, Header)>,
 }
 
@@ -77,7 +77,7 @@ impl NewHeaders {
                 // Auto-Drafts makes its own choice of this mail, whatever the notice is.
                 self.announce.announced.push(id);
                 if self.announce.announces(header.focused, &header.from_address) {
-                    self.arrived.push((header.from_name.clone(), header.subject.clone()));
+                    self.arrived.push((id, header.from_name.clone(), header.subject.clone()));
                 }
             }
             self.to_rule.push((id, header));
@@ -114,8 +114,9 @@ pub(crate) fn finish_new_headers(
     }
     // Auto-Drafts: new inbox mail that is not screened waits for a suggested reply, while that is on.
     crate::ai::queue_suggestions(&db::lock(db), &run.announce.announced, chrono::Utc::now().timestamp())?;
-    if !run.arrived.is_empty() {
-        notifier.new_mail(account_id, &run.arrived);
+    if let Some(&(open, ..)) = run.arrived.first() {
+        let mail: Vec<(String, String)> = run.arrived.iter().map(|(_, from, subject)| (from.clone(), subject.clone())).collect();
+        notifier.new_mail_opening(account_id, &mail, open);
     }
     Ok(())
 }
@@ -314,6 +315,26 @@ mod tests {
         finish_new_headers(&db, &[], &run, &crate::sync::Silent).unwrap();
         let screened: i64 = db::lock(&db).query_row("SELECT screened FROM messages WHERE id = 1", [], |r| r.get(0)).unwrap();
         assert_eq!(screened, 0);
+    }
+
+    #[test]
+    fn the_new_mail_notice_knows_which_message_a_click_opens() {
+        struct Heard(std::sync::Mutex<Vec<(usize, i64)>>);
+        impl crate::sync::Notifier for Heard {
+            fn progress(&self, _: crate::model::Progress) {}
+            fn changed(&self, _: i64) {}
+            fn new_mail_opening(&self, _: i64, mail: &[(String, String)], open: i64) {
+                self.0.lock().unwrap().push((mail.len(), open));
+            }
+        }
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch("INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');").unwrap();
+        let mut run = NewHeaders { account_id: 1, folder_id: 10, is_inbox: true, had_mail: true, blocked: Vec::new(), overrides: HashMap::new(), announce: notice(None, true, &[]), to_junk: Vec::new(), arrived: Vec::new(), to_rule: Vec::new() };
+        run.note(7, Header { from_address: "kai@new.example".into(), focused: true, ..Default::default() }, true);
+        let heard = Heard(Default::default());
+        let db: Db = std::sync::Arc::new(std::sync::Mutex::new(conn));
+        finish_new_headers(&db, &[], &run, &heard).unwrap();
+        assert_eq!(*heard.0.lock().unwrap(), [(1, 7)]);
     }
 
     #[test]

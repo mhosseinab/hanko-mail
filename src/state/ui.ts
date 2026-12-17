@@ -124,6 +124,7 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
       void get().loadOutbox();
       get().showToast(`Couldn’t send “${f.subject || "(no subject)"}”. It is kept in Outbox.`, { label: "Open Outbox", run: () => get().selectFolder(-8) });
     });
+    backend.onNoticeOpened((id) => (get().setView("mail"), void get().openFromToday(id)));
     backend.onOutboxChanged(() => void get().loadOutbox());
     backend.onSentCopyFailed((f) => get().showToast(`"${f.subject || "(no subject)"}" was sent, but no copy could be saved in Sent. ${f.error}`));
   },

@@ -143,6 +143,7 @@ export const tauriBackend: Backend = {
   checkUpdate: () => invoke("check_update"),
   installUpdate: () => invoke("install_update"),
   onUpdate: (listener) => subscribe("update-available", listener),
+  onNoticeOpened: (listener) => subscribe("notice-opened", listener),
   markReady: () => invoke("mark_ready"),
   getSetting: (key) => invoke("get_setting", { key }),
   setSetting: (key, value) => change("set_setting", { key, value }),
