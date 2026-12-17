@@ -2,7 +2,7 @@
 // address, three are set already (frame 6a): Lena's checklist due Friday (a week on, on a Friday), Theo's overdue since yesterday, one a week on. Relative to the real clock,
 // which the list's "Due Fri" and "Overdue" are read against.
 import type { Backend } from "../index";
-import { messages } from "./data";
+import { folders, messages } from "./data";
 import { changed } from "./state";
 
 type DeadlinesApi = Pick<Backend, "setDeadline" | "listDeadlines">;
@@ -23,6 +23,12 @@ function seed() {
   }
 }
 
+const away = (id: number) => {
+  const m = messages.find((x) => x.id === id);
+  const role = folders.find((f) => f.id === m?.folderId)?.role;
+  return !m || role === "trash" || role === "junk";
+};
+
 /** Whether a message has a deadline, for the Due view. */
 export const hasDeadline = (id: number) => (seed(), due.has(id));
 
@@ -32,5 +38,6 @@ export const deadlines: DeadlinesApi = {
     for (const id of ids) if (at === null) due.delete(id); else due.set(id, at);
     changed(0);
   },
-  listDeadlines: async () => (seed(), [...due].map(([id, dueAt]) => ({ id, dueAt })).sort((a, b) => a.dueAt - b.dueAt)),
+  // As the Due view lists them: mail in Trash or Junk is left out.
+  listDeadlines: async () => (seed(), [...due].filter(([id]) => !away(id)).map(([id, dueAt]) => ({ id, dueAt })).sort((a, b) => a.dueAt - b.dueAt)),
 };
