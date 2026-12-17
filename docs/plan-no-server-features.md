@@ -557,6 +557,25 @@ network involved. It is the riskiest item, so it comes last and needs a yes from
 3. MCP library or a small hand-written JSON-RPC: this is a new dependency, so it needs a reason
    ("No new dependency without a reason"). Check the current Rust MCP SDK before deciding.
 
+## As built (December 2026)
+
+Items 1 to 12 are built. Item 13 is postponed: nothing of it is in the code.
+
+Where the build differs from this plan:
+- **1:** suggested replies (11) are queued for all eligible new mail, not only the mail the
+  notification choice announces.
+- **5:** the Follow up view sits after Snoozed in the folder list, not before it. A reminder chosen
+  in the composer is stored together with the queued message, so it is not lost when the message
+  leaves at once.
+- **6:** the Due view lists mail by due date. A deadline notice is titled "Deadline", and mail in
+  Trash or Junk is neither counted nor announced.
+- **4:** "Signatures" in Settings was not renamed; templates are managed on that page.
+- **11:** waiting mail is a row in `ai_suggestions` with no text yet, not a separate queue. Mail over
+  the hourly cap gets no suggestion, and a held or failed request is not tried again. Background
+  suggestions never look things up or change the AI's memory, so each is exactly one request.
+- **12:** the place is chosen by its address, which the engine accepts only from its own checked
+  list, and the engine sends only if the payload still matches what the preview showed.
+
 ## Not recommended
 
 - **Search by meaning:** built and removed on purpose (979477d). Ask Hanko answers the same
