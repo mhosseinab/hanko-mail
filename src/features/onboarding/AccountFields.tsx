@@ -43,6 +43,11 @@ export function AccountFields({ servers, password }: { servers: boolean; passwor
             <Segmented small name={`${p === "imap" ? "Incoming" : "Outgoing"} security`} value={s.security} options={isOnThisComputer(s.host) || s.security === "none" ? [...SECURITY, LOCAL] : SECURITY} onChange={(v) => put(withSecurity(s, v, p))} />
           )}
         </div>
+        {p === "imap" ? (
+          <Field label="Incoming username" placeholder="Same as email address" value={form.username ?? ""} onChange={(username) => set({ ...form, username })} />
+        ) : (
+          <Field label="Outgoing username" placeholder="Same as incoming username" value={form.smtpUsername ?? ""} onChange={(smtpUsername) => set({ ...form, smtpUsername })} />
+        )}
       </div>
     );
   };

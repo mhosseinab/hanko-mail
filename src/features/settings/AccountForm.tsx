@@ -18,10 +18,11 @@ const SECURITY: { value: Security; label: string }[] = [
   { value: "starttls", label: "STARTTLS" },
   { value: "none", label: "None" },
 ];
-type Server = { host: string; port: string; security: Security };
-const toForm = (s: ServerSettings | null, port: number): Server => ({ host: s?.host ?? "", port: String(s?.port ?? port), security: s?.security ?? "tls" });
-const toServer = (f: Server, saved: ServerSettings | null): ServerSettings | null =>
-  f.host.trim() ? { host: f.host.trim(), port: Number(f.port) || 0, security: f.security, username: saved?.username ?? "" } : saved;
+type Server = { host: string; port: string; security: Security; username: string };
+const toForm = (s: ServerSettings | null, port: number): Server => ({ host: s?.host ?? "", port: String(s?.port ?? port), security: s?.security ?? "tls", username: s?.username ?? "" });
+/** `login`: the username when none is typed or saved (the incoming one, else the address). */
+const toServer = (f: Server, saved: ServerSettings | null, login: string): ServerSettings | null =>
+  f.host.trim() ? { host: f.host.trim(), port: Number(f.port) || 0, security: f.security, username: f.username.trim() || saved?.username || login } : saved;
 
 type Problem = { field: "name" | "password" | "imap" | "smtp" | "form"; text: string };
 /** Which field an engine message is about. */
@@ -71,7 +72,8 @@ export function AccountForm({ account: a }: { account: Account }) {
   const save = async () => {
     setBusy("save");
     setProblem(null);
-    const update: AccountUpdate = { displayName: a.displayName, password, imap: isPop3 ? null : toServer(imap, a.imap), smtp: toServer(smtp, a.smtp) };
+    const login = imap.username.trim() || a.address;
+    const update: AccountUpdate = { displayName: a.displayName, password, imap: isPop3 ? null : toServer(imap, a.imap, login), smtp: toServer(smtp, a.smtp, login) };
     const refused = await s.saveAccount(a.id, update);
     if (!refused && name.trim() !== a.name) await s.saveAccountName(a.id, "name", name);
     setBusy(null);
@@ -82,7 +84,9 @@ export function AccountForm({ account: a }: { account: Account }) {
     }
   };
   const err = (f: Problem["field"]) => (problem?.field === f ? problem.text : undefined);
+  // The incoming login is fixed, as its server is: the engine keeps the mailbox it signed in to.
   const server = (label: string, v: Server, set: (v: Server) => void, which: "imap" | "smtp") => (
+    <div className="flex flex-col gap-4">
     <div className="flex gap-4">
       <div className="min-w-0 flex-[2.5]">
         <Field label={label} value={v.host} onChange={(host) => set({ ...v, host })} disabled={fixed || which === "imap"} placeholder={fixed ? `Chosen by ${a.kind === "gmail" ? "Google" : "Microsoft"}` : undefined} error={err(which)} />
@@ -93,6 +97,8 @@ export function AccountForm({ account: a }: { account: Account }) {
       <div className="min-w-0 flex-1">
         <Select label="Security" value={v.security} options={SECURITY} onChange={(security) => set({ ...v, security })} disabled={fixed || (isPop3 && which === "imap")} />
       </div>
+    </div>
+    <Field label={which === "imap" ? "Incoming username" : "Outgoing username"} value={v.username} onChange={(username) => set({ ...v, username })} disabled={fixed || which === "imap"} placeholder={which === "imap" ? a.address : "Same as incoming username"} />
     </div>
   );
   return (
