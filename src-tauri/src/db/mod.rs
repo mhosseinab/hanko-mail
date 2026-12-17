@@ -91,7 +91,7 @@ pub use ops::{
     save_rule, Op,
 };
 pub use outbox::{
-    due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now,
+    due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
 pub use pop3::{

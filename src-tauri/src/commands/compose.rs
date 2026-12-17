@@ -173,10 +173,10 @@ fn queue(conn: &mut rusqlite::Connection, account: i64, built: &smtp::Built, to:
     Ok(id)
 }
 
-/// Take a message back out of the outbox. False when it has already been sent.
+/// Take a message back out of the outbox, with its reminder. False when it has already been sent.
 #[tauri::command]
 pub async fn cancel_send(state: State<'_, AppState>, id: i64) -> Result<bool> {
-    state.write(move |conn| db::remove_outgoing(conn, id)).await
+    state.write(move |conn| db::take_back_outgoing(conn, id)).await
 }
 
 /// Send a queued or failed message now (E9). False when it has already left.

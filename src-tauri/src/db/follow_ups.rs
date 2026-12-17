@@ -19,6 +19,14 @@ const SENT_COPY: &str = "EXISTS (SELECT 1 FROM messages s WHERE s.account_id = u
       AND (EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id WHERE mf.message_id = s.id AND f.role = 'sent')
         OR NOT EXISTS (SELECT 1 FROM message_folders mf WHERE mf.message_id = s.id)))";
 
+/// Whether follow-up `u` can still fire: its message is stored (in Sent or anywhere) or waits in
+/// the outbox.
+const MESSAGE_KEPT: &str = "(EXISTS (SELECT 1 FROM messages s WHERE s.account_id = u.account_id AND s.message_id = u.message_id)
+      OR EXISTS (SELECT 1 FROM outbox o WHERE o.account_id = u.account_id AND instr(CAST(o.raw AS TEXT), '<' || u.message_id || '>') > 0))";
+
+/// How long past its time a reminder waits for its sent copy to sync before it is dropped.
+const COPY_GRACE: i64 = 7 * 86_400;
+
 /// A message's reminder, for the reading pane.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
@@ -62,9 +70,12 @@ pub fn message_key(conn: &Connection, id: i64) -> Result<Option<(i64, String, St
 }
 
 /// Reminders whose time has come: those answered meanwhile are dropped, the others are marked
-/// fired and returned (account, subject) for a notice. A message still in the outbox waits.
+/// fired and returned (account, subject) for a notice. A message still in the outbox waits; one
+/// whose message is gone is dropped after a grace. Only those in Sent are searched for a reply,
+/// so one moved elsewhere costs no search of the mailbox each second.
 pub fn fire_due_follow_ups(conn: &Connection, now: i64) -> Result<Vec<(i64, String)>> {
-    conn.execute(&format!("DELETE FROM follow_ups AS u WHERE fired = 0 AND due_at <= ?1 AND {REPLIED}"), [now])?;
+    conn.execute(&format!("DELETE FROM follow_ups AS u WHERE fired = 0 AND due_at <= ?1 AND NOT {MESSAGE_KEPT}"), [now - COPY_GRACE])?;
+    conn.execute(&format!("DELETE FROM follow_ups AS u WHERE fired = 0 AND due_at <= ?1 AND CASE WHEN {SENT_COPY} THEN {REPLIED} ELSE 0 END"), [now])?;
     let mut stmt = conn.prepare(&format!("SELECT u.id, u.account_id, u.subject FROM follow_ups u WHERE fired = 0 AND due_at <= ?1 AND {SENT_COPY}"))?;
     let due: Vec<(i64, i64, String)> = stmt.query_map([now], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
     for (id, ..) in &due {
@@ -168,5 +179,41 @@ mod tests {
         assert_eq!(fired_follow_ups(&conn).unwrap(), 0);
         conn.execute("UPDATE message_folders SET folder_id = 1", []).unwrap();
         assert_eq!(fired_follow_ups(&conn).unwrap(), 1, "back in Sent, it counts");
+    }
+
+    /// A reminder whose message was taken back, or whose sent copy is gone, can never fire: once
+    /// a week past its time (the copy in Sent may sync late) it is dropped, not checked forever.
+    /// One whose message still waits in the outbox stays.
+    #[test]
+    fn a_reminder_without_its_message_is_dropped_a_week_after_its_time() {
+        let conn = store();
+        let week = 7 * 86_400;
+        set_follow_up(&conn, 1, "gone@work.example", "Gone", Some(500)).unwrap();
+        set_follow_up(&conn, 1, "waiting@work.example", "Waiting", Some(500)).unwrap();
+        crate::db::queue_outgoing(&conn, 1, b"Message-ID: <waiting@work.example>\r\n\r\nHi", "ann@work.example", &[], "", "Waiting", 9_999_999).unwrap();
+        let left = |conn: &Connection| -> Vec<String> { conn.prepare("SELECT message_id FROM follow_ups ORDER BY id").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect() };
+        assert!(fire_due_follow_ups(&conn, 500 + week - 1).unwrap().is_empty());
+        assert_eq!(left(&conn), ["gone@work.example", "waiting@work.example"], "the copy in Sent may come late");
+        assert!(fire_due_follow_ups(&conn, 500 + week).unwrap().is_empty());
+        assert_eq!(left(&conn), ["waiting@work.example"]);
+    }
+
+    /// Mail is searched for a reply only to messages in Sent: one moved to Trash is left alone.
+    #[test]
+    fn a_reply_is_looked_for_only_while_the_sent_copy_is_in_sent() {
+        let conn = store();
+        conn.execute_batch(
+            "INSERT INTO folders (id, account_id, path, name, role) VALUES (1, 1, 'Sent', 'Sent', 'sent'), (2, 1, 'Trash', 'Trash', 'trash');
+             INSERT INTO message_folders (message_id, folder_id) VALUES (1, 2);",
+        )
+        .unwrap();
+        set_follow_up(&conn, 1, "sent-1@work.example", "Sign-off", Some(500)).unwrap();
+        arrive(&conn, 2, "lena@work.example", "sent-1@work.example", "");
+        let count = |conn: &Connection| conn.query_row("SELECT count(*) FROM follow_ups", [], |r| r.get::<_, i64>(0)).unwrap();
+        assert!(fire_due_follow_ups(&conn, 500).unwrap().is_empty());
+        assert_eq!(count(&conn), 1);
+        conn.execute("UPDATE message_folders SET folder_id = 1", []).unwrap();
+        assert!(fire_due_follow_ups(&conn, 600).unwrap().is_empty());
+        assert_eq!(count(&conn), 0, "back in Sent, the reply clears it");
     }
 }
