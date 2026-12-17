@@ -45,8 +45,10 @@ it("only asks for priorities on consent, with no private plan or earlier questio
   store.getState().suggestPriorities(report);
   store.setState({ settings: { ai_consent: "yes", ai_ask: "off" } });
   store.getState().suggestPriorities(report);
+  store.setState({ settings: { ai_consent: "yes", ai_server: "http://localhost", ai_model: " " } });
+  store.getState().suggestPriorities(report);
   expect(ask).not.toHaveBeenCalled();
-  store.setState({ settings: { ai_consent: "yes", today_plan: "private meeting notes" }, messageId: 7 });
+  store.setState({ settings: { ai_consent: "yes", ai_server: "http://localhost", ai_model: "local", today_plan: "private meeting notes" }, messageId: 7 });
   store.getState().suggestPriorities(report);
   const [prompt, id, earlier] = ask.mock.calls[0];
   expect(prompt).not.toContain("private meeting notes");
@@ -56,7 +58,7 @@ it("only asks for priorities on consent, with no private plan or earlier questio
 
 it("stops a priority request and drops an answer that arrives after closing Today", async () => {
   const store = createAppStore();
-  store.setState({ settings: { ai_consent: "yes" } });
+  store.setState({ settings: { ai_consent: "yes", ai_server: "http://localhost", ai_model: "local" } });
   const ask = vi.spyOn(backend, "aiAsk").mockRejectedValue(new Error("late failure"));
   const stop = vi.spyOn(backend, "aiStop").mockResolvedValue(undefined);
   const report = vi.fn();

@@ -1,7 +1,7 @@
 import type { NeverSend } from "../types";
 
 /** True when a model is set up: the user's server and model. */
-function aiModelReady(settings: Record<string, string>): boolean {
+export function aiModelReady(settings: Record<string, string>): boolean {
   return !!settings.ai_server?.trim() && !!settings.ai_model?.trim();
 }
 

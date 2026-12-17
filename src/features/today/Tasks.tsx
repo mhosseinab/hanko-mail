@@ -1,3 +1,4 @@
+import { aiOn } from "../../lib/ai";
 import { useEffect, useState } from "react";
 import { dayKey, sourceKey, type Task } from "../../lib/dayPlan";
 import { TodayPanel } from "../../patterns/TodayPanel";
@@ -90,7 +91,7 @@ export function PlanCard({ p }: { p: Planner }) {
       <PlanProgress done={tasks.length - open.length} total={tasks.length} />
       <TextButton link label="+ Choose a task" onClick={() => show("choose")} />
     </div>
-    {s.settings.ai_consent === "yes" && s.settings.ai_ask !== "off" && <Priorities key={p.day} p={p} />}
+    {aiOn(s.settings, "ask") && <Priorities key={p.day} p={p} />}
   </TodayPanel>;
 }
 

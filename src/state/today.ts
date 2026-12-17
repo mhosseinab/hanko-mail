@@ -1,4 +1,5 @@
 // The Today page: what needs you today, gathered from the views it summarises.
+import { aiOn } from "../lib/ai";
 import { backend, errorText } from "../backend";
 import { dayKey, readPlan, sourceKey, type Plan } from "../lib/dayPlan";
 import { isSetAside } from "../lib/snooze";
@@ -173,7 +174,7 @@ export const createToday: Slice<TodaySlice> = (set, get) => {
     },
     suggestPriorities: (report) => {
       const { settings } = get();
-      if (settings.ai_consent !== "yes" || settings.ai_ask === "off") return () => {};
+      if (!aiOn(settings, "ask")) return () => {};
       const run = newRun();
       // Start a fresh question. No chat history, task text, calendar or preparation notes.
       const question = "Which messages in my recent inbox need my attention first today? " +

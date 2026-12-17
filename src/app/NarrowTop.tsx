@@ -8,7 +8,7 @@ import { Text } from "../ui/Text";
 
 /** The narrow window's top over the list: folders, the folder's name (or "Calendar"), the
  * account; then the search row. */
-export function NarrowTop({ typed, onTyped, onSubmit, onEscape, onFolders, initials }: { typed: string; onTyped: (v: string) => void; onSubmit: (v: string) => void; onEscape: () => void; onFolders: () => void; initials: string }) {
+export function NarrowTop({ canAsk, typed, onTyped, onSubmit, onEscape, onFolders, initials }: { canAsk: boolean; typed: string; onTyped: (v: string) => void; onSubmit: (v: string) => void; onEscape: () => void; onFolders: () => void; initials: string }) {
   const title = useApp((s) => (s.view === "calendar" ? "Calendar" : currentFolder(s)?.name ?? "Mail"));
   const setDialog = useApp((s) => s.setDialog);
   const field = useRef<HTMLInputElement>(null);
@@ -23,7 +23,7 @@ export function NarrowTop({ typed, onTyped, onSubmit, onEscape, onFolders, initi
         <Avatar initials={initials} size={32} label="Account" onClick={() => setDialog("settings", "accounts")} />
       </div>
       <div className="flex h-16 flex-col px-4 pb-3 pt-2">
-        <SearchField ref={field} tall value={typed} onChange={onTyped} onSubmit={onSubmit} onEscape={onEscape} placeholder="Search mail or ask a question" />
+        <SearchField ref={field} tall value={typed} onChange={onTyped} onSubmit={onSubmit} onEscape={onEscape} placeholder={canAsk ? "Search mail or ask a question" : "Search mail"} />
       </div>
     </header>
   );

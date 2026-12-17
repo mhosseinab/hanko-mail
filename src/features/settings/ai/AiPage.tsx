@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { aiModelReady } from "../../../lib/ai";
 import { SettingsPage } from "../../../patterns/SettingsPage";
 import { useApp } from "../../../state";
 import { Button } from "../../../ui/Button";
@@ -24,7 +25,8 @@ export function AiPage() {
     <SettingsPage
       title="AI & privacy"
      
-      status={on ? { text: "AI is on", tone: "success" } : { text: "AI is off", tone: "neutral" }}
+      status={on && aiModelReady(s.settings) ? { text: "AI is on", tone: "success" }
+        : { text: on ? "No model selected" : "AI is off", tone: "neutral" }}
       toggle={{ checked: on, onChange: (v) => (v ? setAsking(true) : void s.setSetting("ai_consent", "no")), label: "Use AI" }}
       subtitle="A little help with your mail. Always on your terms."
     >
