@@ -24,6 +24,8 @@ export interface EditorCommands {
   fill: () => void;
   /** Select the next template fill-in (Tab does the same). */
   nextFill: () => boolean;
+  /** Select the first template fill-in and put the keyboard there. */
+  firstFill: () => void;
   insertImage: (src: string) => void;
   spellcheck: (on: boolean) => void;
   unsetLink: () => void;
@@ -67,6 +69,7 @@ const commandsOf = (editor: Editor): EditorCommands => ({
     if (!nextFill(editor) || editor.state.selection.from < at || editor.state.selection.from > end) editor.commands.setTextSelection(end);
   },
   nextFill: () => nextFill(editor),
+  firstFill: () => void (nextFill(editor, true), editor.commands.focus()),
   fill: () => void editor.chain().focus().toggleMark("fill").run(),
   insertImage: (src) => void editor.chain().focus().setImage({ src }).run(),
   spellcheck: (on) => editor.view.dom.setAttribute("spellcheck", String(on)),
