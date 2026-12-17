@@ -12,6 +12,7 @@ ai_never_send
 ai_preview
 ai_server
 ai_thinking
+ai_translate_plain
 ai_write
 auth_server_{account_id}
 blocked_senders

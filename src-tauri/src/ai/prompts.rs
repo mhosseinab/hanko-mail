@@ -102,6 +102,8 @@ pub struct Prepared {
     pub(super) looks_up: bool,
     /// True when only the start of the message went, so the answer covers only that part.
     pub(super) partly: bool,
+    /// Set for a translation of HTML: the message's own tags, put back by their numbers.
+    pub(super) tags: Option<Vec<String>>,
 }
 
 /// How the answer to a reply or a new mail is read.
@@ -237,6 +239,7 @@ pub(super) fn held(kind: &'static str, subject: String, reason: String) -> Prepa
         written: None,
         looks_up: false,
         partly: false,
+        tags: None,
     }
 }
 
@@ -260,6 +263,7 @@ fn summary(
             written: None,
             looks_up: false,
             partly: false,
+            tags: None,
         },
     })
 }

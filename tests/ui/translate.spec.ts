@@ -58,3 +58,84 @@ test("translate: Settings, AI & privacy chooses the language or asks each time",
   await pane(page).getByRole("button", { name: "Translate this message" }).click();
   await expect(pane(page).getByRole("region", { name: "Translated into Spanish" })).toBeVisible();
 });
+
+async function newsletter(page: Page) {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/?screen=inbox&theme=light");
+  await set(page, "ai_preview", "off");
+  await set(page, "ai_translate_to", "German");
+  await set(page, "ai_never_send", "[]");
+  await page.getByRole("region", { name: "Messages" }).getByRole("button").filter({ hasText: "Product notes for December" }).first().click();
+}
+
+test("translate: a message in HTML is translated with its formatting by default", async ({ page }) => {
+  await newsletter(page);
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  const bar = pane(page).getByRole("region", { name: "Translated into German" });
+  await expect(bar).toBeVisible();
+  const frame = page.frameLocator("iframe[title=Message]");
+  await expect(frame.getByRole("heading", { name: "Ein ruhigerer Arbeitsplatz, ein klarerer Posteingang" })).toBeVisible();
+  await bar.getByRole("button", { name: "Show original" }).click();
+  await expect(frame.getByRole("heading", { name: "A quieter workspace, a clearer inbox" })).toBeVisible();
+});
+
+test("translate: Settings can ask for plain text, and the translation then comes without formatting", async ({ page }) => {
+  await newsletter(page);
+  await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { setDialog: (d: string, t: string) => void } } } }).hankomail.store.getState().setDialog("settings", "ai"));
+  await page.getByRole("region", { name: "Settings" }).getByRole("switch", { name: "Translate as plain text" }).click();
+  await expect.poll(() => setting(page, "ai_translate_plain")).toBe("on");
+  await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { setDialog: (d: null) => void } } } }).hankomail.store.getState().setDialog(null));
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into German" })).toBeVisible();
+  await expect(pane(page).getByText("Ein ruhigerer Arbeitsplatz, ein klarerer Posteingang", { exact: false })).toBeVisible();
+  await expect(pane(page).locator("iframe[title=Message]")).toHaveCount(0);
+});
+
+test("translate: a formatted translation has its trackers taken out, as the message has", async ({ page }) => {
+  await newsletter(page);
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into German" })).toBeVisible();
+  await page.evaluate(() => {
+    type T = Record<string, { result: Record<string, unknown> }>;
+    const store = (window as unknown as { hankomail: { store: { getState: () => { translations: T }; setState: (s: { translations: T }) => void } } }).hankomail.store;
+    const all = store.getState().translations;
+    const [id] = Object.keys(all);
+    const html = '<p>Hallo Alex</p><img src="https://track.example/open/a1.gif" width="1" height="1">';
+    store.setState({ translations: { ...all, [id]: { ...all[id], result: { ...all[id].result, html } } } });
+  });
+  await page.route(/^https:\/\/(track|images\.northstar)\.example\//, (r) => r.fulfill({ status: 204 }));
+  await pane(page).getByRole("button", { name: "Show images" }).first().click();
+  const frame = page.frameLocator("iframe[title=Message]");
+  await expect(frame.getByText("Hallo Alex")).toBeVisible();
+  await expect(frame.locator('img[src*="track.example"]')).toHaveCount(0);
+});
+
+test("translate: a translation into Arabic reads right to left, and the original as it was", async ({ page }) => {
+  await lena(page);
+  await set(page, "ai_translate_to", "Arabic");
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  const bar = pane(page).getByRole("region", { name: "Translated into Arabic" });
+  await expect(bar).toBeVisible();
+  await expect(pane(page).locator('[dir="rtl"]').getByText("مرحباً أليكس", { exact: false })).toBeVisible();
+  await bar.getByRole("button", { name: "Show original" }).click();
+  await expect(pane(page).getByText("Hi Alex", { exact: false })).toBeVisible();
+  await expect(pane(page).locator('[dir="rtl"]')).toHaveCount(0);
+});
+
+test("translate: a formatted translation into Arabic reads right to left in the frame", async ({ page }) => {
+  await newsletter(page);
+  await set(page, "ai_translate_to", "Arabic");
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into Arabic" })).toBeVisible();
+  const frame = page.frameLocator("iframe[title=Message]");
+  await expect(frame.locator('[dir="rtl"]').getByRole("heading", { name: "مساحة عمل أهدأ، وصندوق بريد أوضح" })).toBeVisible();
+});
+
+test("translate: a translation into German keeps reading left to right", async ({ page }) => {
+  await newsletter(page);
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into German" })).toBeVisible();
+  const frame = page.frameLocator("iframe[title=Message]");
+  await expect(frame.getByRole("heading", { name: "Ein ruhigerer Arbeitsplatz, ein klarerer Posteingang" })).toBeVisible();
+  await expect(frame.locator('[dir="rtl"]')).toHaveCount(0);
+});

@@ -1,3 +1,4 @@
+import { direction } from "../../lib/languages";
 import { AiSurface } from "../../patterns/AiSurface";
 import { useApp } from "../../state";
 import { Text } from "../../ui/Text";
@@ -42,9 +43,9 @@ export function TranslateBar({ messageId, warned }: { messageId: number; warned:
   );
 }
 
-/** The translated text to show in place of the message's own, while it is shown. */
-export function useTranslated(messageId: number): string | undefined {
+/** The translation to show in place of the message's own text, while it is shown: in HTML when it kept the message's formatting, and which way its language reads. */
+export function useTranslated(messageId: number): { text: string; html: string | null; dir: "rtl" | "ltr" } | undefined {
   const t = useApp((s) => s.translations[messageId]);
   const r = t?.result;
-  return r && !t.original && !r.held && !r.canAllow ? r.text : undefined;
+  return r && !t.original && !r.held && !r.canAllow ? { text: r.text, html: r.html, dir: direction(t.to) } : undefined;
 }

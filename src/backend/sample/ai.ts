@@ -114,7 +114,7 @@ export const ai: AiApi = {
     await think(requestId, token);
     const looks = request.kind === "reply" && settings.get("ai_look_up") === "on" && token && hear;
     if (looks) requestId = await lookUp(subject, edited ?? text, token, hear);
-    if (request.kind === "translate") return plainAnswer(sampleTranslation(find(request.messageId)!, request.to), requestId);
+    if (request.kind === "translate") return { ...plainAnswer("", requestId), ...sampleTranslation(find(request.messageId)!, request.to) };
     const canned = CANNED[request.kind];
     const [first, ...rest] = canned.split("\n\n");
     const answer: AiAnswer =

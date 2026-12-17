@@ -12,6 +12,7 @@ use super::lookup::looked_up;
 use super::memory::remember;
 use super::prompts::{prepare, Prepared, Request};
 use super::service::{Config, Failed};
+use super::skeleton;
 use super::stop::Stop;
 use super::text::{read_rewrite, read_written};
 use crate::db::{self, Db, Turns};
@@ -254,7 +255,12 @@ fn written_text(conn: &Connection, said: &str, prepared: &Prepared) -> Result<An
         let text = if prepared.kind == "rewrite" { read_rewrite(said) } else { said.to_string() };
         // A translation of the start of a long message says it is not the whole message.
         let incomplete = prepared.partly.then(|| "Only the first part of this message was translated.".to_string());
-        return Ok(Answer { text: mask.show(&text), incomplete, ..Default::default() });
+        // The details are put back before the HTML is rebuilt, so the cleaning covers them too.
+        let text = mask.show(&text);
+        if let Some(html) = prepared.tags.as_ref().and_then(|tags| skeleton::rebuild(&text, tags)) {
+            return Ok(Answer { text: super::html::plain(&html), html: Some(html), incomplete, ..Default::default() });
+        }
+        return Ok(Answer { text, incomplete, ..Default::default() });
     };
     let (subject, text, notes, forget) = read_written(said);
     let shown = |notes: Vec<(String, String)>| {

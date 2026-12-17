@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HankoMail — email with an AI you choose</title>
-<meta name="description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite and summarise mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
+<meta name="description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite, summarise and translate mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
 <link rel="icon" href="assets/hankomail-logo.png">
 <link rel="canonical" href="https://mhosseinab.github.io/hanko-mail/">
 <meta name="robots" content="index, follow">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="HankoMail">
 <meta property="og:title" content="HankoMail — email with an AI you choose">
-<meta property="og:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite and summarise mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
+<meta property="og:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite, summarise and translate mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
 <meta property="og:url" content="https://mhosseinab.github.io/hanko-mail/">
 <meta property="og:image" content="https://mhosseinab.github.io/hanko-mail/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,11 +20,11 @@
 <meta property="og:image:alt" content="HankoMail: email with an AI you choose, shown beside the app inbox">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="HankoMail — email with an AI you choose">
-<meta name="twitter:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite and summarise mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
+<meta name="twitter:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite, summarise and translate mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
 <meta name="twitter:image" content="https://mhosseinab.github.io/hanko-mail/assets/og.png">
 <link rel="apple-touch-icon" href="assets/hankomail-logo.png">
 <meta name="keywords" content="email client, desktop email, AI email, local LLM, Ollama, open source, Gmail client, Outlook client, IMAP, Linux email client, privacy">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "HankoMail", "applicationCategory": "CommunicationApplication", "operatingSystem": "Linux, Windows, macOS", "description": "Open-source desktop email client for Gmail, Outlook and IMAP. Draft, rewrite and summarise mail with a local model or any AI provider you choose. Mail stays encrypted on your computer.", "url": "https://mhosseinab.github.io/hanko-mail/", "downloadUrl": "https://github.com/mhosseinab/hanko-mail/releases/latest", "codeRepository": "https://github.com/mhosseinab/hanko-mail", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "image": "https://mhosseinab.github.io/hanko-mail/assets/og.png", "screenshot": "https://mhosseinab.github.io/hanko-mail/assets/inbox.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "HankoMail", "applicationCategory": "CommunicationApplication", "operatingSystem": "Linux, Windows, macOS", "description": "Open-source desktop email client for Gmail, Outlook and IMAP. Draft, rewrite, summarise and translate mail with a local model or any AI provider you choose. Mail stays encrypted on your computer.", "url": "https://mhosseinab.github.io/hanko-mail/", "downloadUrl": "https://github.com/mhosseinab/hanko-mail/releases/latest", "codeRepository": "https://github.com/mhosseinab/hanko-mail", "license": "https://www.gnu.org/licenses/gpl-3.0.html", "image": "https://mhosseinab.github.io/hanko-mail/assets/og.png", "screenshot": "https://mhosseinab.github.io/hanko-mail/assets/inbox.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}</script>
 <style>
 :root{
   --bg:#000; --panel:#0d0c0b; --line:#26241f; --paper:#f6f3ec; --text:#ddd9d1; --muted:#8a877f;
@@ -48,6 +48,7 @@ img{max-width:100%;height:auto;display:block}
 .rail a{text-decoration:none}
 .rail nav a:hover,.right a:hover{color:var(--paper)}
 .right{display:flex;gap:20px;align-items:center;font-size:14px}
+.right a.repo{display:inline-flex;align-items:center;gap:6px}
 .pill{background:var(--paper);color:#000;font-weight:600;font-size:13px;padding:8px 14px;border-radius:8px}
 
 /* hero */
@@ -108,6 +109,7 @@ h2{font-size:clamp(2rem,4vw,48px);line-height:1.3;letter-spacing:-.05em;color:va
 .cells{display:grid;grid-template-columns:repeat(3,1fr);margin-top:32px}
 .cells div{border-top:1px solid var(--line);padding:24px 40px 28px 0}
 .cells h3{font-size:19px;font-weight:600;color:var(--paper)}
+.soon{margin-left:8px;padding:2px 8px;border:1px solid var(--line);border-radius:99px;font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);vertical-align:middle}
 .cells p{margin-top:8px;font-size:15px;line-height:1.5;color:var(--muted)}
 .more{display:inline-block;margin-top:16px;color:var(--blue);font-weight:500;font-size:15px;text-decoration:none;white-space:pre}
 .more:hover{text-decoration:underline}
@@ -169,14 +171,14 @@ footer a{text-decoration:none}footer a:hover{color:var(--paper)}
     <nav>
       <a href="#focus">Focus</a><a href="#ai">AI</a><a href="#privacy">Privacy</a><a href="#attachments">Attachments</a><a href="#calendar">Calendar</a><a href="#connect">Connect</a><a href="#install">Install</a>
     </nav>
-    <div class="right"><a href="https://github.com/mhosseinab/hanko-mail">GitHub ↗</a><a class="pill" href="#install">Download</a></div>
+    <div class="right"><a class="repo" href="https://github.com/mhosseinab/hanko-mail"><svg class="gh" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub ↗</a><a class="pill" href="#install">Download</a></div>
   </div>
 </header>
 <section class="hero">
   <div class="wrap">
     <img class="logo" src="assets/hankomail-logo.png" alt="" width="120" height="120">
     <h1>Email with an AI<br><em>you choose.</em></h1>
-    <p class="lede">A fast desktop mail client for Linux, Windows and macOS. It drafts, rewrites and summarises with a model on your own computer or a provider you already use. Rust core, open source.</p>
+    <p class="lede">A fast desktop mail client for Linux, Windows and macOS. It drafts, rewrites, summarises and translates with a model on your own computer or a provider you already use. Rust core, open source.</p>
     <div class="ctas">
       <div class="cmd"><a href="#apt"><code><b>$</b> add the apt repo &amp;&amp; sudo apt install hankomail</code></a><button class="copy" type="button" aria-label="Copy the three apt commands" title="Copies all three commands">⧉</button></div>
       <a class="dl dl-primary" href="https://github.com/mhosseinab/hanko-mail/releases/latest">Download  ↓</a>
@@ -229,7 +231,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--paper)}
     <span class="eyebrow">AI</span>
     <h2>Write less. Say it right.</h2>
     <p class="intro">An assistant for the mail you write and the mail you read. It works only when you ask, on the text you point at.</p>
-    <div class="cells"><div><h3>Write</h3><p>Type the gist. Get a complete reply in the thread’s context.</p></div><div><h3>Rewrite</h3><p>Select a passage and say what to change. Preview it in your draft, then keep it or try again.</p></div><div><h3>Summarise</h3><p>A long thread becomes a few lines, including anything you’re expected to do.</p></div><div><h3>Auto-Drafts</h3><p>A reply is waiting in your drafts before you open the thread. Nothing goes out until you send it.</p></div><div><h3>Ask Hanko</h3><p>Ask your mailbox a question. Tools on your computer find the answer.</p></div><div><h3>Your model, your call</h3><p>Ollama, LM Studio, OpenAI, OpenRouter or any compatible API. Switch any time.</p></div><div><h3>Off until you say so</h3><p>AI stays off until you turn it on. No subscription, no relay.</p></div></div>
+    <div class="cells"><div><h3>Write</h3><p>Type the gist. Get a complete reply in the thread’s context.</p></div><div><h3>Rewrite</h3><p>Select a passage and say what to change. Preview it in your draft, then keep it or try again.</p></div><div><h3>Summarise</h3><p>A long thread becomes a few lines, including anything you’re expected to do.</p></div><div><h3>Translate</h3><p>Read any message in your language, with its layout kept. Links and pictures stay on your computer.</p></div><div><h3>Auto-Drafts</h3><p>A reply is waiting in your drafts before you open the thread. Nothing goes out until you send it.</p></div><div><h3>Ask Hanko</h3><p>Ask your mailbox a question. Tools on your computer find the answer.</p></div><div><h3>Your model, your call</h3><p>Ollama, LM Studio, OpenAI, OpenRouter or any compatible API. Switch any time.</p></div><div><h3>Off until you say so</h3><p>AI stays off until you turn it on. No subscription, no relay.</p></div></div>
     <a class="more" href="how-ai-works.html">Explore the AI  →</a>
   </div>
 </section>
@@ -310,7 +312,7 @@ footer a{text-decoration:none}footer a:hover{color:var(--paper)}
     <span class="eyebrow">Connect</span>
     <h2>Plug HankoMail into your stack.</h2>
     <p class="intro">Send mail to the tools you already use, and let your agents read along, on access you control.</p>
-    <div class="cells"><div><h3>Send to…</h3><p>One webhook for Notion, Slack, Asana and the rest. Turn an email into a task or note in a click.</p></div><div><h3>Agent access</h3><p>Claude, Cursor and other agents work with your mail through an MCP server on your own computer.</p></div></div>
+    <div class="cells"><div><h3>Send to…</h3><p>One webhook for Notion, Slack, Asana and the rest. Turn an email into a task or note in a click.</p></div><div><h3>Agent access <span class="soon">Coming soon</span></h3><p>Claude, Cursor and other agents work with your mail through an MCP server on your own computer.</p></div></div>
   </div>
 </section>
 <section class="install" id="install">

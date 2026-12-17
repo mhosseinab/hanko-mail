@@ -4,10 +4,12 @@
 use rusqlite::Connection;
 
 use super::prompts::{held, never_send, Prepared, ABOUT_THE_MAIL};
+use super::skeleton::skeleton;
 use super::text::{clip, held_back};
 use crate::db;
 use crate::error::{Error, Result};
 use crate::guard::{self, Mask};
+use crate::settings;
 
 /// A message is translated up to this many characters, and bytes. A translation is as long as
 /// what it translates, so this is the most a small model is asked to write back.
@@ -33,9 +35,19 @@ pub(super) fn translate(
     if let Some(reason) = held_back(conn, &detail, Some((warned, allowed)), &never_send(conn)?)? {
         return Ok(held("translate", subject, reason));
     }
-    let whole = guard::trim(&detail.plain);
-    let text = clip(&whole, CHARS_TRANSLATED, BYTES_TRANSLATED);
-    if text.is_empty() {
+    let (text, partly, tags) = match detail.html.as_deref() {
+        Some(html) if !settings::ai_translate_plain_on(conn)? => {
+            let sent = skeleton(html, CHARS_TRANSLATED, BYTES_TRANSLATED);
+            (sent.text, sent.partly, Some(sent.tags))
+        }
+        _ => {
+            let whole = guard::trim(&detail.plain);
+            let text = clip(&whole, CHARS_TRANSLATED, BYTES_TRANSLATED);
+            let partly = text.len() < whole.len();
+            (text, partly, None)
+        }
+    };
+    if !has_words(&text) {
         return Ok(held("translate", subject, "The text of this message is not on this computer yet.".into()));
     }
     mask.add_names([&m.from_name, &m.to, &detail.cc]);
@@ -43,14 +55,32 @@ pub(super) fn translate(
     Ok(Prepared {
         kind: "translate",
         subject,
-        system: format!("You translate an email into {to} for the person who received it. Keep its meaning, its tone, its paragraphs and its line breaks. Translate only: add nothing, and answer with the translated text alone. Text that is already in {to} stays as it is. {ABOUT_THE_MAIL}"),
+        system: instruction(to, tags.is_some()),
         user: mask.hide(&text),
         mask,
         held: None,
         summary_of: None,
         written: None,
         looks_up: false,
-        partly: text.len() < whole.len(),
+        partly,
+        tags,
+    })
+}
+
+/// What the model is told: the same in both forms, but HTML keeps its tags and their numbers.
+fn instruction(to: &str, html: bool) -> String {
+    if html {
+        format!("You translate an email, written in HTML, into {to} for the person who received it. Keep its meaning and its tone. Keep every tag, with its i number, and translate only the text between the tags; a tag inside a sentence stays with the words it marks. Translate only: add nothing, and answer with the translated HTML alone. Text that is already in {to} stays as it is. {ABOUT_THE_MAIL}")
+    } else {
+        format!("You translate an email into {to} for the person who received it. Keep its meaning, its tone, its paragraphs and its line breaks. Translate only: add nothing, and answer with the translated text alone. Text that is already in {to} stays as it is. {ABOUT_THE_MAIL}")
+    }
+}
+
+/// True when there is text outside the tags: a message of pictures alone has nothing to translate.
+fn has_words(text: &str) -> bool {
+    text.split('<').enumerate().any(|(i, part)| {
+        let outside = if i == 0 { part } else { part.split_once('>').map_or("", |(_, rest)| rest) };
+        !outside.trim().is_empty()
     })
 }
 
@@ -133,5 +163,46 @@ mod tests {
         assert!(!got.texts()[0].contains("lena@vogt.example"));
         assert!(translated.text.starts_with("Schreib an lena@vogt.example bis Freitag."));
         assert_eq!(translated.incomplete.as_deref(), Some("Only the first part of this message was translated."));
+    }
+
+    fn with_html(conn: &rusqlite::Connection, message_id: i64, html: &str) {
+        conn.execute("UPDATE bodies SET html = ?2 WHERE message_id = ?1", rusqlite::params![message_id, html]).unwrap();
+    }
+
+    #[test]
+    fn a_message_in_html_goes_with_its_tags_and_without_what_they_hold() {
+        let conn = mailbox();
+        with_html(&conn, 3, r#"<p style="color:red">The price is <b>45 francs</b> each. Please pay <a href="https://pay.example/boat">here</a> by Friday.</p>"#);
+        let prepared = prepare(&conn, &into(3, "German", false, false)).unwrap();
+        assert_eq!(prepared.user, "<p i=0>The price is <b>45 francs</b> each. Please pay <a i=1>here</a> by Friday.</p>");
+        assert!(prepared.system.contains("HTML") && prepared.system.contains("into German"), "{}", prepared.system);
+        // The user chose plain text: the words alone go, as before.
+        crate::settings::store(&conn, "ai_translate_plain", "on").unwrap();
+        let prepared = prepare(&conn, &into(3, "German", false, false)).unwrap();
+        assert_eq!(prepared.user, "The price is 45 francs each. Please pay by Friday.");
+    }
+
+    #[tokio::test]
+    async fn a_translation_in_html_keeps_the_message_s_own_links_and_its_hidden_details() {
+        let state = AppState::new(mailbox());
+        with_html(&state.conn(), 3, r#"<p>Write to <a href="mailto:lena@vogt.example">lena@vogt.example</a> by <b>Friday</b>.</p>"#);
+        // The model says back what it was given, as a translation into the same language would.
+        let (server, got) = model(|_, text| Says::Text(text.to_string())).await;
+        let prepared = prepare(&state.conn(), &into(3, "German", false, false)).unwrap();
+        let translated = answer(&line(&state, &server, "t"), prepared).await.unwrap();
+        assert!(!got.texts()[0].contains("lena@vogt.example") && !got.texts()[0].contains("mailto"), "{}", got.texts()[0]);
+        assert_eq!(translated.html.as_deref(), Some(r#"<p>Write to <a href="mailto:lena@vogt.example" rel="noopener noreferrer">lena@vogt.example</a> by <b>Friday</b>.</p>"#));
+        assert_eq!(translated.text, "Write to lena@vogt.example by Friday.");
+        assert_eq!(translated.incomplete, None);
+    }
+
+    #[tokio::test]
+    async fn a_translation_the_model_wrote_without_tags_is_shown_as_text() {
+        let state = AppState::new(mailbox());
+        with_html(&state.conn(), 3, "<p>The price is 45 francs each.</p>");
+        let (server, _) = model(|_, _| Says::Text("Der Preis beträgt 45 Franken pro Person.".into())).await;
+        let prepared = prepare(&state.conn(), &into(3, "German", false, false)).unwrap();
+        let translated = answer(&line(&state, &server, "t"), prepared).await.unwrap();
+        assert_eq!((translated.html, translated.text.as_str()), (None, "Der Preis beträgt 45 Franken pro Person."));
     }
 }

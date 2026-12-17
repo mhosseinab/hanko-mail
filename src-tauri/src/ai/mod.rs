@@ -29,6 +29,7 @@ mod question;
 mod reasoning;
 mod run;
 mod service;
+mod skeleton;
 mod stop;
 mod suggest;
 mod text;

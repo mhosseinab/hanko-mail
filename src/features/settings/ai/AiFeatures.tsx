@@ -45,6 +45,9 @@ export function AiFeatures() {
         <SettingRow dense title="Translate into" description="Messages are translated into this language without asking. Choose “Ask each time” to pick a language for each message.">
           <div className="w-50"><Select label="Translate into" hideLabel disabled={!on("ai_translate")} value={s.settings.ai_translate_to ?? ""} options={TRANSLATE_TO} onChange={(v) => void s.setSetting("ai_translate_to", v)} /></div>
         </SettingRow>
+        <SettingRow dense title="Translate as plain text" description="A translation keeps the message’s formatting. Turn this on to get the words alone.">
+          <Switch label="Translate as plain text" checked={s.settings.ai_translate_plain === "on"} disabled={!on("ai_translate")} onChange={flip("ai_translate_plain")} />
+        </SettingRow>
         <SettingRow dense title="Writing assistance" description="Draft a reply or refine what you’ve already written.">
           <Switch label="Writing assistance" checked={on("ai_write")} onChange={flip("ai_write")} />
         </SettingRow>

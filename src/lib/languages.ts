@@ -44,6 +44,12 @@ export const LANGUAGES: Language[] = [
   { code: "vi", name: "Vietnamese", own: "Tiếng Việt" },
 ];
 
+/** The languages written right to left, by English name. */
+const RIGHT_TO_LEFT = new Set(["Arabic", "Hebrew", "Persian"]);
+
+/** Which way text in a language (by English name) reads. */
+export const direction = (name: string): "rtl" | "ltr" => (RIGHT_TO_LEFT.has(name) ? "rtl" : "ltr");
+
 /** The language of a locale such as "pt-BR", when it is in the list. */
 export const deviceLanguage = (locale: string): Language | undefined => LANGUAGES.find((l) => l.code === locale.split("-")[0].toLowerCase());
 
