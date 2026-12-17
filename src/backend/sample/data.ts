@@ -7,6 +7,7 @@ import { at, sampleSeconds } from "./clock";
 import { FILE_MAIL } from "./fileMail";
 import { NEWSLETTER_HTML } from "./newsletter";
 import { OTHER_MAIL, toOther } from "./otherMail";
+import { ROW_CASES } from "./rowCases";
 
 export const PERSONAL = 1;
 export const WORK = 2;
@@ -174,6 +175,9 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
   toOther(messages);
   messages.push(...OTHER_MAIL.map((seed) => ({ ...make(seed), focused: false })));
 }
+
+// "?rows" adds the row layout cases to Archive (rowCases.ts).
+if (typeof location !== "undefined" && new URLSearchParams(location.search).has("rows")) messages.push(...ROW_CASES.map(make));
 
 /** The outbox: empty, as frame 01 draws no Outbox in the navigation. The outbox screen adds OUTBOX_FRAME. */
 export const outbox: OutboxItem[] = [];

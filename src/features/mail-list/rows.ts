@@ -1,5 +1,5 @@
 // The list as drawn: a Pinned group, a Set aside group (in Snoozed), then a group per day ("Today", "Yesterday", …).
-import { groupLabel, listTime } from "../../lib/dates";
+import { briefTime, groupLabel } from "../../lib/dates";
 import { kindGroups, sections } from "../../lib/listOrder";
 import type { Kind } from "../../lib/kinds";
 import type { MatchedFile, MessageSummary } from "../../types";
@@ -75,7 +75,7 @@ export function otherEntries(items: MessageSummary[], kinds: Partial<Record<numb
 /** "in contract.pdf, page 3": the attached file a message was found or read in. */
 export const inFile = (f: MatchedFile | null | undefined) => (f ? `in ${f.name}${f.page === null ? "" : `, page ${f.page}`}` : undefined);
 
-export const timeOf = (m: MessageSummary, now: Date) => listTime(new Date(m.date * 1000), now);
+export const timeOf = (m: MessageSummary, now: Date) => briefTime(new Date(m.date * 1000), now);
 export const initialsOf = (name: string) =>
   name
     // A one-word name in two parts ("GitHub") gives a capital of each.
