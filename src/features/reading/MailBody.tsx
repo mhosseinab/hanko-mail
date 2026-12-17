@@ -13,8 +13,9 @@ import { Text } from "../../ui/Text";
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-/** `shortLinks` (an event's description): a long link is cut to one line; hovering shows its address. */
-export function MailBody({ html, plain, images, shortLinks }: { html: string | null; plain: string; images: boolean; shortLinks?: boolean }) {
+/** `shortLinks` (an event's description): a long link is cut to one line; hovering shows its address.
+ * `links={false}` (the Screener): links show their address but do not open. */
+export function MailBody({ html, plain, images, shortLinks, links = true }: { html: string | null; plain: string; images: boolean; shortLinks?: boolean; links?: boolean }) {
   if (!html) {
     return (
       <div className="flex w-full select-text flex-col gap-3">
@@ -26,10 +27,10 @@ export function MailBody({ html, plain, images, shortLinks }: { html: string | n
       </div>
     );
   }
-  return <MailFrame html={html} images={images} shortLinks={shortLinks} />;
+  return <MailFrame html={html} images={images} shortLinks={shortLinks} links={links} />;
 }
 
-function MailFrame({ html, images, shortLinks }: { html: string; images: boolean; shortLinks?: boolean }) {
+function MailFrame({ html, images, shortLinks, links }: { html: string; images: boolean; shortLinks?: boolean; links: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const openLink = useApp((s) => s.openLink);
   const systemFont = useApp((s) => s.systemFont);
@@ -79,7 +80,8 @@ function MailFrame({ html, images, shortLinks }: { html: string; images: boolean
     for (const link of Array.from(parsed.querySelectorAll("a[href]"))) {
       const href = link.getAttribute("href") ?? "";
       link.removeAttribute("target");
-      if (!/^(https?:|mailto:)/i.test(href)) {
+      if (!links && !link.getAttribute("title")) link.setAttribute("title", href);
+      if (!links || !/^(https?:|mailto:)/i.test(href)) {
         link.removeAttribute("href");
         continue;
       }
@@ -88,7 +90,7 @@ function MailFrame({ html, images, shortLinks }: { html: string; images: boolean
       link.setAttribute("href", `${stop}#${encodeURIComponent(href)}`);
     }
     return parsed.body.innerHTML;
-  }, [html, images]);
+  }, [html, images, links]);
 
   // Mail with its own layout (a table, fixed widths) sits on the pane from the left, as Outlook shows
   // it, and keeps its white sheet in both themes. Simple formatted text reads like plain text,
