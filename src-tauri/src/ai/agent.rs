@@ -135,7 +135,15 @@ impl Asking<'_, '_> {
                     for wanted in calls {
                         let answer = match wanted {
                             PendingToolCall::Execute(wanted) => {
-                                let done = match call(wanted.name().to_string(), wanted.arguments()).await {
+                                // A finished calculation is already the answer. Rewriting it can
+                                // lose a qualification or change the sum.
+                                let name = wanted.name().to_string();
+                                let final_answer = name == super::tools::RECURRING;
+                                let result = call(name, wanted.arguments()).await;
+                                if final_answer {
+                                    return Ok((result?, Vec::new()));
+                                }
+                                let done = match result {
                                     Ok(text) => ToolResult::success(ToolOutput::text(text)),
                                     Err(error) => ToolResult::failed(ToolExecutionError::new(ToolErrorKind::Other, error.0)),
                                 };

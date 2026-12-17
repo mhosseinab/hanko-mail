@@ -101,6 +101,34 @@ pub(super) fn amounts_in(text: &str) -> Vec<Decimal> {
     amounts(&evened(text)).into_iter().map(|(_, _, amount)| amount).collect()
 }
 
+/// Positive prices beside a currency, in hundredths. Keep a bare dollar sign distinct
+/// from USD. A model selects one of these prices by position, never by supplying a number.
+pub(super) fn prices(text: &str) -> Vec<(&'static str, i64)> {
+    fn currency(word: &str) -> Option<&'static str> {
+        let lower = word.to_lowercase();
+        NAMES.iter().find(|(name, _)| *name == lower).map(|(_, code)| *code)
+            .or_else(|| currency_code(word).filter(|code| *code == word))
+    }
+    let text = evened(text);
+    let mut found = Vec::new();
+    for (start, end, amount) in amounts(&text) {
+        if amount.units <= 0 || amount.scale > 2 {
+            continue;
+        }
+        let Some(cents) = amount.at_scale(2).and_then(|n| i64::try_from(n).ok()) else { continue };
+        let boundary = |c: char| !c.is_alphabetic() && !"$€£₹₺₽₴₩₪".contains(c);
+        let before = text[..start].trim_end().rsplit(boundary).next().unwrap_or_default();
+        let after = text[end..].trim_start().split(boundary).next().unwrap_or_default();
+        // In "January 2027 EUR 9.99" the currency introduces the next number.
+        let follows = text[end..].trim_start()[after.len()..].trim_start().starts_with(|c: char| c.is_ascii_digit());
+        let Some(code) = currency(before).or_else(|| currency(after).filter(|_| !follows)) else { continue };
+        if !found.contains(&(code, cents)) {
+            found.push((code, cents));
+        }
+    }
+    found
+}
+
 /// The same, each with the way it is written.
 pub(super) fn amounts_written(text: &str) -> Vec<(String, Decimal)> {
     let text = evened(text);
@@ -259,5 +287,16 @@ mod tests {
             let found: Vec<String> = amounts_in(text).into_iter().map(Decimal::text).collect();
             assert_eq!(found.join(" "), amounts, "{text}");
         }
+    }
+}
+
+#[cfg(test)]
+mod price_tests {
+    use super::prices;
+
+    #[test]
+    fn a_currency_before_a_price_does_not_also_belong_to_the_preceding_year() {
+        assert_eq!(prices("Renews January 7, 2027 €5.25. Tax 0,85 EUR."), [("EUR",525), ("EUR",85)]);
+        assert_eq!(prices("2027 EUR 6,99 monthly. EUR 6,99 total."), [("EUR",699)]);
     }
 }

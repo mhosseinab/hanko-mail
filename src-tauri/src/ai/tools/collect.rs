@@ -82,6 +82,8 @@ enum Kind {
 
 /// Some messages as they go to the model.
 struct Batch {
+    /// Text missing or cut short before extraction.
+    partial: Vec<i64>,
     /// Each message with its subject and text, the details still hidden.
     texts: Vec<(i64, String)>,
     /// All of them, one JSON object for each, so that no mail can pass for another.
@@ -96,6 +98,8 @@ struct Found {
     rows: Vec<Vec<types::Value>>,
     /// The messages that gave a row.
     from: HashSet<i64>,
+    /// Messages with incomplete text or rejected values.
+    partial: HashSet<i64>,
     /// Values that do not stand in their message, or cannot be read.
     emptied: usize,
     shortened: usize,
@@ -109,6 +113,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     if ids.is_empty() {
         return Ok("No message matches the query, so there is nothing to collect.".into());
     }
+    tools.desk().uncollected.extend(&ids);
     let instruction = instruction(&fields);
     let (mut found, mut at, mut stopped) = (Found::default(), 0, None);
     let hiding = || tools.hidden();
@@ -131,9 +136,13 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
         }
         found.shortened += shortened;
         found.without_text += without_text;
+        found.partial.extend(batch.partial);
     }
     tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
     let mut desk = tools.desk();
+    for id in found.from.difference(&found.partial) {
+        desk.uncollected.remove(id);
+    }
     let columns: Vec<String> = std::iter::once("message".to_string()).chain(fields.into_iter().map(|field| field.name)).collect();
     let name = format!("collected_{}", desk.tables.len() + 1);
     let said = found.told(&name, &columns, ids.len(), stopped);
@@ -187,7 +196,7 @@ fn batch(window: &Window, mask: &mut Mask, files: bool, ids: &[i64]) -> Result<(
         true => find(window, mask, &format!("SELECT message, name, text FROM files WHERE message IN ({list}) ORDER BY message, part"), usize::MAX)?.rows,
         false => Vec::new(),
     };
-    let (mut batch, mut shortened, mut without_text) = (Batch { texts: Vec::new(), sent: String::new(), done: 0 }, 0, 0);
+    let (mut batch, mut shortened, mut without_text) = (Batch { texts: Vec::new(), sent: String::new(), done: 0, partial: Vec::new() }, 0, 0);
     for id in ids {
         if let Some(row) = mail.iter().find(|row| row[0] == types::Value::Integer(*id)) {
             let mut body = text(&row[5]);
@@ -213,6 +222,9 @@ fn batch(window: &Window, mask: &mut Mask, files: bool, ids: &[i64]) -> Result<(
             batch.texts.push((*id, format!("{subject}\n{body}")));
             shortened += usize::from(long);
             without_text += usize::from(row[5] == types::Value::Null);
+            if long || row[5] == types::Value::Null {
+                batch.partial.push(*id);
+            }
         }
         batch.done += 1;
     }
@@ -261,7 +273,10 @@ impl Found {
                         Some(other) => other.to_string(),
                     };
                     let cell = cell(field.kind, &said, amounts);
-                    self.emptied += usize::from(!said.is_empty() && cell == types::Value::Null);
+                    if !said.is_empty() && cell == types::Value::Null {
+                        self.emptied += 1;
+                        self.partial.insert(*id);
+                    }
                     cells.push(cell);
                 }
                 self.from.insert(*id);
@@ -383,6 +398,83 @@ mod tests {
 
     fn sql(query: &str) -> (&'static str, Value) {
         ("sql", json!({ "query": query }))
+    }
+
+    #[tokio::test]
+    async fn monthly_subscriptions_across_accounts_use_the_latest_status_and_separate_annual_costs() {
+        let conn = empty();
+        for (id, day, body) in [
+            (1, "2026-10-10", "Music subscription paid EUR 9.50 monthly."),
+            (2, "2026-11-10", "Music subscription paid EUR 9.50 monthly."),
+            (3, "2026-11-11", "Storage subscription paid EUR 4.00 monthly."),
+            (4, "2026-02-11", "Maps subscription paid EUR 120 annually."),
+            (5, "2026-10-14", "Video subscription paid EUR 8 monthly."),
+            (6, "2026-11-14", "Video subscription cancelled."),
+        ] {
+            add(&conn, Mail { id, thread: "bills", day, from: LENA, to: "Katy Reid", subject: "Subscription", body, folder: 10 });
+        }
+        conn.execute_batch("INSERT INTO accounts (id, address, display_name, kind) VALUES (2, 'work@example.org', 'Katy Reid', 'imap');
+            INSERT INTO folders (id, account_id, path, name, role) VALUES (20, 2, 'Archive', 'Archive', 'archive');
+            UPDATE messages SET account_id = 2 WHERE id = 3;
+            UPDATE message_folders SET folder_id = 20 WHERE message_id = 3;").unwrap();
+        let state = AppState::new(conn);
+        let (server, got) = model(|n, _| match n {
+            0 => Says::Calls("collect", json!({ "query": "SELECT id FROM mail WHERE words MATCH 'subscription'", "fields": [
+                {"name":"service","about":"Which service","kind":"text"},
+                {"name":"amount","about":"Price in EUR","kind":"number"},
+                {"name":"period","about":"monthly, annual or cancelled","kind":"text"}
+            ]})),
+            1 => Says::Text(json!({"rows": [
+                {"message":1,"service":"Music","amount":9.50,"period":"monthly"},
+                {"message":2,"service":"Music","amount":9.50,"period":"monthly"},
+                {"message":3,"service":"Storage","amount":4,"period":"monthly"},
+                {"message":4,"service":"Maps","amount":120,"period":"annual"},
+                {"message":5,"service":"Video","amount":8,"period":"monthly"},
+                {"message":6,"service":"Video","period":"cancelled"}
+            ]}).to_string()),
+            2 => Says::Calls("sql", json!({"query": "WITH latest AS (SELECT service, period, amount, max(date) FROM collected_1 JOIN mail ON id = message GROUP BY service, account)
+                SELECT round(sum(CASE WHEN period = 'monthly' THEN amount END), 2), round(sum(CASE WHEN period = 'annual' THEN amount / 12.0 END), 2) FROM latest"})),
+            _ => Says::Text("EUR 13.50 monthly. Annual plans average another EUR 10 per month.".into()),
+        }).await;
+        let asked = Question { question: "HOW MUSH I PAY FOR MY SUBSCRIPTIONS EVERY MONTH".into(), ..Question::default() };
+        let result = answer(&line(&state, &server, "t"), asked, &Silent).await.unwrap();
+        assert!(got.bodies.lock().unwrap()[3].to_string().contains("[13.5,10.0]"));
+        assert!(result.incomplete.is_none() && result.unproven.is_empty());
+        let instruction = &got.requests.lock().unwrap()[0].0;
+        assert!(instruction.contains("annual renewals") && instruction.contains("per currency"));
+    }
+
+    #[tokio::test]
+    async fn monthly_subscriptions_warn_if_the_model_ignores_a_missing_receipt() {
+        let state = bills(2);
+        let (server, _) = model(|n, _| match n {
+            0 => Says::Calls("collect", every("SELECT id FROM mail")),
+            1 => Says::Text(json!({"rows":[{"message":1,"amount":1.50}]}).to_string()),
+            2 => Says::Calls("sql", json!({"query":"SELECT sum(amount) FROM collected_1"})),
+            _ => Says::Text("You pay 1.50 francs monthly.".into()),
+        }).await;
+        let asked = Question { question: "What do I pay for subscriptions each month?".into(), ..Question::default() };
+        let result = answer(&line(&state, &server, "t"), asked, &Silent).await.unwrap();
+        assert!(result.incomplete.is_some());
+    }
+
+    #[tokio::test]
+    async fn monthly_subscriptions_give_the_model_one_chance_to_recover_a_missing_charge() {
+        let state = bills(2);
+        let (server, got) = model(|n, text| match n {
+            0 | 4 => Says::Calls("collect", every("SELECT id FROM mail")),
+            1 => Says::Text(json!({"rows":[{"message":1,"amount":1.50},{"message":2,"amount":99}]}).to_string()),
+            2 => Says::Calls("sql", json!({"query":"SELECT sum(amount) FROM collected_1"})),
+            3 => Says::Text("You pay 1.50 francs monthly.".into()),
+            5 => all(text),
+            6 => Says::Calls("sql", json!({"query":"SELECT sum(amount) FROM collected_2"})),
+            _ => Says::Text("You pay 4.00 francs monthly.".into()),
+        }).await;
+        let asked = Question { question: "What do I pay for subscriptions each month?".into(), ..Question::default() };
+        let result = answer(&line(&state, &server, "t"), asked, &Silent).await.unwrap();
+        assert_eq!(result.text, "You pay 4.00 francs monthly.");
+        assert!(result.incomplete.is_none() && result.unproven.is_empty());
+        assert!(got.bodies.lock().unwrap()[4].to_string().contains("partial"));
     }
 
     #[tokio::test]

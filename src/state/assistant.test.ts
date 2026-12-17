@@ -32,6 +32,16 @@ beforeEach(() => {
 afterEach(() => void vi.restoreAllMocks());
 
 describe("what a question is about", () => {
+  it("asks about all allowed mail on a sender group, even when its first message was open", async () => {
+    const store = open();
+    store.setState({ messageId: 3 });
+    store.setState({ senderGroup: "news@example.org" });
+    await store.getState().askHanko("What is due?");
+    expect(ask.mock.lastCall?.[1]).toBeNull();
+    store.setState({ senderGroup: null });
+    expect(store.getState().askScope).toBe("conversation");
+  });
+
   it("is the open conversation while a message is open", async () => {
     const store = open();
     expect(store.getState().askScope).toBe("all");
