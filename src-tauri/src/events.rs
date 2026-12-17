@@ -97,27 +97,32 @@ impl Events {
 }
 
 impl Events {
-    /// A click on the notice opens `open`. Only Linux reports the click (the notification
-    /// plugin reports clicks only on phones), so elsewhere the notice just opens the app.
-    #[cfg(target_os = "linux")]
+    /// A click on the notice opens `open`, on every system: the notification plugin reports
+    /// clicks only on phones, so notify-rust shows the notice and waits for the click.
     fn announce(&self, title: String, body: String, open: i64) {
         let app = self.0.clone();
+        #[cfg(not(target_os = "linux"))]
+        let id = app.config().identifier.clone();
         std::thread::spawn(move || {
-            let shown = notify_rust::Notification::new().appname("HankoMail").summary(&title).body(&body).action("default", "Open").show();
-            if let Ok(handle) = shown {
-                handle.wait_for_action(|action| {
-                    if action == "default" {
+            // macOS and Windows show the notice as the app their identifier names.
+            #[cfg(target_os = "macos")]
+            let _ = notify_rust::set_application(&id);
+            let mut notice = notify_rust::Notification::new();
+            notice.appname("HankoMail").summary(&title).body(&body);
+            // Linux reports a click on the notice only when it offers the "default" action.
+            #[cfg(target_os = "linux")]
+            notice.action("default", "Open");
+            #[cfg(target_os = "windows")]
+            notice.app_id(&id);
+            if let Ok(handle) = notice.show() {
+                let _ = handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
+                    if matches!(response, notify_rust::NotificationResponse::Default) {
                         crate::app::show_window(&app);
                         Events(app.clone()).notice_opened(open);
                     }
                 });
             }
         });
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    fn announce(&self, title: String, body: String, _open: i64) {
-        let _ = self.0.notification().builder().title(title).body(body).show();
     }
 
     fn notice_opened(&self, id: i64) {
