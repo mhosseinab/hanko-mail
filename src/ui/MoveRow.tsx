@@ -21,9 +21,11 @@ export function MoveRow({ initials, name, subject, priority, meta, metaTone = "m
 
 /** Days since a message was sent, as dots up to the reminder; amber once it fired. */
 export function WaitDots({ days, of, fired }: { days: number; of: number; fired: boolean }) {
+  // At most a week of dots; a longer wait fills them in proportion (the row's meta has the days).
+  const dots = Math.min(of, 7), lit = Math.round((days / Math.max(of, 1)) * dots);
   return (
     <span aria-label={`${days} of ${of} days`} className="flex gap-1.5">
-      {Array.from({ length: of }, (_, i) => <span key={i} className={`size-2 rounded-pill ${i < days ? (fired ? "bg-warning" : "bg-brand") : "bg-subtle"}`} />)}
+      {Array.from({ length: dots }, (_, i) => <span key={i} className={`size-2 rounded-pill ${i < lit ? (fired ? "bg-warning" : "bg-brand") : "bg-subtle"}`} />)}
     </span>
   );
 }

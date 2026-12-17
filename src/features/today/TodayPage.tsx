@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../../state";
 import { DayLine, type DayPin } from "../../patterns/DayLine";
 import { MoveCard } from "../../patterns/MoveCard";
@@ -27,6 +27,7 @@ const hhmm = (at: number) => new Date(at * 1000).toTimeString().slice(0, 5);
 export function TodayPage() {
   const s = useApp();
   useEffect(() => void useApp.getState().loadToday(), [s.deadlines]);
+  const [width, setWidth] = useState(980);
   const now = new Date();
   const t = s.today;
   const priority = senderList(s.settings.priority_senders);
@@ -34,9 +35,12 @@ export function TodayPage() {
   const raw = [
     ...(t?.due ?? []).map((d) => ({ key: `d${d.id}`, at: Math.max(d.at, startOfDay), label: `${pinTime(d.at, startOfDay)} · ${d.subject}`, icon: "hourglass" as const, tone: "warning" as const, onClick: () => void s.openFromToday(d.id) })),
     ...(t?.returning ?? []).map((m) => ({ key: `r${m.id}`, at: m.snoozedUntil!, label: `${hhmm(m.snoozedUntil!)} · ${m.subject} comes back`, icon: "clock" as const, tone: "neutral" as const, onClick: () => void s.openFromToday(m.id) })),
-    ...s.upNext.filter((e) => e.startUtc !== null && e.startUtc < startOfDay + 86_400).map((e) => ({ key: `e${e.id}`, at: e.startUtc!, label: `${hhmm(e.startUtc!)} · ${e.title}`, icon: "video" as const, tone: "brand" as const, onClick: () => void s.openUpNext() })),
+    ...(t?.meetings ?? []).map((e) => ({ key: `e${e.id}`, at: e.at, label: `${hhmm(e.at)} · ${e.title}`, icon: "video" as const, tone: "brand" as const, onClick: () => s.openEventFromToday(e.id) })),
   ];
-  const pins: DayPin[] = placePins(raw, 980).map((p) => ({ key: p.pin.key, x: p.x, lane: p.lane, flip: p.flip, label: p.pin.label, icon: p.pin.icon, tone: p.pin.tone, past: p.pin.at * 1000 < now.getTime(), onClick: p.pin.onClick }));
+  const placed = placePins(raw, width);
+  const pin = (p: (typeof raw)[number], x = 0, lane: 0 | 1 = 0, flip = false): DayPin => ({ key: p.key, x, lane, flip, label: p.label, icon: p.icon, tone: p.tone, past: p.at * 1000 < now.getTime(), onClick: p.onClick });
+  const pins = placed.map((p) => pin(p.pin, p.x, p.lane, p.flip));
+  const more = raw.filter((r) => !placed.some((p) => p.pin === r)).sort((a, b) => a.at - b.at).map((r) => pin(r));
   const your = t?.yourMove ?? [], their = t?.theirMove ?? [];
   return (
     <Surface tone="canvas" scroll>
@@ -53,7 +57,7 @@ export function TodayPage() {
             </div>
           </div>
         </div>
-        <DayLine pins={pins} now={fraction(now)} nowLabel={`Now ${now.toTimeString().slice(0, 5)}`} />
+        <DayLine pins={pins} more={more} onWidth={setWidth} now={fraction(now)} nowLabel={`Now ${now.toTimeString().slice(0, 5)}`} />
         <div className="flex gap-6">
           <MoveCard title="Your move" subtitle="People waiting on you">
             {your.length ? your.map((m) => (
