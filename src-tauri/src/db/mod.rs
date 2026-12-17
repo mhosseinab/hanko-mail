@@ -265,6 +265,14 @@ mod tests {
     }
 
     #[test]
+    fn today_includes_future_reminders_before_they_fire() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET message_id = 'out-11' WHERE id = 11", []).unwrap();
+        set_follow_up(&conn, 1, "out-11", "sent 1", Some(5000)).unwrap();
+        assert_eq!(list_ids(&conn, messages::ALL_TRACKED, None, None, 100).unwrap(), vec![11]);
+    }
+
+    #[test]
     fn follow_up_lists_sent_mail_whose_reminder_fired_without_a_reply() {
         let conn = two_accounts();
         conn.execute("UPDATE messages SET message_id = 'out-' || id WHERE id IN (11, 21)", []).unwrap();

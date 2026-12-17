@@ -53,6 +53,8 @@ pub const ALL_ARCHIVE: i64 = -6;
 pub const ALL_TRASH: i64 = -7;
 /// Inbox mail from priority senders, in every account.
 pub const ALL_PRIORITY: i64 = -9;
+/// Every unanswered reminder, including future ones on Today.
+pub const ALL_TRACKED: i64 = -16;
 /// Sent mail whose follow-up reminder fired with no reply yet, in every account.
 pub const ALL_FOLLOW_UP: i64 = -10;
 /// Mail with a deadline, anywhere but Trash and Junk, once per message.
@@ -92,7 +94,7 @@ fn in_folder(folder_id: i64) -> &'static str {
         ALL_ARCHIVE => "f.role = 'archive' AND ?1 < 0",
         ALL_TRASH => "f.role = 'trash' AND ?1 < 0",
         ALL_PRIORITY | ALL_NEWSLETTERS | ALL_NOTICES => "f.role = 'inbox' AND ?1 < 0",
-        ALL_FOLLOW_UP => "f.role = 'sent' AND ?1 < 0",
+        ALL_FOLLOW_UP | ALL_TRACKED => "f.role = 'sent' AND ?1 < 0",
         ALL_SCREENER => "f.role = 'inbox' AND ?1 < 0 AND m.screened = 1",
         ALL_DUE => {
             "EXISTS (SELECT 1 FROM deadlines d WHERE d.message_id = m.id) AND ?1 < 0 AND f.role NOT IN ('trash', 'junk')
@@ -212,13 +214,14 @@ fn your_move() -> String {
 /// The condition shared by a page of a folder and the ids of the whole folder (E11).
 pub(super) fn listing_where(folder_id: i64, views: bool) -> String {
     // The snoozed view shows exactly what the others hide.
-    let snoozed = if folder_id == ALL_SNOOZED {
+    let snoozed = if matches!(folder_id, ALL_SNOOZED | ALL_TRACKED) {
         "1"
     } else {
         "(m.snoozed_until IS NULL OR m.snoozed_until <= ?5)"
     };
     let priority = match folder_id {
         ALL_PRIORITY => format!(" AND {FROM_PRIORITY}"),
+        ALL_TRACKED => format!(" AND EXISTS (SELECT 1 FROM follow_ups u WHERE u.account_id = m.account_id AND u.message_id = m.message_id AND NOT {})", super::follow_ups::REPLIED),
         ALL_FOLLOW_UP => format!(" AND EXISTS (SELECT 1 FROM follow_ups u WHERE u.account_id = m.account_id AND u.message_id = m.message_id AND u.fired = 1 AND NOT {})", super::follow_ups::REPLIED),
         _ => kind_condition(folder_id, views),
     };

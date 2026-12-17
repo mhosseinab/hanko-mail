@@ -4,11 +4,11 @@ import { Icon } from "./Icon";
 /** One person in a move card: avatar, name (with the priority icon), subject, and what is on the right. */
 export function MoveRow({ initials, name, subject, priority, meta, metaTone = "muted", before, end, onOpen }: { initials: string; name: string; subject: string; priority?: boolean; meta: string; metaTone?: "muted" | "warning"; /** Shown before the meta (the wait dots). */ before?: ReactNode; end?: ReactNode; onOpen: () => void }) {
   return (
-    <div className="flex h-16 items-center gap-3">
+    <div className="flex min-h-16 items-center gap-3">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-pill bg-avatar text-small text-brand-text">{initials}</span>
         <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-1 text-label text-primary">{priority && <Icon name="user-star" size={16} tone="brand" />}{name}</span>
+          <span className="truncate text-label text-primary">{priority && <Icon name="user-star" size={16} tone="brand" />}{name}</span>
           <span className="truncate text-small text-secondary">{subject}</span>
         </span>
       </button>

@@ -17,6 +17,7 @@ if (firstSent) reminders.set(firstSent.id, { dueAt: now() - 3600, fired: true })
 export const remindAbout = (id: number, at: number) => reminders.set(id, { dueAt: at, fired: at <= now() });
 
 /** A sent message past its reminder, for the Follow up view. */
+export const tracked = (m: MessageDetail) => reminders.has(m.id);
 export const waitingForReply = (m: MessageDetail) => reminders.get(m.id)?.fired === true;
 
 export const followUps: FollowUpsApi = {

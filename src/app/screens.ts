@@ -24,6 +24,7 @@ import { askState as narrowAskState, outboxState as narrowOutboxState, newslette
 import { SelectionReview } from "../features/mail-list/SelectionReview";
 import { SearchResults } from "../features/search/SearchResults";
 import { SAMPLE_NOW } from "../backend/sample/clock";
+import { todayState } from "./todaySetup";
 import { sampleImapAccount, sampleLostGrant } from "../backend/sample/calendarConnect";
 import { backend } from "../backend";
 import { useApp } from "../state";
@@ -64,6 +65,7 @@ const narrowScreen = () =>
 const screens: Record<string, Screen> = {
   // The live shell, for the behaviour tests.
   shell: { render: () => createElement(Root) },
+  today: { render: () => (todayState(), createElement(Root)) },
   inbox: {
     render: () => (inboxState(), createElement(Shell, { platform: "none", panes: { folders: createElement(FolderNav), list: createElement(MessageList, { hoverId: 5 }), main: { reading: createElement(ReadingPane), empty: createElement(ReadingPane), composer: createElement(Composer), selection: createElement(SelectionReview) }, ask: createElement(AskPanel), search: createElement(SearchResults, { reading: createElement(ReadingPane) }), settingsNav: createElement(SettingsNav), settings: createElement(SettingsView) } })),
   },
@@ -188,16 +190,18 @@ const screens: Record<string, Screen> = {
 
 
 /** Freezes Date at SAMPLE_NOW for the whole page. Screen mode only. */
-function fixClock(): void {
+function fixClock(running = false): void {
   const fixed = SAMPLE_NOW.getTime();
   const Real = Date;
+  const started = Real.now();
+  const current = () => fixed + (running ? Real.now() - started : 0);
   class Fixed extends Real {
     constructor(...args: unknown[]) {
-      if (args.length === 0) super(fixed);
+      if (args.length === 0) super(current());
       else super(...(args as [number]));
     }
     static now() {
-      return fixed;
+      return current();
     }
   }
   globalThis.Date = Fixed as DateConstructor;
@@ -215,7 +219,7 @@ export function screenFromUrl(sample: boolean, search = location.search): ReactN
   root.dataset.backend = "sample";
   const theme = params.get("theme");
   if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
-  fixClock();
+  fixClock(name === "today");
   // The tests reach the store and the sample backend through this handle; screen mode only.
   Object.assign(window, { hankomail: { store: useApp, backend } });
   const screen = screens[name];

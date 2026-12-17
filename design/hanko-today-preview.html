@@ -1,0 +1,544 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HankoMail · Today</title><style>:root{color-scheme:light dark}body{margin:0}</style></head><body>
+<!-- Lucide v1.17.0
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+---
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ -->
+<script>
+const icons={"mail":"<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\"/><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\"/>","search":"<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>","home":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\"/><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\"/>","calendar":"<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/>","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\"/><path d=\"m15 5 4 4\"/>","sun":"<circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/>","inbox":"<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\"/>","newspaper":"<path d=\"M15 18h-5\"/><path d=\"M18 14h-8\"/><path d=\"M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2\"/><rect width=\"8\" height=\"4\" x=\"10\" y=\"6\" rx=\"1\"/>","bell":"<path d=\"M10.268 21a2 2 0 0 0 3.464 0\"/><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\"/>","contact-round":"<path d=\"M16 2v2\"/><path d=\"M17.915 22a6 6 0 0 0-12 0\"/><path d=\"M8 2v2\"/><circle cx=\"12\" cy=\"12\" r=\"4\"/><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\"/>","flag":"<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\"/>","clock-3":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6h4\"/>","send":"<path d=\"M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z\"/><path d=\"m21.854 2.147-10.94 10.939\"/>","file-pen-line":"<path d=\"M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004z\"/><path d=\"M14.487 7.858A1 1 0 0 1 14 7V2\"/><path d=\"M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516\"/><path d=\"M8 18h1\"/>","archive":"<rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/>","moon":"<path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"/>","accessibility":"<circle cx=\"16\" cy=\"4\" r=\"1\"/><path d=\"m18 19 1-7-6 1\"/><path d=\"m5 8 3-3 5.5 3-2.36 3.5\"/><path d=\"M4.24 14.5a5 5 0 0 0 6.88 6\"/><path d=\"M13.76 17.5a5 5 0 0 0-6.88-6\"/>","check":"<path d=\"M20 6 9 17l-5-5\"/>","undo":"<path d=\"M3 7v6h6\"/><path d=\"M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13\"/>","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>","calendar-days":"<path d=\"M8 2v4\"/><path d=\"M16 2v4\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"4\" rx=\"2\"/><path d=\"M3 10h18\"/><path d=\"M8 14h.01\"/><path d=\"M12 14h.01\"/><path d=\"M16 14h.01\"/><path d=\"M8 18h.01\"/><path d=\"M12 18h.01\"/><path d=\"M16 18h.01\"/>","play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>","plus":"<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>","video":"<path d=\"m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5\"/><rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\"/>","info":"<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/>","ticket":"<path d=\"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\"/><path d=\"M13 5v2\"/><path d=\"M13 17v2\"/><path d=\"M13 11v2\"/>","bookmark":"<path d=\"M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z\"/>","package":"<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\"/><path d=\"M12 22V12\"/><polyline points=\"3.29 7 12 12 20.71 7\"/><path d=\"m7.5 4.27 9 5.15\"/>","layers":"<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"/><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"/><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"/>","sparkles":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\"/><path d=\"M20 2v4\"/><path d=\"M22 4h-4\"/><circle cx=\"4\" cy=\"20\" r=\"2\"/>","arrow-right":"<path d=\"M5 12h14\"/><path d=\"m12 5 7 7-7 7\"/>","corner-up-left":"<path d=\"M20 20v-7a4 4 0 0 0-4-4H4\"/><path d=\"M9 14 4 9l5-5\"/>","hourglass":"<path d=\"M5 22h14\"/><path d=\"M5 2h14\"/><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\"/><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\"/>","lock-keyhole":"<circle cx=\"12\" cy=\"16\" r=\"1\"/><rect x=\"3\" y=\"10\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M7 10V7a5 5 0 0 1 10 0v3\"/>","arrow-left":"<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><path d=\"M16 3.128a4 4 0 0 1 0 7.744\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/>","file-check":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><path d=\"m9 15 2 2 4-4\"/>","timer":"<line x1=\"10\" x2=\"14\" y1=\"2\" y2=\"2\"/><line x1=\"12\" x2=\"15\" y1=\"14\" y2=\"11\"/><circle cx=\"12\" cy=\"14\" r=\"8\"/>","file-image":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><circle cx=\"10\" cy=\"12\" r=\"2\"/><path d=\"m20 17-1.296-1.296a2.41 2.41 0 0 0-3.408 0L9 22\"/>","calendar-clock":"<path d=\"M16 14v2.2l1.6 1\"/><path d=\"M16 2v4\"/><path d=\"M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5\"/><path d=\"M3 10h5\"/><path d=\"M8 2v4\"/><circle cx=\"16\" cy=\"16\" r=\"6\"/>","calendar-arrow-down":"<path d=\"m14 18 4 4 4-4\"/><path d=\"M16 2v4\"/><path d=\"M18 14v8\"/><path d=\"M21 11.354V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7.343\"/><path d=\"M3 10h18\"/><path d=\"M8 2v4\"/>","arrow-up-right":"<path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/>"};
+window.lucide={createIcons(){document.querySelectorAll('i[data-lucide]').forEach(i=>{i.outerHTML='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(icons[i.dataset.lucide]||'')+'</svg>'})}};
+</script><div id="hanko-today-preview" class="hm-app" aria-label="Interactive HankoMail Today concept with sample mail">
+  <header class="hm-topbar">
+    <div class="hm-brand"><span class="hm-logo"><i data-lucide="mail" aria-hidden="true"></i></span><span>HankoMail</span></div>
+    <button class="hm-search cursor-interaction" type="button" data-action="search" aria-label="Search mail"><i data-lucide="search" aria-hidden="true"></i><span>Search mail or ask a question</span><kbd>/</kbd></button>
+    <span class="hm-sample">Sample mail</span>
+  </header>
+  <div class="hm-shell">
+    <aside class="hm-sidebar" aria-label="Mail navigation">
+      <div class="hm-switch"><button type="button" class="hm-switch-active cursor-interaction" data-action="home">Mail</button><button type="button" class="cursor-interaction" data-action="calendar">Calendar</button></div>
+      <button class="hm-btn hm-primary hm-compose cursor-interaction" type="button" data-action="compose" aria-label="New message"><i data-lucide="pencil" aria-hidden="true"></i><span>New message</span></button>
+      <div class="hm-nav-heading">Favorites</div>
+      <nav class="hm-nav">
+        <button class="hm-nav-item hm-active cursor-interaction" data-action="home" type="button" aria-label="Today"><i data-lucide="sun" aria-hidden="true"></i><span>Today</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="inbox" type="button" aria-label="All inboxes"><i data-lucide="inbox" aria-hidden="true"></i><span>All inboxes</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="reading" data-kind="newsletters" type="button" aria-label="Newsletters"><i data-lucide="newspaper" aria-hidden="true"></i><span>Newsletters</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="reading" data-kind="notifications" type="button" aria-label="Notifications"><i data-lucide="bell" aria-hidden="true"></i><span>Notifications</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="priority" type="button" aria-label="Priority"><i data-lucide="contact-round" aria-hidden="true"></i><span>Priority</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="flagged" type="button" aria-label="Flagged"><i data-lucide="flag" aria-hidden="true"></i><span>Flagged</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="snoozed" type="button" aria-label="Snoozed"><i data-lucide="clock-3" aria-hidden="true"></i><span>Snoozed</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="sent" type="button" aria-label="Sent"><i data-lucide="send" aria-hidden="true"></i><span>Sent</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="draft" type="button" aria-label="Drafts"><i data-lucide="file-pen-line" aria-hidden="true"></i><span>Drafts</span><span class="hm-nav-count" data-draft-count>1</span></button>
+        <button class="hm-nav-item cursor-interaction" data-action="archive" type="button" aria-label="Archive"><i data-lucide="archive" aria-hidden="true"></i><span>Archive</span></button>
+      </nav>
+      <div class="hm-nav-heading hm-accounts-heading">Accounts</div>
+      <div class="hm-account"><span class="hm-avatar hm-avatar-small">W</span><div><span>Work</span><small>Microsoft</small></div></div>
+      <div class="hm-account"><span class="hm-avatar hm-avatar-small">P</span><div><span>Personal</span><small>Gmail</small></div></div>
+      <div class="hm-side-foot"><span class="hm-status-dot"></span><span>All accounts up to date</span></div>
+    </aside>
+    <main class="hm-main">
+      <div class="hm-day-header">
+        <div class="hm-stamp" aria-label="Thursday, 17 December 2026"><span>THU</span><strong>17</strong><span>DEC 2026</span></div>
+        <div class="hm-day-titles"><h1>Thursday</h1><div class="hm-counts" id="hm-counts"></div></div>
+        <button type="button" class="hm-btn hm-quiet hm-review-day cursor-interaction" data-action="review"><i data-lucide="moon" aria-hidden="true"></i>Review day</button>
+      </div>
+      <div id="hm-message" class="hm-notice" role="status" aria-live="polite" hidden></div>
+      <div id="hm-view"></div>
+    </main>
+  </div>
+</div>
+<style>
+  #hanko-today-preview {
+    --hm-canvas:light-dark(#f7f7f5,#181c22);--hm-sidebar:light-dark(#f3f4f2,#1b2027);
+    --hm-surface:light-dark(#ffffff,#222831);--hm-text:light-dark(#202c30,#edf0f4);
+    --hm-secondary:light-dark(#65706f,#afb8bf);--hm-line:light-dark(#e4e8e5,#373e47);
+    --hm-hover:light-dark(#f2f5f8,#303944);--hm-blue:light-dark(#286bed,#8eb3ff);
+    --hm-blue-fill:light-dark(#286bed,#296ae8);--hm-blue-soft:light-dark(#edf3ff,#243550);
+    --hm-green:light-dark(#47745c,#a0c9ae);--hm-green-soft:light-dark(#edf5ef,#273a30);
+    --hm-orange:light-dark(#936318,#e6bc7e);--hm-orange-soft:light-dark(#fbf4e7,#3c3427);
+    --hm-red:light-dark(#b64f45,#eaa69b);--hm-shadow:light-dark(0 3px 14px #253c5210,0 3px 14px #00000020);
+    font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;font-weight:400;
+    color:var(--hm-text);background:var(--hm-canvas);width:100%;border:1px solid var(--hm-line);
+    border-radius:12px;box-sizing:border-box;overflow:clip;line-height:1.45;color-scheme:inherit;
+  }
+  #hanko-today-preview *{box-sizing:border-box}
+  #hanko-today-preview [hidden]{display:none!important}
+  #hanko-today-preview h1,#hanko-today-preview h2,#hanko-today-preview h3,#hanko-today-preview p{margin:0}
+  #hanko-today-preview h1{font-size:25px;line-height:1.2;font-weight:500;letter-spacing:-.7px}
+  #hanko-today-preview h2{font-size:15px;line-height:1.4;font-weight:500;letter-spacing:-.2px}
+  #hanko-today-preview h3{font-size:14px;line-height:1.4;font-weight:500}
+  #hanko-today-preview strong{font-weight:500}
+  #hanko-today-preview button,#hanko-today-preview input,#hanko-today-preview textarea{font:inherit}
+  #hanko-today-preview button{color:inherit;line-height:1.35}
+  #hanko-today-preview button:disabled{opacity:.5;cursor:default}
+  #hanko-today-preview button svg,#hanko-today-preview i[data-lucide],#hanko-today-preview svg[data-lucide]{width:16px;height:16px;flex-shrink:0;stroke-width:1.65}
+  #hanko-today-preview .hm-topbar{display:flex;align-items:center;gap:22px;min-height:60px;padding:12px 104px 12px 16px;background:var(--hm-canvas)}
+  #hanko-today-preview .hm-brand{display:flex;align-items:center;gap:9px;min-width:146px;font-weight:500;font-size:16px;letter-spacing:-.3px}
+  #hanko-today-preview .hm-logo{width:26px;height:28px;display:grid;place-items:center;background:var(--hm-blue-fill);color:#fff;border-radius:6px;outline:1px solid #fff;outline-offset:-3px}
+  #hanko-today-preview .hm-logo svg{width:18px;height:18px}
+  #hanko-today-preview .hm-search{display:flex;align-items:center;gap:9px;flex:1;max-width:510px;color:var(--hm-secondary);border:0;background:transparent;padding:5px 0;text-align:left}
+  #hanko-today-preview .hm-search kbd{font-family:inherit;display:grid;place-items:center;margin-left:auto;border:1px solid var(--hm-line);border-radius:4px;width:21px;height:22px;background:var(--hm-surface);font-size:11px}
+  #hanko-today-preview .hm-sample{color:var(--hm-secondary);font-size:11px;white-space:nowrap;margin-left:auto}
+  #hanko-today-preview .hm-shell{display:grid;grid-template-columns:166px minmax(0,1fr)}
+  #hanko-today-preview .hm-sidebar{padding:9px 10px 18px;display:flex;flex-direction:column;background:var(--hm-sidebar)}
+  #hanko-today-preview .hm-switch{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding-bottom:10px}
+  #hanko-today-preview .hm-switch button{border:1px solid transparent;border-radius:6px;background:transparent;min-height:30px;font-size:12px}
+  #hanko-today-preview .hm-switch .hm-switch-active{background:var(--hm-surface);border-color:var(--hm-line);box-shadow:0 1px 2px #00000008;color:var(--hm-blue)}
+  #hanko-today-preview .hm-btn{border:1px solid var(--hm-line);border-radius:6px;background:var(--hm-surface);min-height:31px;padding:6px 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;white-space:normal;text-align:center;font-size:12px;font-weight:500}
+  #hanko-today-preview .hm-btn:hover{background:var(--hm-hover)}
+  #hanko-today-preview .hm-btn.hm-primary{background:var(--hm-blue-fill);border-color:var(--hm-blue-fill);color:#fff}
+  #hanko-today-preview .hm-btn.hm-primary:hover{filter:brightness(.95)}
+  #hanko-today-preview .hm-btn.hm-quiet{border-color:transparent;background:transparent;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-btn.hm-quiet:hover{background:var(--hm-hover);color:var(--hm-text)}
+  #hanko-today-preview .hm-btn.hm-soft{border-color:transparent;background:var(--hm-blue-soft);color:var(--hm-blue)}
+  #hanko-today-preview .hm-btn.hm-small{min-height:28px;padding:4px 8px;font-size:11px}
+  #hanko-today-preview .hm-compose{width:100%;padding:9px 8px;margin-bottom:20px}
+  #hanko-today-preview .hm-nav-heading{font-size:11px;letter-spacing:.65px;text-transform:uppercase;color:var(--hm-secondary);margin:0 7px 8px}
+  #hanko-today-preview .hm-nav{display:flex;flex-direction:column;gap:3px}
+  #hanko-today-preview .hm-nav-item{display:flex;align-items:center;text-align:left;gap:10px;padding:9px 10px;min-height:35px;border:0;border-radius:6px;background:transparent;font-size:12px}
+  #hanko-today-preview .hm-nav-item svg{color:var(--hm-secondary)}
+  #hanko-today-preview .hm-nav-item:hover{background:var(--hm-hover)}
+  #hanko-today-preview .hm-nav-item.hm-active{color:var(--hm-blue);background:var(--hm-blue-soft)}
+  #hanko-today-preview .hm-nav-item.hm-active svg{color:var(--hm-blue)}
+  #hanko-today-preview .hm-nav-count{margin-left:auto;font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-accounts-heading{margin-top:25px}
+  #hanko-today-preview .hm-account{display:flex;align-items:center;gap:8px;padding:7px 8px;font-size:12px}
+  #hanko-today-preview .hm-account small{display:block;font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-avatar{height:30px;width:30px;border-radius:50%;background:var(--hm-blue-soft);color:var(--hm-blue);display:grid;place-items:center;flex-shrink:0;font-size:11px}
+  #hanko-today-preview .hm-avatar.hm-avatar-small{width:24px;height:24px}
+  #hanko-today-preview .hm-avatar.hm-avatar-neutral{background:var(--hm-hover);color:var(--hm-secondary)}
+  #hanko-today-preview .hm-side-foot{display:flex;gap:6px;align-items:center;margin-top:auto;padding:35px 7px 0;font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-status-dot{height:5px;width:5px;flex-shrink:0;border-radius:50%;background:var(--hm-green)}
+  #hanko-today-preview .hm-main{min-width:0;padding:24px 25px 20px}
+  #hanko-today-preview .hm-day-header{display:flex;gap:17px;align-items:center;margin-bottom:24px}
+  #hanko-today-preview .hm-stamp{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;flex-shrink:0;height:68px;width:68px;border:1.5px solid var(--hm-blue);border-radius:50%;color:var(--hm-blue);transform:rotate(-11deg);line-height:1.1}
+  #hanko-today-preview .hm-stamp:before{content:"";position:absolute;inset:5px;border:1px dashed var(--hm-blue);border-radius:50%;opacity:.5}
+  #hanko-today-preview .hm-stamp span{font-size:11px;letter-spacing:.5px}
+  #hanko-today-preview .hm-stamp strong{font-size:27px;font-weight:500;margin:1px 0}
+  #hanko-today-preview .hm-day-titles{min-width:0;flex:1}
+  #hanko-today-preview .hm-counts{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:8px}
+  #hanko-today-preview .hm-count{display:inline-flex;gap:4px;align-items:center;font-size:11px;padding:2px 6px;border-radius:4px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-count svg{width:12px;height:12px}
+  #hanko-today-preview .hm-count.hm-count-blue{color:var(--hm-blue);background:var(--hm-blue-soft)}
+  #hanko-today-preview .hm-count.hm-count-warn{color:var(--hm-orange);background:var(--hm-orange-soft)}
+  #hanko-today-preview .hm-review-day{align-self:flex-start;margin-top:6px}
+  #hanko-today-preview .hm-notice{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--hm-green-soft);color:var(--hm-green);border-radius:7px;margin-bottom:12px;font-size:12px}
+  #hanko-today-preview .hm-notice button{margin-left:auto}
+  #hanko-today-preview .hm-brief{display:flex;gap:10px;align-items:center;padding:11px 13px;border:1px solid var(--hm-line);border-radius:8px;background:var(--hm-surface);margin-bottom:17px;font-size:12px}
+  #hanko-today-preview .hm-brief>svg{color:var(--hm-blue);width:17px;height:17px;flex-shrink:0}
+  #hanko-today-preview .hm-brief-copy{flex:1;min-width:0}
+  #hanko-today-preview .hm-brief-copy span{color:var(--hm-secondary)}
+  #hanko-today-preview .hm-link{background:transparent;border:0;color:var(--hm-blue);padding:3px 0;font-size:12px;font-weight:500;display:inline-flex;gap:5px;align-items:center;text-align:left}
+  #hanko-today-preview .hm-link:hover{text-decoration:underline}
+  #hanko-today-preview .hm-top-grid{display:grid;grid-template-columns:minmax(0,1.52fr) minmax(0,1fr);gap:16px;margin-bottom:16px;align-items:stretch}
+  #hanko-today-preview .hm-panel{background:var(--hm-surface);border:1px solid var(--hm-line);border-radius:10px;min-width:0}
+  #hanko-today-preview .hm-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:17px 17px 10px}
+  #hanko-today-preview .hm-heading-with-icon{display:flex;gap:8px;align-items:center}
+  #hanko-today-preview .hm-heading-with-icon>svg{width:17px;height:17px;color:var(--hm-blue)}
+  #hanko-today-preview .hm-sub{font-size:11px;color:var(--hm-secondary);margin-top:3px}
+  #hanko-today-preview .hm-task-list{padding:0 16px}
+  #hanko-today-preview .hm-task{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--hm-line)}
+  #hanko-today-preview .hm-task:last-child{border-bottom:0}
+  #hanko-today-preview .hm-check{border:1px solid var(--hm-line);border-radius:50%;width:19px;height:19px;padding:0;background:var(--hm-surface);display:grid;place-items:center;flex-shrink:0}
+  #hanko-today-preview .hm-check:hover{border-color:var(--hm-blue);background:var(--hm-blue-soft)}
+  #hanko-today-preview .hm-check[aria-pressed="true"]{background:var(--hm-green-soft);border-color:var(--hm-green);color:var(--hm-green)}
+  #hanko-today-preview .hm-check svg{width:12px;height:12px}
+  #hanko-today-preview .hm-task-copy{flex:1;min-width:0}
+  #hanko-today-preview .hm-task-title{font-size:12px;font-weight:500}
+  #hanko-today-preview .hm-task-meta{display:flex;gap:4px 6px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--hm-secondary);margin-top:3px}
+  #hanko-today-preview .hm-task-meta svg{width:11px;height:11px}
+  #hanko-today-preview .hm-task.hm-done .hm-task-title{text-decoration:line-through;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-task .hm-btn{font-size:11px;padding:5px 7px}
+  #hanko-today-preview .hm-plan-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 16px 14px}
+  #hanko-today-preview .hm-progress-wrap{display:flex;align-items:center;gap:8px;flex:1;font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-progress{height:4px;flex:1;max-width:76px;border-radius:5px;background:var(--hm-hover);overflow:hidden}
+  #hanko-today-preview .hm-progress>span{display:block;height:100%;background:var(--hm-green);transition:width .2s}
+  #hanko-today-preview .hm-meeting{padding:17px;display:flex;flex-direction:column}
+  #hanko-today-preview .hm-eyebrow{display:flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.65px;text-transform:uppercase;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-eyebrow svg{width:14px;height:14px}
+  #hanko-today-preview .hm-meeting-time{font-size:24px;font-weight:400;letter-spacing:-.5px;margin:12px 0 3px}
+  #hanko-today-preview .hm-meeting-time span{font-size:12px;color:var(--hm-secondary);letter-spacing:0}
+  #hanko-today-preview .hm-meeting h3{font-size:13px;margin:0 0 3px}
+  #hanko-today-preview .hm-attendees{font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-meeting-actions{display:flex;gap:6px;margin-top:14px}
+  #hanko-today-preview .hm-meeting-bottom{margin-top:auto;padding-top:13px;display:flex;align-items:center;gap:5px;font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-meeting-bottom svg{width:12px;height:12px}
+  #hanko-today-preview .hm-agenda{padding:12px 16px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+  #hanko-today-preview .hm-agenda-label{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--hm-secondary);min-width:70px}
+  #hanko-today-preview .hm-agenda-label svg{width:14px;height:14px}
+  #hanko-today-preview .hm-agenda-track{display:flex;align-items:center;gap:0;flex:1;min-width:0}
+  #hanko-today-preview .hm-agenda-stop{display:flex;align-items:center;gap:6px;flex-shrink:0;font-size:11px}
+  #hanko-today-preview .hm-agenda-stop .hm-pin{width:6px;height:6px;border-radius:50%;background:var(--hm-blue);flex-shrink:0}
+  #hanko-today-preview .hm-agenda-stop.hm-past{color:var(--hm-secondary)}
+  #hanko-today-preview .hm-agenda-stop.hm-past .hm-pin{background:var(--hm-line)}
+  #hanko-today-preview .hm-agenda-connector{height:1px;background:var(--hm-line);min-width:12px;flex:1;margin:0 10px}
+  #hanko-today-preview .hm-agenda-stop button{color:inherit;border:0;background:transparent;padding:2px 0;font-size:11px;text-align:left}
+  #hanko-today-preview .hm-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:16px}
+  #hanko-today-preview .hm-move-list{padding:0 16px 5px}
+  #hanko-today-preview .hm-mail-row{padding:12px 0;display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:start;border-top:1px solid var(--hm-line)}
+  #hanko-today-preview .hm-mail-row .hm-avatar{width:27px;height:27px;font-size:11px;margin-top:1px}
+  #hanko-today-preview .hm-mail-name{font-size:11px;font-weight:500;display:flex;align-items:center;gap:4px}
+  #hanko-today-preview .hm-mail-subject{font-size:11px;margin-top:2px;line-height:1.4;overflow-wrap:anywhere}
+  #hanko-today-preview .hm-reason{font-size:11px;color:var(--hm-secondary);margin-top:5px;display:flex;align-items:center;gap:4px;border:0;background:transparent;padding:0;text-align:left}
+  #hanko-today-preview .hm-reason:hover{color:var(--hm-blue)}
+  #hanko-today-preview .hm-reason svg{width:11px;height:11px;flex-shrink:0}
+  #hanko-today-preview .hm-mail-row .hm-row-action{margin-top:3px;font-size:11px;min-height:27px;padding:4px 7px}
+  #hanko-today-preview .hm-wait-age{font-size:11px;color:var(--hm-secondary);margin-top:6px}
+  #hanko-today-preview .hm-due-label{display:inline-flex;align-items:center;gap:4px;border-radius:4px;padding:2px 5px;background:var(--hm-orange-soft);color:var(--hm-orange);font-size:11px;margin-top:5px}
+  #hanko-today-preview .hm-due-label svg{width:10px;height:10px}
+  #hanko-today-preview .hm-card-footer{padding:0 16px 13px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  #hanko-today-preview .hm-card-footer>span{font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-reference{display:flex;align-items:center;gap:13px;padding:12px 16px;margin-bottom:16px}
+  #hanko-today-preview .hm-reference-label{color:var(--hm-secondary);font-size:11px;display:flex;align-items:center;gap:6px;flex-shrink:0}
+  #hanko-today-preview .hm-reference-label svg{width:15px;height:15px}
+  #hanko-today-preview .hm-ref-item{display:flex;align-items:center;gap:8px;text-align:left;border:0;border-left:1px solid var(--hm-line);background:transparent;padding:0 0 0 14px;flex:1;min-width:0}
+  #hanko-today-preview .hm-ref-item>svg{width:18px;height:18px;color:var(--hm-secondary);flex-shrink:0}
+  #hanko-today-preview .hm-ref-item span{display:block;font-size:11px}
+  #hanko-today-preview .hm-ref-item small{display:block;font-size:11px;color:var(--hm-secondary);margin-top:2px}
+  #hanko-today-preview .hm-quiet-pile{display:flex;align-items:center;gap:12px;padding:14px 16px}
+  #hanko-today-preview .hm-quiet-title{display:flex;gap:9px;align-items:center;flex:1;min-width:0}
+  #hanko-today-preview .hm-quiet-title>svg{width:20px;height:20px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-quiet-title h3{font-size:12px}
+  #hanko-today-preview .hm-quiet-title p{font-size:11px;color:var(--hm-secondary);margin-top:2px}
+  #hanko-today-preview .hm-quiet-counts{display:flex;gap:10px;font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-quiet-counts strong{color:var(--hm-text);margin-right:3px}
+  #hanko-today-preview .hm-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;font-size:11px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-footer span{display:flex;align-items:center;gap:4px}
+  #hanko-today-preview .hm-footer svg{width:11px;height:11px}
+  #hanko-today-preview .hm-back{margin-bottom:15px}
+  #hanko-today-preview .hm-detail{padding:22px;min-height:410px}
+  #hanko-today-preview .hm-detail h2{font-size:20px;margin-top:8px;letter-spacing:-.4px}
+  #hanko-today-preview .hm-detail h3{margin-top:18px}
+  #hanko-today-preview .hm-detail-meta{display:flex;align-items:center;gap:9px;margin:18px 0;color:var(--hm-secondary);font-size:12px}
+  #hanko-today-preview .hm-detail-body{font-size:13px;line-height:1.75;max-width:600px;overflow-wrap:anywhere}
+  #hanko-today-preview .hm-detail-body p+p{margin-top:12px}
+  #hanko-today-preview .hm-detail-body blockquote{margin:18px 0;padding:12px 14px;border-left:2px solid var(--hm-blue);background:var(--hm-blue-soft);border-radius:0 6px 6px 0}
+  #hanko-today-preview .hm-detail-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:22px;padding-top:18px;border-top:1px solid var(--hm-line)}
+  #hanko-today-preview .hm-detail-actions .hm-flex-spacer{flex:1}
+  #hanko-today-preview .hm-input{width:100%;padding:10px 12px;border:1px solid var(--hm-line);border-radius:6px;background:var(--hm-surface);color:var(--hm-text);min-height:36px;font-size:13px}
+  #hanko-today-preview textarea.hm-input{min-height:145px;resize:vertical;line-height:1.65}
+  #hanko-today-preview .hm-field{display:block;font-size:11px;color:var(--hm-secondary);margin:14px 0 6px}
+  #hanko-today-preview .hm-compose-warning{padding:10px 12px;background:var(--hm-blue-soft);border-radius:6px;font-size:11px;color:var(--hm-blue);margin:14px 0}
+  #hanko-today-preview .hm-checklist{display:flex;flex-direction:column;gap:11px;margin:15px 0}
+  #hanko-today-preview .hm-checklist label{display:flex;gap:9px;align-items:flex-start;font-size:12px}
+  #hanko-today-preview .hm-checklist input{accent-color:var(--hm-blue-fill);margin:2px 0 0;width:15px;height:15px}
+  #hanko-today-preview .hm-checklist input:checked+span{text-decoration:line-through;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-document{border:1px solid var(--hm-line);border-radius:8px;padding:16px;margin:16px 0;background:var(--hm-canvas);display:flex;gap:12px;align-items:center}
+  #hanko-today-preview .hm-document>svg{width:28px;height:28px;color:var(--hm-blue)}
+  #hanko-today-preview .hm-file-row{display:flex;gap:9px;align-items:center;padding:12px 0;border-bottom:1px solid var(--hm-line);font-size:12px}
+  #hanko-today-preview .hm-file-row>svg{width:17px;height:17px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-file-row span{flex:1}
+  #hanko-today-preview .hm-session{padding:18px}
+  #hanko-today-preview .hm-session-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--hm-blue);font-size:11px;margin-bottom:12px}
+  #hanko-today-preview .hm-session-clock{font-variant-numeric:tabular-nums;font-size:12px}
+  #hanko-today-preview .hm-session h3{font-size:15px;margin-bottom:6px}
+  #hanko-today-preview .hm-session .hm-input{font-size:12px;min-height:85px;margin-top:9px}
+  #hanko-today-preview .hm-session-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
+  #hanko-today-preview .hm-session-position{color:var(--hm-secondary);font-size:11px;margin-top:10px}
+  #hanko-today-preview .hm-session-empty{padding:25px 0;text-align:center}
+  #hanko-today-preview .hm-session-empty>svg{width:24px;height:24px;color:var(--hm-green);margin-bottom:8px}
+  #hanko-today-preview .hm-review-lead{padding:22px}
+  #hanko-today-preview .hm-review-lead h2{font-size:22px;margin:7px 0 6px}
+  #hanko-today-preview .hm-review-lead>p{font-size:12px;color:var(--hm-secondary)}
+  #hanko-today-preview .hm-rollover-row{display:flex;align-items:center;gap:10px;padding:15px 0;border-bottom:1px solid var(--hm-line)}
+  #hanko-today-preview .hm-rollover-copy{flex:1;min-width:0}
+  #hanko-today-preview .hm-rollover-actions{display:flex;gap:5px}
+  #hanko-today-preview .hm-empty{padding:20px 10px;text-align:center;color:var(--hm-secondary);font-size:12px}
+  #hanko-today-preview .hm-change{display:flex;gap:11px;align-items:flex-start;padding:15px 0;border-bottom:1px solid var(--hm-line)}
+  #hanko-today-preview .hm-change>svg{width:17px;height:17px;color:var(--hm-blue);margin-top:1px}
+  #hanko-today-preview .hm-change>div{flex:1}
+  #hanko-today-preview .hm-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 7px;background:var(--hm-blue-soft);color:var(--hm-blue);border-radius:4px;font-size:11px}
+  #hanko-today-preview .hm-search-results{margin-top:18px}
+  #hanko-today-preview .hm-search-result{display:flex;width:100%;align-items:center;text-align:left;gap:10px;padding:14px 0;background:transparent;border:0;border-bottom:1px solid var(--hm-line)}
+  #hanko-today-preview .hm-search-result>span{flex:1}
+  #hanko-today-preview .hm-reading-tabs{display:flex;gap:5px;margin:16px 0}
+  #hanko-today-preview .hm-reading-item{display:flex;gap:10px;align-items:center;padding:13px 0;border-bottom:1px solid var(--hm-line)}
+  #hanko-today-preview .hm-reading-item>div{flex:1;min-width:0}
+  #hanko-today-preview .hm-attachment-preview{padding:20px;border:1px solid var(--hm-line);border-radius:6px;background:var(--hm-canvas);margin-top:17px}
+  #hanko-today-preview .hm-attachment-preview .hm-poster{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+  #hanko-today-preview .hm-poster>div{border:1px solid var(--hm-line);border-radius:7px;padding:16px;background:var(--hm-surface)}
+  #hanko-today-preview .hm-poster h3{margin:0 0 8px}
+  #hanko-today-preview .hm-poster p{font-size:12px;color:var(--hm-secondary)}
+  @media(min-width:1200px){#hanko-today-preview .hm-shell{grid-template-columns:190px minmax(0,1fr)}#hanko-today-preview .hm-brand{min-width:170px}#hanko-today-preview .hm-main{padding:28px 36px}#hanko-today-preview .hm-task-title{font-size:13px}#hanko-today-preview .hm-mail-name,#hanko-today-preview .hm-mail-subject{font-size:12px}#hanko-today-preview .hm-task{padding:14px 0}}
+  @media(max-width:900px){#hanko-today-preview .hm-shell{grid-template-columns:55px minmax(0,1fr)}#hanko-today-preview .hm-sidebar{padding:9px 6px 15px}#hanko-today-preview .hm-nav-item{padding:10px;justify-content:center}#hanko-today-preview .hm-nav-item span,#hanko-today-preview .hm-nav-heading,#hanko-today-preview .hm-account,#hanko-today-preview .hm-side-foot,#hanko-today-preview .hm-compose span,#hanko-today-preview .hm-switch{display:none}#hanko-today-preview .hm-compose{padding:10px;margin-bottom:14px}#hanko-today-preview .hm-brand{min-width:135px}#hanko-today-preview .hm-main{padding:22px 20px}#hanko-today-preview .hm-top-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
+  @media(max-width:650px){#hanko-today-preview .hm-topbar{gap:10px;padding:12px 14px}#hanko-today-preview .hm-brand{min-width:0;font-size:14px;gap:7px}#hanko-today-preview .hm-search{justify-content:flex-end;max-width:none}#hanko-today-preview .hm-search span,#hanko-today-preview .hm-search kbd{display:none}#hanko-today-preview .hm-sample{margin-left:4px;padding-right:82px;font-size:11px}#hanko-today-preview .hm-main{padding:18px 16px}#hanko-today-preview .hm-day-header{gap:12px;flex-wrap:wrap;margin-bottom:18px}#hanko-today-preview .hm-stamp{width:57px;height:57px}#hanko-today-preview .hm-stamp strong{font-size:23px}#hanko-today-preview .hm-stamp span{font-size:11px}#hanko-today-preview h1{font-size:22px}#hanko-today-preview .hm-review-day{margin:0 0 0 auto;font-size:11px}#hanko-today-preview .hm-top-grid,#hanko-today-preview .hm-grid{grid-template-columns:minmax(0,1fr)}#hanko-today-preview .hm-meeting{display:grid;grid-template-columns:1fr auto;gap:2px 12px}#hanko-today-preview .hm-meeting .hm-eyebrow{grid-column:1/-1}#hanko-today-preview .hm-meeting-time{margin:8px 0 2px}#hanko-today-preview .hm-meeting h3{grid-column:1}#hanko-today-preview .hm-attendees{grid-column:1}#hanko-today-preview .hm-meeting-actions{grid-column:2;grid-row:2/5;flex-direction:column;justify-content:center;margin:0}#hanko-today-preview .hm-meeting-bottom{grid-column:1/-1;padding-top:8px}#hanko-today-preview .hm-agenda{gap:8px}#hanko-today-preview .hm-agenda-label{min-width:100%;font-size:11px}#hanko-today-preview .hm-reference{flex-wrap:wrap}#hanko-today-preview .hm-reference-label{width:100%}#hanko-today-preview .hm-ref-item:first-of-type{border-left:0;padding-left:0}#hanko-today-preview .hm-quiet-pile{flex-wrap:wrap;gap:10px}#hanko-today-preview .hm-quiet-title{min-width:100%}#hanko-today-preview .hm-quiet-counts{flex:1}#hanko-today-preview .hm-rollover-row{align-items:flex-start;flex-wrap:wrap}#hanko-today-preview .hm-rollover-copy{min-width:100%}#hanko-today-preview .hm-rollover-actions{margin-top:2px}#hanko-today-preview .hm-detail{padding:17px}#hanko-today-preview .hm-detail h2{font-size:18px}}
+  @media(max-width:400px){#hanko-today-preview .hm-shell{grid-template-columns:minmax(0,1fr)}#hanko-today-preview .hm-sidebar{display:none}#hanko-today-preview .hm-topbar{padding:12px;gap:7px}#hanko-today-preview .hm-brand{font-size:13px}#hanko-today-preview .hm-sample{padding-right:72px;font-size:11px}#hanko-today-preview .hm-main{padding:16px 12px}#hanko-today-preview .hm-counts{gap:2px}#hanko-today-preview .hm-count{font-size:11px;padding:2px 4px}#hanko-today-preview .hm-brief{gap:7px;flex-wrap:wrap}#hanko-today-preview .hm-brief .hm-link{margin-left:25px}#hanko-today-preview .hm-panel-head{padding:14px 13px 8px;flex-wrap:wrap}#hanko-today-preview .hm-task-list,#hanko-today-preview .hm-move-list{padding-left:12px;padding-right:12px}#hanko-today-preview .hm-task{gap:7px}#hanko-today-preview .hm-task .hm-btn{font-size:11px;padding:5px 6px}#hanko-today-preview .hm-agenda-connector{margin:0 5px;min-width:5px}#hanko-today-preview .hm-agenda-stop{font-size:11px;gap:4px}#hanko-today-preview .hm-agenda-stop button{font-size:11px}#hanko-today-preview .hm-quiet-counts{flex-wrap:wrap;gap:7px}#hanko-today-preview .hm-footer{align-items:flex-start;flex-wrap:wrap}#hanko-today-preview .hm-reference{gap:10px}#hanko-today-preview .hm-ref-item{flex-basis:100%;border-left:0;padding:6px 0}#hanko-today-preview .hm-attachment-preview .hm-poster{grid-template-columns:1fr}}
+  @media(max-width:650px){#hanko-today-preview .hm-agenda-track{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}#hanko-today-preview .hm-agenda-connector{display:none}#hanko-today-preview .hm-agenda-stop{min-width:0}}
+  @media(pointer:coarse){#hanko-today-preview button{min-height:40px}#hanko-today-preview .hm-check{width:28px;height:28px;min-height:28px;position:relative}#hanko-today-preview .hm-check:after{content:"";position:absolute;inset:-8px}#hanko-today-preview .hm-input{font-size:16px}#hanko-today-preview .hm-task{padding:16px 0}#hanko-today-preview .hm-mail-row{padding:15px 0}}
+  @media(prefers-reduced-motion:reduce){#hanko-today-preview *{transition:none!important}}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById('hanko-today-preview');
+  const view=root.querySelector('#hm-view');
+  const counts=root.querySelector('#hm-counts');
+  const notice=root.querySelector('#hm-message');
+  const icon=(name)=>'<i data-lucide="'+name+'" aria-hidden="true"></i>';
+  const safe=(text)=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+  const button=(label,action,id,cls)=>'<button type="button" class="hm-btn '+(cls||'')+' cursor-interaction" data-action="'+action+'"'+(id?' data-id="'+id+'"':'')+'>'+label+'</button>';
+  const link=(label,action,id)=>'<button type="button" class="hm-link cursor-interaction" data-action="'+action+'"'+(id?' data-id="'+id+'"':'')+'>'+label+'</button>';
+  const tasks=[
+    {id:'checklist',title:'Review the launch checklist',meta:'Mina Chen · Before your 11:30 review',minutes:10,action:'Open checklist',done:false,planned:true},
+    {id:'contract',title:'Answer Maya’s contract question',meta:'Maya Reed · You chose this for today',minutes:5,action:'Reply',done:false,planned:true},
+    {id:'draft',title:'Finish the launch update',meta:'Alex Kim · Draft saved at 09:18',minutes:10,action:'Resume draft',done:false,planned:true}
+  ];
+  const mail=[
+    {id:'headline',name:'Omar Patel',initials:'OP',subject:'Choose the homepage headline',reason:'Asked you to choose between two options',action:'Review',body:'Could you pick the headline for the launch page? I’ve narrowed it down to two options: “Make room for good work” and “A calmer way to work”. Your choice will help me finish the page.',source:'“Could you pick the headline for the launch page?”',time:'10:24'},
+    {id:'reschedule',name:'Leah Brooks',initials:'LB',subject:'Move Friday’s call?',reason:'Asked which time works for you',action:'Reply',body:'Could we move Friday’s call to 14:00 or 15:30? Either works for me. Let me know which you prefer and I’ll update the invitation.',source:'“Let me know which you prefer and I’ll update the invitation.”',time:'10:08'},
+    {id:'footer',name:'Priya Shah',initials:'PS',subject:'Check the updated footer',reason:'Requested feedback on the mockup',action:'Review',body:'I’ve updated the footer based on our last conversation. Could you check the mobile spacing and the support link before I hand it over?',source:'“Could you check the mobile spacing and the support link before I hand it over?”',time:'09:56'}
+  ];
+  const waiting=[
+    {id:'illustrations',name:'Sam Rivera',initials:'SR',subject:'Final illustration files',since:'Waiting since Tuesday · 2 days',due:'Follow-up due at 10:30',dueNow:true,tracked:true,action:'Follow up'},
+    {id:'accessibility',name:'Nina Cole',initials:'NC',subject:'Accessibility review',since:'Waiting since Wednesday · 1 day',due:'Next check tomorrow, 14:00',dueNow:false,tracked:true,action:'Open'}
+  ];
+  const state={page:'today',detail:null,reviewed:false,session:false,sessionIds:[],sessionIndex:0,sessionEnd:null,timer:null,readKind:'newsletters',doneChecks:[false,true,false],prepChecks:[false,false],readingSchedule:false,block:false,draft:'Hi Alex,\n\nHere’s the launch update for this week. The website review is today, and we’re collecting the final illustrations and accessibility notes.\n\nI’ll send the agreed next steps after our review.',reply:'',search:'',completedMail:[],tomorrow:[],archived:[],sent:[],hiddenMail:[],noticeUndo:null};
+  function refreshIcons(){if(window.lucide)window.lucide.createIcons({attrs:{width:16,height:16,'stroke-width':1.65}});}
+  function announce(message,undo){state.noticeUndo=undo||null;notice.innerHTML=icon('check')+'<span>'+safe(message)+'</span>'+(undo?button('Undo','undo',null,'hm-small hm-quiet'):'');notice.hidden=false;refreshIcons();}
+  function clearNotice(){notice.hidden=true;notice.textContent='';state.noticeUndo=null;}
+  function planned(){return tasks.filter(t=>t.planned);}
+  function remaining(){return planned().filter(t=>!t.done);}
+  function activeMail(){return mail.filter(m=>!state.hiddenMail.includes(m.id)&&!state.completedMail.includes(m.id));}
+  function updateCounts(){
+    const due=waiting.filter(w=>w.tracked&&w.dueNow).length;
+    counts.innerHTML='<span class="hm-count hm-count-blue">'+icon('circle-check')+remaining().length+' planned</span><span class="hm-count '+(due?'hm-count-warn':'')+'">'+icon('clock-3')+due+' follow-up due</span><span class="hm-count">'+icon('calendar-days')+'1 meeting</span>';
+    const newDraft=state.newDraft&&(state.newDraft.subject||state.newDraft.body||state.newDraft.to);
+    root.querySelector('[data-draft-count]').textContent=String((tasks.find(t=>t.id==='draft').done?0:1)+(newDraft?1:0));
+  }
+  function render(){updateCounts();if(state.page==='today')renderToday();else if(state.page==='review')renderReview();else if(state.page==='changes')renderChanges();else if(state.page==='detail')renderDetail();else if(state.page==='reading')renderReading();else if(state.page==='search')renderSearch();else if(state.page==='calendar')renderCalendar();else renderFolder();refreshIcons();}
+  function taskRow(t){
+    return '<div class="hm-task '+(t.done?'hm-done':'')+'"><button type="button" class="hm-check cursor-interaction" aria-label="'+(t.done?'Reopen ':'Complete ')+safe(t.title)+'" aria-pressed="'+t.done+'" data-action="toggle-task" data-id="'+t.id+'">'+(t.done?icon('check'):'')+'</button><div class="hm-task-copy"><div class="hm-task-title">'+safe(t.title)+'</div><div class="hm-task-meta">'+(t.id==='draft'?icon('file-pen-line'):'')+safe(t.meta)+'<span>· '+t.minutes+' min</span></div></div>'+(t.done?'<span class="hm-sub">Done</span>':button(t.action,'task',t.id,'hm-small'))+'</div>';
+  }
+  function planCard(){
+    if(state.session)return sessionCard();
+    const total=planned().length,done=planned().filter(t=>t.done).length;
+    return '<section class="hm-panel"><div class="hm-panel-head"><div><h2>Your plan for today</h2><p class="hm-sub">A little focus. A clear finish.</p></div>'+button(icon('play')+'Start session','start-session',null,'hm-primary')+'</div><div class="hm-task-list">'+(planned().length?planned().map(taskRow).join(''):'<div class="hm-empty">Your plan is clear. Choose something below when you’re ready.</div>')+'</div><div class="hm-plan-footer"><div class="hm-progress-wrap"><div class="hm-progress" aria-label="'+done+' of '+total+' completed"><span style="width:'+(total?done/total*100:0)+'%"></span></div><span>'+done+' of '+total+' done</span></div>'+link(icon('plus')+'Choose a task','choose')+'</div></section>';
+  }
+  function meetingCard(){return '<section class="hm-panel hm-meeting"><div class="hm-eyebrow">'+icon('video')+'Next up</div><div class="hm-meeting-time">11:30 <span>— 12:00</span></div><h3>Website launch review</h3><div class="hm-attendees">Mina Chen, Jordan Lee</div><div class="hm-meeting-actions">'+button('Prepare','meeting',null,'hm-soft')+button(icon('video')+'Join','join')+'</div><div class="hm-meeting-bottom">'+icon('clock-3')+'Starts in 50 min · 2 linked emails</div></section>';}
+  function mailRow(m,compact){return '<div class="hm-mail-row"><span class="hm-avatar">'+m.initials+'</span><div><div class="hm-mail-name">'+safe(m.name)+'</div><div class="hm-mail-subject">'+safe(m.subject)+'</div><button type="button" class="hm-reason cursor-interaction" data-action="why" data-id="'+m.id+'">'+icon('info')+safe(m.reason)+'</button></div>'+button(compact?'Open':m.action,'mail',m.id,'hm-row-action')+'</div>';}
+  function waitRow(w){return '<div class="hm-mail-row"><span class="hm-avatar hm-avatar-neutral">'+w.initials+'</span><div><div class="hm-mail-name">'+w.name+'</div><div class="hm-mail-subject">'+w.subject+'</div><div class="hm-wait-age">'+w.since+'</div>'+(w.dueNow?'<span class="hm-due-label">'+icon('clock-3')+w.due+'</span>':'<div class="hm-reason">'+w.due+'</div>')+'</div>'+button(w.action,'waiting',w.id,'hm-row-action')+'</div>';}
+  function agenda(){return '<section class="hm-panel hm-agenda"><div class="hm-agenda-label">'+icon('calendar-days')+'Your day</div><div class="hm-agenda-track"><div class="hm-agenda-stop"><span class="hm-pin"></span><span>Now 10:40</span></div><div class="hm-agenda-connector"></div><div class="hm-agenda-stop"><span class="hm-pin"></span><button type="button" class="cursor-interaction" data-action="block">'+(state.block?'11:00 · Focus':'35 min free')+'</button></div><div class="hm-agenda-connector"></div><div class="hm-agenda-stop"><span class="hm-pin"></span><button type="button" class="cursor-interaction" data-action="meeting">11:30 · Review</button></div><div class="hm-agenda-connector"></div><div class="hm-agenda-stop hm-past"><span class="hm-pin"></span><button type="button" class="cursor-interaction" data-action="ticket">18:20 · Train</button></div></div></section>';}
+  function reference(){return '<section class="hm-panel hm-reference"><div class="hm-reference-label">'+icon('bookmark')+'Useful today</div><button type="button" class="hm-ref-item cursor-interaction" data-action="ticket">'+icon('ticket')+'<span>Rail ticket · 18:20<small>Saved for offline use</small></span></button><button type="button" class="hm-ref-item cursor-interaction" data-action="package">'+icon('package')+'<span>Monitor delivery<small>Expected tomorrow · No reply needed</small></span></button></section>';}
+  function quietPile(){return '<section class="hm-panel hm-quiet-pile"><div class="hm-quiet-title">'+icon('layers')+'<div><h3>The quiet pile</h3><p>'+(state.readingSchedule?'Reading time: today at 18:00':'Ready when you have a moment.')+'</p></div></div><div class="hm-quiet-counts"><span><strong>18</strong> newsletters</span><span><strong>7</strong> updates</span></div>'+button('Review','reading')+'</section>';}
+  function renderToday(){
+    view.innerHTML='<section class="hm-brief">'+icon(state.reviewed?'check':'sparkles')+'<div class="hm-brief-copy">'+(state.reviewed?'<strong>You’re caught up.</strong> <span>We’ll keep the next changes here.</span>':'<strong>Since your last review</strong> <span>· 2 replies arrived. Your meeting moved to 11:30.</span>')+'</div>'+link('See changes '+icon('arrow-right'),'changes')+'</section><div class="hm-top-grid">'+planCard()+meetingCard()+'</div>'+agenda()+'<div class="hm-grid"><section class="hm-panel"><div class="hm-panel-head"><div><div class="hm-heading-with-icon">'+icon('corner-up-left')+'<h2>Your move</h2></div><p class="hm-sub">Requests you can act on</p></div><span class="hm-pill">'+activeMail().length+'</span></div><div class="hm-move-list">'+(activeMail().length?activeMail().map(m=>mailRow(m,false)).join(''):'<div class="hm-empty">No more requests to review.</div>')+'</div></section><section class="hm-panel"><div class="hm-panel-head"><div><div class="hm-heading-with-icon">'+icon('hourglass')+'<h2>Their move</h2></div><p class="hm-sub">What you’re waiting for</p></div><span class="hm-pill">'+waiting.filter(w=>w.tracked).length+'</span></div><div class="hm-move-list">'+waiting.filter(w=>w.tracked).map(waitRow).join('')+'</div><div class="hm-card-footer"><span>Waiting items stay here until resolved.</span>'+link('View all','all-waiting')+'</div></section></div>'+reference()+quietPile()+'<footer class="hm-footer"><span>'+icon('check')+'Last checked 10:40 · All accounts</span><span>'+icon('lock-keyhole')+'Your plan stays on this device</span></footer>';
+    updateClock();
+  }
+  function backHeader(){return '<div class="hm-back">'+link(icon('arrow-left')+'Back to Today','home')+'</div>';}
+  function detailWrap(eyebrow,title,body,actions){return backHeader()+'<section class="hm-panel hm-detail"><div class="hm-eyebrow">'+eyebrow+'</div><h2>'+title+'</h2>'+body+(actions?'<div class="hm-detail-actions">'+actions+'</div>':'')+'</section>';}
+  function person(name,time){return '<div class="hm-detail-meta"><span class="hm-avatar">'+name.split(' ').map(n=>n[0]).slice(0,2).join('')+'</span><div>'+safe(name)+'<div class="hm-sub">'+safe(name.toLowerCase().replaceAll(' ','.'))+'@example.com · '+time+'</div></div></div>';}
+  function renderDetail(){
+    const d=state.detail;
+    if(d.type==='task'){
+      const t=tasks.find(t=>t.id===d.id);
+      if(d.id==='checklist'){
+        const checks=['Confirm the final homepage headline','Check the mobile navigation','List the remaining launch blockers'];
+        view.innerHTML=detailWrap('Your plan · 10 minutes',t.title,person('Mina Chen','09:34')+'<div class="hm-detail-body"><p>Here’s the checklist for our launch review. Could you take a look before 11:30 and flag anything that still needs a decision?</p></div><div class="hm-checklist">'+checks.map((c,i)=>'<label><input type="checkbox" class="cursor-interaction" data-check="launch" data-index="'+i+'" '+(state.doneChecks[i]?'checked':'')+'><span>'+c+'</span></label>').join('')+'</div>',button(icon('check')+'Mark complete','finish-task','checklist','hm-primary')+button('Open meeting prep','meeting'));
+      }else if(d.id==='draft'||d.id==='contract'){
+        const draft=d.id==='draft',name=draft?'Alex Kim':'Maya Reed';
+        const body=draft?'Could you send a short update after today’s review? The team would appreciate the decisions and any remaining blockers.':'Can you confirm whether the accessibility review is included in the current scope? I’m finalizing the agreement this afternoon.';
+        view.innerHTML=detailWrap(draft?'Resume draft · Saved at 09:18':'Your plan · Reply',draft?'Launch update':'A question about the contract',person(name,draft?'Yesterday, 16:22':'09:12')+'<div class="hm-detail-body"><p>'+body+'</p></div><label class="hm-field" for="hm-reply-text">Your reply</label><textarea class="hm-input" id="hm-reply-text" data-draft="'+d.id+'">'+safe(draft?state.draft:state.reply)+'</textarea><p class="hm-sub">Sample conversation · sending is simulated in this preview.</p>',button(icon('send')+'Send & complete','send-task',d.id,'hm-primary')+button('Save draft','save-draft',d.id));
+      }else{
+        const m=mail.find(m=>m.id===d.id);
+        renderMail(m,false);
+      }
+    }else if(d.type==='mail'||d.type==='why'){renderMail(mail.find(m=>m.id===d.id),d.type==='why');
+    }else if(d.type==='meeting'){
+      view.innerHTML=detailWrap('Next up · 11:30–12:00','Website launch review','<div class="hm-detail-meta">'+icon('users')+'Mina Chen, Jordan Lee · Google Meet</div><div class="hm-compose-warning">'+icon('clock-3')+' Time updated from 11:00 to 11:30. Starts in 50 minutes.</div><h3>Before you join</h3><div class="hm-checklist">'+['Review Mina’s launch checklist','Write down the decisions we need today'].map((c,i)=>'<label><input type="checkbox" class="cursor-interaction" data-check="prep" data-index="'+i+'" '+(state.prepChecks[i]?'checked':'')+'><span>'+c+'</span></label>').join('')+'</div><h3>Linked context</h3><div class="hm-file-row">'+icon('mail')+'<span>Mina Chen · Launch checklist</span>'+link('Open','task','checklist')+'</div><div class="hm-file-row">'+icon('mail')+'<span>Jordan Lee · Decisions for Thursday</span>'+link('Open','agenda-notes')+'</div><label class="hm-field" for="hm-prep-notes">Private notes</label><textarea class="hm-input" id="hm-prep-notes" placeholder="What do you want to get out of this meeting?">'+safe(state.prepNotes??'Agree on the headline and confirm what is still blocking launch.')+'</textarea>',button(icon('video')+'Join meeting','join',null,'hm-primary')+button('Save preparation','save-prep'));
+    }else if(d.type==='waiting'){
+      const w=waiting.find(w=>w.id===d.id);
+      const defaultFollow='Hi '+w.name.split(' ')[0]+',\n\nJust checking in on '+(w.id==='illustrations'?'the final illustration files':'the accessibility review')+'. Do you have an update on when they’ll be ready?\n\nThanks!';
+      view.innerHTML=detailWrap('Their move · '+w.since,w.subject,person(w.name,w.id==='illustrations'?'Tuesday, 15 Dec':'Wednesday, 16 Dec')+'<div class="hm-detail-body"><p>'+safe(w.followedUp?'You sent a follow-up in this sample conversation. The request remains open until you mark it resolved.':w.id==='illustrations'?'You asked Sam for the final illustration files. Your reminder was set for today at 10:30. No reply is present in the sample thread.':'You asked Nina for an accessibility review. Your next check is tomorrow at 14:00; no follow-up is due today.')+'</p></div><label class="hm-field" for="hm-wait-reason">What you’re waiting for</label><input class="hm-input" id="hm-wait-reason" value="'+safe(w.note??w.subject)+'"><label class="hm-field" for="hm-followup">Follow-up draft</label><textarea class="hm-input" id="hm-followup">'+safe(w.draft??defaultFollow)+'</textarea><p class="hm-sub">Nothing is sent unless you choose Send. This preview uses sample mail.</p>',button('Save note','save-waiting',w.id)+button('Send follow-up','send-followup',w.id,'hm-primary')+button('Mark resolved','resolve-waiting',w.id));
+    }else if(d.type==='ticket'){
+      view.innerHTML=detailWrap('Useful today · Reference','Your 18:20 rail ticket','<div class="hm-document">'+icon('ticket')+'<div><strong>Sample rail ticket</strong><p class="hm-sub">Thursday, 17 December · Departure 18:20</p></div></div><div class="hm-detail-body"><p>Vienna → Salzburg</p><p>Seat 42 · Coach 6<br>Booking reference: DEMO-1042</p></div><div class="hm-file-row">'+icon('file-check')+'<span>ticket-sample.pdf</span><span class="hm-pill">Available offline</span></div><p class="hm-sub">Illustrative ticket details for this preview.</p>',button('Back to Today','home',null,'hm-primary'));
+    }else if(d.type==='package'){
+      view.innerHTML=detailWrap('Notifications · No reply needed','Your monitor is on its way','<div class="hm-document">'+icon('package')+'<div><strong>Order SAMPLE-1042</strong><p class="hm-sub">Shipping update received today at 08:42</p></div></div><div class="hm-detail-body"><p>Expected delivery: Friday, 18 December.</p><p>This status comes from the latest stored shipping email. It is not a live carrier update.</p></div><div class="hm-file-row">'+icon('circle-check')+'<span>Confirmed</span>'+icon('arrow-right')+'<strong>Shipped</strong>'+icon('arrow-right')+'<span>Delivery</span></div>',button('Remind me tomorrow','package-remind',null,'hm-primary')+button('Keep for reference','package-keep'));
+    }else if(d.type==='block'){
+      view.innerHTML=detailWrap('Your day · Free time','A little room before your meeting','<div class="hm-detail-body"><p>You have a 35-minute work window from 10:40 to 11:15, with a 15-minute buffer before the launch review.</p></div><div class="hm-document">'+icon('timer')+'<div><strong>11:00–11:15 · Focus time</strong><p class="hm-sub">Review checklist and finish one reply</p></div></div><p class="hm-sub">This block stays in your HankoMail plan. It won’t send a calendar invitation.</p>',button(state.block?'Remove work block':'Add work block',state.block?'remove-block':'add-block',null,'hm-primary'));
+    }else if(d.type==='compose'){
+      const saved=state.newDraft||{to:'',subject:'',body:''};
+      view.innerHTML=detailWrap('New message','Write a message','<label class="hm-field" for="hm-compose-to">To</label><input class="hm-input" id="hm-compose-to" placeholder="name@example.com" value="'+safe(saved.to)+'"><label class="hm-field" for="hm-compose-subject">Subject</label><input class="hm-input" id="hm-compose-subject" placeholder="Subject" value="'+safe(saved.subject)+'"><label class="hm-field" for="hm-compose-body">Message</label><textarea class="hm-input" id="hm-compose-body" placeholder="Write your message…">'+safe(saved.body)+'</textarea><p class="hm-sub">Sample composer · no email is sent from this preview.</p>',button('Save draft','save-new-draft',null,'hm-primary'));
+    }else if(d.type==='notes'){
+      view.innerHTML=detailWrap('Meeting context · Jordan Lee','Decisions for Thursday',person('Jordan Lee','Yesterday, 14:06')+'<div class="hm-detail-body"><p>For tomorrow’s review, I suggest we focus on the homepage headline, the mobile navigation, and the final accessibility notes.</p><p>Let’s leave with a short list of decisions and a clear owner for each remaining task.</p></div>',button('Back to meeting prep','meeting',null,'hm-primary'));
+    }
+  }
+  function renderMail(m,why){
+    const plannedAlready=tasks.some(t=>t.id===m.id&&t.planned);
+    view.innerHTML=detailWrap(why?'Why this is here':'Your move · Suggested action',m.subject,person(m.name,m.time)+'<div class="hm-detail-body"><p>'+safe(m.body)+'</p>'+(why?'<blockquote>'+safe(m.source)+'</blockquote><p class="hm-sub">Suggested because this passage asks you to act. You can correct it.</p>':'')+'</div>'+(m.id==='headline'?'<div class="hm-attachment-preview"><div class="hm-eyebrow">Headline options</div><div class="hm-poster"><div><h3>Make room for good work</h3><p>Clear space for the things that matter.</p></div><div><h3>A calmer way to work</h3><p>Everything you need. A little less noise.</p></div></div></div>':m.id==='footer'?'<div class="hm-document">'+icon('file-image')+'<div><strong>footer-review.pdf</strong><p class="hm-sub">Review requested: mobile spacing and support link</p></div></div>':'')+'<label class="hm-field" for="hm-mail-reply">Reply</label><textarea class="hm-input" id="hm-mail-reply" placeholder="Write your reply…">'+safe(state['reply-'+m.id]||'')+'</textarea><p class="hm-sub">Sample conversation · sending is simulated.</p>',button('Send reply','send-mail',m.id,'hm-primary')+(plannedAlready?'<span class="hm-pill">Added to today</span>':button(icon('plus')+'Add to today','add-to-plan',m.id))+button('No action needed','dismiss-mail',m.id,'hm-quiet'));
+  }
+  function renderChanges(){
+    view.innerHTML=detailWrap('Since your last review · 09:30','A quick catch-up','<div class="hm-change">'+icon('mail')+'<div><strong>Omar sent two headline options</strong><p class="hm-sub">10:24 · A choice is waiting for you.</p></div>'+link('Review','mail','headline')+'</div><div class="hm-change">'+icon('mail')+'<div><strong>Leah asked to move Friday’s call</strong><p class="hm-sub">10:08 · She suggested 14:00 or 15:30.</p></div>'+link('Reply','mail','reschedule')+'</div><div class="hm-change">'+icon('calendar-clock')+'<div><strong>Launch review moved to 11:30</strong><p class="hm-sub">09:45 · Previously 11:00. Same meeting link.</p></div>'+link('Prepare','meeting')+'</div>',button('Mark reviewed','mark-reviewed',null,'hm-primary'));
+  }
+  function renderReview(){
+    const done=tasks.filter(t=>t.done),open=remaining();
+    view.innerHTML=backHeader()+'<section class="hm-panel hm-review-lead"><div class="hm-eyebrow">'+icon('moon')+'Day review</div><h2>'+done.length+' finished. '+open.length+' to decide.</h2><p>Keep tomorrow intentional. Your drafts and deadlines stay intact.</p><div style="margin-top:15px">'+(open.length?open.map(t=>'<div class="hm-rollover-row"><div class="hm-rollover-copy"><div class="hm-task-title">'+safe(t.title)+'</div><p class="hm-sub">'+safe(t.meta)+'</p></div><div class="hm-rollover-actions">'+button('Tomorrow','tomorrow',t.id,'hm-small hm-soft')+button('Keep today','keep-today',t.id,'hm-small')+button('Remove','remove-today',t.id,'hm-small')+'</div></div>').join(''):'<div class="hm-empty">Nothing left to carry forward. You’re ready for a fresh start.</div>')+'</div>'+(done.length?'<h3 style="margin-top:20px">Finished today</h3>'+done.map(t=>'<div class="hm-file-row">'+icon('circle-check')+'<span>'+safe(t.title)+'</span></div>').join(''):'')+(state.tomorrow.length?'<h3 style="margin-top:20px">Planned for tomorrow</h3>'+state.tomorrow.map(id=>'<div class="hm-file-row">'+icon('calendar-arrow-down')+'<span>'+safe(tasks.find(t=>t.id===id).title)+'</span></div>').join(''):'')+'<div class="hm-detail-actions">'+button('Back to Today','home',null,'hm-primary')+'</div></section><div style="margin-top:16px">'+reference()+'</div>';
+  }
+  function startSession(){
+    if(!remaining().length){announce('Your selected work is complete. Choose another task when you’re ready.');return;}
+    state.session=true;state.page='today';state.sessionIds=remaining().map(t=>t.id);state.sessionIndex=0;state.sessionEnd=Date.now()+600000;
+    if(state.timer)clearInterval(state.timer);
+    state.timer=setInterval(updateClock,1000);render();
+  }
+  function sessionCard(){
+    while(state.sessionIndex<state.sessionIds.length){const current=tasks.find(t=>t.id===state.sessionIds[state.sessionIndex]);if(current&&!current.done&&current.planned)break;state.sessionIndex++;}
+    const id=state.sessionIds[state.sessionIndex],t=tasks.find(t=>t.id===id);
+    if(!t)return '<section class="hm-panel hm-session"><div class="hm-session-empty">'+icon('circle-check')+'<h3>That’s a good stopping point.</h3><p class="hm-sub">Your progress is saved. The rest can wait.</p><div class="hm-session-actions" style="justify-content:center">'+button('Finish session','end-session',null,'hm-primary')+'</div></div></section>';
+    let taskContent='';
+    if(t.id==='checklist'){taskContent='<div class="hm-checklist">'+['Confirm the homepage headline','Check mobile navigation','List remaining launch blockers'].map((label,i)=>'<label><input type="checkbox" class="cursor-interaction" data-check="launch" data-index="'+i+'" '+(state.doneChecks[i]?'checked':'')+'><span>'+label+'</span></label>').join('')+'</div>';}
+    else{taskContent='<label class="hm-field" for="hm-session-text">'+(t.id==='draft'?'Resume your draft':'Your reply')+'</label><textarea class="hm-input" id="hm-session-text" data-draft="'+t.id+'" placeholder="Write a reply…">'+safe(t.id==='draft'?state.draft:t.id==='contract'?state.reply:(state['reply-'+t.id]||''))+'</textarea>';}
+    return '<section class="hm-panel hm-session"><div class="hm-session-top"><span>'+icon('timer')+'10-minute session</span><span id="hm-session-clock" class="hm-session-clock"></span></div><h3>'+safe(t.title)+'</h3><p class="hm-sub">'+safe(t.meta)+'</p>'+taskContent+'<div class="hm-session-actions">'+button(t.id==='checklist'?'Done & next':'Send & next','session-done',t.id,'hm-primary')+button('Skip','session-skip')+button('End','end-session',null,'hm-quiet')+'</div><div class="hm-session-position">'+(state.sessionIndex+1)+' of '+state.sessionIds.length+' selected tasks · New mail stays out of this session</div></section>';
+  }
+  function updateClock(){const clock=root.querySelector('#hm-session-clock');if(clock&&state.sessionEnd){const seconds=Math.max(0,Math.ceil((state.sessionEnd-Date.now())/1000));clock.textContent=seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'Time’s up · finish when ready';}}
+  function renderCalendar(){view.innerHTML=detailWrap('Thursday, 17 December','Your day at a glance','<div class="hm-file-row">'+icon('sun')+'<span>10:40–11:15 · Free for focused work</span>'+link(state.block?'Block added':'Plan','block')+'</div><div class="hm-file-row">'+icon('video')+'<span>11:30–12:00 · Website launch review</span>'+link('Prepare','meeting')+'</div><div class="hm-file-row">'+icon('ticket')+'<span>18:20 · Train to Salzburg</span>'+link('Ticket','ticket')+'</div><p class="hm-sub">All accounts · Sample schedule</p>',button('Back to Today','home',null,'hm-primary'));}
+  function renderReading(){
+    const newsletter=state.readKind!=='notifications';
+    const items=newsletter?[['Design Notes','Three small details that make interfaces feel calmer'],['The Weekly Build','A practical guide to shipping small improvements'],['Local First Dispatch','Keeping useful work on your own device']]:[['Parcel update','Your monitor has shipped'],['Service Desk','Your request has been received'],['Subscription update','Your plan renewal is confirmed']];
+    view.innerHTML=detailWrap('The quiet pile','A little reading, on your terms','<div class="hm-reading-tabs">'+button('Newsletters · 18','reading-news',null,newsletter?'hm-soft':'')+button('Updates · 7','reading-updates',null,!newsletter?'hm-soft':'')+'</div>'+items.map((item,i)=>'<div class="hm-reading-item"><span class="hm-avatar hm-avatar-neutral">'+icon(newsletter?'newspaper':'bell')+'</span><div><strong>'+item[0]+'</strong><p class="hm-sub">'+item[1]+'</p></div>'+button('Read','read-item',String(i),'hm-small')+'</div>').join('')+'<div class="hm-compose-warning">'+(state.readingSchedule?'Your next reading session is today at 18:00.':'Choose a reading time and keep these updates in the background until then.')+'</div>',button(state.readingSchedule?'Remove reading time':'Read at 18:00',state.readingSchedule?'unschedule-reading':'schedule-reading',null,'hm-primary')+button('Back to Today','home'));
+  }
+  function renderSearch(){
+    view.innerHTML=backHeader()+'<section class="hm-panel hm-detail"><h2>Find the next thing</h2><label class="hm-field" for="hm-search-input">Search this sample day</label><input id="hm-search-input" class="hm-input" type="search" value="'+safe(state.search)+'" placeholder="Try “launch”, “Maya”, or “headline”"><div class="hm-search-results" id="hm-search-results"></div></section>';updateSearch();
+  }
+  function updateSearch(){
+    const results=root.querySelector('#hm-search-results');if(!results)return;
+    const items=[...tasks.map(t=>({title:t.title,meta:t.meta,id:t.id,action:'task'})),...mail.map(m=>({title:m.subject,meta:m.name,id:m.id,action:'mail'}))];
+    const filtered=items.filter(t=>(t.title+' '+t.meta).toLowerCase().includes(state.search.toLowerCase()));
+    results.innerHTML=filtered.length?filtered.map(t=>'<button type="button" class="hm-search-result cursor-interaction" data-action="'+t.action+'" data-id="'+t.id+'">'+icon('mail')+'<span><strong>'+safe(t.title)+'</strong><p class="hm-sub">'+safe(t.meta)+'</p></span>'+icon('arrow-up-right')+'</button>').join(''):'<p class="hm-empty">No matching sample conversations.</p>';refreshIcons();
+  }
+  function renderFolder(){
+    const label=state.page;
+    if(label==='choose'||label==='inbox'||label==='priority'||label==='flagged'){
+      const title=label==='choose'?'Choose something for today':label==='priority'?'Priority conversations':label==='flagged'?'Your chosen work':'All inboxes';
+      view.innerHTML=detailWrap(label==='choose'?'Daily plan':'Sample mail',title,'<div class="hm-move-list">'+(label==='flagged'?planned().map(taskRow).join(''):activeMail().map(m=>'<div class="hm-mail-row"><span class="hm-avatar">'+m.initials+'</span><div><div class="hm-mail-name">'+m.name+'</div><div class="hm-mail-subject">'+m.subject+'</div></div>'+button(label==='choose'?(tasks.some(t=>t.id===m.id&&t.planned)?'Added':'Add to today'):'Open',label==='choose'?'add-to-plan':'mail',m.id,'hm-small')+'</div>').join(''))+'</div>',button('Back to Today','home',null,'hm-primary'));
+    }else if(label==='all-waiting'){view.innerHTML=detailWrap('Their move','All waiting conversations','<div class="hm-move-list">'+waiting.filter(w=>w.tracked).map(waitRow).join('')+'</div>',button('Back to Today','home',null,'hm-primary'));
+    }else if(label==='snoozed'){view.innerHTML=detailWrap('Snoozed','Coming back later','<div class="hm-file-row">'+icon('clock-3')+'<span>Friday · Check the monitor delivery</span>'+link('Open','package')+'</div><p class="hm-sub">A review date is separate from a real deadline.</p>',button('Back to Today','home',null,'hm-primary'));
+    }else if(label==='drafts'){
+      const original=tasks.find(t=>t.id==='draft');
+      const hasNew=state.newDraft&&(state.newDraft.subject||state.newDraft.body||state.newDraft.to);
+      const content=(!original.done?'<div class="hm-file-row">'+icon('file-pen-line')+'<span>Finish the launch update</span>'+link('Resume','task','draft')+'</div>':'')+(hasNew?'<div class="hm-file-row">'+icon('file-pen-line')+'<span>'+safe(state.newDraft.subject||'Untitled draft')+'</span>'+link('Resume','compose')+'</div>':'');
+      view.innerHTML=detailWrap('Sample mail','Drafts',content||'<div class="hm-empty">No saved drafts.</div>',button('Back to Today','home',null,'hm-primary'));
+    }else if(label==='sent'){view.innerHTML=detailWrap('Sample mail','Sent',state.sent.length?state.sent.map(s=>'<div class="hm-file-row">'+icon('send')+'<span>'+safe(s)+'</span><span class="hm-sub">Just now</span></div>').join(''):'<div class="hm-empty">Replies sent in this preview will appear here.</div>',button('Back to Today','home',null,'hm-primary'));
+    }else if(label==='archive'){view.innerHTML=detailWrap('Sample mail','No action needed',state.hiddenMail.length?state.hiddenMail.map(id=>{const m=mail.find(m=>m.id===id);return '<div class="hm-file-row">'+icon('archive')+'<span>'+m.subject+'</span>'+link('Restore','restore-mail',m.id)+'</div>';}).join(''):'<div class="hm-empty">Conversations you dismiss from Your move will appear here.</div>',button('Back to Today','home',null,'hm-primary'));}
+  }
+  function open(type,id){state.page='detail';state.detail={type,id};render();}
+  function captureDraft(){
+    const el=root.querySelector('[data-draft]');if(el){const id=el.dataset.draft;if(id==='draft')state.draft=el.value;else if(id==='contract')state.reply=el.value;else state['reply-'+id]=el.value;}
+    const follow=root.querySelector('#hm-followup');if(follow&&state.detail){const w=waiting.find(w=>w.id===state.detail.id);if(w)w.draft=follow.value;}
+    const why=root.querySelector('#hm-wait-reason');if(why&&state.detail){const w=waiting.find(w=>w.id===state.detail.id);if(w)w.note=why.value;}
+    const to=root.querySelector('#hm-compose-to'),subject=root.querySelector('#hm-compose-subject'),body=root.querySelector('#hm-compose-body');
+    if(to&&subject&&body)state.newDraft={to:to.value,subject:subject.value,body:body.value};
+  }
+  function setComplete(id,done){
+    const t=tasks.find(t=>t.id===id);if(t)t.done=done;
+    if(mail.some(m=>m.id===id)){state.completedMail=state.completedMail.filter(x=>x!==id);if(done)state.completedMail.push(id);}
+  }
+  function complete(id){setComplete(id,true);}
+  root.addEventListener('input',e=>{if(e.target.id==='hm-search-input'){state.search=e.target.value;updateSearch();}if(e.target.matches('[data-draft]'))captureDraft();if(e.target.id==='hm-prep-notes')state.prepNotes=e.target.value;if(e.target.id==='hm-mail-reply'&&state.detail)state['reply-'+state.detail.id]=e.target.value;});
+  root.addEventListener('change',e=>{if(e.target.dataset.check==='launch')state.doneChecks[Number(e.target.dataset.index)]=e.target.checked;if(e.target.dataset.check==='prep')state.prepChecks[Number(e.target.dataset.index)]=e.target.checked;});
+  root.addEventListener('click',e=>{
+    const el=e.target.closest('button[data-action]');if(!el||!root.contains(el))return;
+    const action=el.dataset.action,id=el.dataset.id;captureDraft();if(action!=='undo')clearNotice();
+    if(action==='home'){state.page='today';render();}
+    else if(action==='review'){state.page='review';render();}
+    else if(action==='changes'){state.page='changes';render();}
+    else if(action==='mark-reviewed'){state.reviewed=true;state.page='today';render();announce('Changes reviewed. Your next update will start from here.');}
+    else if(action==='task'){open('task',id);}
+    else if(action==='draft'){state.page='drafts';render();}
+    else if(action==='mail'||action==='why'){open(action,id);}
+    else if(action==='meeting'){open('meeting');}
+    else if(action==='waiting'){open('waiting',id);}
+    else if(['ticket','package','block','compose'].includes(action)){open(action);}
+    else if(action==='agenda-notes'){open('notes');}
+    else if(action==='join'){announce('Meeting link ready. This sample preview won’t open a live call.');}
+    else if(action==='toggle-task'){const t=tasks.find(t=>t.id===id);setComplete(id,!t.done);render();}
+    else if(action==='finish-task'){complete(id);state.page='today';render();announce('Completed: '+tasks.find(t=>t.id===id).title,()=>{tasks.find(t=>t.id===id).done=false;render();});}
+    else if(action==='save-draft'){captureDraft();state.page='today';render();announce('Draft saved in this preview. You can pick it up from your plan.');}
+    else if(action==='send-task'){
+      const text=root.querySelector('#hm-reply-text').value.trim();if(!text){announce('Write a reply before sending.');return;}
+      const t=tasks.find(t=>t.id===id);complete(id);state.sent.push(t.title);state.page='today';render();announce('Reply sent in the sample conversation. Task completed.');
+    }else if(action==='send-mail'){
+      const text=root.querySelector('#hm-mail-reply').value.trim();if(!text){announce('Write a reply before sending.');return;}
+      const m=mail.find(m=>m.id===id);complete(id);if(!state.completedMail.includes(id))state.completedMail.push(id);state.sent.push(m.subject);state.page='today';render();announce('Sample reply sent. Removed from Your move.');
+    }else if(action==='dismiss-mail'){
+      state.hiddenMail.push(id);state.page='today';render();announce('Marked as no action needed. The conversation is kept.',()=>{state.hiddenMail=state.hiddenMail.filter(x=>x!==id);render();});
+    }else if(action==='restore-mail'){state.hiddenMail=state.hiddenMail.filter(x=>x!==id);render();announce('Conversation restored to Your move.');}
+    else if(action==='add-to-plan'){
+      let t=tasks.find(t=>t.id===id);if(t&&t.planned){announce('This is already in your plan.');return;}
+      if(t){t.planned=true;setComplete(id,false);}else{const m=mail.find(m=>m.id===id);tasks.push({id:m.id,title:m.subject,meta:m.name+' · You chose this for today',minutes:10,action:m.action,planned:true,done:false});}
+      state.tomorrow=state.tomorrow.filter(x=>x!==id);
+      render();announce('Added to your plan for today.');
+    }else if(action==='start-session'){startSession();}
+    else if(action==='end-session'){state.session=false;if(state.timer)clearInterval(state.timer);state.timer=null;render();announce('Session finished. Your progress and drafts are saved in the preview.');}
+    else if(action==='session-skip'){captureDraft();state.sessionIndex++;render();}
+    else if(action==='session-done'){
+      captureDraft();const t=tasks.find(t=>t.id===id);
+      if(id!=='checklist'){const text=root.querySelector('#hm-session-text').value.trim();if(!text){announce('Write a reply, or skip this item.');return;}state.sent.push(t.title);}
+      complete(id);state.sessionIndex++;render();
+    }else if(action==='tomorrow'){
+      const t=tasks.find(t=>t.id===id);t.planned=false;if(!state.tomorrow.includes(id))state.tomorrow.push(id);render();announce('Planned for tomorrow. The source message and any real deadline stay unchanged.',()=>{t.planned=true;state.tomorrow=state.tomorrow.filter(x=>x!==id);render();});
+    }else if(action==='keep-today'){announce('Kept in today’s plan.');}
+    else if(action==='remove-today'){const t=tasks.find(t=>t.id===id);t.planned=false;render();announce('Removed from today’s plan. The task is still kept.',()=>{t.planned=true;render();});}
+    else if(action==='save-prep'){state.prepNotes=root.querySelector('#hm-prep-notes').value;state.page='today';render();announce('Meeting preparation saved in this preview.');}
+    else if(action==='save-waiting'){waiting.find(w=>w.id===id).note=root.querySelector('#hm-wait-reason').value;state.page='today';render();announce('Private waiting note saved.');}
+    else if(action==='send-followup'){
+      const text=root.querySelector('#hm-followup').value.trim();if(!text){announce('Write a follow-up before sending.');return;}
+      const w=waiting.find(w=>w.id===id);w.dueNow=false;w.followedUp=true;w.due='Next check Monday, 21 Dec';w.since='Followed up just now · Waiting for a reply';w.action='Open';state.sent.push('Follow-up: '+w.subject);state.page='today';render();announce('Sample follow-up sent. The waiting item stays open.');
+    }else if(action==='resolve-waiting'){const w=waiting.find(w=>w.id===id);w.tracked=false;state.page='today';render();announce('Waiting item resolved.',()=>{w.tracked=true;render();});}
+    else if(action==='add-block'||action==='remove-block'){state.block=action==='add-block';state.page='today';render();announce(state.block?'Added a private work block from 11:00 to 11:15.':'Work block removed.');}
+    else if(action==='package-remind'){state.page='today';render();announce('Delivery reminder set for tomorrow in this preview.');}
+    else if(action==='package-keep'){state.page='today';render();announce('Shipping update kept in your reference shelf.');}
+    else if(action==='reading'||action==='reading-news'||action==='reading-updates'){
+      state.page='reading';state.readKind=action==='reading-updates'?'notifications':action==='reading-news'?'newsletters':el.dataset.kind||'newsletters';render();
+    }else if(action==='schedule-reading'||action==='unschedule-reading'){state.readingSchedule=action==='schedule-reading';state.page='today';render();announce(state.readingSchedule?'Reading time set for today at 18:00.':'Reading time removed.');}
+    else if(action==='read-item'){
+      if(state.readKind==='notifications'&&id==='0'){open('package');}
+      else{view.innerHTML=detailWrap('The quiet pile · Sample article',state.readKind==='notifications'?'A routine account update':'A calmer way to get through the day','<div class="hm-detail-body" style="margin-top:18px"><p>Pick a small amount of work that matters, give it your full attention, and leave the rest somewhere you trust.</p><p>This is sample reading content. Your inbox and plan are waiting exactly where you left them.</p></div>',button('Back to reading','reading',null,'hm-primary'));refreshIcons();}
+    }else if(action==='search'){state.page='search';render();root.querySelector('#hm-search-input').focus();}
+    else if(action==='save-new-draft'){
+      const to=root.querySelector('#hm-compose-to').value,subject=root.querySelector('#hm-compose-subject').value,body=root.querySelector('#hm-compose-body').value;
+      if(!subject.trim()&&!body.trim()){announce('Add a subject or message to save a draft.');return;}
+      state.newDraft={to,subject,body};state.page='today';render();announce('Sample draft saved for this preview.');
+    }else if(action==='undo'){const undo=state.noticeUndo;clearNotice();if(undo)undo();refreshIcons();}
+    else if(['choose','inbox','priority','flagged','snoozed','sent','archive','calendar','all-waiting'].includes(action)){state.page=action;render();}
+  });
+  root.addEventListener('keydown',e=>{if(e.key==='Escape'){captureDraft();state.page='today';render();}if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(e.target.tagName)){e.preventDefault();state.page='search';render();root.querySelector('#hm-search-input').focus();}});
+  render();
+})();
+</script></body></html>

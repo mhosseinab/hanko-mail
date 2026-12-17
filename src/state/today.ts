@@ -1,26 +1,38 @@
 // The Today page: what needs you today, gathered from the views it summarises.
 import { backend, errorText } from "../backend";
+import { dayKey, readPlan, sourceKey, type Plan } from "../lib/dayPlan";
 import { isSetAside } from "../lib/snooze";
 import type { MessageSummary } from "../types";
+import { composerReply, escapeHtml } from "./quote";
 import type { AppState, Slice } from "./types";
 
 interface TodayData {
   /** Recent mail from people to you that nothing has answered yet (Focused): your move. */
   yourMove: MessageSummary[];
-  /** Sent mail past its follow-up reminder with no reply: their move. */
-  theirMove: (MessageSummary & { waitDays: number })[];
+  /** Sent mail with an outstanding follow-up reminder: their move. */
+  theirMove: (MessageSummary & { waitDays: number; dueAt: number })[];
   /** Messages with a deadline today or overdue. */
   due: { id: number; subject: string; at: number }[];
   /** Snoozed mail coming back later today. */
   returning: MessageSummary[];
   /** Today's meetings that are not cancelled, from the shown calendars. */
-  meetings: { id: number; title: string; at: number }[];
+  meetings: { id: number; title: string; at: number; end: number; video: string | null; location: string }[];
+  guests: { name: string; address: string }[];
+  unavailable: boolean;
+  recent: MessageSummary[];
+  linked: MessageSummary[];
+  replies: MessageSummary[];
+  draftWarnings: Record<number, string>;
+  asOf: number;
+  reading: { newsletters: MessageSummary[]; notices: MessageSummary[] };
   pile: { newsletters: number; notices: number; aside: number };
   /** Everyone waiting, beyond the rows shown. */
   counts: { yourMove: number; theirMove: number };
 }
 
 export interface TodaySlice {
+  replyInSession: (m: MessageSummary, text: string) => Promise<boolean>;
+  todayError: boolean;
   today: TodayData | null;
   loadToday: () => Promise<void>;
   /** Show a message from the Today page in the mail. */
@@ -34,52 +46,159 @@ const endOfToday = () => {
   return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() / 1000);
 };
 
-/** Today's meetings that are not cancelled; none when the calendar cannot be read. */
-async function meetings(end: number) {
-  const start = Math.floor(new Date(new Date().setHours(0, 0, 0, 0)).getTime() / 1000);
-  const events = await backend.listEvents(start, end).catch(() => []);
-  return events.filter((e) => e.startUtc !== null && e.startUtc >= start && e.startUtc < end && e.status !== "cancelled").map((e) => ({ id: e.id, title: e.title, at: e.startUtc! }));
+// The engine caps pages at 500. Only load the full rows needed by the small working lists.
+async function rows(folder: number, count: number, yours = false) {
+  const page = (size: number, offset: number) => backend.listMessages(folder, yours ? true : null, size, offset, yours ? "your_move" : null);
+  const items = await page(yours ? 4 : 500, 0);
+  while (items.length < count) {
+    const next = await page(500, items.length);
+    if (!next.length) break;
+    items.push(...next);
+  }
+  return [...new Map(items.map(m => [m.id, m])).values()];
+}
+
+async function newMail(since?: number) {
+  const result: MessageSummary[] = [];
+  if (!since) return result;
+  for (;;) {
+    const page = await backend.listMessages(-1, null, 500, result.length, null);
+    result.push(...page);
+    if (page.length < 500 || page[page.length - 1].date <= since) return result.filter(m => m.date > since);
+  }
+}
+
+async function draftWarnings(get: () => AppState) {
+  const warnings: Record<number, string> = {};
+  for (const draft of get().drafts.filter(d => d.replyTo && !d.outboxId).slice(0, 5)) {
+    const r = draft.replyTo!;
+    const thread = await backend.threadMessages(r.id).catch(() => []);
+    if (!thread.some(m => m.id === r.id && m.date === r.date && m.fromAddress === r.from && m.accountId === draft.accountId))
+      warnings[draft.id] = "Thread unavailable. Check before sending.";
+    else if (thread.some(m => m.date > r.date && m.accountId === draft.accountId))
+      warnings[draft.id] = "Newer mail in this conversation. Check before sending.";
+  }
+  return warnings;
+}
+
+// A task can outlive its inbox row. Resolve using local summaries, checking the full
+// identity before offering an old link, since SQLite may reuse a deleted message id.
+async function linkedMail(plan: Plan, yours: MessageSummary[], sent: MessageSummary[]) {
+  const linked: MessageSummary[] = [], replies = new Map<number, MessageSummary>();
+  const waiting = new Set(plan.review?.waiting ?? []);
+  const keys = new Set([
+    ...plan.tasks.flatMap(a => !a.done && a.source ? [a.source] : []),
+    ...Object.keys(plan.actions).filter(k => plan.actions[k] === "Waiting" || plan.references?.[k] === dayKey(new Date())),
+    ...waiting,
+  ]);
+  for (const m of [...yours, ...sent]) keys.delete(sourceKey(m));
+  for (const key of keys) {
+    let id: number;
+    try { id = JSON.parse(key)[1]; } catch { continue; }
+    if (!Number.isSafeInteger(id)) continue;
+    const thread = await backend.threadMessages(id).catch(() => []);
+    const original = thread.find(m => sourceKey(m) === key);
+    if (!original) continue;
+    linked.push(original);
+    if (waiting.has(key)) {
+      for (const m of thread) {
+        if (m.date > Math.max(plan.review!.at, original.date) && m.fromAddress.toLowerCase() !== m.accountAddress.toLowerCase())
+          replies.set(m.id, m);
+      }
+    }
+  }
+  return { linked, replies: [...replies.values()] };
 }
 
 async function gather(get: () => AppState): Promise<TodayData> {
-  const split = get().settings.focused_inbox === "on";
+  const plan = readPlan(get().settings.today_plan);
+  const asOf = Math.floor(Date.now() / 1000);
+  const start = Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);
   const end = endOfToday();
-  // Focused mail only, asked for before the limit, whether or not the inbox is split.
-  const [yourMove, theirMove, snoozed, otherIds, meetingsToday, yourIds, theirIds] = await Promise.all([
-    backend.listMessages(-1, true, 4, 0, "your_move"),
-    backend.listMessages(-10, null, 4, 0, null),
-    backend.listMessages(-3, null, 200, 0, null),
-    backend.listMessageIds(-1, split ? false : null, null),
-    meetings(end),
-    backend.listMessageIds(-1, true, "your_move"),
-    backend.listMessageIds(-10, null, null),
+  const ids = (folder: number) => backend.listMessageIds(folder, null, null);
+  const [events, yourIds, fired, tracked, later, news, notices, recent, warnings] = await Promise.all([
+    backend.listEvents(start, end).catch(() => null),
+    backend.listMessageIds(-1, true, "your_move"), ids(-10), ids(-16), ids(-3), ids(-14), ids(-15),
+    newMail(plan.review?.at), draftWarnings(get),
   ]);
-  const kinds = await backend.messageKinds(otherIds.slice(0, 500));
-  const dueIds = Object.entries(get().deadlines).filter(([, at]) => at < end).map(([id, at]) => ({ id: Number(id), at }));
-  const due = (await Promise.all(dueIds.map(async (d) => ({ ...d, subject: (await backend.getMessage(d.id).catch(() => null))?.subject ?? "" })))).filter((d) => d.subject);
+  const [yourMove, sent, snoozed, newsletters, updates] = await Promise.all([
+    rows(-1, yourIds.length, true), rows(-16, tracked.length), rows(-3, later.length),
+    backend.listMessages(-14, null, 5, 0, null), backend.listMessages(-15, null, 5, 0, null),
+  ]);
+  const theirMove = (await Promise.all(sent.map(async m => {
+    const f = await backend.followUpOf(m.id);
+    if (!f) return null;
+    const dueAt = f.dueAt;
+    return { ...m, dueAt, waitDays: Math.max(1, Math.round((dueAt - m.date) / 86400)) };
+  }))).filter(m => m !== null);
+  const dueIds = Object.entries(get().deadlines).filter(([, at]) => at < end);
+  const due = await Promise.all(dueIds.map(async ([key, at]) => {
+    const id = Number(key);
+    const m = await backend.threadMessages(id).then(rows => rows.find(m => m.id === id)).catch(() => null);
+    return { id, at, subject: m ? m.subject || "(No subject)" : "Message unavailable" };
+  }));
+  const meetings = (events ?? []).flatMap(e => e.startUtc !== null && e.startUtc >= start && e.startUtc < end && e.status !== "cancelled" && e.myResponse !== "declined"
+    ? [{ id: e.id, title: e.title, at: e.startUtc, end: e.endUtc ?? e.startUtc, video: e.videoUrl, location: e.location }] : []).sort((a,b) => a.at - b.at);
+  const next = meetings.find(e => e.end > asOf);
+  const guests = next ? await backend.getEvent(next.id).then(e => e.attendees ?? []).catch(() => []) : [];
   return {
-    yourMove,
-    theirMove: await Promise.all(theirMove.map(async (m) => {
-      const f = await backend.followUpOf(m.id).catch(() => null);
-      return { ...m, waitDays: f ? Math.max(1, Math.round((f.dueAt - m.date) / 86_400)) : 3 };
-    })),
-    due,
-    returning: snoozed.filter((m) => m.snoozedUntil !== null && !isSetAside(m.snoozedUntil) && m.snoozedUntil < end),
-    meetings: meetingsToday,
-    pile: { newsletters: kinds.filter((k) => k.kind === "newsletter").length, notices: kinds.filter((k) => k.kind === "notice").length, aside: snoozed.filter((m) => isSetAside(m.snoozedUntil)).length },
-    counts: { yourMove: yourIds.length, theirMove: theirIds.length },
+    ...await linkedMail(plan, yourMove, sent),
+    meetings, guests, asOf, recent, draftWarnings: warnings, unavailable: events === null,
+    yourMove, theirMove: theirMove.sort((a,b) => a.dueAt - b.dueAt), due,
+    returning: snoozed.filter(m => m.snoozedUntil !== null && !isSetAside(m.snoozedUntil) && m.snoozedUntil < end),
+    reading: { newsletters, notices: updates },
+    pile: { newsletters: news.length, notices: notices.length, aside: snoozed.filter(m => isSetAside(m.snoozedUntil)).length },
+    counts: { yourMove: yourIds.length, theirMove: new Set([...tracked, ...fired]).size },
   };
 }
 
-export const createToday: Slice<TodaySlice> = (set, get) => ({
-  today: null,
-  // A failed read says so, and keeps what the page showed.
-  loadToday: () => gather(get).then((today) => set({ today }), (e: unknown) => get().showToast(errorText(e))),
-  openFromToday: async (id, reply) => {
-    get().selectFolder(-1);
-    if (get().settings.focused_inbox === "on") get().setTab("focused");
-    await get().selectMessage(id);
-    if (reply) get().openReply();
-  },
-  openEventFromToday: (id) => (get().setView("calendar"), get().selectEvent(id)),
-});
+export const createToday: Slice<TodaySlice> = (set, get) => {
+  let request = 0;
+  return {
+    today: null, todayError: false,
+    // A failed read says so, and keeps what the page showed.
+    loadToday: async () => {
+      const id = ++request;
+      try {
+        const today = await gather(get);
+        if (id === request) set({ today, todayError: false });
+      } catch (e) {
+        if (id === request) {
+          set({ todayError: true });
+          get().showToast(errorText(e));
+        }
+      }
+    },
+    replyInSession: async (m, text) => {
+      if (!text.trim() || get().draft) return false;
+      try {
+        const original = await backend.getMessage(m.id);
+        const thread = await backend.threadMessages(m.id);
+        if (sourceKey(original) !== sourceKey(m) || !thread.some(x => sourceKey(x) === sourceKey(m)) ||
+            thread.some(x => x.date > m.date) || get().drafts.some(d => d.replyTo?.id === m.id)) {
+          get().showToast("Check the conversation and saved drafts before replying.");
+          return false;
+        }
+        const draft = composerReply(original, false, m.accountAddress);
+        if (!draft.to || draft.to !== m.fromAddress && !draft.to.endsWith("<" + m.fromAddress + ">")) {
+          get().showToast("Open the conversation to confirm the recipient.");
+          return false;
+        }
+        draft.html = "<p>" + escapeHtml(text.trim()).replace(/\n/g, "<br>") + "</p>";
+        const signature = get().signatureDefaults.find(d => d.accountId === m.accountId)?.replyId;
+        await get().send(draft, get().signatures.find(x => x.id === signature));
+        return true;
+      } catch (e) {
+        get().showToast(errorText(e));
+        return false;
+      }
+    },
+    openFromToday: async (id, reply) => {
+      get().selectFolder(-1);
+      if (get().settings.focused_inbox === "on") get().setTab("focused");
+      await get().selectMessage(id);
+      if (reply && get().detail?.id === id) get().openReply();
+    },
+    openEventFromToday: (id) => (get().setView("calendar"), get().selectEvent(id)),
+  };
+};
