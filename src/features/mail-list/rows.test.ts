@@ -35,3 +35,21 @@ describe("the Set aside group", () => {
     expect(group.kind === "group" && group.icon).toBe("box");
   });
 });
+
+describe("the Set aside group with pinned mail not kept at the top", () => {
+  it("is still drawn first in Snoozed", () => {
+    const now = new Date(2026, 11, 10, 12, 0);
+    const today = now.getTime() / 1000;
+    const list = entries([msg(1, today, today + 3600), msg(2, today - 60, SET_ASIDE)], [], now, false, false);
+    expect(list.map((e) => (e.kind === "group" ? `# ${e.label}` : e.message.id))).toEqual(["# Set aside", 2, "# Today", 1]);
+  });
+});
+
+describe("pinned mail on the Other tab", () => {
+  it("is drawn first in its own group, out of the kind groups", () => {
+    const m = (id: number, from: string, pinned = false) => ({ id, date: 100 - id, fromAddress: from, snoozedUntil: null, pinned }) as unknown as MessageSummary;
+    const items = [m(1, "news@a.example"), m(2, "no-reply@bank.example", true)];
+    const list = otherEntries(items, { 1: "newsletter", 2: "notice" }, true, new Set(), [items[1]]);
+    expect(list.map((e) => (e.kind === "group" ? `# ${e.label}` : e.message.id))).toEqual(["# Pinned", 2, "# Newsletters", 1]);
+  });
+});

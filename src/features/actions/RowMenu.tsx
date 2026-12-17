@@ -8,10 +8,11 @@ import type { MessageSummary } from "../../types";
 // The context menu of a list row: the same actions as the reading pane's toolbar, on the row (or
 // on all ticked rows when it is one of them). The pickers open over the toolbar, on that message.
 
-export function RowMenu({ m, at, onClose }: { m: MessageSummary; at: { x: number; y: number }; onClose: () => void }) {
+/** `rowIds`: the messages the row stands for (all of a folded sender's), when not one of a multi-selection. */
+export function RowMenu({ m, ids: rowIds = [m.id], at, onClose }: { m: MessageSummary; ids?: number[]; at: { x: number; y: number }; onClose: () => void }) {
   const s = useApp();
   const anchor = useRef<HTMLSpanElement>(null);
-  const ids = s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : [m.id];
+  const ids = s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : rowIds;
   const run = (f: () => void) => () => (onClose(), f());
   const picker = (p: "snooze" | "move" | "label" | "deadline") =>
     run(() => {

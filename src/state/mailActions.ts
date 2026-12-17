@@ -173,14 +173,24 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
 
     snooze: async (ids, until) => {
       const list = Array.isArray(ids) ? ids : [ids];
+      if (list.length === 0) return;
+      const shown = [...get().items, ...get().pinned, ...(get().detail ? [get().detail!] : [])];
+      const before = list.map((id) => [id, shown.find((m) => m.id === id)?.snoozedUntil ?? null] as const);
       await Promise.all(list.map((id) => backend.snooze(id, until)));
       if (until === null) return;
-      get().leaveMessages(list);
+      // In Snoozed the message stays, under its new time; elsewhere it leaves the list.
+      if (get().folderId === -3) for (const id of list) get().patchMessage(id, { snoozedUntil: until });
+      else get().leaveMessages(list);
       const one = list.length === 1;
       const text = isSetAside(until)
         ? one ? "Set aside. It waits in Snoozed until you bring it back." : `${list.length} messages set aside. They wait in Snoozed until you bring them back.`
         : one ? "Snoozed. It returns to the top of the folder, unread." : `${list.length} messages snoozed. They return to the top of the folder, unread.`;
-      get().showToast(text, { label: "Undo", run: () => void get().wake(list) });
+      // Undo gives each message back the snooze it had, or wakes it.
+      const undo = async () => {
+        await Promise.all(before.filter(([, was]) => was !== null).map(([id, was]) => backend.snooze(id, was)));
+        await get().wake(before.filter(([, was]) => was === null).map(([id]) => id));
+      };
+      get().showToast(text, { label: "Undo", run: () => void undo() });
     },
 
     wake: async (ids) => {
