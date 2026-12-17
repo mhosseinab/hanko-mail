@@ -1,4 +1,4 @@
-// Notify me about (plan item 1) and priority senders (item 2).
+// Notify me about and priority senders.
 import { test, expect, type Page } from "@playwright/test";
 
 type Win = { hankomail: { store: { getState: () => { settings: Record<string, string> } } } };

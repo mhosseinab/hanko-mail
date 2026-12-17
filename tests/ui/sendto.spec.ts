@@ -1,4 +1,4 @@
-// Send to (plan item 12): a message's details go to a web address you added, after a preview.
+// Send to: a message's details go to a web address you added, after a preview.
 import { test, expect } from "@playwright/test";
 
 type Win = { hankomail: { store: { getState: () => { setSetting: (k: string, v: string) => Promise<void> } } } };

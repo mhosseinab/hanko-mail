@@ -1,4 +1,4 @@
-// Auto-Drafts (plan item 11): a suggested reply under mail from a person.
+// Auto-Drafts: a suggested reply under mail from a person.
 import { test, expect, type Page } from "@playwright/test";
 
 type Win = { hankomail: { store: { getState: () => { setSetting: (k: string, v: string) => Promise<boolean>; draft: { html: string } | null } } } };

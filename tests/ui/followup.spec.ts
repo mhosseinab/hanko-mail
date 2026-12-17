@@ -1,4 +1,4 @@
-// Follow-up reminders (plan item 5).
+// Follow-up reminders.
 import { test, expect, type Page } from "@playwright/test";
 
 type Win = { hankomail: { store: { getState: () => { draft: { followUpAt?: number } | null } } } };

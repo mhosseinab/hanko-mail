@@ -1,4 +1,4 @@
-// Templates with fill-ins (plan item 4).
+// Templates with fill-ins.
 import { test, expect, type Page } from "@playwright/test";
 
 type Win = { hankomail: { store: { getState: () => { templates: { name: string; html: string }[]; draft: { html: string } | null; fillWarning: unknown } } } };

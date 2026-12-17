@@ -1,4 +1,4 @@
-// The Today page (plan item 10).
+// The Today page.
 import { test, expect } from "@playwright/test";
 
 test("today: the date, whose move it is, the day line and the quiet pile; a row opens its message", async ({ page }) => {
