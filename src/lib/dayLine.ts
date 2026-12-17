@@ -30,7 +30,7 @@ export function placePins<T extends Pin>(pins: T[], width: number): Placed<T>[] 
     // An upper pin's stem runs down through the lower lane: neither may cross the other's label.
     const stemFree = (lane: 0 | 1) => (lane === 0 ? spans.filter((s) => s[2] === 1).every(([l, r]) => px < l || px > r) : upperStems.every((x) => x < left || x > right));
     const fits = (lane: 0 | 1) => spans.filter((s) => s[2] === lane).every(([l, r]) => right + 8 < l || left > r + 8) && stemFree(lane);
-    // With no room in either lane the pin stays off the line; the lists below still show it.
+    // With no room in either lane the pin stays off the line; the page lists it under the line.
     if (!fits(0) && !fits(1)) continue;
     const lane: 0 | 1 = fits(0) ? 0 : 1;
     if (lane === 0) upperStems.push(px);
