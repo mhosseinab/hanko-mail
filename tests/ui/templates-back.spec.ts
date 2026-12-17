@@ -18,6 +18,7 @@ test("go back selects the first empty fill-in, and typing replaces it", async ({
   const ask = page.getByRole("dialog", { name: "Fill-ins are still empty" });
   await ask.getByRole("button", { name: "Go back" }).click();
   await expect(ask).toBeHidden();
+  await expect(text).toBeFocused();
   await page.keyboard.type("the launch");
   await expect(text.locator("mark")).toHaveCount(1);
   await expect(text).toContainText("Here is where the launch stands");
