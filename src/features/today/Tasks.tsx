@@ -8,6 +8,7 @@ import { PlanProgress, TaskCircle } from "../../ui/PlanControls";
 import { TextArea } from "../../ui/TextArea";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
+import { Priorities } from "./Priorities";
 import type { Planner } from "./usePlan";
 
 function Clock({ until }: { until: number }) {
@@ -89,6 +90,7 @@ export function PlanCard({ p }: { p: Planner }) {
       <PlanProgress done={tasks.length - open.length} total={tasks.length} />
       <TextButton link label="+ Choose a task" onClick={() => show("choose")} />
     </div>
+    {s.settings.ai_consent === "yes" && s.settings.ai_ask !== "off" && <Priorities key={p.day} p={p} />}
   </TodayPanel>;
 }
 

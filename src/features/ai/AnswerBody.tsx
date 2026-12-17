@@ -18,11 +18,13 @@ interface AnswerBodyProps {
   result: AiAnswer;
   /** The first paragraph as a heading, the rest quieter (over the search results). */
   lead?: boolean;
+  onOpen?: (id: number) => void;
   children?: ReactNode;
 }
 
-export function AnswerBody({ result: r, lead, children }: AnswerBodyProps) {
-  const open = useApp((s) => s.selectMessage);
+export function AnswerBody({ result: r, lead, children, onOpen }: AnswerBodyProps) {
+  const select = useApp((s) => s.selectMessage);
+  const open = onOpen ?? select;
   const cite = (k: number) => {
     const m = r.sources[k - 1];
     if (m) void open(m.id);

@@ -3,6 +3,7 @@ import { backend, errorText } from "../backend";
 import { dayKey, readPlan, sourceKey, type Plan } from "../lib/dayPlan";
 import { isSetAside } from "../lib/snooze";
 import type { MessageSummary } from "../types";
+import { newRun, runQuestion, stopRun, type Progressing } from "./question";
 import { composerReply, escapeHtml } from "./quote";
 import type { AppState, Slice } from "./types";
 
@@ -31,6 +32,7 @@ interface TodayData {
 }
 
 export interface TodaySlice {
+  suggestPriorities: (report: (patch: Partial<Progressing> | null) => void) => () => void;
   replyInSession: (m: MessageSummary, text: string) => Promise<boolean>;
   todayError: boolean;
   today: TodayData | null;
@@ -168,6 +170,22 @@ export const createToday: Slice<TodaySlice> = (set, get) => {
           get().showToast(errorText(e));
         }
       }
+    },
+    suggestPriorities: (report) => {
+      const { settings } = get();
+      if (settings.ai_consent !== "yes" || settings.ai_ask === "off") return () => {};
+      const run = newRun();
+      // Start a fresh question. No chat history, task text, calendar or preparation notes.
+      const question = "Which messages in my recent inbox need my attention first today? " +
+        "Rank up to three outstanding requests for a reply, review or decision. Check later replies for work already handled. " +
+        "For each, cite the message, give one next step and explain why it matters now. " +
+        "Only mention explicit deadlines. If nothing needs action, say so.";
+      let pending = true;
+      void runQuestion(get, run, { question, messageId: null, earlier: [] }, report).then(shown => {
+        if (pending && !shown) report(null);
+        pending = false;
+      });
+      return () => { if (pending) { pending = false; stopRun(get, run); } };
     },
     replyInSession: async (m, text) => {
       if (!text.trim() || get().draft) return false;

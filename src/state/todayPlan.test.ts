@@ -36,3 +36,32 @@ it("blocks a session send after the conversation changes", async () => {
   expect(await store.getState().replyInSession(m, "A reply")).toBe(false);
   expect(send).not.toHaveBeenCalled();
 });
+
+it("only asks for priorities on consent, with no private plan or earlier questions", async () => {
+  const store = createAppStore();
+  const ask = vi.spyOn(backend, "aiAsk").mockRejectedValue(new Error("offline"));
+  const report = vi.fn();
+  store.setState({ settings: { ai_consent: "no" } });
+  store.getState().suggestPriorities(report);
+  store.setState({ settings: { ai_consent: "yes", ai_ask: "off" } });
+  store.getState().suggestPriorities(report);
+  expect(ask).not.toHaveBeenCalled();
+  store.setState({ settings: { ai_consent: "yes", today_plan: "private meeting notes" }, messageId: 7 });
+  store.getState().suggestPriorities(report);
+  const [prompt, id, earlier] = ask.mock.calls[0];
+  expect(prompt).not.toContain("private meeting notes");
+  expect([id, earlier]).toEqual([null, []]);
+  await vi.waitFor(() => expect(report).toHaveBeenCalledWith(expect.objectContaining({ failed: "offline" })));
+});
+
+it("stops a priority request and drops an answer that arrives after closing Today", async () => {
+  const store = createAppStore();
+  store.setState({ settings: { ai_consent: "yes" } });
+  const ask = vi.spyOn(backend, "aiAsk").mockRejectedValue(new Error("late failure"));
+  const stop = vi.spyOn(backend, "aiStop").mockResolvedValue(undefined);
+  const report = vi.fn();
+  const cancel = store.getState().suggestPriorities(report);
+  cancel();
+  await vi.waitFor(() => expect(stop).toHaveBeenCalledWith(ask.mock.calls[0][3]));
+  expect(report).not.toHaveBeenCalled();
+});

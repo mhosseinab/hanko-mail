@@ -83,3 +83,24 @@ test("dismissing a request keeps the message available to restore", async ({ pag
   await click(page, "Mark as Review");
   await expect(yours.getByText(/Launch checklist/).first()).toBeVisible();
 });
+
+test("Today previews a priority request and only adds a cited task when chosen", async ({ page }) => {
+  await click(page, "Suggest priorities");
+  const review = page.getByRole("dialog", { name: "Review AI request" });
+  const preview = review.getByLabel("The text to send");
+  await expect(preview).toContainText("Rank up to three outstanding requests");
+  await expect(preview).not.toContainText("Roadmap review");
+  await review.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(preview).toContainText("What was found");
+  await expect(preview).not.toContainText("Lena Meyer");
+  await review.getByRole("button", { name: "Send", exact: true }).click();
+  const suggestions = page.getByRole("region", { name: "Suggested priorities" });
+  await expect(suggestions.getByText(/Friday at 15:00/)).toBeVisible();
+  await expect(page.getByText("0 planned", { exact: true })).toBeVisible();
+  const add = suggestions.getByRole("button", { name: "Add to today" });
+  await add.click();
+  await expect(page.getByText("1 planned", { exact: true })).toBeVisible();
+  await expect(add).toHaveCount(0);
+  await click(page, "Dismiss suggestions");
+  await expect(page.getByRole("button", { name: /^Complete Launch checklist/ })).toBeVisible();
+});
