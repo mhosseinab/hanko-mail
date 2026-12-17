@@ -7,7 +7,9 @@ import { NarrowTop } from "./NarrowTop";
 import { Button } from "../ui/Button";
 import { isMac, KEYMAP, useKeymap } from "./keymap";
 import { FileViewer } from "../features/reading/FileViewer";
+import { ConfirmDialog } from "../features/actions/ConfirmDialog";
 import { SourceDialog } from "../features/reading/SourceDialog";
+import { SendToDialog } from "../features/sendto/SendToDialog";
 import { RequestReview } from "../features/ai/RequestReview";
 import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
@@ -15,6 +17,7 @@ import { CalendarNav } from "../features/calendar/CalendarNav";
 import { CalendarView } from "../features/calendar/CalendarView";
 import { EventDialog } from "../features/calendar/EventDialog";
 import { UpNextBar } from "../features/calendar/UpNextBar";
+import { TodayPage } from "../features/today/TodayPage";
 import { WorkSign } from "../features/folders/WorkSign";
 import { ListKeys } from "./ListKeys";
 import { ViewSwitch } from "../patterns/ViewSwitch";
@@ -54,6 +57,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const askOpen = useApp((s) => s.askOpen);
   const settingsOpen = useApp((s) => s.dialog === "settings");
   const calendar = useApp((s) => s.view === "calendar");
+  const today = useApp((s) => s.view !== "calendar" && s.folderId === -13);
   const setupOpen = useApp((s) => s.dialog === "add-account" || s.welcome);
   const aiAsk = useApp((s) => s.settings.ai_consent === "yes" && s.settings.ai_ask !== "off");
   const toggleAsk = useApp((s) => s.toggleAsk);
@@ -88,6 +92,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     forward: () => useApp.getState().detail && useApp.getState().forward(),
     checkMail: () => useApp.getState().syncNow(),
     goCalendar: () => useApp.getState().setView("calendar"),
+    goToday: () => (useApp.getState().setView("mail"), useApp.getState().selectFolder(-13)),
     goMail: () => useApp.getState().setView("mail"),
   });
   const calendarToday = useApp((s) => s.calendarToday);
@@ -98,7 +103,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     // A narrow window shows the agenda only: no view keys.
     ...(compact ? {} : { dayView: () => setCalendarMode("day"), weekView: () => setCalendarMode("week"), monthView: () => setCalendarMode("month"), agendaView: () => setCalendarMode("agenda") }),
   } : {});
-  useKeymap("composer", { send: () => void useApp.getState().sendOpen() });
+  useKeymap("composer", { send: () => void useApp.getState().sendChecked() });
 
   const toasts = useApp((s) => s.toasts);
   const composeMax = useApp((s) => s.composeMax);
@@ -119,14 +124,16 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   // One pane: Ask Hanko takes the whole window; the list's top is the narrow one.
   const narrowAsk = compact && askOpen && !draft && !!panes.ask;
   // The calendar takes the wide slot; settings and a search go over it.
-  const wideNow = settingsOpen && panes.settings ? panes.settings : query.trim() ? panes.search : calendar ? <CalendarView /> : undefined;
+  const wideNow = settingsOpen && panes.settings ? panes.settings : query.trim() ? panes.search : calendar ? <CalendarView /> : today ? <TodayPage /> : undefined;
   const narrowList = compact && slot === "empty" && !narrowAsk && !wideNow;
   const narrowCalendar = compact && calendar && !narrowAsk && !settingsOpen && !query.trim();
   // A search is of mail: it shows the mail view.
   const submit = (q: string) => (isQuestion(q) && aiAsk ? void useApp.getState().ask(q) : (useApp.getState().setView("mail"), setQuery(q)));
   return (
     <>
+    <ConfirmDialog />
     <SourceDialog />
+    <SendToDialog />
     <RequestReview />
     <WhatsNewDialog />
     {/* The calendar draws its own; in the mail, the Up next bar and the Calendar tab open it. */}
@@ -182,9 +189,9 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
       }
       main={narrowAsk ? panes.ask : panes.main?.[slot]}
       slot={narrowAsk ? "reading" : slot}
-      top={!calendar && !compact && !settingsOpen && <UpNextBar />}
+      top={!calendar && !today && !compact && !settingsOpen && <UpNextBar />}
       wide={wideNow}
-      wideLabel={settingsOpen && panes.settings ? "Settings" : query.trim() ? "Search" : "Calendar"}
+      wideLabel={settingsOpen && panes.settings ? "Settings" : query.trim() ? "Search" : today ? "Today" : "Calendar"}
       ask={askOpen ? panes.ask : undefined}
       askWide={askMax}
       position={slot === "composer" && composeMax ? "full" : position}

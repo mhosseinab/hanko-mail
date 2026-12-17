@@ -2087,6 +2087,7 @@ dependencies = [
  "libc",
  "mail-parser",
  "minisign-verify 0.2.5",
+ "notify-rust",
  "phonenumber",
  "quick-xml 0.42.0",
  "rcgen",

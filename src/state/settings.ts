@@ -2,10 +2,11 @@
 import { backend, errorText } from "../backend";
 import type { UpdateAvailable } from "../backend";
 import { useTwelveHourClock } from "../lib/dates";
+import { senderList, toggleSender } from "../lib/senders";
 import type { Rule, SavedSignature, SignatureDefaults } from "../types";
 import type { Slice } from "./types";
 
-const KEYS = ["theme", "density", "body_days", "files_older", "files_older_from", "files_older_to", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "remote_images", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_providers", "ai_provider", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_files", "ai_look_up", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations", "mark_read"];
+const KEYS = ["theme", "density", "body_days", "files_older", "files_older_from", "files_older_to", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "remote_images", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_providers", "ai_provider", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_files", "ai_look_up", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations", "mark_read", "notify_for", "priority_senders", "group_by_sender", "screen_new_senders", "ai_auto_drafts", "send_to_places", "kind_views", "other_kinds", "closed_kinds"];
 
 export interface SettingsSlice {
   /** User preferences, as stored (all strings). */
@@ -17,6 +18,8 @@ export interface SettingsSlice {
   loadPreferences: () => Promise<void>;
   /** Resolves with whether it was stored; if not, the old value is back and a toast says why. Refuses what needs the user's agreement first: see `askReadFiles`. */
   setSetting: (key: string, value: string) => Promise<boolean>;
+  /** Puts a sender on the priority list, or takes them off it. */
+  togglePriority: (address: string) => Promise<boolean>;
   /** Which signature an account uses for new mail and for replies. */
   setSignatureDefaults: (d: SignatureDefaults) => Promise<void>;
   /** Save a signature (id 0 makes a new one). Resolves with its id, or null when the engine refused. */
@@ -47,6 +50,8 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
     const split = get().settings.focused_inbox !== settings.focused_inbox;
     useTwelveHourClock(settings.time_format === "12");
     set({ signatures, signatureDefaults, settings });
+    void get().loadTemplates();
+    void get().loadDeadlines();
     if (split) await get().reloadList(false); // the first list was loaded before the preference was known
   },
 
@@ -84,6 +89,7 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
     set((s) => ({ signatureDefaults: [...s.signatureDefaults.filter((x) => x.accountId !== d.accountId), d] }));
     await backend.setSignatureDefaults(d);
   },
+  togglePriority: (address) => get().setSetting("priority_senders", JSON.stringify(toggleSender(senderList(get().settings.priority_senders), address))),
   setSetting: async (key, value) => {
     if (key === "ai_files") throw new Error(`${key} is changed only after the user was asked.`);
     const { [key]: before } = get().settings;
@@ -100,8 +106,8 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
       return false;
     }
     if (key === "time_format") useTwelveHourClock(value === "12");
-    // These change what the list shows: read it again so every row is redrawn.
-    if (key === "focused_inbox" || key === "time_format") await get().reloadList(true);
+    // These change what the list shows: read it again so every row is redrawn. Priority senders' mail is always Focused.
+    if (key === "focused_inbox" || key === "time_format" || key === "priority_senders") await get().reloadList(true);
     return true;
   },
 });

@@ -51,8 +51,10 @@ export interface UiSlice {
   askMax: boolean;
   toggleAskMax: () => void;
   toggleComposeMax: () => void;
-  picker: "snooze" | "move" | "label" | "more" | null;
-  setPicker: (picker: UiSlice["picker"]) => void;
+  picker: "snooze" | "move" | "label" | "more" | "followup" | "deadline" | "sendto" | null;
+  /** `ids`: the messages a row's menu opened the picker for (all of a folded row's); else the open or ticked ones. */
+  setPicker: (picker: UiSlice["picker"], ids?: number[]) => void;
+  pickerIds: number[] | null;
   toggleAsk: () => void;
   /** The window buttons of the header. */
   windowAction: (action: "minimise" | "maximise" | "close") => void;
@@ -99,11 +101,12 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
   whatsNew: null,
   askOpen: false,
   picker: null,
+  pickerIds: null,
   composeMax: false,
   askMax: false,
   toggleAskMax: () => set((s) => ({ askMax: !s.askMax })),
   toggleComposeMax: () => set((s) => ({ composeMax: !s.composeMax })),
-  setPicker: (picker) => set({ picker }),
+  setPicker: (picker, ids) => set({ picker, pickerIds: ids ?? null }),
   toggleAsk: () => set((s) => ({ askOpen: !s.askOpen })),
   windowAction: (action) => void backend.windowAction(action).catch((e) => console.error("window", e)),
 
@@ -116,10 +119,12 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     backend.onProgress((p) => get().setProgress(p));
     backend.onUpdate((update) => set({ update }));
     backend.onFilesProgress((filesProgress) => set({ filesProgress }));
+    backend.onSuggestionsProgress((p) => get().setSuggestionsProgress(p));
     backend.onSendFailed((f) => {
       void get().loadOutbox();
       get().showToast(`Couldn’t send “${f.subject || "(no subject)"}”. It is kept in Outbox.`, { label: "Open Outbox", run: () => get().selectFolder(-8) });
     });
+    backend.onNoticeOpened((id) => (get().setView("mail"), void get().openFromToday(id)));
     backend.onOutboxChanged(() => void get().loadOutbox());
     backend.onSentCopyFailed((f) => get().showToast(`"${f.subject || "(no subject)"}" was sent, but no copy could be saved in Sent. ${f.error}`));
   },

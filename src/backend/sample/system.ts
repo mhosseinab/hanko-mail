@@ -3,13 +3,14 @@ import type { Backend } from "../index";
 import type { Rule } from "../../types";
 import { accounts } from "./data";
 import { filesSettingChanged } from "./files";
+import { placesProblem } from "../../lib/places";
 import { desktopOnly, onChanged, outboxListeners, sendFailedListeners, settings } from "./state";
 
 type SystemApi = Pick<
   Backend,
   | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "serverCertificate" | "updateAccount" | "retryAccount" | "pop3Settings" | "setDeleteFromServer" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
   | "reorderAccounts" | "renameAccount" | "setSenderName" | "syncNow" | "listRules" | "saveRule" | "deleteRule" | "updateStatus" | "checkUpdate" | "installUpdate" | "onUpdate" | "markReady"
-  | "getSetting" | "setSetting" | "openLink" | "onSaving" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed"
+  | "getSetting" | "setSetting" | "openLink" | "onSaving" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed" | "onNoticeOpened"
 >;
 
 let nextRule = 10;
@@ -87,6 +88,8 @@ export const system: SystemApi = {
   markReady: async () => {},
   getSetting: async (key) => settings.get(key) ?? null,
   setSetting: async (key, value) => {
+    const problem = key === "send_to_places" ? placesProblem(value) : null;
+    if (problem) throw new Error(problem);
     settings.set(key, value);
     if (key === "files_older") filesSettingChanged();
   },
@@ -117,4 +120,6 @@ export const system: SystemApi = {
     return () => void outboxListeners.delete(listener);
   },
   onSentCopyFailed: () => () => {},
+  // The preview shows no notifications.
+  onNoticeOpened: () => () => {},
 };

@@ -6,8 +6,9 @@ import type { Slice } from "./types";
 /** Folder id that stands for the inboxes of every account together. */
 export const ALL_INBOXES = -1;
 
-export function allInboxes(folders: Folder[]): Folder {
-  const unread = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0);
+/** With Newsletters and Notifications as views of their own, All inboxes counts only the rest. */
+export function allInboxes(folders: Folder[], kindCounts: { newsletter: number; notice: number } | null = null): Folder {
+  const unread = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0) - (kindCounts ? kindCounts.newsletter + kindCounts.notice : 0);
   return { id: ALL_INBOXES, accountId: 0, name: "All inboxes", role: "inbox", favorite: true, unread };
 }
 
@@ -20,12 +21,19 @@ export const VIEWS: Record<number, { name: string; role: Folder["role"] }> = {
   [-6]: { name: "Archive", role: "archive" },
   [-7]: { name: "Trash", role: "trash" },
   [-8]: { name: "Outbox", role: "custom" },
+  [-9]: { name: "Priority", role: "custom" },
+  [-10]: { name: "Follow up", role: "sent" },
+  [-11]: { name: "Due", role: "custom" },
+  [-12]: { name: "Screener", role: "inbox" },
+  [-13]: { name: "Today", role: "custom" },
+  [-14]: { name: "Newsletters", role: "custom" },
+  [-15]: { name: "Notifications", role: "custom" },
 };
 export const OUTBOX = -8;
 
 /** The folder being shown, which may be "All inboxes" or another unified view. */
-export function currentFolder(s: { folders: Folder[]; folderId: number | null }): Folder | undefined {
-  if (s.folderId === ALL_INBOXES) return allInboxes(s.folders);
+export function currentFolder(s: { folders: Folder[]; folderId: number | null; kindCounts?: { newsletter: number; notice: number } | null }): Folder | undefined {
+  if (s.folderId === ALL_INBOXES) return allInboxes(s.folders, s.kindCounts);
   const view = s.folderId === null ? undefined : VIEWS[s.folderId];
   if (view) return { id: s.folderId!, accountId: 0, name: view.name, role: view.role, favorite: true, unread: 0 };
   return s.folders.find((f) => f.id === s.folderId);
@@ -172,7 +180,9 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
 
   markFolderRead: async (folder) => {
     try {
-      await backend.markFolderRead(folder.id);
+      // A view of one kind marks its own unread mail, not every inbox.
+      if (folder.id === -14 || folder.id === -15) await backend.setFlagsMany(await backend.listMessageIds(folder.id, null, "unread"), { unread: false });
+      else await backend.markFolderRead(folder.id);
       get().showToast(`Everything in ${folder.name} is marked as read.`);
       await get().refresh();
     } catch (e) {

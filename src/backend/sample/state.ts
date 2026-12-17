@@ -32,6 +32,7 @@ export const settings = new Map<string, string>([
   ["font", "inter"],
   ["text_size", "15"],
   ["focused_inbox", "off"],
+  ["kind_views", "off"],
   ["undo_send", "10"],
   ["block_images", "on"],
   ["list_density", "cozy"],

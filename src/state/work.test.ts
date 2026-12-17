@@ -60,3 +60,7 @@ it("follows whether a change is still being stored", () => {
   tell(false);
   expect(store.getState().saving).toBe(false);
 });
+
+it("reply suggestions being written are background work", () => {
+  expect(backgroundWork({ accounts: [], progress: {}, filesProgress: null, saving: false, removing: [], suggestionsProgress: { done: 1, total: 3 } })).toEqual([{ kind: "suggesting", account: null, done: 1, total: 3 }]);
+});

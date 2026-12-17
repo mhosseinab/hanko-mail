@@ -1,5 +1,5 @@
-import type { DragEvent, KeyboardEvent, ReactNode } from "react";
-import { ALL_INBOXES, OUTBOX, useApp } from "../../state";
+import { useEffect, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
+import { ALL_INBOXES, allInboxes, OUTBOX, useApp } from "../../state";
 import { ViewSwitch } from "../../patterns/ViewSwitch";
 import { AccountRow } from "../../ui/AccountRow";
 import { Button } from "../../ui/Button";
@@ -12,13 +12,24 @@ import { SyncStatus } from "./SyncStatus";
 // The folder navigation: 220 wide on the canvas, padding 16, gap 4.
 
 const VIEWS: { id: number; icon: IconName; label: string }[] = [
+  { id: -13, icon: "sun", label: "Today" },
   { id: ALL_INBOXES, icon: "inbox", label: "All inboxes" },
+  { id: -9, icon: "user-star", label: "Priority" },
   { id: -2, icon: "flag", label: "Flagged" },
   { id: -3, icon: "clock", label: "Snoozed" },
+  { id: -10, icon: "mail-question", label: "Follow up" },
+  { id: -11, icon: "calendar-due", label: "Due" },
+  { id: -12, icon: "door-enter", label: "Screener" },
   { id: -4, icon: "send", label: "Sent" },
   { id: -5, icon: "pencil", label: "Drafts" },
   { id: -6, icon: "archive", label: "Archive" },
   { id: -7, icon: "trash", label: "Trash" },
+];
+
+/** The views of one kind of mail, under All inboxes (frame 7). */
+const KINDS: { id: number; icon: IconName; label: string }[] = [
+  { id: -14, icon: "news", label: "Newsletters" },
+  { id: -15, icon: "bell", label: "Notifications" },
 ];
 
 /** Rows dragged from the list carry their ids (MessageList). */
@@ -68,13 +79,23 @@ export function FolderNav() {
   const label = useApp((s) => s.label);
   const drafts = useApp((s) => s.drafts.length);
   const snoozed = useApp((s) => s.snoozedCount);
+  const hasPriority = useApp((s) => (s.settings.priority_senders ?? "[]") !== "[]");
+  const waiting = useApp((s) => s.followUpsWaiting);
+  const due = useApp((s) => Object.keys(s.deadlines).length);
+  const screened = useApp((s) => s.screenedCount);
+  const shownItems = useApp((s) => s.items);
+  const views = useApp((s) => s.settings.kind_views !== "off");
+  const kindCounts = useApp((s) => s.kindCounts);
+  // Mail changed (a delete, a move, a sync): the counts are read again, deadlines too, since the
+  // engine drops one with its message.
+  useEffect(() => void (useApp.getState().loadFollowUpsWaiting(), useApp.getState().loadScreened(), useApp.getState().loadDeadlines(), useApp.getState().loadKindCounts()), [shownItems, views]);
   const outbox = useApp((s) => s.outbox.length);
   const expanded: string[] = JSON.parse(useApp((s) => s.settings.nav_expanded) ?? "[]");
   const labels = useApp((s) => s.labels);
   const navLabels = labels.filter((l) => l.inNav).map((l) => l.name).sort((a, b) => a.localeCompare(b));
-  const { selectFolder, selectLabel, compose, setDialog, setSetting, moveMessages, deleteMessages, addLabel } = useApp.getState();
-  const unread = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0);
-  const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-3]: snoozed, [-5]: drafts };
+  const { selectFolder, selectLabel, compose, setDialog, setSetting, moveAsking, deleteAsking, addLabel } = useApp.getState();
+  const unread = allInboxes(folders, kindCounts).unread;
+  const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-14]: kindCounts?.newsletter ?? 0, [-15]: kindCounts?.notice ?? 0, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due, [-12]: screened };
   const toggle = (id: number) => {
     const key = String(id);
     void setSetting("nav_expanded", JSON.stringify(expanded.includes(key) ? expanded.filter((k) => k !== key) : [...expanded, key]));
@@ -85,11 +106,20 @@ export function FolderNav() {
       <ViewSwitch view="mail" onChange={useApp.getState().setView} onNewEvent={() => useApp.getState().openNewEvent()} />
       <Button variant="primary" size={44} iconStart="pencil" wide onClick={() => compose()}>New message</Button>
       <div className="flex h-9 shrink-0 items-end px-3 pb-1"><Text variant="caption" tone="muted">FAVORITES</Text></div>
-      {VIEWS.map((v) => {
+      {VIEWS.filter((v) => (v.id !== -9 || hasPriority) && (v.id !== -10 || waiting > 0) && (v.id !== -11 || due > 0) && (v.id !== -12 || screened > 0)).map((v) => {
         const item = <NavItem key={v.id} icon={v.icon} label={v.label} count={counts[v.id]} selected={folderId === v.id && !label} onClick={() => selectFolder(v.id)} />;
         // Rows dropped on Archive or Trash go there, from whichever account they belong to.
-        if (v.id === -6) return <Drop key={v.id} onIds={(ids) => void moveMessages(ids, { role: "archive" })}>{item}</Drop>;
-        if (v.id === -7) return <Drop key={v.id} onIds={(ids) => void deleteMessages(ids)}>{item}</Drop>;
+        if (v.id === -6) return <Drop key={v.id} onIds={(ids) => void moveAsking(ids, { role: "archive" })}>{item}</Drop>;
+        if (v.id === -7) return <Drop key={v.id} onIds={(ids) => void deleteAsking(ids)}>{item}</Drop>;
+        // Newsletters and Notifications sit under All inboxes, when they are views of their own (frame 7).
+        if (v.id === ALL_INBOXES && views) return (
+          <div key={v.id} className="flex flex-col gap-1">
+            {item}
+            <div role="group" aria-label="Kinds of mail" className="flex flex-col gap-1 pl-4">
+              {KINDS.map((k) => <NavItem key={k.id} sub icon={k.icon} label={k.label} count={counts[k.id]} selected={folderId === k.id && !label} onClick={() => selectFolder(k.id)} />)}
+            </div>
+          </div>
+        );
         return item;
       })}
       {outbox > 0 && <NavItem icon="mail" label="Outbox" count={outbox} selected={folderId === OUTBOX} onClick={() => selectFolder(OUTBOX)} />}
@@ -106,7 +136,7 @@ export function FolderNav() {
             {open && (
               <div role="group" aria-label={a.name} className="flex flex-col gap-1 pl-4">
                 {own.map((f) => (
-                  <Drop key={f.id} onIds={(ids) => void moveMessages(ids, { folderId: f.id })}>
+                  <Drop key={f.id} onIds={(ids) => void moveAsking(ids, { folderId: f.id })}>
                     <NavItem icon={ROLE_ICON[f.role]} label={f.name} count={f.unread} selected={folderId === f.id} onClick={() => selectFolder(f.id)} />
                   </Drop>
                 ))}

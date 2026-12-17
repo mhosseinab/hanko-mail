@@ -1,4 +1,5 @@
 // The open message and the messages ticked for a bulk action.
+import { currentRow, drawnRows, senderMail } from "./listOrder";
 import type { Slice } from "./types";
 
 export interface SelectionSlice {
@@ -8,10 +9,13 @@ export interface SelectionSlice {
   selected: number[];
   /** Ticking from the avatar circles: the list shows checks even for one message. */
   checking: boolean;
-  /** Tick or untick a message from its circle, keeping the rest of a multi-selection. */
-  checkMessage: (id: number) => void;
-  /** Open a message. `mode` extends the selection instead (Ctrl- or Shift-click). */
-  selectMessage: (id: number, mode?: "single" | "toggle" | "range") => Promise<void>;
+  /** Tick or untick a message from its circle, keeping the rest of a multi-selection; a folded row ticks all its messages. */
+  checkMessage: (id: number | number[]) => void;
+  /** The sender group whose header is selected: its mail is listed in the reading pane (their address, lower case). */
+  senderGroup: string | null;
+  /** Open a message, or on the Other tab list its sender's mail when there are several; "message"
+   * opens it all the same. `mode` "toggle" or "range" extends the selection instead (Ctrl- or Shift-click). */
+  selectMessage: (id: number, mode?: "single" | "toggle" | "range" | "message") => Promise<void>;
   /** Leave the open message or draft, back to the list. */
   closeMessage: () => void;
   /** Move to the next (1) or previous (-1) message in the list. */
@@ -27,11 +31,13 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
   messageId: null,
   selected: [],
   checking: false,
+  senderGroup: null,
 
   checkMessage: (id) =>
     set((s) => {
       const base = s.checking || s.selected.length > 1 ? s.selected : [];
-      const selected = base.includes(id) ? base.filter((x) => x !== id) : [...base, id];
+      const ids = Array.isArray(id) ? id : [id];
+      const selected = base.includes(ids[0]) ? base.filter((x) => !ids.includes(x)) : [...base, ...ids.filter((x) => !base.includes(x))];
       return { selected, checking: selected.length > 0 };
     }),
 
@@ -40,28 +46,31 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
       set((s) => ({ selected: s.selected.includes(id) ? s.selected.filter((x) => x !== id) : [...s.selected, id] }));
       return;
     }
-    const order = get().visibleMessages();
     if (mode === "range") {
-      const ids = order.map((m) => m.id);
-      const anchor = get().messageId ?? id;
-      const [a, b] = [ids.indexOf(anchor), ids.indexOf(id)].sort((x, y) => x - y);
-      if (a >= 0) set({ selected: ids.slice(a, b + 1) });
+      // A range of rows as drawn; a sender group's row brings all of its mail.
+      const rows = drawnRows(get());
+      const at = (x: number) => rows.findIndex((r) => r.ids.includes(x));
+      const [a, b] = [at(get().messageId ?? id), at(id)].sort((x, y) => x - y);
+      if (a >= 0) set({ selected: await get().rowIds(rows.slice(a, b + 1)) });
       return;
     }
-    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false });
+    const order = get().visibleMessages();
+    const group = mode === "single" && !get().narrow ? senderMail(get(), id) : null;
+    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false, senderGroup: group ? group[0].fromAddress.toLowerCase() : null });
+    if (group) return get().clearDetail();
     await get().openDetail(id, order.find((m) => m.id === id), order);
   },
 
   closeMessage: () => {
     get().clearDetail();
-    set({ messageId: null, selected: [], checking: false, draft: null });
+    set({ messageId: null, selected: [], checking: false, draft: null, senderGroup: null });
   },
 
   step: (direction) => {
-    const order = get().visibleMessages();
-    const at = order.findIndex((m) => m.id === get().messageId);
-    const next = order[at === -1 ? 0 : at + direction];
-    if (next) void get().selectMessage(next.id);
+    // From a group's header into its open messages, each opened as a message.
+    const { rows, at } = currentRow(get());
+    const next = rows[at === -1 ? 0 : at + direction];
+    if (next) void get().selectMessage(next.message.id, next.child ? "message" : "single");
   },
 
   targets: () => {

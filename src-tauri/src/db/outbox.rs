@@ -1,6 +1,6 @@
 //! The outbox: mail queued to send, and when it is due.
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::error::Result;
 use crate::model::*;
@@ -60,6 +60,20 @@ pub fn due_outgoing(conn: &Connection, now: i64) -> Result<Vec<Queued>> {
 /// Remove a queued message. Returns false when it was already sent or removed.
 pub fn remove_outgoing(conn: &Connection, id: i64) -> Result<bool> {
     durable(conn, |conn| Ok(conn.execute("DELETE FROM outbox WHERE id = ?1", [id])? > 0))
+}
+
+/// Take a queued message back (undo send), and the reminder set on it. False when it was
+/// already sent or removed: a sent message keeps its reminder.
+pub fn take_back_outgoing(conn: &Connection, id: i64) -> Result<bool> {
+    let queued: Option<(i64, Vec<u8>)> = conn.query_row("SELECT account_id, raw FROM outbox WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let Some((account_id, raw)) = queued else { return Ok(false) };
+    if !remove_outgoing(conn, id)? {
+        return Ok(false);
+    }
+    if let Some(message_id) = crate::parse::parse_header(&raw).message_id {
+        super::set_follow_up(conn, account_id, &message_id, "", None)?;
+    }
+    Ok(true)
 }
 
 /// Make a queued or failed message due now (E9): the worker sends it on its next turn.
@@ -182,5 +196,20 @@ mod tests {
         assert!(remove_outgoing(&conn, id).unwrap());
         let seen: String = conn.query_row("SELECT group_concat(level) FROM seen", [], |r| r.get(0)).unwrap();
         assert_eq!(seen, "2,2");
+    }
+
+    /// Undo send takes the "remind me if no reply" with it; a message already sent keeps its own.
+    #[test]
+    fn taking_a_message_back_removes_its_reminder() {
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute("INSERT INTO accounts (id, address, kind) VALUES (1, 'a@b.example', 'imap')", []).unwrap();
+        let raw = b"Message-ID: <undo-1@b.example>\r\nSubject: Hi\r\n\r\nHello";
+        let id = queue_outgoing(&conn, 1, raw, "a@b.example", &[], "", "Hi", 0).unwrap();
+        crate::db::set_follow_up(&conn, 1, "undo-1@b.example", "Hi", Some(500)).unwrap();
+        crate::db::set_follow_up(&conn, 1, "sent-2@b.example", "Sent", Some(500)).unwrap();
+        assert!(take_back_outgoing(&conn, id).unwrap());
+        assert!(!take_back_outgoing(&conn, id).unwrap(), "already gone");
+        let left: Vec<String> = conn.prepare("SELECT message_id FROM follow_ups").unwrap().query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(left, ["sent-2@b.example"]);
     }
 }

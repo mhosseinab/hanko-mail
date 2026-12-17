@@ -1,5 +1,6 @@
 // Acting on mail: flags, moves with undo, labels, snooze, senders. Optimistic: the list
 // changes at once, and a refresh puts it back when the engine refuses.
+import { isSetAside } from "../lib/snooze";
 import { backend, errorText } from "../backend";
 import type { Flags, MessageDetail, MessageSummary, MoveTarget } from "../types";
 import { load } from "./cache";
@@ -28,12 +29,15 @@ export interface MailActions {
   setCategories: (id: number, categories: string[]) => Promise<void>;
   /** Add a label to messages (rows dropped on it), with Undo. */
   addLabel: (ids: number[], label: string) => Promise<void>;
-  snooze: (id: number, until: number | null) => Promise<void>;
+  /** Snooze one message or several (one toast, one Undo for all), or end a snooze with null. */
+  snooze: (ids: number | number[], until: number | null) => Promise<void>;
+  /** End the snooze (or set aside) of these messages now: they return to their folders. */
+  wake: (ids: number[]) => Promise<void>;
   setSenderFocus: (id: number, focused: boolean) => Promise<void>;
   /** Send this sender's mail (or their whole domain's) to Junk from now on. */
   blockSender: (id: number, wholeDomain: boolean) => Promise<void>;
-  /** Ask the sender of the open mailing to stop writing. */
-  unsubscribe: () => Promise<void>;
+  /** Ask the sender of the open mailing to stop writing, or of this message (the sender group, frame 7b). */
+  unsubscribe: (m?: Pick<MessageSummary, "id" | "fromName">) => Promise<void>;
   /** Take messages out of the list on screen, opening the one that followed them. */
   leaveMessages: (ids: number[]) => void;
 }
@@ -167,12 +171,32 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
       await backend.setCategories(id, categories);
     },
 
-    snooze: async (id, until) => {
-      await backend.snooze(id, until);
-      if (until !== null) {
-        get().leaveMessages([id]);
-        get().showToast("Snoozed. It returns to the top of the folder, unread.", { label: "Undo", run: () => void backend.snooze(id, null).then(() => get().refresh()) });
-      }
+    snooze: async (ids, until) => {
+      const list = Array.isArray(ids) ? ids : [ids];
+      if (list.length === 0) return;
+      const shown = [...get().items, ...get().pinned, ...(get().detail ? [get().detail!] : [])];
+      const before = list.map((id) => [id, shown.find((m) => m.id === id)?.snoozedUntil ?? null] as const);
+      await Promise.all(list.map((id) => backend.snooze(id, until)));
+      if (until === null) return;
+      // In Snoozed the message stays, under its new time; elsewhere it leaves the list.
+      if (get().folderId === -3) for (const id of list) get().patchMessage(id, { snoozedUntil: until });
+      else get().leaveMessages(list);
+      const one = list.length === 1;
+      const text = isSetAside(until)
+        ? one ? "Set aside. It waits in Snoozed until you bring it back." : `${list.length} messages set aside. They wait in Snoozed until you bring them back.`
+        : one ? "Snoozed. It returns to the top of the folder, unread." : `${list.length} messages snoozed. They return to the top of the folder, unread.`;
+      // Undo gives each message back the snooze it had, or wakes it.
+      const undo = async () => {
+        await Promise.all(before.filter(([, was]) => was !== null).map(([id, was]) => backend.snooze(id, was)));
+        await get().wake(before.filter(([, was]) => was === null).map(([id]) => id));
+      };
+      get().showToast(text, { label: "Undo", run: () => void undo() });
+    },
+
+    wake: async (ids) => {
+      await Promise.all(ids.map((id) => backend.snooze(id, null)));
+      if (get().folderId === -3) get().leaveMessages(ids);
+      await get().refresh();
     },
 
     blockSender: async (id, wholeDomain) => {
@@ -204,8 +228,8 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
       await get().refresh();
     },
 
-    unsubscribe: async () => {
-      const m = get().detail;
+    unsubscribe: async (given) => {
+      const m = given ?? get().detail;
       if (!m) return;
       try {
         const done = await backend.unsubscribe(m.id);

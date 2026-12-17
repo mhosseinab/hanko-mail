@@ -14,7 +14,6 @@ use super::text::{clip, conversation};
 use crate::db;
 use crate::error::Result;
 use crate::guard::Mask;
-use crate::settings;
 
 fn name_of(conn: &Connection, account_id: i64) -> Result<String> {
     Ok(db::list_accounts(conn)?
@@ -49,15 +48,18 @@ fn who(name: &str, address: &str) -> String {
 /// `(message_id, note, warned, allowed, signed)` of a reply.
 type ReplyOf<'a> = (i64, &'a String, bool, bool, bool);
 
+/// `abilities` is (learns, looks up, unattended): whether the model is asked what to remember,
+/// whether it may look facts up in the user's mail, and whether nobody started the request.
 pub(super) fn reply(
     conn: &Connection,
     request: ReplyOf,
-    learns: bool,
+    abilities: (bool, bool, bool),
     mut mask: Mask,
 ) -> Result<Prepared> {
     let (message_id, note, warned, allowed, signed) = request;
+    let (learns, looks_up, unattended) = abilities;
     Ok(
-        match conversation(conn, message_id, warned, allowed, &mut mask)? {
+        match conversation(conn, message_id, (warned, allowed, unattended), &mut mask)? {
             Err((subject, reason)) => held("reply", subject, reason),
             Ok((subject, text)) => {
                 let account: i64 = conn.query_row(
@@ -74,7 +76,6 @@ pub(super) fn reply(
                     [message_id],
                     |r| r.get(0),
                 )?;
-                let looks_up = settings::ai_look_up_on(conn)?;
                 let (known, looking) = if looks_up {
                     (", the conversation or what you looked up", lookup::instruction() + " ")
                 } else {
@@ -159,7 +160,7 @@ pub(super) fn rewrite(
     // The conversation a reply answers gives the model the same view as for a draft. When
     // the rules hold that message back, the rewrite goes without it and is not held itself.
     let answered = match message_id {
-        Some(id) => conversation(conn, id, warned, allowed, &mut mask)?
+        Some(id) => conversation(conn, id, (warned, allowed, false), &mut mask)?
             .ok()
             .map(|(_, text)| text),
         None => None,

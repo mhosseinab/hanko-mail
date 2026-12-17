@@ -159,9 +159,9 @@ export type AiRequest = { id: number,
  */
 at: number, 
 /**
- * "summary", "reply", "draft", "rewrite", "ask" or "search".
+ * "summary", "reply", "draft", "rewrite", "ask", "search" or "auto_reply" (a suggested reply).
  */
-kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search", 
+kind: "summary" | "reply" | "draft" | "rewrite" | "ask" | "search" | "auto_reply", 
 /**
  * What it was about: a message's subject, or the question asked.
  */
@@ -259,6 +259,8 @@ read: number, total: number,
  * What it found, in a few words, once it is done: how many rows a search gave. None for others.
  */
 found?: string, done: boolean, };
+
+export type AiSuggestion = { html: string, requestId: number, };
 
 export type AppInfo = { version: string, schemaVersion: number, 
 /**
@@ -385,6 +387,8 @@ export type ContactNotes = { address: string,
  */
 name: string, notes: Array<string>, };
 
+export type Deadline = { id: number, dueAt: number, };
+
 /**
  * The composer's state inside a saved draft (`LocalDraft::content`).
  */
@@ -451,6 +455,15 @@ export type FilesProgress = { state: "idle" | "reading" | "paused", read: number
 reason: string | null, };
 
 export type Folder = { id: number, accountId: number, name: string, role: "inbox" | "drafts" | "sent" | "trash" | "junk" | "archive" | "custom", favorite: boolean, unread: number, };
+
+/**
+ * A message's reminder, for the reading pane.
+ */
+export type FollowUp = { dueAt: number, 
+/**
+ * The time came and nobody had replied.
+ */
+fired: boolean, };
 
 /**
  * Which attachments of a stored message go along with a forward.
@@ -554,6 +567,8 @@ auth: string | null,
  * The attached file a search found it by. None when the message itself has all the words, and outside of a search.
  */
 matchedFile?: MatchedFile | null, };
+
+export type MessageKind = { id: number, kind: "person" | "newsletter" | "notice", };
 
 export type MessageSummary = { id: number, accountId: number, folderId: number, folderName: string, accountAddress: string, fromName: string, fromAddress: string, to: string, subject: string, preview: string, 
 /**
@@ -673,6 +688,16 @@ image: string,
  */
 rawHtml: boolean, };
 
+export type SavedTemplate = { 
+/**
+ * 0 for a template that is not saved yet.
+ */
+id: number, name: string, 
+/**
+ * Filled in only when the message's subject is empty.
+ */
+subject: string, html: string, };
+
 export type SearchFilters = { accountId: number | null, hasAttachment: boolean, 
 /**
  * "any", "past-year", "older-1y", "older-2y" or "custom".
@@ -711,6 +736,8 @@ export type ServerSettings = { host: string, port: number, security: Security, u
 trustedCertificate?: string, };
 
 export type SignatureDefaults = { accountId: number, newId: number | null, replyId: number | null, };
+
+export type SuggestionsProgress = { done: number, total: number, };
 
 /**
  * What a List-Unsubscribe header offers.

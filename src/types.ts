@@ -1,7 +1,7 @@
 // Types that cross the command boundary are generated from the engine (src/backend/generated.ts,
 // written by `pnpm gen:types`). They are re-exported here, with the few shapes of the interface's own.
 export type { AppInfo, ListSort, ListSortBy } from "./backend/api";
-export type { Account, AccountUpdate, AiAnswer, AiRemembered, AiEarlier, AiHidden, AiLive, AiPreview, AiRequest, AiRequests, AiReview, AiSent, AiSource, AiStatus, AiStep, Attachment, AttachmentPage, AttachmentText, Attendee, CalendarEvent, CalendarInfo, Contact, ContactNotes, EventDraft, FilesProgress, Guest, Repeat, Visibility, WriteScope, Folder, Label, LocalDraft, MatchedFile, MessageDetail, MessageSummary, NeverSend, NewAccount, OutboxItem, Outgoing, Pop3Settings, Progress, Provider, Rule, SavedSignature, SearchFilters, Security, SendFailed, ServerCertificate, ServerSettings, SignatureDefaults } from "./backend/generated";
+export type { Account, AccountUpdate, AiAnswer, AiRemembered, AiEarlier, AiHidden, AiLive, AiPreview, AiRequest, AiRequests, AiReview, AiSent, AiSource, AiStatus, AiStep, Attachment, AttachmentPage, AttachmentText, Attendee, CalendarEvent, CalendarInfo, Contact, ContactNotes, EventDraft, FollowUp, FilesProgress, Guest, Repeat, Visibility, WriteScope, Folder, Label, LocalDraft, MatchedFile, MessageDetail, MessageSummary, NeverSend, NewAccount, OutboxItem, Outgoing, Pop3Settings, Progress, Provider, Rule, SavedSignature, SavedTemplate, SearchFilters, Security, SendFailed, ServerCertificate, ServerSettings, SignatureDefaults } from "./backend/generated";
 
 /** Shapes shared with the Rust core (src-tauri/src/model.rs). */
 
@@ -49,6 +49,8 @@ export interface Draft {
   attachments: string[];
   /** True for replies and forwards, which may use a different default signature. */
   isReply: boolean;
+  /** "Remind me if no reply" at this time (Unix seconds), set before sending. */
+  followUpAt?: number;
   /** The signature chosen for this draft (null: none). Unset: the account's default. */
   signatureId?: number | null;
   /** When forwarding: the original message and which of its attachments go along. */

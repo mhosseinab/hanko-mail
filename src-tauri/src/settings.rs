@@ -14,6 +14,8 @@ use crate::db;
 use crate::error::Result;
 
 pub const AI_ASK: &str = "ai_ask";
+pub const AI_AUTO_DRAFTS: &str = "ai_auto_drafts";
+pub const AI_AUTO_DRAFTS_PER_HOUR: &str = "ai_auto_drafts_per_hour";
 pub const AI_CONSENT: &str = "ai_consent";
 pub const AI_FILES: &str = "ai_files";
 pub const AI_LOOK_UP: &str = "ai_look_up";
@@ -25,6 +27,7 @@ pub const AI_NEVER_SEND: &str = "ai_never_send";
 pub const AI_PREVIEW: &str = "ai_preview";
 pub const AI_SERVER: &str = "ai_server";
 pub const AI_THINKING: &str = "ai_thinking";
+pub const AI_WRITE: &str = "ai_write";
 /// The key of one account's sender-check server is `auth_server_{account_id}`.
 pub const AUTH_SERVER_PREFIX: &str = "auth_server_";
 pub const BLOCKED_SENDERS: &str = "blocked_senders";
@@ -37,13 +40,19 @@ pub const FOCUS_OVERRIDES: &str = "focus_overrides";
 pub const FOCUSED_INBOX: &str = "focused_inbox";
 pub const GOOGLE_CLIENT_ID: &str = "google_client_id";
 pub const GOOGLE_CLIENT_SECRET: &str = "google_client_secret";
+pub const KIND_VIEWS: &str = "kind_views";
 pub const LIST_DENSITY: &str = "list_density";
 pub const MICROSOFT_CLIENT_ID: &str = "microsoft_client_id";
 pub const NOTIFICATIONS: &str = "notifications";
 pub const NOTIFY_DETAILS: &str = "notify_details";
+pub const NOTIFY_FOR: &str = "notify_for";
 pub const NOTIFY_MUTED: &str = "notify_muted";
 pub const ONBOARDED: &str = "onboarded";
+pub const PRIORITY_SENDERS: &str = "priority_senders";
 pub const READING_PANE: &str = "reading_pane";
+pub const SCREEN_ALLOWED: &str = "screen_allowed";
+pub const SCREEN_NEW_SENDERS: &str = "screen_new_senders";
+pub const SEND_TO_PLACES: &str = "send_to_places";
 pub const START_AT_LOGIN: &str = "start_at_login";
 pub const TRAY_HINT_SHOWN: &str = "tray_hint_shown";
 pub const UPDATE_CHECK: &str = "update_check";
@@ -83,6 +92,21 @@ pub fn ai_ask_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "ai_ask")?.as_deref() != Some("off"))
 }
 
+/// Auto-Drafts: "priority" or "focused" mail gets a suggested reply; None while off.
+pub fn ai_auto_drafts(conn: &Connection) -> Result<Option<String>> {
+    Ok(db::get_setting(conn, "ai_auto_drafts")?.filter(|v| v == "priority" || v == "focused"))
+}
+
+/// How many suggested replies may be asked for in an hour; 20 unless a number was set.
+pub fn ai_auto_drafts_per_hour(conn: &Connection) -> Result<i64> {
+    Ok(db::get_setting(conn, "ai_auto_drafts_per_hour")?.and_then(|v| v.trim().parse().ok()).filter(|n: &i64| *n >= 0).unwrap_or(20))
+}
+
+/// Writing with AI (Help me write) is on unless switched off.
+pub fn ai_write_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "ai_write")?.as_deref() != Some("off"))
+}
+
 pub fn ai_consent(conn: &Connection) -> Result<String> {
     Ok(text(db::get_setting(conn, "ai_consent")?))
 }
@@ -108,6 +132,11 @@ pub fn ai_model(conn: &Connection) -> Result<String> {
 
 pub fn ai_never_send<T: DeserializeOwned>(conn: &Connection) -> Result<Vec<T>> {
     Ok(json_or_default(db::get_setting(conn, "ai_never_send")?))
+}
+
+/// The places "Send to" may post to.
+pub fn send_to_places<T: DeserializeOwned>(conn: &Connection) -> Result<Vec<T>> {
+    Ok(json_or_default(db::get_setting(conn, "send_to_places")?))
 }
 
 /// Whether the user looks at every request before it leaves: yes, unless they switched it off.
@@ -174,6 +203,12 @@ pub fn focused_inbox_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "focused_inbox")?.as_deref() != Some("off"))
 }
 
+/// On unless switched off: Newsletters and Notifications as views of their own, left out of
+/// All inboxes (frame 7).
+pub fn kind_views_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, "kind_views")?.as_deref() != Some("off"))
+}
+
 pub fn google_client_id(conn: &Connection) -> Result<Option<String>> {
     Ok(entered(db::get_setting(conn, "google_client_id")?))
 }
@@ -184,6 +219,21 @@ pub fn google_client_secret(conn: &Connection) -> Result<Option<String>> {
 
 pub fn microsoft_client_id(conn: &Connection) -> Result<Option<String>> {
     Ok(entered(db::get_setting(conn, "microsoft_client_id")?))
+}
+
+/// What new mail is announced: "all", "focused" or "priority"; `None` until the user chooses.
+pub fn notify_for(conn: &Connection) -> Result<Option<String>> {
+    Ok(db::get_setting(conn, NOTIFY_FOR)?.filter(|v| matches!(v.as_str(), "all" | "focused" | "priority")))
+}
+
+/// Gatekeeper: whether a first message from someone new waits in the Screener.
+pub fn screen_new_senders_on(conn: &Connection) -> Result<bool> {
+    Ok(db::get_setting(conn, SCREEN_NEW_SENDERS)?.as_deref() == Some("on"))
+}
+
+/// Priority senders: addresses or "@domain" entries, lowercased.
+pub fn priority_senders(conn: &Connection) -> Result<Vec<String>> {
+    Ok(json_or_default(db::get_setting(conn, PRIORITY_SENDERS)?))
 }
 
 /// On unless the user switched it off.
@@ -253,6 +303,8 @@ mod tests {
     fn every_key_in_the_snapshot_has_a_constant() {
         let mut named = vec![
             AI_ASK,
+            AI_AUTO_DRAFTS,
+            AI_AUTO_DRAFTS_PER_HOUR,
             AI_CONSENT,
             AI_FILES,
             AI_LOOK_UP,
@@ -264,6 +316,7 @@ mod tests {
             AI_PREVIEW,
             AI_SERVER,
             AI_THINKING,
+            AI_WRITE,
             BLOCKED_SENDERS,
             BODY_DAYS,
             CLOSE_TO_TRAY,
@@ -274,6 +327,7 @@ mod tests {
             FOCUSED_INBOX,
             GOOGLE_CLIENT_ID,
             GOOGLE_CLIENT_SECRET,
+            KIND_VIEWS,
             LIST_DENSITY,
             MICROSOFT_CLIENT_ID,
             NOTIFICATIONS,
@@ -281,6 +335,9 @@ mod tests {
             NOTIFY_MUTED,
             ONBOARDED,
             READING_PANE,
+            SCREEN_ALLOWED,
+            SCREEN_NEW_SENDERS,
+            SEND_TO_PLACES,
             START_AT_LOGIN,
             TRAY_HINT_SHOWN,
             UPDATE_CHECK,
@@ -291,6 +348,21 @@ mod tests {
         keys.sort_unstable();
         assert_eq!(named, keys);
         assert_eq!(AUTH_SERVER_PREFIX, "auth_server_");
+    }
+
+    #[test]
+    fn auto_drafts_are_off_unless_chosen_and_capped_at_twenty_an_hour() {
+        let conn = conn();
+        assert_eq!((ai_auto_drafts(&conn).unwrap(), ai_auto_drafts_per_hour(&conn).unwrap()), (None, 20));
+        put(&conn, "ai_auto_drafts", "off");
+        put(&conn, "ai_auto_drafts_per_hour", "lots");
+        assert_eq!((ai_auto_drafts(&conn).unwrap(), ai_auto_drafts_per_hour(&conn).unwrap()), (None, 20));
+        put(&conn, "ai_auto_drafts", "priority");
+        put(&conn, "ai_auto_drafts_per_hour", " 3 ");
+        assert_eq!((ai_auto_drafts(&conn).unwrap().as_deref(), ai_auto_drafts_per_hour(&conn).unwrap()), (Some("priority"), 3));
+        assert!(ai_write_on(&conn).unwrap());
+        put(&conn, "ai_write", "off");
+        assert!(!ai_write_on(&conn).unwrap());
     }
 
     #[test]
@@ -351,6 +423,28 @@ mod tests {
         assert!(!ai_ask_on(&conn).unwrap() && ai_files_on(&conn).unwrap());
     }
 
+    #[test]
+    fn gatekeeper_screens_new_senders_only_once_switched_on() {
+        let conn = conn();
+        assert!(!screen_new_senders_on(&conn).unwrap(), "absent is off");
+        for (value, on) in [("off", false), ("", false), ("on", true)] {
+            put(&conn, SCREEN_NEW_SENDERS, value);
+            assert_eq!(screen_new_senders_on(&conn).unwrap(), on, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn notify_for_is_one_of_three_choices_or_none() {
+        let conn = conn();
+        assert_eq!(notify_for(&conn).unwrap(), None);
+        put(&conn, NOTIFY_FOR, "priority");
+        assert_eq!(notify_for(&conn).unwrap().as_deref(), Some("priority"));
+        put(&conn, NOTIFY_FOR, "loud");
+        assert_eq!(notify_for(&conn).unwrap(), None);
+        put(&conn, PRIORITY_SENDERS, "[\"@studio.example\"]");
+        assert_eq!(priority_senders(&conn).unwrap(), vec!["@studio.example".to_string()]);
+    }
+
     /// Every on-unless-off reader: absent is on, "off" is off, "on" and anything else is on.
     #[test]
     fn on_unless_off_readers() {
@@ -373,6 +467,17 @@ mod tests {
             put(&conn, key, "Off");
             assert!(reader(&conn).unwrap(), "{key} unexpected");
         }
+    }
+
+    /// Newsletters and Notifications have views of their own until switched off (frame 7).
+    #[test]
+    fn kind_views_are_on_unless_switched_off() {
+        let conn = conn();
+        assert!(kind_views_on(&conn).unwrap());
+        put(&conn, KIND_VIEWS, "on");
+        assert!(kind_views_on(&conn).unwrap());
+        put(&conn, KIND_VIEWS, "off");
+        assert!(!kind_views_on(&conn).unwrap());
     }
 
     #[test]

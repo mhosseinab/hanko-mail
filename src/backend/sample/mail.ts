@@ -8,6 +8,11 @@ import { folderId, folders, messages } from "./data";
 import { sampleSeconds, SAMPLE_NOW } from "./clock";
 import { fileText, matchedFile } from "./files";
 import { changed, find, named, settings } from "./state";
+import { matchesSender, senderList } from "../../lib/senders";
+import { waitingForReply } from "./followUps";
+import { hasDeadline } from "./deadlines";
+import { isScreened } from "./screening";
+import { inKindView, isKindView } from "./kinds";
 
 type MailApi = Pick<
   Backend,
@@ -36,9 +41,16 @@ const isInbox = (m: MessageDetail) => roleOf(m) === "inbox";
 const snoozed = (m: MessageDetail) => m.snoozedUntil !== null && m.snoozedUntil > sampleSeconds();
 const UNIFIED_ROLES: Record<number, FolderRole> = { [UNIFIED.inbox]: "inbox", [UNIFIED.sent]: "sent", [UNIFIED.drafts]: "drafts", [UNIFIED.archive]: "archive", [UNIFIED.trash]: "trash" };
 /** A folder, or one of the unified views across accounts (negative ids, as in the engine). */
-function inView(id: number, m: MessageDetail): boolean {
+function inView(id: number, m: MessageDetail, focused: boolean | null = null): boolean {
   if (id === UNIFIED.flagged) return m.flagged && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   if (id === UNIFIED.snoozed) return snoozed(m);
+  if (id === UNIFIED.priority) return roleOf(m) === "inbox" && priorityMail(m);
+  if (id === UNIFIED.followUp) return roleOf(m) === "sent" && waitingForReply(m);
+  if (id === UNIFIED.screener) return roleOf(m) === "inbox" && isScreened(m);
+  if (isScreened(m) && roleOf(m) === "inbox") return false;
+  const kind = inKindView(id, m, roleOf(m) === "inbox", priorityMail(m), focused);
+  if (kind !== undefined) return kind;
+  if (id === UNIFIED.due) return hasDeadline(m.id) && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   return id < 0 ? roleOf(m) === UNIFIED_ROLES[id] : m.folderId === id;
 }
 const size = (m: MessageDetail) => m.plain.length + m.attachments.reduce((n, a) => n + a.size, 0);
@@ -59,11 +71,14 @@ function order(sort: ListSort, by: ListSortBy) {
 }
 const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest", by: ListSortBy = "date") =>
   messages
-    .filter((m) => inView(id, m))
-    .filter((m) => (focused === null || m.focused === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
+    .filter((m) => inView(id, m, focused))
+    .filter((m) => (focused === null || (m.focused || priorityMail(m)) === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
     .sort(order(sort, by))
     .map(named);
-const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me" };
+const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me", priority: (m) => priorityMail(m), your_move: (m) => m.to === "me" && !/^(no-?reply|notif)/i.test(m.fromAddress) };
+function priorityMail(m: MessageDetail) {
+  return matchesSender(senderList(settings.get("priority_senders")), m.fromAddress);
+}
 const narrowed = (list: MessageDetail[], only: ListOnly | null) => list.filter((m) => only === null || narrows[only](m));
 
 // Moves that can still be undone: operation id -> where the message was.
@@ -92,7 +107,7 @@ export const mail: MailApi = {
   },
   listMessages: async (id, focused, limit, offset, only, sort, by) => narrowed(inFolder(id, focused, sort, by), only).slice(offset, offset + limit),
   listMessageIds: async (id, focused, only) => narrowed(inFolder(id, focused), only).map((m) => m.id),
-  listPinned: async (id, focused) => (id < UNIFIED.inbox ? [] : inFolder(id, focused).filter((m) => m.pinned)),
+  listPinned: async (id, focused) => (id < UNIFIED.inbox && !isKindView(id) ? [] : inFolder(id, focused).filter((m) => m.pinned)),
   search: async (query, filters) => searchMessages(messages, query, filters, SAMPLE_NOW, fileText).map((m) => ({ ...named(m), matchedFile: matchedFile(m, parseQuery(query).words) })),
   searchServer: async () => 0,
   getMessage: async (id) => {

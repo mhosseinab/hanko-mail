@@ -210,7 +210,18 @@ pub async fn list_folders(session: &mut Session) -> Result<Vec<RemoteFolder>> {
         }
     }
     name_unmarked_roles(&mut out);
+    let all = names.iter().find(|n| n.attributes().contains(&NameAttribute::All));
+    add_all_mail(&mut out, all.map(|n| n.name()));
     Ok(out)
+}
+
+/// Gmail has no Archive folder: archiving takes mail out of the Inbox into All Mail. Without
+/// an Archive, All Mail joins as role "all": a place to move mail to, never listed or synced.
+fn add_all_mail(out: &mut Vec<RemoteFolder>, all: Option<&str>) {
+    if let Some(path) = all.filter(|_| out.iter().all(|f| f.role != "archive")) {
+        let name = path.rsplit('/').next().unwrap_or(path).to_string();
+        out.push(RemoteFolder { path: path.into(), name, role: "all" });
+    }
 }
 
 /// One LIST entry as a folder, or `None` when it is not a place to read mail.
@@ -420,5 +431,16 @@ mod tests {
     #[test]
     fn formats_uid_sets() {
         assert_eq!(uid_set(&[3, 1, 20]), "3,1,20");
+    }
+
+    #[test]
+    fn gmails_all_mail_is_the_archive_only_without_an_archive_folder() {
+        let folder = |path: &str, name: &str, role| RemoteFolder { path: path.into(), name: name.into(), role };
+        let mut out = vec![folder("INBOX", "Inbox", "inbox")];
+        add_all_mail(&mut out, Some("[Gmail]/Alle Nachrichten"));
+        assert_eq!(out[1], folder("[Gmail]/Alle Nachrichten", "Alle Nachrichten", "all"));
+        let mut out = vec![folder("Archive", "Archive", "archive")];
+        add_all_mail(&mut out, Some("[Gmail]/All Mail"));
+        assert_eq!(out.len(), 1);
     }
 }

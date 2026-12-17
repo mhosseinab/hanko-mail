@@ -23,6 +23,7 @@ test("bulk: archive of four calls moveMessages once with four ids, and Undo rest
     w.hankomail.backend.moveMessages = (ids, t) => (w.calls!.push(ids), real(ids, t));
   });
   await review(page).getByRole("button", { name: "Archive 4 conversations" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Archive|Move|Mark) / }).click();
   await expect.poll(async () => (await state(page)).items.length).toBe(before - 4);
   const calls = await page.evaluate(() => (window as unknown as Win).calls);
   expect(calls).toHaveLength(1);

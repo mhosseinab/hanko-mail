@@ -30,6 +30,7 @@ mod reasoning;
 mod run;
 mod service;
 mod stop;
+mod suggest;
 mod text;
 mod tools;
 #[cfg(test)]
@@ -43,6 +44,7 @@ pub use memory::{keep_note, Remembered, ABOUT_YOU};
 pub use prompts::{prepare, Request};
 pub use service::Config;
 pub use stop::Calls;
+pub use suggest::{queue_suggestions, suggest_forever, SuggestionsProgress};
 pub(crate) use text::{day_end, day_start};
 
 // What the tests below reach through `super::*`.

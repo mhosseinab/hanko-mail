@@ -205,15 +205,20 @@ pub async fn list_messages(
     )).await
 }
 
-/// Every message id of a folder under a filter, for "Select all" beyond the loaded page.
+/// Every message id of a folder under a filter, for "Select all" beyond the loaded page; with
+/// `sender`, only that sender's, for a sender group's actions (frame 7c).
 #[tauri::command]
 pub async fn list_message_ids(
     state: State<'_, AppState>,
     folder_id: i64,
     focused: Option<bool>,
     only: Option<String>,
+    sender: Option<String>,
 ) -> Result<Vec<i64>> {
-    state.read(move |conn| db::list_ids(conn, folder_id, focused, only.as_deref(), now())).await
+    state.read(move |conn| match sender {
+        Some(sender) => db::sender_ids(conn, folder_id, focused, only.as_deref(), &sender, now()),
+        None => db::list_ids(conn, folder_id, focused, only.as_deref(), now()),
+    }).await
 }
 
 #[tauri::command]

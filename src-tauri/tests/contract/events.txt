@@ -5,8 +5,10 @@ calendar-changed
 calendar-status
 files-progress
 mail-changed
+notice-opened
 outbox-changed
 send-failed
 sent-copy-failed
+suggestions-progress
 sync-progress
 update-available

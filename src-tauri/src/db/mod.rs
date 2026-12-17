@@ -23,10 +23,21 @@ mod pop3;
 mod rows;
 mod search;
 mod settings;
+mod deadlines;
+mod follow_ups;
+mod kinds;
+mod screening;
+mod exports;
 mod signatures;
+mod templates;
 mod turns;
 mod window;
+mod suggestions;
 
+pub use suggestions::{
+    ai_suggestion, auto_replies_since, discard_ai_suggestion, next_ai_suggestion,
+    queue_ai_suggestions, save_ai_suggestion, suggestion_facts, wait_for_text, SuggestionFacts,
+};
 pub use accounts::{
     account_exists, account_identity, account_settings, set_delete_from_server, auth_server, default_account_name,
     delete_account, delete_account_messages, fill_sender_name, insert_account, learn_auth_server,
@@ -61,8 +72,8 @@ pub use files::{
 };
 pub use folders::{
     account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
-    folder_path, folder_uid_validity, keep_only_folders, list_folders, list_labels,
-    mark_folder_read, rename_label, set_favorite, set_folder_uid_validity, set_label_colour,
+    folder_imported, folder_path, folder_uid_validity, hide_folder, keep_only_folders, save_folders, list_folders, list_labels,
+    mark_folder_read, rename_label, set_favorite, set_folder_imported, set_folder_uid_validity, set_label_colour,
     upsert_folder,
 };
 pub use mailbox::{
@@ -70,17 +81,17 @@ pub use mailbox::{
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, uids_with_message_ids, without_body, NewMessage,
 };
 pub use messages::{
-    delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
+    delete_message, forget_in_all_mail, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
     message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
     set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
-    ALL_DRAFTS, ALL_FLAGGED, ALL_INBOXES, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
+    ALL_DRAFTS, ALL_FLAGGED, ALL_DUE, ALL_FOLLOW_UP, ALL_SCREENER, ALL_INBOXES, ALL_NEWSLETTERS, ALL_NOTICES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
 pub use ops::{
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
     save_rule, Op,
 };
 pub use outbox::{
-    due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now,
+    due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
 pub use pop3::{
@@ -96,6 +107,12 @@ pub use signatures::{
     delete_signature, list_signatures, save_signature, set_signature_defaults, signature_defaults,
 };
 
+pub use deadlines::{announce_deadlines, list_deadlines, notice_time, set_deadline, Deadline};
+pub use exports::{message_for_export, Exported};
+pub use screening::{allow_senders, screen_allowed, screened_senders, set_screened, start_screening, stop_screening};
+pub use kinds::{message_kinds, sender_ids, MessageKind};
+pub use follow_ups::{fire_due_follow_ups, fired_follow_ups, follow_up_of, message_key, set_follow_up, FollowUp};
+pub use templates::{delete_template, list_templates, save_template, Template};
 pub use turns::Turns;
 pub use window::{Rows, Table, Window, FUNCTIONS};
 #[cfg(test)]
@@ -192,6 +209,18 @@ mod tests {
     }
 
     #[test]
+    fn set_aside_mail_waits_in_snoozed_and_never_wakes_on_its_own() {
+        // The interface's SET_ASIDE: 9999-12-31 23:59:59 UTC.
+        const SET_ASIDE: i64 = 253_402_300_799;
+        let conn = two_accounts();
+        set_snooze(&conn, 13, Some(SET_ASIDE)).unwrap();
+        let far = 4_102_444_800; // 2100
+        assert!(wake_snoozed(&conn, far).unwrap().is_empty());
+        let snoozed = list_filtered(&conn, ALL_SNOOZED, None, None, 50, 0, far).unwrap();
+        assert_eq!(subjects(&snoozed), vec!["archive 1"]);
+    }
+
+    #[test]
     fn oldest_first_is_newest_first_reversed() {
         let conn = two_accounts();
         for view in [ALL_INBOXES, ALL_SENT, 10] {
@@ -217,6 +246,105 @@ mod tests {
         assert_eq!(subjects(&to_me), vec!["inbox 2"]);
         assert_eq!(list_ids(&conn, ALL_INBOXES, None, Some("files"), 0).unwrap(), vec![10]);
         assert_eq!(list_ids(&conn, ALL_INBOXES, None, Some("to_me"), 0).unwrap(), vec![20]);
+    }
+
+    #[test]
+    fn priority_narrows_to_priority_senders_by_address_or_domain() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET from_address = 'Lena@Work.example' WHERE id = 10", []).unwrap();
+        conn.execute("UPDATE messages SET from_address = 'kai@eu.studio.example' WHERE id = 20", []).unwrap();
+        let none = list_filtered(&conn, ALL_INBOXES, None, Some("priority"), 50, 0, 0).unwrap();
+        assert!(none.is_empty());
+        set_setting(&conn, "priority_senders", r#"["lena@work.example"]"#).unwrap();
+        let one = list_filtered(&conn, ALL_PRIORITY, None, None, 50, 0, 0).unwrap();
+        assert_eq!(subjects(&one), vec!["inbox 1"]);
+        set_setting(&conn, "priority_senders", r#"["lena@work.example", "@studio.example"]"#).unwrap();
+        let both = list_filtered(&conn, ALL_INBOXES, None, Some("priority"), 50, 0, 0).unwrap();
+        assert_eq!(subjects(&both), vec!["inbox 2", "inbox 1"]);
+        assert_eq!(list_ids(&conn, ALL_PRIORITY, None, None, 0).unwrap(), vec![20, 10]);
+    }
+
+    #[test]
+    fn follow_up_lists_sent_mail_whose_reminder_fired_without_a_reply() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET message_id = 'out-' || id WHERE id IN (11, 21)", []).unwrap();
+        set_follow_up(&conn, 1, "out-11", "sent 1", Some(50)).unwrap();
+        set_follow_up(&conn, 2, "out-21", "sent 2", Some(5000)).unwrap();
+        assert!(list_filtered(&conn, ALL_FOLLOW_UP, None, None, 50, 0, 0).unwrap().is_empty());
+        fire_due_follow_ups(&conn, 100).unwrap();
+        let waiting = list_filtered(&conn, ALL_FOLLOW_UP, None, None, 50, 0, 100).unwrap();
+        assert_eq!(subjects(&waiting), vec!["sent 1"]);
+        assert_eq!(list_ids(&conn, ALL_FOLLOW_UP, None, None, 100).unwrap(), vec![11]);
+    }
+
+    #[test]
+    fn your_move_is_recent_mail_from_people_to_you_that_you_have_not_answered() {
+        let conn = two_accounts();
+        let now = 1_000_000;
+        // id, from, to, cc, unsubscribe, focused, days old, in reply to
+        let inbox: [(i64, &str, &str, &str, &str, bool, i64, &str); 12] = [
+            (30, "lena@work.example", "A <a1@example.com>", "", "", true, 1, ""),
+            (31, "no-reply@shop.example", "a1@example.com", "", "", true, 1, ""),
+            (32, "news@paper.example", "a1@example.com", "", "<mailto:leave@paper.example>", true, 1, ""),
+            (33, "kai@work.example", "a1@example.com", "", "", true, 8, ""),
+            (34, "bo@work.example", "a1@example.com", "", "", true, 2, ""),
+            (35, "mia@work.example", "team@work.example", "A1@Example.com", "", true, 3, ""),
+            (36, "al@work.example", "team@work.example", "", "", true, 1, ""),
+            (37, "a1@example.com", "a1@example.com", "", "", true, 1, ""),
+            (38, "sam@work.example", "a1@example.com", "", "", true, 4, ""),
+            (39, "sam@work.example", "a1@example.com", "", "", true, 3, "in-38@x"),
+            (40, "zoe@home.example", "a1@example.com", "", "", false, 1, ""),
+            (41, "eve@work.example", "xa1@example.com", "", "", true, 1, ""),
+        ];
+        for (id, from, to, cc, unsubscribe, focused, days, reply) in inbox {
+            let date = now - days * 86_400;
+            conn.execute(
+                "INSERT INTO messages (id, account_id, subject, from_address, to_addresses, cc_addresses, unsubscribe, focused, date, message_id, in_reply_to)
+                 VALUES (?1, 1, 'in ' || ?1, ?2, ?3, ?4, ?5, ?6, ?7, 'in-' || ?1 || '@x', nullif(?8, ''))",
+                params![id, from, to, cc, unsubscribe, focused, date, reply],
+            ).unwrap();
+            conn.execute("INSERT INTO message_folders (message_id, folder_id, date) VALUES (?1, 10, ?2)", params![id, date]).unwrap();
+        }
+        // Your answer to Bo, in Sent, names his message among its references.
+        conn.execute("UPDATE messages SET from_address = 'A1@example.com', message_id = 'out-11@x', refs = 'in-0@x in-34@x' WHERE id = 11", []).unwrap();
+        let yours = list_filtered(&conn, ALL_INBOXES, Some(true), Some("your_move"), 50, 0, now).unwrap();
+        assert_eq!(subjects(&yours), vec!["in 30", "in 39", "in 35"]);
+        assert_eq!(list_ids(&conn, ALL_INBOXES, Some(true), Some("your_move"), now).unwrap(), vec![30, 39, 35]);
+    }
+
+    #[test]
+    fn due_lists_mail_with_a_deadline_once_and_not_from_trash() {
+        let conn = two_accounts();
+        set_deadline(&conn, &[10, 14], Some(500)).unwrap(); // 14: account 1's trash
+        conn.execute("INSERT INTO message_folders (message_id, folder_id, date) VALUES (10, 13, 1110)", []).unwrap();
+        let due = list_filtered(&conn, ALL_DUE, None, None, 50, 0, 0).unwrap();
+        assert_eq!(subjects(&due), vec!["inbox 1"]);
+    }
+
+    #[test]
+    fn screened_mail_waits_in_the_screener_not_in_the_inbox() {
+        let conn = two_accounts();
+        set_screened(&conn, &[10, 15]).unwrap(); // account 1's inbox and junk
+        assert_eq!(subjects(&list_filtered(&conn, ALL_INBOXES, None, None, 50, 0, 0).unwrap()), vec!["inbox 2"]);
+        assert_eq!(subjects(&list_filtered(&conn, ALL_SCREENER, None, None, 50, 0, 0).unwrap()), vec!["inbox 1"]);
+        assert_eq!(subjects(&list_filtered(&conn, 15, None, None, 50, 0, 0).unwrap()), vec!["junk 1"]);
+    }
+
+    #[test]
+    fn a_priority_sender_s_mail_is_focused_while_they_are_on_the_list() {
+        let conn = two_accounts();
+        conn.execute("UPDATE messages SET focused = (id <> 10), from_address = CASE id WHEN 10 THEN 'Lena@Work.example' ELSE 'x@y.example' END", []).unwrap();
+        conn.execute("UPDATE messages SET pinned = 1 WHERE id = 10", []).unwrap();
+        let tab = |focused| subjects(&list_filtered(&conn, ALL_INBOXES, Some(focused), None, 50, 0, 0).unwrap());
+        let pinned = |focused| subjects(&list_pinned(&conn, 10, Some(focused)).unwrap());
+        let ids = |focused| list_ids(&conn, ALL_INBOXES, Some(focused), None, 0).unwrap();
+        assert_eq!((tab(true), tab(false)), (vec!["inbox 2".to_string()], vec!["inbox 1".to_string()]));
+        set_setting(&conn, "priority_senders", r#"["@work.example"]"#).unwrap();
+        assert_eq!((tab(true), tab(false)), (vec!["inbox 2".to_string(), "inbox 1".to_string()], vec![]));
+        assert_eq!((pinned(true), pinned(false)), (vec!["inbox 1".to_string()], vec![]));
+        assert_eq!((ids(true), ids(false)), (vec![20, 10], vec![]));
+        set_setting(&conn, "priority_senders", "[]").unwrap();
+        assert_eq!((tab(true), tab(false)), (vec!["inbox 2".to_string()], vec!["inbox 1".to_string()]));
     }
 
     #[test]

@@ -17,6 +17,7 @@ import { NarrowComposeBar, NarrowComposeTools } from "./NarrowParts";
 import { FromRow, SubjectRow } from "./rows";
 import { QuotedOriginal } from "./QuotedOriginal";
 import { RewriteCard } from "./RewriteCard";
+import { FillWarningDialog } from "./TemplateDialogs";
 import { AiSurface } from "../../patterns/AiSurface";
 import { Menu, MenuItem } from "../../ui/Menu";
 import { Pill } from "../../ui/Pill";
@@ -218,6 +219,8 @@ export function Composer() {
       </div>
       {/* The narrow frame leaves 101 under the tools. */}
       {narrow && <div className="flex shrink-0 flex-col pb-[101px]"><NarrowComposeTools draft={d} marks={marks} commands={commands} /></div>}
+      {/* After the dialog has closed and given the keyboard back to Send. */}
+      <FillWarningDialog onBack={() => setTimeout(() => commands.current?.firstFill())} />
     </Surface>
   );
 }

@@ -45,8 +45,8 @@ export function SelectionReview() {
         <Text variant="strong">{`${ids.length.toLocaleString()} selected`}</Text>
         <Button variant="subtle" onClick={() => useApp.setState({ selected: [] })}>Clear</Button>
         <span className="flex-1" />
-        <Button iconStart="archive" width={103} onClick={() => void s.moveMessages(ids, { role: "archive" })}>Archive</Button>
-        <Button variant="subtle" iconStart="trash" onClick={() => void s.deleteMessages(ids)}>Delete</Button>
+        <Button iconStart="archive" width={103} onClick={() => void s.moveAsking(ids, { role: "archive" })}>Archive</Button>
+        <Button variant="subtle" iconStart="trash" onClick={() => void s.deleteAsking(ids)}>Delete</Button>
         <span ref={moveAnchor}>
           <Button variant="subtle" iconStart="folder" onClick={() => setMoving(true)}>Move</Button>
         </span>
@@ -55,7 +55,7 @@ export function SelectionReview() {
       </div>
       <Menu anchor={moveAnchor} open={moving} onClose={() => setMoving(false)} label="Move to" title="Move to" width={260}>
         {folders.map((f) => (
-          <MenuItem key={f.id} icon="folder" label={f.name} onSelect={() => (setMoving(false), void s.moveMessages(ids, { folderId: f.id }))} />
+          <MenuItem key={f.id} icon="folder" label={f.name} onSelect={() => (setMoving(false), void s.moveAsking(ids, { folderId: f.id }))} />
         ))}
       </Menu>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-[100px] pb-10 pt-[73px]">
@@ -85,7 +85,7 @@ export function SelectionReview() {
             </Card>
           )}
           <div className="flex h-10 items-center gap-2">
-            <Button variant="primary" size={40} iconStart="archive" onClick={() => void s.moveMessages(ids, { role: "archive" })}>{`Archive ${conversations(ids.length)}`}</Button>
+            <Button variant="primary" size={40} iconStart="archive" onClick={() => void s.moveAsking(ids, { role: "archive" })}>{`Archive ${conversations(ids.length)}`}</Button>
             <Button size={40} iconStart="mail" onClick={() => void s.markMany(ids, true)}>Mark as unread</Button>
           </div>
           <div className="flex">

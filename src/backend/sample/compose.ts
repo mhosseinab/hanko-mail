@@ -1,15 +1,23 @@
 // Writing and sending in the sample backend: drafts, the outbox, signatures, contacts.
 import type { Backend } from "../index";
-import type { LocalDraft, SavedSignature, SignatureDefaults } from "../../types";
+import type { LocalDraft, SavedSignature, SavedTemplate, SignatureDefaults } from "../../types";
 import { PERSONAL, WORK, accounts, folderId, make, messages, outbox } from "./data";
+import { remindAbout } from "./followUps";
 import { changed, desktopOnly, outboxChanged, sendFailedListeners } from "./state";
 
 type ComposeApi = Pick<
   Backend,
   | "sendMessage" | "cancelSend" | "listOutbox" | "sendNow" | "saveDraft" | "listDrafts" | "deleteDraft" | "suggestContacts" | "pickFiles" | "openPickedFile"
-  | "saveAttachment" | "openAttachment" | "saveMessage" | "listSignatures" | "saveSignature" | "deleteSignature" | "signatureDefaults" | "setSignatureDefaults"
+  | "saveAttachment" | "openAttachment" | "saveMessage" | "listSignatures" | "saveSignature" | "deleteSignature" | "signatureDefaults" | "setSignatureDefaults" | "listTemplates" | "saveTemplate" | "deleteTemplate"
 >;
 
+/** Four templates, with fill-ins (<mark>) to Tab between. */
+let templates: SavedTemplate[] = [
+  { id: 51, name: "Weekly status", subject: "Weekly status", html: "<p>Hi <mark>name</mark>,</p><p>Here is where <mark>project</mark> stands this week:</p><ul><li><p>Done: <mark>what shipped</mark></p></li><li><p>Next: <mark>what comes next</mark></p></li><li><p>Blocked on: nothing</p></li></ul><p>Best,<br>Alex</p>" },
+  { id: 53, name: "Meeting follow-up", subject: "Follow-up: our meeting", html: "<p>Thanks for your time on <mark>day</mark>. As agreed, I will send <mark>what</mark> by Friday.</p><p>Best,<br>Alex</p>" },
+  { id: 54, name: "Invoice reminder", subject: "Invoice reminder", html: "<p>Hi <mark>name</mark>,</p><p>A reminder that invoice <mark>number</mark> for <mark>amount</mark> was due on <mark>date</mark>.</p><p>Best,<br>Alex</p>" },
+  { id: 52, name: "Out of office", subject: "", html: "<p>Thanks for your message. I am away until <mark>date</mark> and will reply when I am back.</p>" },
+];
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 const delivery = new Map<number, () => void>();
 let nextLocal = 100;
@@ -30,7 +38,7 @@ let defaults: SignatureDefaults[] = [
 ];
 
 export const compose: ComposeApi = {
-  sendMessage: async (out) => {
+  sendMessage: async (out, followUpAt) => {
     nextLocal += 1;
     const id = nextLocal;
     const account = accounts.find((a) => a.id === out.accountId)!;
@@ -39,8 +47,9 @@ export const compose: ComposeApi = {
       timers.delete(id);
       outbox.splice(outbox.findIndex((o) => o.id === id), 1);
       const text = out.html.replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").trim();
-      const sent = make({ from: "Alex Morgan", address: account.address, subject: out.subject, preview: text.slice(0, 80), body: [text], date: Math.floor(Date.now() / 1000), account: account.id, role: "sent", html: out.html });
+      const sent = make({ from: "Alex Morgan", address: account.address, subject: out.subject, preview: text.slice(0, 80), body: [text], date: Math.floor(Date.now() / 1000), account: account.id, role: "sent", html: out.html, to: out.to });
       messages.push({ ...sent, folderId: folderId(account.id, "sent") });
+      if (followUpAt) remindAbout(sent.id, followUpAt);
       changed(account.id);
       outboxChanged(id);
     };
@@ -120,5 +129,19 @@ export const compose: ComposeApi = {
   signatureDefaults: async () => defaults,
   setSignatureDefaults: async (d) => {
     defaults = [...defaults.filter((x) => x.accountId !== d.accountId), d];
+  },
+  listTemplates: async () => [...templates].sort((a, b) => a.name.localeCompare(b.name)),
+  saveTemplate: async (t) => {
+    if (!t.name.trim()) throw new Error("Give the template a name.");
+    if (t.id === 0) {
+      nextLocal += 1;
+      templates = [...templates, { ...t, id: nextLocal }];
+      return nextLocal;
+    }
+    templates = templates.map((x) => (x.id === t.id ? t : x));
+    return t.id;
+  },
+  deleteTemplate: async (id) => {
+    templates = templates.filter((t) => t.id !== id);
   },
 };

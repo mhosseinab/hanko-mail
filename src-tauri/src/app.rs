@@ -104,7 +104,7 @@ fn parse_desktop_font(setting: &str) -> (String, bool) {
     (family, light)
 }
 
-fn show_window(app: &AppHandle) {
+pub(crate) fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -278,6 +278,12 @@ fn start_background_tasks(app: &tauri::App, accounts: Vec<Account>) {
             eprintln!("The attached files of older mail could not be looked at: {}", e.0);
         }
         files.run(db).await;
+    });
+    // Auto-Drafts: suggested replies for new mail, one at a time.
+    let suggesting = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let events = crate::events::Events::new(&suggesting);
+        crate::ai::suggest_forever(&suggesting.state::<AppState>(), &|p| events.suggestions_progress(p)).await
     });
     for account in accounts {
         spawn_account(app.handle().clone(), account.id);

@@ -13,6 +13,7 @@ import { Well } from "../../../ui/Well";
 // Model & features: the user's model, the three features, a way to privacy.
 // The design's choice of a paid HankoMail AI was removed: only your own model remains.
 // When the model thinks (setting ai_thinking): every step, only the first one, or never.
+const AUTO_DRAFTS = [{ value: "off", label: "Off" }, { value: "priority", label: "Priority senders" }, { value: "focused", label: "Mail from people" }];
 const THINKING = [{ value: "on", label: "Always" }, { value: "plan", label: "Only when planning" }, { value: "off", label: "Off" }];
 const THINKING_SAYS: Record<string, string> = {
   on: "The model thinks before each step: slower, and most careful with sums and dates.",
@@ -38,6 +39,9 @@ export function AiFeatures() {
         </SettingRow>
         <SettingRow dense title="Writing assistance" description="Draft a reply or refine what you’ve already written.">
           <Switch label="Writing assistance" checked={on("ai_write")} onChange={flip("ai_write")} />
+        </SettingRow>
+        <SettingRow dense title="Suggested replies" description={s.settings.ai_preview === "off" ? "When new mail from a person arrives, your model writes a reply waiting for you to use or discard. Same masking and never-send list as Help me write." : "Turn off request previews to use this"}>
+          <div className="w-50"><Select label="Suggested replies" hideLabel disabled={s.settings.ai_preview !== "off"} value={s.settings.ai_auto_drafts ?? "off"} options={AUTO_DRAFTS} onChange={(v) => void s.setSetting("ai_auto_drafts", v)} /></div>
         </SettingRow>
         <SettingRow dense title="Look up facts for a reply" description={looksUp ? `The AI can search all your mail while it writes a reply. What it finds is sent to ${s.aiStatus?.host || "the AI you connect"}, with personal details masked.` : "A reply is written from your note and the open conversation only."}>
           <Switch label="Look up facts for a reply" checked={looksUp} onChange={flip("ai_look_up")} />

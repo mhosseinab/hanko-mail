@@ -79,3 +79,8 @@ export function listTime(date: Date, now: Date): string {
   if (d < 7) return WEEKDAYS[date.getDay()];
   return dayMonthYear(date);
 }
+
+/** The time column of a sender's mail in the reading pane: as listTime, but "24 Nov" this year (frame 7b). */
+export function briefTime(date: Date, now: Date): string {
+  return daysAgo(date, now) >= 7 && date.getFullYear() === now.getFullYear() ? `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}` : listTime(date, now);
+}

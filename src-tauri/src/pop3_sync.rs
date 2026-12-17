@@ -62,19 +62,8 @@ pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
         (inbox, db::known_pop3_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?)
     };
     let filters = inbox_filters(db, true)?;
-    let mut run = NewHeaders {
-        account_id,
-        folder_id: inbox,
-        is_inbox: true,
-        // Until one round brings in the whole mailbox, nothing is announced or filtered.
-        had_mail: first_done,
-        blocked: filters.blocked,
-        overrides: filters.overrides,
-        focused_inbox: filters.focused_inbox,
-        to_junk: Vec::new(),
-        arrived: Vec::new(),
-        to_rule: Vec::new(),
-    };
+    // Until one round brings in the whole mailbox, nothing is announced or filtered.
+    let mut run = NewHeaders::new((account_id, inbox), true, first_done, &filters);
     let exchanged = exchange(db, pop, &known, &mut run, delete_from_server, notifier).await;
     finish_new_headers(db, &filters.rules, &run, notifier)?;
     exchanged
@@ -116,7 +105,7 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         let header = run.with_focus_override(crate::parse::parse_header(&raw));
         let received = chrono::Utc::now().timestamp();
         let id = db::store_pop3_download(db, account_id, inbox, &l.uid, &raw, &header, received)?;
-        run.note(id, header, true);
+        run.note_stored(&db::lock(db), id, header, true)?;
         notifier.downloaded(id, &raw);
         notifier.changed(account_id);
     }

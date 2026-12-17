@@ -1,11 +1,17 @@
 import { useState } from "react";
+import { SuggestedReply } from "./SuggestedReply";
+import { ScreeningView } from "./ScreeningView";
 import { longTime } from "../../lib/dates";
+import { DeadlineNotice } from "./DeadlineNotice";
+import { FollowUpNotice } from "./FollowUpNotice";
 import { ConversationHeader } from "../../patterns/ConversationHeader";
 import { EmptyReading } from "./EmptyReading";
 import { timeOf } from "../mail-list/rows";
 import { PaneToolbar } from "../../patterns/PaneToolbar";
 import { SenderLine } from "../../patterns/SenderLine";
-import { OUTBOX, useApp } from "../../state";
+import { OUTBOX, placeInGroup, senderMail, useApp } from "../../state";
+import { IconText } from "../../ui/IconText";
+import { SenderGroup } from "./SenderGroup";
 import { OutboxPane } from "../outbox/OutboxPane";
 import { Button } from "../../ui/Button";
 import { Divider } from "../../ui/Divider";
@@ -35,6 +41,9 @@ export function ReadingPane() {
   /** The message whose images the reader asked to see: for that message only. */
   const [imagesFor, setImagesFor] = useState<number | null>(null);
   if (s.folderId === OUTBOX && s.outboxOpen !== null) return <OutboxPane />;
+  // A sender group's row or header lists their mail (frames 7c, 7d).
+  const group = s.senderGroup && !m && s.messageId !== null ? senderMail(s, s.messageId) : null;
+  if (group) return <SenderGroup mail={group} />;
   if (!m) {
     if (s.detailError) return <Text tone="danger">{s.detailError}</Text>;
     if (s.messageId !== null) return null; // loading: the cached copy usually shows at once
@@ -61,6 +70,11 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
   const account = s.accounts.find((a) => a.id === m.accountId);
   const folder = s.folders.find((f) => f.id === m.folderId);
   const narrow = s.narrow;
+  // A first-time sender in the Screener: the decision first, and no reply buttons. Search results
+  // come from every folder, so a search opened from the Screener reads as usual.
+  const screening = s.folderId === -12 && !s.query.trim();
+  // A message opened in its sender group says where it is there (frames 7e, 7f).
+  const place = placeInGroup(s);
   return (
     <div className="flex size-full flex-col">
       {narrow ? (
@@ -80,8 +94,12 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
       {/* Keyed by message, so each one opens at its top. */}
       <Surface key={m.id} tone="surface" scroll focusable label="Conversation">
       <div className={narrow ? "p-4" : "px-8 py-6"}>
+        {screening ? <ScreeningView m={m} w={w} /> : (
         <Stack gap={narrow ? 3 : 5}>
+          {place && <IconText icon="stack-2" text={place} truncate />}
           <ConversationHeader narrow={narrow} subject={m.subject || "(no subject)"} tags={[...(folder && !narrow ? [{ label: folder.name, tone: "neutral" as const }] : []), ...m.categories.map((c) => ({ label: c, tone: "brand" as const }))]} count={s.thread.length > 1 ? `${s.thread.length} messages` : narrow ? "1 message" : undefined} />
+          <DeadlineNotice id={m.id} />
+          <FollowUpNotice m={m} />
           <SummaryBar messageId={m.id} warned={w.reasons.length > 0} narrow={narrow} chip={!narrow} />
           {earlier.length > 0 && (
             <ExpandBar label={`${earlier.length} earlier message${earlier.length > 1 ? "s" : ""}`} detail={[...new Set(earlier.map((t) => firstName(t.fromName)))].join(", ")} expanded={earlierOpen} onToggle={() => setEarlierOpen(!earlierOpen)} compact={narrow} />
@@ -89,6 +107,7 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
           {earlierOpen && earlier.map((t) => <EarlierMessage key={t.id} t={t} narrow={narrow} />)}
           <SenderLine initials={initialsOf(m.fromName || m.fromAddress)} name={m.fromName || m.fromAddress} detail={`to me${account ? ` · ${account.name}` : ""}`} time={narrow ? timeOf(m, new Date()) : longTime(new Date(m.date * 1000), new Date())} flagged={narrow ? undefined : m.flagged} onFlag={narrow ? undefined : () => void s.setFlags(m.id, { flagged: !m.flagged })} compact={narrow} details={detailsOf(m, account?.authServer)} nameExtra={!narrow && m.unsubscribe && <TextButton label="Unsubscribe" link onClick={() => void s.unsubscribe()} />} actions={!narrow && <SummarizeButton messageId={m.id} warned={w.reasons.length > 0} />} />
           <MessageContent m={m} w={w} imagesShown={imagesFor === m.id} onShowImages={() => setImagesFor(m.id)} />
+          <SuggestedReply m={m} />
           {!narrow && (
             <div className="flex gap-2">
               <Button variant="neutral" iconStart="arrow-left" onClick={() => s.openReply(false)}>Reply</Button>
@@ -97,10 +116,11 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
             </div>
           )}
         </Stack>
+        )}
       </div>
       </Surface>
       </div>
-      {narrow && (
+      {narrow && !screening && (
         <div className="h-20 shrink-0">
           <Surface tone="surface" line="top" direction="row">
             <div className="flex w-full gap-3 px-4 pb-5 pt-4">

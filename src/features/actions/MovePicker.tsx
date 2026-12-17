@@ -20,15 +20,17 @@ interface MovePickerProps {
   onClose: () => void;
   /** The messages to move; the first one's labels are shown ticked. */
   messages: MessageSummary[];
+  /** Every message a folder moves, when more than `messages` (a sender group's mail not loaded yet). */
+  moving?: number[];
   inline?: boolean;
   /** Draw this folder as the chosen row (the frame shows Receipts so). */
   highlight?: number;
 }
 
-export function MovePicker({ anchor, open, onClose, messages, inline, highlight }: MovePickerProps) {
+export function MovePicker({ anchor, open, onClose, messages, moving, inline, highlight }: MovePickerProps) {
   const s = useApp();
   const [query, setQuery] = useState("");
-  const ids = messages.map((m) => m.id);
+  const ids = moving ?? messages.map((m) => m.id);
   const here = new Set(messages.map((m) => m.folderId));
   // An inbox is offered only in the messages' own account: mail goes back to its inbox, not to another account's.
   const accounts = new Set(messages.map((m) => m.accountId));
@@ -43,7 +45,7 @@ export function MovePicker({ anchor, open, onClose, messages, inline, highlight 
   const carried = messages[0]?.categories ?? [];
   const move = (f: Folder) => {
     onClose();
-    void s.moveMessages(ids, { folderId: f.id });
+    void s.moveAsking(ids, { folderId: f.id });
   };
   const toggle = (name: string) => {
     for (const m of messages) void s.setCategories(m.id, m.categories.includes(name) ? m.categories.filter((c) => c !== name) : [...m.categories, name]);

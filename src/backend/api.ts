@@ -38,10 +38,10 @@ import type { CalendarApi } from "./calendarApi";
 import type { AiHear } from "./hear";
 export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
 /** Narrows a list: unread, flagged, sent to me, or with files. */
-export type ListOnly = "unread" | "flagged" | "to_me" | "files";
+export type ListOnly = "unread" | "flagged" | "to_me" | "files" | "priority" | "your_move";
 
 /** Folder ids of the unified views across accounts (engine: db.rs). */
-export const UNIFIED = { inbox: -1, flagged: -2, snoozed: -3, sent: -4, drafts: -5, archive: -6, trash: -7 } as const;
+export const UNIFIED = { inbox: -1, flagged: -2, snoozed: -3, sent: -4, drafts: -5, archive: -6, trash: -7, priority: -9, followUp: -10, due: -11, screener: -12, newsletters: -14, notices: -15 } as const;
 
 export type Unsubscribe = () => void;
 
@@ -140,7 +140,7 @@ export interface AccountApi {
 export interface ComposeApi {
 
   /** Queues a message; returns its outbox id. */
-  sendMessage(message: Outgoing): Promise<number>;
+  sendMessage(message: Outgoing, followUpAt?: number | null): Promise<number>;
   /** Takes a queued message back. False when it has already been sent. */
   cancelSend(id: number): Promise<boolean>;
   /** What waits in the outbox: queued, sending, or failed with the reason. */
@@ -234,7 +234,7 @@ export interface SystemApi {
   onUpdate(listener: (update: UpdateAvailable | null) => void): Unsubscribe;
   /** Tells the engine the first message list is on screen (used only for start-up timing). */
   markReady(): Promise<void>;
-
+  /** A new-mail notification was clicked: the message it was about. */ onNoticeOpened(listener: (id: number) => void): Unsubscribe;
   openLink(url: string): Promise<void>;
   /** Folders or messages of an account changed. */
   onChanged(listener: (accountId: number) => void): Unsubscribe;

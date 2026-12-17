@@ -75,25 +75,33 @@ pub(super) fn date(seconds: i64) -> String {
         .unwrap_or_default()
 }
 
+/// The messages of a conversation up to the opened one, oldest first: replies after it are not
+/// what is being answered. A request nobody started (Auto-Drafts) also leaves out the earlier mail
+/// that waits in the Screener, without a word: nobody let it in yet.
+fn window(conn: &Connection, id: i64, unattended: bool) -> Result<Vec<i64>> {
+    let mut ids = Vec::new();
+    for m in db::thread_messages(conn, id)? {
+        if m.id == id {
+            ids.push(id);
+            return Ok(ids);
+        }
+        if !unattended || !db::suggestion_facts(conn, m.id)?.is_some_and(|f| f.screened) {
+            ids.push(m.id);
+        }
+    }
+    Ok(vec![id])
+}
+
 /// The conversation a message belongs to, oldest first, as text that passed the guard:
 /// (subject of the message, the text). Err holds the reason the open message is held back.
 pub(super) fn conversation(
     conn: &Connection,
     id: i64,
-    warned: bool,
-    allowed: bool,
+    (warned, allowed, unattended): (bool, bool, bool),
     mask: &mut Mask,
 ) -> Result<std::result::Result<(String, String), (String, String)>> {
     let never = never_send(conn)?;
-    let mut ids: Vec<i64> = db::thread_messages(conn, id)?
-        .iter()
-        .map(|m| m.id)
-        .collect();
-    // The window ends at the opened message: replies after it are not what is being answered.
-    match ids.iter().position(|&m| m == id) {
-        Some(at) => ids.truncate(at + 1),
-        None => ids = vec![id],
-    }
+    let ids = window(conn, id, unattended)?;
     let earlier = ids.len().saturating_sub(MESSAGES_SENT);
     let mut left_out = 0;
     let mut parts = Vec::new();

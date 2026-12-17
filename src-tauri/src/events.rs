@@ -5,7 +5,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 
-use crate::ai::{Live, Review, Step};
+use crate::ai::{Live, Review, Step, SuggestionsProgress};
 use crate::model::{CalendarAccount, FilesProgress, Progress};
 use crate::state::AppState;
 use crate::{db, sync, updates};
@@ -61,6 +61,11 @@ impl Events {
 
     /// A calendar reminder: a notice from the system, not an event for the interface. The
     /// reminder task picked what it says (`calendar/reminders.rs`).
+    /// A follow-up reminder fired (nobody replied in time), or a deadline's day came.
+    pub fn reminder(&self, title: &str, body: &str) {
+        let _ = self.0.notification().builder().title(title).body(body).show();
+    }
+
     pub fn calendar_reminder(&self, title: &str, body: &str) {
         let _ = self.0.notification().builder().title(title).body(body).show();
     }
@@ -77,12 +82,51 @@ impl Events {
         let _ = self.0.emit("ai-live", live);
     }
 
+    /// How far Auto-Drafts has come with the suggested replies for new mail.
+    pub fn suggestions_progress(&self, progress: SuggestionsProgress) {
+        let _ = self.0.emit("suggestions-progress", progress);
+    }
+
     pub fn files_progress(&self, progress: FilesProgress) {
         let _ = self.0.emit("files-progress", progress);
     }
 
     pub fn update_available(&self, found: &Option<updates::Available>) {
         let _ = self.0.emit("update-available", found);
+    }
+}
+
+impl Events {
+    /// A click on the notice opens `open`, on every system: the notification plugin reports
+    /// clicks only on phones, so notify-rust shows the notice and waits for the click.
+    fn announce(&self, title: String, body: String, open: i64) {
+        let app = self.0.clone();
+        #[cfg(not(target_os = "linux"))]
+        let id = app.config().identifier.clone();
+        std::thread::spawn(move || {
+            // macOS and Windows show the notice as the app their identifier names.
+            #[cfg(target_os = "macos")]
+            let _ = notify_rust::set_application(&id);
+            let mut notice = notify_rust::Notification::new();
+            notice.appname("HankoMail").summary(&title).body(&body);
+            // Linux reports a click on the notice only when it offers the "default" action.
+            #[cfg(target_os = "linux")]
+            notice.action("default", "Open");
+            #[cfg(target_os = "windows")]
+            notice.app_id(&id);
+            if let Ok(handle) = notice.show() {
+                let _ = handle.wait_for_response(|response: &notify_rust::NotificationResponse| {
+                    if matches!(response, notify_rust::NotificationResponse::Default) {
+                        crate::app::show_window(&app);
+                        Events(app.clone()).notice_opened(open);
+                    }
+                });
+            }
+        });
+    }
+
+    fn notice_opened(&self, id: i64) {
+        let _ = self.0.emit("notice-opened", id);
     }
 }
 
@@ -101,7 +145,7 @@ impl sync::Notifier for Events {
     fn files(&self, progress: FilesProgress) {
         self.files_progress(progress);
     }
-    fn new_mail(&self, account_id: i64, mail: &[(String, String)]) {
+    fn new_mail_opening(&self, account_id: i64, mail: &[(String, String)], open: i64) {
         let state = self.0.state::<AppState>();
         // Two or three rows of the connection that reads, which is never held for long.
         let conn = db::lock(&state.reader);
@@ -114,12 +158,6 @@ impl sync::Notifier for Events {
             return;
         };
         drop(conn);
-        let _ = self
-            .0
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show();
+        self.announce(title, body, open);
     }
 }

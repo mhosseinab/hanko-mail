@@ -57,6 +57,8 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
         for recipient in &recipients {
             let _ = db::remember_contact(conn, "", recipient, 5, now());
         }
+        // People you write to may reach your inbox (Gatekeeper).
+        let _ = db::allow_senders(conn, &recipients);
         Ok(())
     });
     let _ = remembering.await;
@@ -76,6 +78,18 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
     Ok(None)
 }
 
+/// Notices for follow-up reminders and deadlines, as the notification settings allow: the
+/// subject when details may show, otherwise `plain`.
+async fn announce(app: &AppHandle, state: &AppState, fired: Vec<(i64, String)>, title: &str, plain: &str) {
+    let (on, details) = state.read(|conn| Ok((crate::settings::notifications_on(conn)?, crate::settings::notify_details_on(conn)?))).await.unwrap_or((false, false));
+    for (account, subject) in fired {
+        if on {
+            Events::new(app).reminder(title, if details { &subject } else { plain });
+        }
+        Events::new(app).mail_changed(account);
+    }
+}
+
 /// Sends whatever is due in the outbox, retrying failures with a growing delay.
 pub async fn outbox_worker(app: AppHandle) {
     let state = app.state::<AppState>();
@@ -87,6 +101,12 @@ pub async fn outbox_worker(app: AppHandle) {
             for account in accounts {
                 Events::new(&app).mail_changed(account);
             }
+        }
+        if let Ok(fired) = state.write(|conn| db::fire_due_follow_ups(conn, now())).await {
+            announce(&app, &state, fired, "No reply yet", "A message you sent is waiting for a reply").await;
+        }
+        if let Ok(due) = state.write(|conn| db::announce_deadlines(conn, now(), db::notice_time)).await {
+            announce(&app, &state, due, "Deadline", "A message with a deadline is due").await;
         }
         let due = match state.read(|conn| db::due_outgoing(conn, now())).await {
             Ok(due) => due,

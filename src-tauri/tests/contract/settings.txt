@@ -1,4 +1,6 @@
 ai_ask
+ai_auto_drafts
+ai_auto_drafts_per_hour
 ai_consent
 ai_files
 ai_look_up
@@ -10,6 +12,7 @@ ai_never_send
 ai_preview
 ai_server
 ai_thinking
+ai_write
 auth_server_{account_id}
 blocked_senders
 body_days
@@ -21,6 +24,7 @@ focus_overrides
 focused_inbox
 google_client_id
 google_client_secret
+kind_views
 list_density
 microsoft_client_id
 notifications
@@ -28,6 +32,9 @@ notify_details
 notify_muted
 onboarded
 reading_pane
+screen_allowed
+screen_new_senders
+send_to_places
 start_at_login
 tray_hint_shown
 update_check

@@ -24,6 +24,14 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0009_calendar.sql"),
     include_str!("../migrations/0010_calendar_accounts.sql"),
     include_str!("../migrations/0011_redownload_lost_pictures.sql"),
+    include_str!("../migrations/0012_templates.sql"),
+    include_str!("../migrations/0013_follow_ups.sql"),
+    include_str!("../migrations/0014_deadlines.sql"),
+    include_str!("../migrations/0015_screened.sql"),
+    include_str!("../migrations/0016_ai_suggestions.sql"),
+    include_str!("../migrations/0017_first_import.sql"),
+    include_str!("../migrations/0018_message_kind.sql"),
+    include_str!("../migrations/0019_hidden_folders.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -181,6 +189,53 @@ mod tests {
         let mut stmt = conn.prepare("SELECT message_id FROM bodies ORDER BY message_id").unwrap();
         let kept: Vec<i64> = stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
         assert_eq!(kept, [2, 3, 4]);
+    }
+
+    /// Folders synced before the first import was recorded keep counting as imported.
+    #[test]
+    fn folders_synced_before_count_as_imported() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..16] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "PRAGMA user_version = 16;
+             INSERT INTO accounts (id, address, kind) VALUES (1, 'a@example.com', 'imap');
+             INSERT INTO folders (id, account_id, path, name, uid_validity) VALUES (1, 1, 'INBOX', 'Inbox', 7), (2, 1, 'Sent', 'Sent', NULL), (3, 1, 'Old', 'Old', NULL);
+             INSERT INTO messages (id, account_id, date) VALUES (1, 1, 1);
+             INSERT INTO message_folders (message_id, folder_id, uid) VALUES (1, 3, 11);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let mut stmt = conn.prepare("SELECT id FROM folders WHERE imported = 1 ORDER BY id").unwrap();
+        let imported: Vec<i64> = stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(imported, [1, 3]);
+    }
+
+    /// Mail stored before kinds were kept is given its kind by the rule of db/kinds.rs.
+    #[test]
+    fn mail_stored_before_is_given_its_kind() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in &MIGRATIONS[..17] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.execute_batch(
+            "PRAGMA user_version = 17;
+             INSERT INTO accounts (id, address, kind) VALUES (1, 'a@example.com', 'imap');
+             INSERT INTO messages (id, account_id, from_address, unsubscribe, focused, date) VALUES
+               (1, 1, 'news@shop.example', '{}', 0, 1),
+               (2, 1, 'No-Reply@bank.example', '{}', 0, 1),
+               (3, 1, 'builds@ci.example', '', 0, 1),
+               (4, 1, 'Notifications@github.example', '', 1, 1),
+               (5, 1, 'lena@work.example', '', 1, 1),
+               (6, 1, 'no_reply@shop.example', '', 1, 1),
+               (7, 1, 'noxreply@shop.example', '', 1, 1);",
+        )
+        .unwrap();
+        migrate(&mut conn).unwrap();
+        let mut stmt = conn.prepare("SELECT kind FROM messages ORDER BY id").unwrap();
+        let kinds: Vec<String> = stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect();
+        assert_eq!(kinds, ["newsletter", "notice", "notice", "notice", "person", "notice", "person"]);
     }
 
     /// Builds that were never released had search by meaning as migration 7.

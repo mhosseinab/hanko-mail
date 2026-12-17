@@ -25,6 +25,12 @@ interface MailRowProps {
   threadCount?: number;
   attachment?: boolean;
   flagged?: boolean;
+  /** From a priority sender: the user-star mark before the name. */
+  priority?: boolean;
+  /** An icon in place of the time, named for assistive tech (the box of a set-aside message, frame 3a). */
+  timeIcon?: { icon: IconName; label: string };
+  /** A deadline: a chip in place of the time (warning, or danger once overdue). */
+  due?: { label: string; tone: "warning" | "danger" };
   state: "read" | "unread";
   selected?: boolean;
   /** Ticked for a bulk action: the avatar becomes a check. */
@@ -38,6 +44,11 @@ interface MailRowProps {
   /** Archive, Delete, Snooze, Flag on hover; left out where the list has no such actions. */
   quick?: { archive: () => void; remove: () => void; snooze: () => void; flag: () => void };
 }
+
+/** A name, subject or snippet as one line of visible text: the invisible padding mailings put before
+ * their text (soft hyphens, zero-width spaces and non-joiners; emoji joiners stay) is left out and runs of space become one,
+ * so the text shows rather than a lone ellipsis. */
+const oneLine = (t: string) => t.replace(/[\u00ad\u034f\u115f\u1160\u17b4\u17b5\u180e\u200b\u200c\u2060-\u2064\u3164\ufeff\uffa0]/g, "").replace(/\s+/g, " ").trim();
 
 export function MailRow(p: MailRowProps) {
   const strong = p.state === "unread" || p.selected;
@@ -62,20 +73,27 @@ export function MailRow(p: MailRowProps) {
       )}
       <button type="button" onClick={p.onClick} aria-current={p.selected || undefined} className={`flex min-w-0 flex-1 cursor-pointer flex-col gap-0.5 text-left after:absolute after:inset-0 ${FOCUS}`}>
         <span className="flex h-5 w-full items-center gap-2">
-          <span className={`min-w-0 flex-1 truncate text-primary ${text}`}>{p.sender}</span>
+          {p.priority && <span role="img" aria-label="Priority sender" className="-mr-1 flex shrink-0"><Icon name="user-star" size={16} tone="brand" /></span>}
+          <span className={`min-w-0 flex-1 truncate text-primary ${text}`}>{oneLine(p.sender)}</span>
           {(p.threadCount ?? 0) > 1 || indicators.length ? (
-            <span className="flex items-center gap-1.5">
+            <span className="flex shrink-0 items-center gap-1.5">
               {(p.threadCount ?? 0) > 1 && <span className="text-small text-secondary">{p.threadCount}</span>}
               {indicators.map((i) => (
                 <Icon key={i} name={i} size={14} />
               ))}
             </span>
           ) : null}
-          <span className={`w-[58px] shrink-0 text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.time}</span>
-          {p.quick && <span className={`w-[102px] shrink-0 ${p.hover ? "block" : "hidden group-hover:block"}`} aria-hidden />}
+          {p.due ? (
+            <span className={`shrink-0 whitespace-nowrap rounded-pill px-2 text-small ${p.due.tone === "danger" ? "bg-danger-bg text-danger" : "bg-warning-bg text-warning"} ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.due.label}</span>
+          ) : p.timeIcon ? (
+            <span role="img" aria-label={p.timeIcon.label} className={`flex w-[58px] shrink-0 justify-end ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}><Icon name={p.timeIcon.icon} size={16} /></span>
+          ) : (
+            <span className={`min-w-[58px] shrink-0 whitespace-nowrap text-right text-small text-secondary ${p.quick ? (p.hover ? "hidden" : "group-hover:hidden group-focus-within:hidden") : ""}`}>{p.time}</span>
+          )}
+          {p.quick && <span className={`w-[102px] shrink-0 ${p.hover ? "block" : "hidden group-hover:block group-focus-within:block"}`} aria-hidden />}
         </span>
-        <span className={`truncate text-primary ${text}`}>{p.subject}</span>
-        {p.density !== "compact" && (p.file ? <IconText icon="paperclip" text={p.file} truncate /> : <span className="truncate text-small text-secondary">{p.snippet}</span>)}
+        <span className={`truncate text-primary ${text}`}>{oneLine(p.subject)}</span>
+        {p.density !== "compact" && (p.file ? <IconText icon="paperclip" text={p.file} truncate /> : <span className="truncate text-small text-secondary">{oneLine(p.snippet)}</span>)}
       </button>
       {p.quick && (
         <span className={`absolute right-4 top-3 z-10 gap-0.5 ${p.hover ? "flex" : "hidden group-hover:flex group-focus-within:flex"}`}>

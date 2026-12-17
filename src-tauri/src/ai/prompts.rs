@@ -148,11 +148,22 @@ pub(super) fn ending(signed: bool, name: &str) -> &'static str {
     }
 }
 
-/// Build the request from mail on this computer. Sends nothing.
-pub fn prepare(conn: &Connection, request: &Request) -> Result<Prepared> {
-    // Every name the mailbox knows is hidden, with the names of the people in the request.
+/// Every name the mailbox knows is hidden, with the names of the people in the request.
+fn mask_of_known_names(conn: &Connection) -> Result<Mask> {
     let mut mask = Mask::default();
     mask.add_names(db::known_names(conn)?);
+    Ok(mask)
+}
+
+/// A reply asked for in the background, with nobody there to start or check it (Auto-Drafts).
+/// Only mail from someone else is behind it, so it looks nothing up and learns nothing.
+pub(super) fn prepare_suggestion(conn: &Connection, message_id: i64, note: &String, signed: bool) -> Result<Prepared> {
+    super::write::reply(conn, (message_id, note, false, false, signed), (false, false, true), mask_of_known_names(conn)?)
+}
+
+/// Build the request from mail on this computer. Sends nothing.
+pub fn prepare(conn: &Connection, request: &Request) -> Result<Prepared> {
+    let mask = mask_of_known_names(conn)?;
     // The memory is on unless the user switched it off. Off, nothing new is remembered; what is there is still used.
     let learns = settings::ai_memory_on(conn)?;
     match request {
@@ -170,7 +181,7 @@ pub fn prepare(conn: &Connection, request: &Request) -> Result<Prepared> {
         } => super::write::reply(
             conn,
             (*message_id, note, *warned, *allowed, *signed),
-            learns,
+            (learns, settings::ai_look_up_on(conn)?, false),
             mask,
         ),
         Request::Draft {
@@ -217,7 +228,7 @@ fn summary(
     allowed: bool,
     mut mask: Mask,
 ) -> Result<Prepared> {
-    Ok(match conversation(conn, message_id, warned, allowed, &mut mask)? {
+    Ok(match conversation(conn, message_id, (warned, allowed, false), &mut mask)? {
         Err((subject, reason)) => held("summary", subject, reason),
         Ok((subject, text)) => Prepared {
             kind: "summary",

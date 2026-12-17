@@ -37,3 +37,14 @@ export function snoozeChoices(now: Date): SnoozeChoice[] {
   ];
   return choices.map(([key, label, d]) => ({ key, label, at: Math.floor(d.getTime() / 1000), hint: hint(d) }));
 }
+
+/** The composer's Send later times: later today, tomorrow at 08:00 and the coming Monday at 08:00. */
+export function sendLaterChoices(now: Date): { key: string; label: string; at: number; hint: string }[] {
+  const [later, tomorrow, , week] = snoozeChoices(now);
+  return [{ ...later }, { ...tomorrow, label: "Tomorrow morning" }, { ...week, label: "Monday morning" }];
+}
+
+/** "Set aside": snoozed with no date. The engine never reaches this time (9999-12-31), so the
+ * message waits in Snoozed until it is brought back, and hiding, undo and counts work as for snooze. */
+export const SET_ASIDE = 253_402_300_799;
+export const isSetAside = (until: number | null | undefined) => until === SET_ASIDE;

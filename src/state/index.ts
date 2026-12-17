@@ -6,6 +6,7 @@ import { createAi } from "./ai";
 import { createCalendar } from "./calendar";
 import { createCalendarConnect } from "./calendarConnect";
 import { createCompose } from "./compose";
+import { createConfirm } from "./confirm";
 import { createEventDialog } from "./eventDialog";
 import { createOutbox } from "./outbox";
 import { createAssistant } from "./assistant";
@@ -20,6 +21,15 @@ import { createMailActions } from "./mailActions";
 import { createSearch } from "./search";
 import { createSelection } from "./selection";
 import { createSettings } from "./settings";
+import { createTemplates } from "./templates";
+import { createFollowUps } from "./followUps";
+import { createDeadlines } from "./deadlines";
+import { createKinds } from "./kinds";
+import { createSenderGroups } from "./senderGroups";
+import { createScreening } from "./screening";
+import { createSendTo } from "./sendTo";
+import { createToday } from "./today";
+import { createSuggestions } from "./suggestions";
 import type { AppState } from "./types";
 import { createUi } from "./ui";
 import { createWork } from "./work";
@@ -30,6 +40,7 @@ export const createAppStore = () =>
     ...createAccounts(...a),
     ...createMail(...a),
     ...createMailActions(...a),
+    ...createConfirm(...a),
     ...createSelection(...a),
     ...createCompose(...a),
     ...createOutbox(...a),
@@ -43,6 +54,15 @@ export const createAppStore = () =>
     ...createSearch(...a),
     ...createAi(...a),
     ...createSettings(...a),
+    ...createTemplates(...a),
+    ...createFollowUps(...a),
+    ...createDeadlines(...a),
+    ...createKinds(...a),
+    ...createSenderGroups(...a),
+    ...createScreening(...a),
+    ...createSendTo(...a),
+    ...createToday(...a),
+    ...createSuggestions(...a),
     ...createUi(...a),
     ...createWork(...a),
     ...createCalendar(...a),
@@ -54,6 +74,7 @@ export const useApp = createAppStore();
 
 export type { AppState, Only, SettingsPage, Tab, Toast } from "./types";
 export { ALL_INBOXES, OUTBOX, VIEWS, allInboxes, currentFolder, selectAccounts, selectFolders, selectProgress } from "./accounts";
+export { drawnRows, KIND_VIEWS, kindsShown, kindView, otherTab, placeInGroup, senderMail } from "./listOrder";
 export { PAGE, selectDetail, selectItems, selectPinned, selectThread } from "./mail";
 export { selectMessageId, selectSelected } from "./selection";
 export { SAVE_DELAY_MS, selectDraft, selectDrafts } from "./compose";

@@ -6,6 +6,8 @@ import { ASK_MAIL } from "./askMail";
 import { at, sampleSeconds } from "./clock";
 import { FILE_MAIL } from "./fileMail";
 import { NEWSLETTER_HTML } from "./newsletter";
+import { OTHER_MAIL, toOther } from "./otherMail";
+import { ROW_CASES } from "./rowCases";
 
 export const PERSONAL = 1;
 export const WORK = 2;
@@ -38,6 +40,8 @@ export interface Seed {
   date: number;
   account: number;
   role?: FolderRole;
+  /** Who it went to; "me" unless said (a sent message's recipient). */
+  to?: string;
   html?: string;
   unread?: boolean;
   flagged?: boolean;
@@ -61,7 +65,7 @@ export function make(s: Seed): MessageDetail {
     auth: "id=mx.example.com;spf=pass;dkim=pass;dmarc=pass",
     unsubscribeTo: s.list ? "northstar.example" : null,
     unsubscribe: s.list ? "one-click" : null,
-    to: "me",
+    to: s.to ?? "me",
     cc: "",
     subject: s.subject,
     preview: s.preview,
@@ -76,7 +80,8 @@ export function make(s: Seed): MessageDetail {
     snoozedUntil: null,
     messageIdHeader: `sample-${nextId}@hankomail.test`,
     references: s.thread ? `<${s.thread}@hankomail.test>` : null,
-    toAddresses: "Alex Morgan <alex@northstar.example>",
+    // A sent message went to its recipient; the rest came to Alex.
+    toAddresses: s.to ?? "Alex Morgan <alex@northstar.example>",
     ccAddresses: "",
     hasAttachment: (s.files ?? []).length > 0,
     attachments: (s.files ?? []).map(([name, size]) => ({ name, size, mimeType: name.endsWith(".xlsx") ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/pdf" })),
@@ -145,7 +150,7 @@ export const messages: MessageDetail[] = [
   make({ from: "Atlas Travel", address: "trips@atlastravel.example", subject: "Your itinerary is ready", preview: "Everything you need for your trip.", body: ["Everything you need for your trip.", "Atlas Travel"], date: at(1, 9, 15), account: PERSONAL, labels: ["Travel"] }),
   // The two earlier messages of Lena's thread ("2 earlier messages · Alex, Theo").
   make({ from: "Theo Grant", address: THEO, subject: "Re: Launch checklist — final review", preview: "The release notes look good from my side.", body: ["The release notes look good from my side.", "Theo"], date: at(1, 15, 10), account: WORK, role: "archive", thread: LAUNCH }),
-  make({ from: "Alex Morgan", address: "alex@northstar.example", subject: "Re: Launch checklist — final review", preview: "I can review the remaining items on Friday morning.", body: ["I can review the remaining items on Friday morning.", "Alex"], date: at(1, 17, 20), account: WORK, role: "sent", thread: LAUNCH }),
+  make({ from: "Alex Morgan", address: "alex@northstar.example", subject: "Re: Launch checklist — final review", preview: "I can review the remaining items on Friday morning.", body: ["I can review the remaining items on Friday morning.", "Alex"], date: at(1, 17, 20), account: WORK, role: "sent", thread: LAUNCH, to: `Lena Meyer <${LENA}>` }),
   // Below the fold of frame 01: the rest of the 24 messages of "1 of 24", nine of them unread, so
   // All inboxes counts the drawn "12".
   ...OLDER.map(([from, subject, preview, days, account, unread], i) =>
@@ -164,6 +169,15 @@ for (let i = 0; i < many; i++) {
 
 // Last, so the ids of the mail above stay as they are.
 messages.push(...[...ASK_MAIL, ...FILE_MAIL].map(make));
+
+// "?other" fills the Other tab as frame 7b draws it (otherMail.ts).
+if (typeof location !== "undefined" && new URLSearchParams(location.search).has("other")) {
+  toOther(messages);
+  messages.push(...OTHER_MAIL.map((seed) => ({ ...make(seed), focused: false })));
+}
+
+// "?rows" adds the row layout cases to Archive (rowCases.ts).
+if (typeof location !== "undefined" && new URLSearchParams(location.search).has("rows")) messages.push(...ROW_CASES.map(make));
 
 /** The outbox: empty, as frame 01 draws no Outbox in the navigation. The outbox screen adds OUTBOX_FRAME. */
 export const outbox: OutboxItem[] = [];

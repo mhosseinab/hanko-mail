@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 
 type Scope = "list" | "app" | "composer" | "calendar";
 type Action =
-  | "next" | "previous" | "open" | "archive" | "delete" | "flag" | "markUnread" | "markRead" | "undo" | "selectAll"
+  | "next" | "previous" | "open" | "closeGroup" | "openGroup" | "archive" | "delete" | "flag" | "markUnread" | "setAside" | "markRead" | "undo" | "selectAll"
   | "newMessage" | "reply" | "replyAll" | "forward" | "search" | "focusSearch" | "checkMail" | "escape" | "shortcuts" | "send"
-  | "goCalendar" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
+  | "goCalendar" | "goToday" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
 
 interface Binding {
   action: Action;
@@ -26,11 +26,14 @@ export const KEYMAP: Binding[] = [
   { action: "previous", scope: "list", keys: ["Up"], label: "Previous message", group: "list", row: "Next or previous message" },
   { action: "next", scope: "list", keys: ["Down"], label: "Next message", group: "list", row: "Next or previous message" },
   { action: "open", scope: "list", keys: ["Enter"], label: "Open", group: "list" },
+  { action: "closeGroup", scope: "list", keys: ["←"], label: "Close a sender group", group: "list", row: "Close or open a sender group" },
+  { action: "openGroup", scope: "list", keys: ["→"], label: "Open a sender group", group: "list", row: "Close or open a sender group" },
   { action: "archive", scope: "list", keys: ["Backspace"], label: "Archive", group: "list" },
   { action: "delete", scope: "list", keys: ["Delete"], label: "Delete", group: "list" },
   { action: "flag", scope: "list", keys: ["Insert"], label: "Flag or remove the flag", group: "list" },
   { action: "markUnread", scope: "list", keys: ["Ctrl", "U"], label: "Mark as unread", group: "list" },
   { action: "markRead", scope: "list", keys: ["Ctrl", "Q"], label: "Mark as read", group: "list" },
+  { action: "setAside", scope: "list", keys: ["E"], label: "Set aside", group: "list" },
   { action: "undo", scope: "list", keys: ["Ctrl", "Z"], label: "Undo the last action", group: "list" },
   { action: "selectAll", scope: "list", keys: ["Ctrl", "A"], label: "Select all", group: "list" },
   { action: "newMessage", scope: "app", keys: ["Ctrl", "N"], label: "New message", group: "writing" },
@@ -43,6 +46,7 @@ export const KEYMAP: Binding[] = [
   { action: "escape", scope: "app", keys: ["Esc"], label: "Close a dialog or menu", group: "everywhere" },
   { action: "shortcuts", scope: "app", keys: ["?"], label: "Show this list", group: "everywhere" },
   { action: "send", scope: "composer", keys: ["Ctrl", "Enter"], label: "Send", group: "writing" },
+  { action: "goToday", scope: "app", keys: ["G", "T"], label: "Go to Today", group: "everywhere", sequence: true },
   { action: "goCalendar", scope: "app", keys: ["G", "C"], label: "Go to the calendar", group: "everywhere", sequence: true },
   { action: "goMail", scope: "app", keys: ["G", "M"], label: "Go to mail", group: "everywhere", sequence: true },
   { action: "calendarToday", scope: "calendar", keys: ["T"], label: "Go to today", group: "calendar" },

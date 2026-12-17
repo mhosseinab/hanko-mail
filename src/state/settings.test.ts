@@ -45,3 +45,12 @@ it("sends no key and tests nothing when the server's address could not be stored
   expect(test).not.toHaveBeenCalled();
   expect(store.getState().toasts.map((t) => t.text)).not.toContain("Your model is saved.");
 });
+
+it("reads the list again when the priority senders change, since their mail is Focused", async () => {
+  vi.spyOn(backend, "setSetting").mockResolvedValue(undefined);
+  const store = createAppStore();
+  const reload = vi.fn().mockResolvedValue(undefined);
+  store.setState({ reloadList: reload });
+  await store.getState().togglePriority("lena@work.example");
+  expect(reload).toHaveBeenCalledWith(true);
+});

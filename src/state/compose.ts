@@ -45,10 +45,10 @@ export interface ComposeSlice {
   deleteDraft: (id: number) => Promise<void>;
   /** Show a draft in the composer, without putting the cursor in it. */
   openDraft: (id: number) => void;
-  /** Queue the draft. `sendAt` (Unix seconds) schedules it; otherwise it leaves after the undo delay. */
-  send: (draft: Draft, signature: SavedSignature | undefined, sendAt?: number) => Promise<void>;
-  /** Send the open draft with its signature (the chosen one, or the account's default). */
-  sendOpen: (sendAt?: number) => Promise<void>;
+  /** Queue the draft. `sendAt` (Unix seconds) schedules it; otherwise it leaves after the undo delay. `followUpAt` replaces the draft's reminder for this send only. */
+  send: (draft: Draft, signature: SavedSignature | undefined, sendAt?: number, followUpAt?: number) => Promise<number>;
+  /** Send the open draft with its signature (the chosen one, or the account's default); `followUpAt` as for `send`. */
+  sendOpen: (sendAt?: number, followUpAt?: number) => Promise<number | undefined>;
   /** Throw the open draft away. */
   discardOpen: () => Promise<void>;
   /** Continue writing the open message, which is a draft on the server. */
@@ -170,13 +170,13 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
     });
   },
 
-  sendOpen: async (sendAt) => {
+  sendOpen: async (sendAt, followUpAt) => {
     const d = get().draft;
     if (!d) return;
     const defaults = get().signatureDefaults.find((x) => x.accountId === d.accountId);
     const id = d.signatureId !== undefined ? d.signatureId : ((d.isReply ? defaults?.replyId : defaults?.newId) ?? null);
     try {
-      await get().send(d, get().signatures.find((x) => x.id === id), sendAt);
+      return await get().send(d, get().signatures.find((x) => x.id === id), sendAt, followUpAt);
     } catch (e) {
       get().showToast(errorText(e));
     }
@@ -192,8 +192,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
   suggestContacts: (typed) => backend.suggestContacts(typed),
   pickFiles: () => backend.pickFiles(),
 
-
-  send: async (draft, signature, sendAt) => {
+  send: async (draft, signature, sendAt, followUpAt = draft.followUpAt) => {
     const delay = Number(get().settings.undo_seconds ?? "10");
     const at = sendAt ?? nowSeconds() + delay;
     // A signature picture travels inside the message, so it shows without "load images".
@@ -219,7 +218,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
       forwarded: draft.forwarded?.items.length ? { messageId: draft.forwarded.messageId, indexes: draft.forwarded.items.map((i) => i.index) } : null,
       inlineImages: [...images, ...(picture ? [{ cid: SIGNATURE_CID, dataUrl: signature.image }] : [])],
       sendAt: at,
-    });
+    }, followUpAt);
     set({ draft: null });
     if (draft.id !== undefined) await get().deleteDraft(draft.id);
     // Keep the text until the message has left, so Edit in the Outbox can bring it back unchanged.
@@ -246,5 +245,6 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
         }),
     };
     get().showToast(sendAt ? `Scheduled for ${longTime(new Date(sendAt * 1000), new Date())}. HankoMail must be running then.` : delay > 0 ? `Sending in ${delay} seconds` : "Sending…", undo, sendAt || delay <= 0 ? undefined : at * 1000);
+    return id;
   },
 });

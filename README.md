@@ -108,6 +108,8 @@ HankoMail connects to your mail providers (and their calendar servers, or the on
 - **Some things you organise stay on this computer.** Categories reach Gmail as labels and Outlook as categories, but not other IMAP servers or POP3 accounts. Pins and snoozes never leave the app, because no provider has a place for them.
 - **POP3 accounts see only the inbox.** They connect over TLS only. A message you delete here stays on the server unless you turned on deleting it there too.
 - **HTML mail keeps a white background in dark mode.** Mail is shown as its sender designed it.
+- **Priority senders, templates, reminders, deadlines and Send to places stay on this computer.** Like pins and snoozes, no provider has a place for them, so other devices don't see them.
+- **The Screener works only while HankoMail runs.** Mail from a first-time sender is held back when HankoMail syncs it; on the web and on other devices it shows in the inbox as usual.
 - **Only HankoMail knows who you blocked.** The list lives in the app and is applied when it syncs new mail, so until then, mail from a blocked sender still shows in your inbox on the web and on other devices.
 
 ## Development
