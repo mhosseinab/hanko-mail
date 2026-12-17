@@ -1,5 +1,5 @@
 // Frame 7: Newsletters and Notifications as views of their own under All inboxes, each with its
-// unread count; All inboxes no longer lists them, and a view folds a sender's read mail.
+// unread count; All inboxes no longer lists them, and a view keeps a sender's mail in one group (7c).
 import { test, expect } from "@playwright/test";
 
 test("kind views: newsletters and notifications leave All inboxes for views of their own", async ({ page }) => {
@@ -23,13 +23,13 @@ test("kind views: newsletters and notifications leave All inboxes for views of t
   await page.keyboard.press("Enter");
   await expect(nav.getByRole("button", { name: /^Newsletters/ })).toHaveAttribute("aria-current", "page");
 
-  // The view: its name, no Focused and Other, a heading per period, unread rows never fold.
+  // The view: its name, no Focused and Other, a heading per period, a sender's mail in one group.
   await expect(list.getByText("Newsletters", { exact: true })).toBeVisible();
   await expect(page.getByRole("tab", { name: "Other" })).toHaveCount(0);
   await expect(list.getByText("This week", { exact: true })).toBeVisible();
   await expect(list.getByText("· 3 unread")).toBeVisible();
-  await expect(list.getByText("Year in review: what you built")).toBeVisible();
-  await expect(list.getByRole("button", { name: "4 earlier from Northstar Updates, all read" })).toHaveAttribute("aria-expanded", "false");
+  await expect(list.getByRole("button", { name: "Show 6 messages from Northstar Updates" })).toHaveAttribute("aria-expanded", "false");
+  await expect(list.getByText("Year in review: what you built")).toHaveCount(0);
   await expect(list.getByText("Your monthly receipt")).toHaveCount(0);
 
   // A sender's row lists their mail in the reading pane.
@@ -38,7 +38,13 @@ test("kind views: newsletters and notifications leave All inboxes for views of t
   await expect(pane.getByText("news@northstar.example · 2 unread")).toBeVisible();
   await expect(pane.getByRole("button", { name: "Unsubscribe" })).toBeVisible();
 
+  // Opened, the group shows its messages, unread ones among them.
+  await list.getByRole("button", { name: "Show 6 messages from Northstar Updates" }).click();
+  await expect(list.getByText("Year in review: what you built")).toBeVisible();
+  await expect(list.getByText("6 messages · 2 unread")).toBeVisible();
+
   await nav.getByRole("button", { name: /^Notifications/ }).click();
   await expect(list.getByText("Your monthly receipt")).toBeVisible();
   await expect(list.getByText("Year in review: what you built")).toHaveCount(0);
+  await expect(list.getByRole("button", { name: "Show 23 messages from Papertrail" })).toBeVisible();
 });

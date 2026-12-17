@@ -1,5 +1,5 @@
 // The open message and the messages ticked for a bulk action.
-import { drawnRows, senderMail } from "./listOrder";
+import { currentRow, drawnRows, senderMail } from "./listOrder";
 import type { Slice } from "./types";
 
 export interface SelectionSlice {
@@ -11,7 +11,7 @@ export interface SelectionSlice {
   checking: boolean;
   /** Tick or untick a message from its circle, keeping the rest of a multi-selection; a folded row ticks all its messages. */
   checkMessage: (id: number | number[]) => void;
-  /** On the Other tab, the sender whose mail the reading pane lists (their address, lower case). */
+  /** The sender group whose header is selected: its mail is listed in the reading pane (their address, lower case). */
   senderGroup: string | null;
   /** Open a message, or on the Other tab list its sender's mail when there are several; "message"
    * opens it all the same. `mode` "toggle" or "range" extends the selection instead (Ctrl- or Shift-click). */
@@ -47,11 +47,11 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
       return;
     }
     if (mode === "range") {
-      // A range of rows as drawn; a folded row brings all its messages.
+      // A range of rows as drawn; a sender group's row brings all of its mail.
       const rows = drawnRows(get());
       const at = (x: number) => rows.findIndex((r) => r.ids.includes(x));
       const [a, b] = [at(get().messageId ?? id), at(id)].sort((x, y) => x - y);
-      if (a >= 0) set({ selected: rows.slice(a, b + 1).flatMap((r) => r.ids) });
+      if (a >= 0) set({ selected: await get().rowIds(rows.slice(a, b + 1)) });
       return;
     }
     const order = get().visibleMessages();
@@ -67,10 +67,10 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
   },
 
   step: (direction) => {
-    const order = get().visibleMessages();
-    const at = order.findIndex((m) => m.id === get().messageId);
-    const next = order[at === -1 ? 0 : at + direction];
-    if (next) void get().selectMessage(next.id);
+    // From a group's header into its open messages, each opened as a message.
+    const { rows, at } = currentRow(get());
+    const next = rows[at === -1 ? 0 : at + direction];
+    if (next) void get().selectMessage(next.message.id, next.child ? "message" : "single");
   },
 
   targets: () => {

@@ -2,14 +2,17 @@
 import type { Backend } from "../index";
 import { kindOf } from "../../lib/kinds";
 import { find, settings } from "./state";
+import { mail } from "./mail";
 import type { MessageDetail } from "../../types";
 
-export const kinds: Pick<Backend, "messageKinds"> = {
+export const kinds: Pick<Backend, "messageKinds" | "listSenderIds"> = {
   messageKinds: async (ids) =>
     ids.flatMap((id) => {
       const m = find(id);
       return m ? [{ id, kind: kindOf(m.fromAddress, !!m.unsubscribe, m.focused) }] : [];
     }),
+  // The view's mail, as listed, from that sender (frame 7c).
+  listSenderIds: async (id, focused, only, sender) => (await mail.listMessageIds(id, focused, only)).filter((x) => find(x)?.fromAddress.toLowerCase() === sender.toLowerCase()),
 };
 
 const VIEW_KIND: Record<number, string> = { [-14]: "newsletter", [-15]: "notice" };

@@ -17,14 +17,12 @@ export interface KindsSlice {
   /** Unread mail in Newsletters and Notifications, with "kind_views" on; else null (frame 7). */
   kindCounts: { newsletter: number; notice: number } | null;
   loadKindCounts: () => Promise<void>;
-  /** Senders whose folded row is opened on the Other tab. */
+  /** Senders whose group is opened (frame 7d), by address in lower case. */
   openSenders: string[];
   toggleSender: (key: string) => void;
-  /** Messages seen unread on this visit of the Other tab: they keep their rows once read, so rows
-   * never move under the pointer; they fold on the next visit (frame 7b). */
-  kept: number[];
-  /** Keeps these rows, or with null forgets them all (the Other tab is left). */
-  keepRows: (ids: number[] | null) => void;
+  /** Senders whose long open group shows all its mail ("Show all", frame 7e). */
+  allSenders: string[];
+  showAll: (key: string) => void;
 }
 
 // The groups belong to one folder and filter; an answer for another, or an older one, is dropped.
@@ -46,13 +44,8 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
     }
   },
   openSenders: [],
-  kept: [],
-  keepRows: (ids) => {
-    const kept = get().kept;
-    if (ids === null) return void (kept.length && set({ kept: [] }));
-    const more = ids.filter((id) => !kept.includes(id));
-    if (more.length) set({ kept: [...kept, ...more] });
-  },
+  allSenders: [],
+  showAll: (key) => set((s) => ({ allSenders: s.allSenders.includes(key) ? s.allSenders : [...s.allSenders, key] })),
   toggleSender: (key) => set((s) => ({ openSenders: s.openSenders.includes(key) ? s.openSenders.filter((k) => k !== key) : [...s.openSenders, key] })),
   loadKinds: async (ids) => {
     const missing = ids.filter((id) => !(id in get().kinds));

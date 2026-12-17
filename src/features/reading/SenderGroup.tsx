@@ -11,9 +11,10 @@ import { initialsOf } from "../mail-list/rows";
 import { briefTime } from "../../lib/dates";
 import type { MessageSummary } from "../../types";
 
-// A sender's mail on the Other tab or in a view of one kind, in the reading pane (frames 7b, 7 "Sender group"): who, how many and
-// how many unread; Mark all read, Archive all and, for a newsletter, Unsubscribe; then each message,
-// newest first, which opens on a click. Nothing here marks mail read.
+// A sender group in the reading pane, its header selected (frames 7c, 7d): who, how many and how many
+// unread; Mark all read, Archive all and, for a newsletter, Unsubscribe, which act on all of the
+// sender's mail in the view; then each loaded message, newest first, which opens on a click.
+// Nothing here marks mail read.
 
 const messages = (n: number) => (n === 1 ? "1 message" : `${n} messages`);
 
@@ -25,6 +26,7 @@ export function SenderGroup({ mail }: { mail: MessageSummary[] }) {
   const at = order.findIndex((m) => m.id === s.messageId);
   const unread = mail.filter((m) => m.unread).map((m) => m.id);
   const name = newest.fromName || newest.fromAddress;
+  const key = newest.fromAddress.toLowerCase();
   const now = new Date();
   // In Newsletters or Notifications (frame 7) the view says the kind, and the line counts unread mail.
   const view = kindView(s);
@@ -48,8 +50,8 @@ export function SenderGroup({ mail }: { mail: MessageSummary[] }) {
               </div>
             </div>
             <div className="mt-[18px] flex flex-wrap gap-2">
-              <Button size={38} iconStart="check" disabled={!unread.length} onClick={() => void s.markMany(unread, false)}>Mark all read</Button>
-              <Button size={38} iconStart="archive" onClick={() => void s.moveMessages(mail.map((m) => m.id), { role: "archive" })}>Archive all</Button>
+              <Button size={38} iconStart="check" disabled={!unread.length} onClick={() => void s.actOnGroup(key, "read")}>Mark all read</Button>
+              <Button size={38} iconStart="archive" onClick={() => void s.actOnGroup(key, "archive")}>Archive all</Button>
               {(s.kinds[newest.id] ?? view) === "newsletter" && <Button size={38} onClick={() => void s.unsubscribe(newest)}>Unsubscribe</Button>}
             </div>
             <div className="mt-[18px] flex flex-col">

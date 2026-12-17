@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 type Scope = "list" | "app" | "composer" | "calendar";
 type Action =
-  | "next" | "previous" | "open" | "archive" | "delete" | "flag" | "markUnread" | "setAside" | "markRead" | "undo" | "selectAll"
+  | "next" | "previous" | "open" | "closeGroup" | "openGroup" | "archive" | "delete" | "flag" | "markUnread" | "setAside" | "markRead" | "undo" | "selectAll"
   | "newMessage" | "reply" | "replyAll" | "forward" | "search" | "focusSearch" | "checkMail" | "escape" | "shortcuts" | "send"
   | "goCalendar" | "goToday" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
 
@@ -26,6 +26,8 @@ export const KEYMAP: Binding[] = [
   { action: "previous", scope: "list", keys: ["Up"], label: "Previous message", group: "list", row: "Next or previous message" },
   { action: "next", scope: "list", keys: ["Down"], label: "Next message", group: "list", row: "Next or previous message" },
   { action: "open", scope: "list", keys: ["Enter"], label: "Open", group: "list" },
+  { action: "closeGroup", scope: "list", keys: ["←"], label: "Close a sender group", group: "list", row: "Close or open a sender group" },
+  { action: "openGroup", scope: "list", keys: ["→"], label: "Open a sender group", group: "list", row: "Close or open a sender group" },
   { action: "archive", scope: "list", keys: ["Backspace"], label: "Archive", group: "list" },
   { action: "delete", scope: "list", keys: ["Delete"], label: "Delete", group: "list" },
   { action: "flag", scope: "list", keys: ["Insert"], label: "Flag or remove the flag", group: "list" },

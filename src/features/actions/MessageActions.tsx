@@ -59,7 +59,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
           icon="calendar" pickLabel="Pick a date…" selectedAt={s.deadlines[m.id]}
           extra={s.deadlines[m.id] && <><Divider /><MenuItem icon="x" label="Remove the deadline" onSelect={run(() => void s.setDeadline(ids, null))} /></>} />
       ))}
-      {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} />}
+      {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} moving={ids} />}
       {s.picker === "label" && <LabelPicker anchor={dots} open onClose={close} messages={messages} />}
       <Menu anchor={dots} open={s.picker === "more" || s.picker === "sendto"} onClose={close} label="More actions" width={280}>
         <MenuItem icon="mail" label={m.unread ? "Mark as read" : "Mark as unread"} onSelect={run(() => void s.markMany(ids, !m.unread))} />

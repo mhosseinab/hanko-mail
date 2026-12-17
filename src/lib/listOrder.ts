@@ -13,24 +13,43 @@ export function sections(items: MessageSummary[], pinned: MessageSummary[], sear
   return { pinned: pinnedTop ? pinned : [], aside: kept.filter((m) => isSetAside(m.snoozedUntil)), rest: kept.filter((m) => !isSetAside(m.snoozedUntil)) };
 }
 
-/** One row of the Other tab: a message, or a sender's row with their read mail folded under it. */
-interface SenderRow {
+/** One row of a list grouped by sender: a message, or a sender group (frames 7c–7f): a sender's
+ * mail of one kind, newest first, drawn as one row (its newest message) until it is opened. */
+export interface SenderRow {
+  /** The message, or the group's newest. */
   message: MessageSummary;
-  /** The message, and the read mail folded under it. */
+  /** The message, or every message of the group. */
   ids: number[];
-  /** Set for a sender's row with read mail folded under it. */
+  /** Set for a sender group: the sender's address in lower case. */
   key?: string;
   open: boolean;
+  /** The group's mail, newest first; the message alone otherwise. */
+  mail: MessageSummary[];
+}
+
+/** A row the reader moves through, with the messages it stands for: a message, a sender group's
+ * row or header (`group`, its key), or a message of an open group (`child`, the group's key). */
+export interface DrawnRow {
+  message: MessageSummary;
+  ids: number[];
+  group?: string;
+  child?: string;
 }
 
 /** The Other tab's groups in order; "person" is the rest, headed "Other". */
 const KIND_ORDER: Kind[] = ["newsletter", "notice", "person"];
 
-/** Newsletters, then Notifications, then the rest. Unread mail never folds (frame 7b): a sender's
- * newest message and each unread one (or one in `kept`, read during this visit) keep their rows, and
- * the rest of their mail folds under the last of them, unless `bySender` is off. Mail of no known
- * kind goes with the rest. */
-export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, kept: Set<number> = new Set()) {
+/** Up to this many messages of an open group show; more shows the newest five, every unread one
+ * and "Show all" (frame 7e). */
+const GROUP_SHOWN = 6;
+
+/** The messages an open group shows, unless `all` ("Show all" was chosen). */
+export const shownMail = (mail: MessageSummary[], all: boolean) => (all || mail.length <= GROUP_SHOWN ? mail : mail.filter((m, i) => i < GROUP_SHOWN - 1 || m.unread));
+
+/** Newsletters, then Notifications, then the rest. A sender's mail of a kind is one group, unread
+ * mail inside it, unless `bySender` is off; a sender in `open` shows theirs. Mail of no known kind
+ * goes with the rest. */
+export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>) {
   return KIND_ORDER.map((kind) => {
     const these = items.filter((m) => (kinds[m.id] ?? "person") === kind);
     const rows: SenderRow[] = [];
@@ -40,18 +59,22 @@ export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number
       if (seen.has(key)) continue;
       const same = bySender ? these.filter((x) => x.fromAddress.toLowerCase() === key) : [m];
       if (bySender) seen.add(key);
-      const shown = same.filter((x, i) => i === 0 || x.unread || kept.has(x.id));
-      const folded = same.filter((x) => !shown.includes(x)).map((x) => x.id);
-      shown.forEach((x, i) => rows.push(folded.length && i === shown.length - 1 ? { message: x, ids: [x.id, ...folded], key, open: open.has(key) } : { message: x, ids: [x.id], open: false }));
+      rows.push(same.length > 1 ? { message: m, ids: same.map((x) => x.id), key, open: open.has(key), mail: same } : { message: m, ids: [m.id], open: false, mail: [m] });
     }
-    return { kind, ids: these.map((m) => m.id), rows, these };
+    return { kind, ids: these.map((m) => m.id), rows };
   }).filter((g) => g.rows.length);
 }
 
-/** The rows a reader moves through, with the messages each stands for: a sender's row stands for
- * the read mail folded under it, and once that is opened each of those is a row of its own. */
-export function otherRows(groups: ReturnType<typeof kindGroups>): { message: MessageSummary; ids: number[] }[] {
-  return groups.flatMap((g) => g.rows.flatMap((r) => (r.key && r.open ? [r.message, ...g.these.filter((m) => m.id !== r.message.id && r.ids.includes(m.id))].map((m) => ({ message: m, ids: [m.id] })) : [{ message: r.message, ids: r.ids }])));
+/** The rows a reader moves through: a group's row stands for all its mail, and once opened its
+ * header is followed by the messages it shows (all of them for a group in `all`). */
+export function otherRows(groups: { rows: SenderRow[] }[], all: Set<string>): DrawnRow[] {
+  return groups.flatMap((g) =>
+    g.rows.flatMap((r): DrawnRow[] => {
+      if (!r.key) return [{ message: r.message, ids: r.ids }];
+      const key = r.key;
+      return [{ message: r.message, ids: r.ids, group: key }, ...(r.open ? shownMail(r.mail, all.has(key)).map((m) => ({ message: m, ids: [m.id], child: key })) : [])];
+    }),
+  );
 }
 
 /** "This week" for the last seven days, today and yesterday included; then the month or year. */
@@ -61,10 +84,10 @@ const period = (m: MessageSummary, now: Date) => {
 };
 
 /** A view of one kind of mail (frame 7, Newsletters or Notifications): its rows as on the Other
- * tab, under a heading per period of each row's date; a sender's folded mail stays with their row. */
-export function viewGroups(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, kept: Set<number>, now: Date) {
-  const [group] = kindGroups(items, Object.fromEntries(items.map((m) => [m.id, kind])), bySender, open, kept);
+ * tab, under a heading per period of each row's date; a sender's group stays whole under its newest. */
+export function viewGroups(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, now: Date) {
+  const [group] = kindGroups(items, Object.fromEntries(items.map((m) => [m.id, kind])), bySender, open);
   const periods = new Map<string, SenderRow[]>();
   for (const r of group?.rows ?? []) periods.set(period(r.message, now), [...(periods.get(period(r.message, now)) ?? []), r]);
-  return [...periods].map(([label, rows]) => ({ kind, label, rows, ids: rows.flatMap((r) => r.ids), these: group.these }));
+  return [...periods].map(([label, rows]) => ({ kind, label, rows, ids: rows.flatMap((r) => r.ids) }));
 }

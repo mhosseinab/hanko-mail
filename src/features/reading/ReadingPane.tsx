@@ -9,7 +9,8 @@ import { EmptyReading } from "./EmptyReading";
 import { timeOf } from "../mail-list/rows";
 import { PaneToolbar } from "../../patterns/PaneToolbar";
 import { SenderLine } from "../../patterns/SenderLine";
-import { OUTBOX, senderMail, useApp } from "../../state";
+import { OUTBOX, placeInGroup, senderMail, useApp } from "../../state";
+import { IconText } from "../../ui/IconText";
 import { SenderGroup } from "./SenderGroup";
 import { OutboxPane } from "../outbox/OutboxPane";
 import { Button } from "../../ui/Button";
@@ -40,7 +41,7 @@ export function ReadingPane() {
   /** The message whose images the reader asked to see: for that message only. */
   const [imagesFor, setImagesFor] = useState<number | null>(null);
   if (s.folderId === OUTBOX && s.outboxOpen !== null) return <OutboxPane />;
-  // On the Other tab a sender's row lists their mail first (frame 7b).
+  // A sender group's row or header lists their mail (frames 7c, 7d).
   const group = s.senderGroup && !m && s.messageId !== null ? senderMail(s, s.messageId) : null;
   if (group) return <SenderGroup mail={group} />;
   if (!m) {
@@ -72,6 +73,8 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
   // A first-time sender in the Screener: the decision first, and no reply buttons. Search results
   // come from every folder, so a search opened from the Screener reads as usual.
   const screening = s.folderId === -12 && !s.query.trim();
+  // A message opened in its sender group says where it is there (frames 7e, 7f).
+  const place = placeInGroup(s);
   return (
     <div className="flex size-full flex-col">
       {narrow ? (
@@ -93,6 +96,7 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
       <div className={narrow ? "p-4" : "px-8 py-6"}>
         {screening ? <ScreeningView m={m} w={w} /> : (
         <Stack gap={narrow ? 3 : 5}>
+          {place && <IconText icon="stack-2" text={place} truncate />}
           <ConversationHeader narrow={narrow} subject={m.subject || "(no subject)"} tags={[...(folder && !narrow ? [{ label: folder.name, tone: "neutral" as const }] : []), ...m.categories.map((c) => ({ label: c, tone: "brand" as const }))]} count={s.thread.length > 1 ? `${s.thread.length} messages` : narrow ? "1 message" : undefined} />
           <DeadlineNotice id={m.id} />
           <FollowUpNotice m={m} />
