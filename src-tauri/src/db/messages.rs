@@ -209,7 +209,7 @@ fn your_move() -> String {
 }
 
 /// The condition shared by a page of a folder and the ids of the whole folder (E11).
-fn listing_where(folder_id: i64, views: bool) -> String {
+pub(super) fn listing_where(folder_id: i64, views: bool) -> String {
     // The snoozed view shows exactly what the others hide.
     let snoozed = if folder_id == ALL_SNOOZED {
         "1"

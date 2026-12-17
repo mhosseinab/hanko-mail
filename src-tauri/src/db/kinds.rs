@@ -46,6 +46,20 @@ pub fn message_kinds(conn: &Connection, ids: &[i64]) -> Result<Vec<MessageKind>>
     Ok(out)
 }
 
+/// Every message id from one sender in a folder or view under a filter, beyond the loaded page:
+/// what a sender group's actions cover (frame 7c). The mail the list shows, as `list_ids` reads it.
+pub fn sender_ids(conn: &Connection, folder_id: i64, focused: Option<bool>, only: Option<&str>, sender: &str, now: i64) -> Result<Vec<i64>> {
+    let sql = format!(
+        "SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id {}
+         AND lower(m.from_address) = lower(?3) AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC",
+        super::messages::listing_where(folder_id, crate::settings::kind_views_on(conn)?)
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let none: Option<i64> = None;
+    let rows = stmt.query_map(rusqlite::params![folder_id, focused, sender, none, now, only], |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,5 +170,42 @@ mod tests {
         assert_eq!((pinned(ALL_NEWSLETTERS), pinned(ALL_NOTICES), pinned(ALL_INBOXES)), (1, 0, 1));
         set_setting(&conn, "kind_views", "on").unwrap();
         assert_eq!(pinned(ALL_INBOXES), 0);
+    }
+
+    /// A sender group's actions cover all of the sender's mail in the view, not only the loaded
+    /// page (frame 7c): the same mail the list shows, whatever the case of the address.
+    #[test]
+    fn a_senders_mail_in_a_view_is_listed_as_the_list_shows_it() {
+        use crate::db::{sender_ids, set_setting, ALL_INBOXES, ALL_NEWSLETTERS};
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES (10, 1, 'INBOX', 'Inbox', 'inbox'), (11, 1, 'Junk', 'Junk', 'junk'), (12, 1, 'Trash', 'Trash', 'trash');
+             INSERT INTO messages (id, account_id, subject, from_address, kind, focused, unread, screened, snoozed_until, date) VALUES
+               (1, 1, 'digest', 'news@shop.example', 'newsletter', 0, 1, 0, NULL, 1),
+               (2, 1, 'old digest', 'News@Shop.example', 'newsletter', 0, 0, 0, NULL, 2),
+               (3, 1, 'other sender', 'news@else.example', 'newsletter', 0, 1, 0, NULL, 3),
+               (4, 1, 'snoozed digest', 'news@shop.example', 'newsletter', 0, 1, 0, 5000, 4),
+               (5, 1, 'junk digest', 'news@shop.example', 'newsletter', 0, 1, 0, NULL, 5),
+               (6, 1, 'deleted digest', 'news@shop.example', 'newsletter', 0, 1, 0, NULL, 6),
+               (7, 1, 'screened digest', 'news@shop.example', 'newsletter', 0, 1, 1, NULL, 7),
+               (8, 1, 'focused digest', 'news@shop.example', 'newsletter', 1, 0, 0, NULL, 8);
+             INSERT INTO message_folders (message_id, folder_id, date) SELECT id, CASE id WHEN 5 THEN 11 WHEN 6 THEN 12 ELSE 10 END, date FROM messages;",
+        )
+        .unwrap();
+        let ids = |view, focused, only| sender_ids(&conn, view, focused, only, "news@shop.example", 100).unwrap();
+        // Other: not snoozed, not in Junk or Trash, not waiting in the Screener, not in Focused.
+        assert_eq!(ids(ALL_INBOXES, Some(false), None), [2, 1]);
+        assert_eq!(ids(ALL_INBOXES, Some(false), Some("unread")), [1]);
+        assert_eq!(ids(10, None, None), [8, 2, 1]);
+        assert_eq!(ids(ALL_NEWSLETTERS, None, None), [8, 2, 1]);
+        // A priority sender's mail stays in the inbox, out of the view; with the views on, All
+        // inboxes leaves the view's mail out.
+        set_setting(&conn, "priority_senders", r#"["news@shop.example"]"#).unwrap();
+        assert_eq!(ids(ALL_NEWSLETTERS, None, None), Vec::<i64>::new());
+        set_setting(&conn, "priority_senders", "[]").unwrap();
+        set_setting(&conn, "kind_views", "on").unwrap();
+        assert_eq!(ids(ALL_INBOXES, None, None), Vec::<i64>::new());
+        assert_eq!(ids(ALL_NEWSLETTERS, None, None), [8, 2, 1]);
     }
 }
