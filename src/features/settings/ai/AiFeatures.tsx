@@ -1,3 +1,4 @@
+import { LANGUAGES } from "../../../lib/languages";
 import { Card } from "../../../patterns/Card";
 import { useApp } from "../../../state";
 import { Button } from "../../../ui/Button";
@@ -14,6 +15,7 @@ import { Well } from "../../../ui/Well";
 // The design's choice of a paid HankoMail AI was removed: only your own model remains.
 // When the model thinks (setting ai_thinking): every step, only the first one, or never.
 const AUTO_DRAFTS = [{ value: "off", label: "Off" }, { value: "priority", label: "Priority senders" }, { value: "focused", label: "Mail from people" }];
+const TRANSLATE_TO = [{ value: "", label: "Ask each time" }, ...LANGUAGES.map((l) => ({ value: l.name, label: l.name }))];
 const THINKING = [{ value: "on", label: "Always" }, { value: "plan", label: "Only when planning" }, { value: "off", label: "Off" }];
 const THINKING_SAYS: Record<string, string> = {
   on: "The model thinks before each step: slower, and most careful with sums and dates.",
@@ -36,6 +38,12 @@ export function AiFeatures() {
       <Card roomy>
         <SettingRow dense title="Conversation summaries" description="Catch up on a thread when you choose.">
           <Switch label="Conversation summaries" checked={on("ai_summaries")} onChange={flip("ai_summaries")} />
+        </SettingRow>
+        <SettingRow dense title="Translation" description="Translate a message into your language when you choose.">
+          <Switch label="Translation" checked={on("ai_translate")} onChange={flip("ai_translate")} />
+        </SettingRow>
+        <SettingRow dense title="Translate into" description="Messages are translated into this language without asking. Choose “Ask each time” to pick a language for each message.">
+          <div className="w-50"><Select label="Translate into" hideLabel disabled={!on("ai_translate")} value={s.settings.ai_translate_to ?? ""} options={TRANSLATE_TO} onChange={(v) => void s.setSetting("ai_translate_to", v)} /></div>
         </SettingRow>
         <SettingRow dense title="Writing assistance" description="Draft a reply or refine what you’ve already written.">
           <Switch label="Writing assistance" checked={on("ai_write")} onChange={flip("ai_write")} />

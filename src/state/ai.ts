@@ -45,6 +45,7 @@ export const createAi: Slice<AiSlice> = (set, get) => {
       const n = get().detail?.id === r.messageId ? Math.max(1, get().thread.length) : 1;
       return n === 1 ? "1 message" : `${n} messages`;
     }
+    if (r.kind === "translate") return "1 message";
     if (r.kind === "rewrite") return r.messageId === undefined ? "Your draft" : "Your draft and the conversation";
     return "Your note";
   };

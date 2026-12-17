@@ -10,7 +10,8 @@ use super::memory::notes_on;
 use super::prompts::{never_send, BYTES_PER_MESSAGE, CHARS_PER_MESSAGE, MESSAGES_SENT};
 use crate::db;
 use crate::error::Result;
-use crate::guard::{self, Mask};
+use crate::guard::{self, Mask, Never};
+use crate::model::MessageDetail;
 
 /// The start of a text, within both a number of letters and a number of bytes.
 pub(super) fn clip(text: &str, chars: usize, bytes: usize) -> String {
@@ -92,6 +93,42 @@ fn window(conn: &Connection, id: i64, unattended: bool) -> Result<Vec<i64>> {
     Ok(vec![id])
 }
 
+/// Why a message may not go, if it may not. `opened` is (warned, allowed) for the message the
+/// user has open, and None for the others of its conversation.
+pub(super) fn held_back(
+    conn: &Connection,
+    detail: &MessageDetail,
+    opened: Option<(bool, bool)>,
+    never: &[Never],
+) -> Result<Option<String>> {
+    let m = &detail.summary;
+    let types: Vec<String> = detail
+        .attachments
+        .iter()
+        .map(|a| a.mime_type.clone())
+        .collect();
+    // A failed sender check holds a message back whether or not the app shows a warning (it may
+    // not, when warnings are switched off). The opened message also counts the app's own warnings,
+    // and "Use AI anyway" lifts all of them for it, and for it alone.
+    let failed = guard::sender_check_failed(
+        m.auth.as_deref().unwrap_or(""),
+        db::auth_server(conn, m.account_id)?.as_deref(),
+    );
+    let mail = guard::Mail {
+        from_address: &m.from_address,
+        account_id: m.account_id,
+        folder_id: m.folder_id,
+        subject: &m.subject,
+        plain: &detail.plain,
+        attachment_types: &types,
+        warned: match opened {
+            Some((warned, allowed)) => !allowed && (failed || warned),
+            None => failed,
+        },
+    };
+    Ok(guard::held_back(&mail, never))
+}
+
 /// The conversation a message belongs to, oldest first, as text that passed the guard:
 /// (subject of the message, the text). Err holds the reason the open message is held back.
 pub(super) fn conversation(
@@ -113,32 +150,8 @@ pub(super) fn conversation(
         if message == id {
             subject = m.subject.clone();
         }
-        let types: Vec<String> = detail
-            .attachments
-            .iter()
-            .map(|a| a.mime_type.clone())
-            .collect();
-        // A failed sender check holds a message back whether or not the app shows a warning (it may
-        // not, when warnings are switched off). The opened message also counts the app's own warnings,
-        // and "Use AI anyway" lifts all of them for it, and for it alone.
-        let failed = guard::sender_check_failed(
-            m.auth.as_deref().unwrap_or(""),
-            db::auth_server(conn, m.account_id)?.as_deref(),
-        );
-        let mail = guard::Mail {
-            from_address: &m.from_address,
-            account_id: m.account_id,
-            folder_id: m.folder_id,
-            subject: &m.subject,
-            plain: &detail.plain,
-            attachment_types: &types,
-            warned: if message == id {
-                !allowed && (failed || warned)
-            } else {
-                failed
-            },
-        };
-        if let Some(reason) = guard::held_back(&mail, &never) {
+        let opened = (message == id).then_some((warned, allowed));
+        if let Some(reason) = held_back(conn, &detail, opened, &never)? {
             if message == id {
                 return Ok(Err((m.subject.clone(), reason)));
             }

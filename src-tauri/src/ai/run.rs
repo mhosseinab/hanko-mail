@@ -252,7 +252,9 @@ fn written_text(conn: &Connection, said: &str, prepared: &Prepared) -> Result<An
     let mask = &prepared.mask;
     let Some(written) = &prepared.written else {
         let text = if prepared.kind == "rewrite" { read_rewrite(said) } else { said.to_string() };
-        return Ok(Answer { text: mask.show(&text), ..Default::default() });
+        // A translation of the start of a long message says it is not the whole message.
+        let incomplete = prepared.partly.then(|| "Only the first part of this message was translated.".to_string());
+        return Ok(Answer { text: mask.show(&text), incomplete, ..Default::default() });
     };
     let (subject, text, notes, forget) = read_written(said);
     let shown = |notes: Vec<(String, String)>| {

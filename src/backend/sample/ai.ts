@@ -9,6 +9,7 @@ import { messages } from "./data";
 import { sourceOf } from "./files";
 import { host, log, sent, think } from "./history";
 import { find, settings } from "./state";
+import { sampleTranslation } from "./translate";
 
 type AiApi = Pick<
   Backend,
@@ -35,6 +36,7 @@ const CANNED: Record<AiRequestInput["kind"], string> = {
   summary: "Your sign-off is due Friday at 15:00. [1]\nTheo approved the release notes. [2]\nYou planned to review on Friday morning. [3]",
   reply: "Hi Lena,\n\nI’ll review the three open items on Friday morning and send my sign-off before 15:00.\n\nThanks,\nAlex",
   draft: "Subject: Launch checklist\n\nHi Lena,\n\nI’ll review the three open items on Friday morning.\n\nThanks,\nAlex",
+  translate: "",
   rewrite: "Hi Lena,\n\nI’ll review the three open items on Friday morning and send my sign-off before 15:00.\n\nThanks,\nAlex",
 };
 
@@ -56,6 +58,7 @@ function prepare(request: AiRequestInput): { subject: string; text: string; held
   if (request.kind === "summary" && m.subject === "Launch checklist — final review")
     return { subject: m.subject, text: "[Person 1]: Please review the three open items and send your sign-off by Friday at 15:00.\n\n[Person 2]: Release notes are approved.\n\n[You]: I can review the remaining items on Friday morning.", held, sources: launchThread() };
   const body = m.plain.replace(/[^\s<>]+@[^\s<>]+\.[a-z]+/gi, "[EMAIL_1]").replace(/\bLena\b/g, "[Person 1]");
+  if (request.kind === "translate") return { subject: m.subject, text: body, held };
   const note = request.kind === "reply" ? `The writer's note: ${request.note}\n\n` : "";
   return { subject: m.subject, text: `${note}From: [Person 1]\nSubject: ${m.subject}\n\n${body}`, held };
 }
@@ -111,6 +114,7 @@ export const ai: AiApi = {
     await think(requestId, token);
     const looks = request.kind === "reply" && settings.get("ai_look_up") === "on" && token && hear;
     if (looks) requestId = await lookUp(subject, edited ?? text, token, hear);
+    if (request.kind === "translate") return plainAnswer(sampleTranslation(find(request.messageId)!, request.to), requestId);
     const canned = CANNED[request.kind];
     const [first, ...rest] = canned.split("\n\n");
     const answer: AiAnswer =

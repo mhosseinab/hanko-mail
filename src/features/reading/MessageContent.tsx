@@ -10,10 +10,12 @@ interface MessageContentProps {
   /** The reader asked to see this message's images. */
   imagesShown: boolean;
   onShowImages: () => void;
+  /** A translation shown in place of the message's text, as plain text. */
+  translated?: string;
 }
 
 /** A message under its sender line: its notices, its attachments and its text. */
-export function MessageContent({ m, w, imagesShown, onShowImages }: MessageContentProps) {
+export function MessageContent({ m, w, imagesShown, onShowImages, translated }: MessageContentProps) {
   return (
     <>
       <Notices m={m} w={w} imagesShown={imagesShown} onShowImages={onShowImages} />
@@ -24,7 +26,7 @@ export function MessageContent({ m, w, imagesShown, onShowImages }: MessageConte
           ))}
         </div>
       )}
-      <MailBody html={w.html} plain={m.plain} images={imagesShown || w.alwaysImages} />
+      <MailBody html={translated === undefined ? w.html : null} plain={translated ?? m.plain} images={imagesShown || w.alwaysImages} />
     </>
   );
 }

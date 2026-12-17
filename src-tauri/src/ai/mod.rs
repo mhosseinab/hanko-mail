@@ -33,6 +33,7 @@ mod stop;
 mod suggest;
 mod text;
 mod tools;
+mod translate;
 #[cfg(test)]
 mod trial;
 mod write;

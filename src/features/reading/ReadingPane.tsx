@@ -25,6 +25,8 @@ import { detailsOf } from "./details";
 import { EarlierMessage } from "./EarlierMessage";
 import { MessageContent } from "./MessageContent";
 import { SummarizeButton, SummaryBar } from "./SummaryBar";
+import { TranslateBar, useTranslated } from "./TranslateBar";
+import { TranslateButton } from "./TranslateButton";
 import { WorkSign } from "../folders/WorkSign";
 import { MessageActions } from "../actions/MessageActions";
 import { useWarnings } from "./warnings";
@@ -75,6 +77,8 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
   const screening = s.folderId === -12 && !s.query.trim();
   // A message opened in its sender group says where it is there (frames 7e, 7f).
   const place = placeInGroup(s);
+  const warned = w.reasons.length > 0;
+  const translated = useTranslated(m.id);
   return (
     <div className="flex size-full flex-col">
       {narrow ? (
@@ -101,12 +105,14 @@ function Pane({ m, earlierOpen, setEarlierOpen, imagesFor, setImagesFor }: PaneP
           <DeadlineNotice id={m.id} />
           <FollowUpNotice m={m} />
           <SummaryBar messageId={m.id} warned={w.reasons.length > 0} narrow={narrow} chip={!narrow} />
+          {narrow && <TranslateButton messageId={m.id} warned={warned} narrow />}
+          <TranslateBar messageId={m.id} warned={warned} />
           {earlier.length > 0 && (
             <ExpandBar label={`${earlier.length} earlier message${earlier.length > 1 ? "s" : ""}`} detail={[...new Set(earlier.map((t) => firstName(t.fromName)))].join(", ")} expanded={earlierOpen} onToggle={() => setEarlierOpen(!earlierOpen)} compact={narrow} />
           )}
           {earlierOpen && earlier.map((t) => <EarlierMessage key={t.id} t={t} narrow={narrow} />)}
-          <SenderLine initials={initialsOf(m.fromName || m.fromAddress)} name={m.fromName || m.fromAddress} detail={`to me${account ? ` · ${account.name}` : ""}`} time={narrow ? timeOf(m, new Date()) : longTime(new Date(m.date * 1000), new Date())} flagged={narrow ? undefined : m.flagged} onFlag={narrow ? undefined : () => void s.setFlags(m.id, { flagged: !m.flagged })} compact={narrow} details={detailsOf(m, account?.authServer)} nameExtra={!narrow && m.unsubscribe && <TextButton label="Unsubscribe" link onClick={() => void s.unsubscribe()} />} actions={!narrow && <SummarizeButton messageId={m.id} warned={w.reasons.length > 0} />} />
-          <MessageContent m={m} w={w} imagesShown={imagesFor === m.id} onShowImages={() => setImagesFor(m.id)} />
+          <SenderLine initials={initialsOf(m.fromName || m.fromAddress)} name={m.fromName || m.fromAddress} detail={`to me${account ? ` · ${account.name}` : ""}`} time={narrow ? timeOf(m, new Date()) : longTime(new Date(m.date * 1000), new Date())} flagged={narrow ? undefined : m.flagged} onFlag={narrow ? undefined : () => void s.setFlags(m.id, { flagged: !m.flagged })} compact={narrow} details={detailsOf(m, account?.authServer)} nameExtra={!narrow && m.unsubscribe && <TextButton label="Unsubscribe" link onClick={() => void s.unsubscribe()} />} actions={!narrow && <><TranslateButton messageId={m.id} warned={warned} /><SummarizeButton messageId={m.id} warned={warned} /></>} />
+          <MessageContent m={m} w={w} imagesShown={imagesFor === m.id} onShowImages={() => setImagesFor(m.id)} translated={translated} />
           <SuggestedReply m={m} />
           {!narrow && (
             <div className="flex gap-2">

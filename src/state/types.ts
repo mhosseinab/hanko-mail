@@ -10,6 +10,7 @@ import type { ComposeSlice } from "./compose";
 import type { OutboxSlice } from "./outbox";
 import type { AssistantSlice } from "./assistant";
 import type { RewriteSlice } from "./rewrite";
+import type { TranslationsSlice } from "./translations";
 import type { AiConnectionSlice } from "./aiConnection";
 import type { AiProvidersSlice } from "./aiProviders";
 import type { FilesSlice } from "./files";
@@ -32,7 +33,7 @@ import type { SuggestionsSlice } from "./suggestions";
 import type { UiSlice } from "./ui";
 import type { WorkSlice } from "./work";
 
-export type AppState = AccountsSlice & MailSlice & MailActions & ConfirmSlice & SelectionSlice & ComposeSlice & OutboxSlice & AssistantSlice & RewriteSlice & AiConnectionSlice & AiProvidersSlice & FilesSlice & MemorySlice & SetupSlice & SearchSlice & AiSlice & SettingsSlice & TemplatesSlice & FollowUpsSlice & DeadlinesSlice & KindsSlice & SenderGroupsSlice & ScreeningSlice & SendToSlice & TodaySlice & SuggestionsSlice & UiSlice & WorkSlice & CalendarSlice & CalendarConnectSlice & EventDialogSlice;
+export type AppState = AccountsSlice & MailSlice & MailActions & ConfirmSlice & SelectionSlice & ComposeSlice & OutboxSlice & AssistantSlice & RewriteSlice & TranslationsSlice & AiConnectionSlice & AiProvidersSlice & FilesSlice & MemorySlice & SetupSlice & SearchSlice & AiSlice & SettingsSlice & TemplatesSlice & FollowUpsSlice & DeadlinesSlice & KindsSlice & SenderGroupsSlice & ScreeningSlice & SendToSlice & TodaySlice & SuggestionsSlice & UiSlice & WorkSlice & CalendarSlice & CalendarConnectSlice & EventDialogSlice;
 
 /** One slice: its own state and actions, with the whole store to call other slices' actions. */
 export type Slice<T> = StateCreator<AppState, [], [], T>;
