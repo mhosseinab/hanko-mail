@@ -1,4 +1,4 @@
-// Set aside (plan item 3): a snooze with no date, waiting in Snoozed.
+// Set aside: a snooze with no date, waiting in Snoozed.
 import { test, expect } from "@playwright/test";
 
 test("set aside from the snooze menu, then find it in Snoozed under Set aside", async ({ page }) => {

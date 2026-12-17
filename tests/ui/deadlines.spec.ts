@@ -1,4 +1,4 @@
-// Deadlines (plan item 6).
+// Deadlines.
 import { test, expect } from "@playwright/test";
 
 test("set a deadline from the message menu: a chip in the list, a bar on the message, the Due view, and Done", async ({ page }) => {

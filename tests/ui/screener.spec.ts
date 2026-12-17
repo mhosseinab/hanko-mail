@@ -1,4 +1,4 @@
-// Gatekeeper (plan item 9): a first-time sender waits in the Screener until allowed.
+// Gatekeeper: a first-time sender waits in the Screener until allowed.
 import { test, expect } from "@playwright/test";
 
 test("a first-time sender waits in the Screener, out of the inbox, until allowed", async ({ page }) => {

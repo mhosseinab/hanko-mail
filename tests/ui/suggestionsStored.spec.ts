@@ -1,4 +1,4 @@
-// Auto-Drafts (plan item 11): the suggestion written in the background waits on the message.
+// Auto-Drafts: the suggestion written in the background waits on the message.
 import { test, expect, type Page } from "@playwright/test";
 
 type Win = { hankomail: { store: { getState: () => { setSetting: (k: string, v: string) => Promise<boolean>; draft: { html: string } | null } } } };

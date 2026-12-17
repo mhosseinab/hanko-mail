@@ -1,4 +1,4 @@
-// The Other tab sorted into Newsletters and Notifications (plan items 7 and 8).
+// The Other tab sorted into Newsletters and Notifications.
 import { test, expect } from "@playwright/test";
 
 test("other: groups bulk mail by kind, each group with Mark all read (folding is unit-tested in rows.test.ts)", async ({ page }) => {
