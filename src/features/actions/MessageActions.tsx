@@ -26,7 +26,8 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
   const [due, setDue] = useState(false);
   const [adding, setAdding] = useState(false);
   const close = () => (setDue(false), s.setPicker(null));
-  const ids = s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : [m.id];
+  // A picker opened from a row's menu acts on that row's messages.
+  const ids = s.picker && s.pickerIds?.includes(m.id) ? s.pickerIds : s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : [m.id];
   const shown = [...s.items, ...s.pinned];
   const messages = ids.map((id) => (id === m.id ? m : shown.find((x) => x.id === id))).filter((x): x is MessageSummary => !!x);
   const run = (f: () => void) => () => (close(), f());

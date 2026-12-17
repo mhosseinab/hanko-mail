@@ -6,7 +6,8 @@ import { Menu, MenuItem } from "../../ui/Menu";
 import type { MessageSummary } from "../../types";
 
 // The context menu of a list row: the same actions as the reading pane's toolbar, on the row (or
-// on all ticked rows when it is one of them). The pickers open over the toolbar, on that message.
+// on all ticked rows when it is one of them). The pickers open over the toolbar, on that message,
+// and act on the same messages as the menu.
 
 /** `rowIds`: the messages the row stands for (all of a folded sender's), when not one of a multi-selection. */
 export function RowMenu({ m, ids: rowIds = [m.id], at, onClose }: { m: MessageSummary; ids?: number[]; at: { x: number; y: number }; onClose: () => void }) {
@@ -17,7 +18,7 @@ export function RowMenu({ m, ids: rowIds = [m.id], at, onClose }: { m: MessageSu
   const picker = (p: "snooze" | "move" | "label" | "deadline") =>
     run(() => {
       const open = s.messageId === m.id ? Promise.resolve() : s.selectMessage(m.id);
-      void open.then(() => s.setPicker(p));
+      void open.then(() => s.setPicker(p, ids));
     });
   return (
     <>

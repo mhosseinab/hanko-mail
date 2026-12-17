@@ -52,7 +52,9 @@ export interface UiSlice {
   toggleAskMax: () => void;
   toggleComposeMax: () => void;
   picker: "snooze" | "move" | "label" | "more" | "followup" | "deadline" | "sendto" | null;
-  setPicker: (picker: UiSlice["picker"]) => void;
+  /** `ids`: the messages a row's menu opened the picker for (all of a folded row's); else the open or ticked ones. */
+  setPicker: (picker: UiSlice["picker"], ids?: number[]) => void;
+  pickerIds: number[] | null;
   toggleAsk: () => void;
   /** The window buttons of the header. */
   windowAction: (action: "minimise" | "maximise" | "close") => void;
@@ -99,11 +101,12 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
   whatsNew: null,
   askOpen: false,
   picker: null,
+  pickerIds: null,
   composeMax: false,
   askMax: false,
   toggleAskMax: () => set((s) => ({ askMax: !s.askMax })),
   toggleComposeMax: () => set((s) => ({ composeMax: !s.composeMax })),
-  setPicker: (picker) => set({ picker }),
+  setPicker: (picker, ids) => set({ picker, pickerIds: ids ?? null }),
   toggleAsk: () => set((s) => ({ askOpen: !s.askOpen })),
   windowAction: (action) => void backend.windowAction(action).catch((e) => console.error("window", e)),
 
