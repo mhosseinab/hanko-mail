@@ -132,7 +132,7 @@ export const tauriBackend: Backend = {
   allowSender: (address) => change("allow_sender", { address }),
   screenedSenders: () => invoke("screened_senders"),
   sendToPreview: (messageId, includeText) => invoke("send_to_preview", { messageId, includeText }),
-  sendTo: (messageId, place, includeText) => invoke("send_to", { messageId, place, includeText }),
+  sendTo: (messageId, url, includeText, shown) => invoke("send_to", { messageId, url, includeText, shown }),
 
   listRules: () => invoke("list_rules"),
   saveRule: (rule) => change("save_rule", { rule }),

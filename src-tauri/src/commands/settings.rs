@@ -24,6 +24,7 @@ pub async fn set_setting(
     if !db::setting_allowed(&key, &value) {
         return Err(Error(format!("{value} is not a choice for {key}.")));
     }
+    super::send_to::check_setting(&key, &value)?;
     let (changed, chosen) = (key.clone(), value.clone());
     state.write(move |conn| settings::store(conn, &changed, &chosen)).await?;
     if key == settings::CLOSE_TO_TRAY {

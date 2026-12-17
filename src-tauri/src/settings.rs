@@ -133,6 +133,11 @@ pub fn ai_never_send<T: DeserializeOwned>(conn: &Connection) -> Result<Vec<T>> {
     Ok(json_or_default(db::get_setting(conn, "ai_never_send")?))
 }
 
+/// The places "Send to" may post to.
+pub fn send_to_places<T: DeserializeOwned>(conn: &Connection) -> Result<Vec<T>> {
+    Ok(json_or_default(db::get_setting(conn, "send_to_places")?))
+}
+
 /// Whether the user looks at every request before it leaves: yes, unless they switched it off.
 pub fn ai_review_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "ai_preview")?.as_deref() != Some("off"))
