@@ -23,3 +23,6 @@ playwright-report
 !.claude/hooks/
 # ts-rs output of a cargo test run from outside src-tauri (src-tauri/.cargo/config.toml not read).
 src-tauri/bindings/
+
+# Local cloud build tools and Debian dependencies
+/.cloud/
