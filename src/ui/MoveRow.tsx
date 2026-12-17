@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Icon } from "./Icon";
 
 /** One person in a move card: avatar, name (with the priority icon), subject, and what is on the right. */
-export function MoveRow({ initials, name, subject, priority, meta, metaTone = "muted", end, onOpen }: { initials: string; name: string; subject: string; priority?: boolean; meta: string; metaTone?: "muted" | "warning"; end?: ReactNode; onOpen: () => void }) {
+export function MoveRow({ initials, name, subject, priority, meta, metaTone = "muted", before, end, onOpen }: { initials: string; name: string; subject: string; priority?: boolean; meta: string; metaTone?: "muted" | "warning"; /** Shown before the meta (the wait dots). */ before?: ReactNode; end?: ReactNode; onOpen: () => void }) {
   return (
     <div className="flex h-16 items-center gap-3">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left">
@@ -12,6 +12,7 @@ export function MoveRow({ initials, name, subject, priority, meta, metaTone = "m
           <span className="truncate text-small text-secondary">{subject}</span>
         </span>
       </button>
+      {before}
       <span className={`shrink-0 text-small ${metaTone === "warning" ? "text-warning" : "text-muted"}`}>{meta}</span>
       {end}
     </div>

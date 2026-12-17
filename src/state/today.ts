@@ -8,7 +8,7 @@ interface TodayData {
   /** Unread mail from people (Focused): your move. */
   yourMove: MessageSummary[];
   /** Sent mail past its follow-up reminder with no reply: their move. */
-  theirMove: MessageSummary[];
+  theirMove: (MessageSummary & { waitDays: number })[];
   /** Messages with a deadline today or overdue. */
   due: { id: number; subject: string; at: number }[];
   /** Snoozed mail coming back later today. */
@@ -42,7 +42,10 @@ async function gather(get: () => AppState): Promise<TodayData> {
   const due = (await Promise.all(dueIds.map(async (d) => ({ ...d, subject: (await backend.getMessage(d.id).catch(() => null))?.subject ?? "" })))).filter((d) => d.subject);
   return {
     yourMove: yourMove.filter((m) => m.focused !== false),
-    theirMove,
+    theirMove: await Promise.all(theirMove.map(async (m) => {
+      const f = await backend.followUpOf(m.id).catch(() => null);
+      return { ...m, waitDays: f ? Math.max(1, Math.round((f.dueAt - m.date) / 86_400)) : 3 };
+    })),
     due,
     returning: snoozed.filter((m) => m.snoozedUntil !== null && !isSetAside(m.snoozedUntil) && m.snoozedUntil < end),
     pile: { newsletters: kinds.filter((k) => k.kind === "newsletter").length, notices: kinds.filter((k) => k.kind === "notice").length, aside: snoozed.filter((m) => isSetAside(m.snoozedUntil)).length },

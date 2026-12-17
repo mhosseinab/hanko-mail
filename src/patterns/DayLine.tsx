@@ -17,7 +17,7 @@ export function DayLine({ pins, now, nowLabel }: { pins: DayPin[]; now: number; 
       <div className="flex items-center gap-4 pt-2">
         <Icon name="sunrise" size={20} tone="muted" />
         <div className="relative h-[112px] flex-1">
-          <span className="absolute bottom-[34px] left-0 h-1 rounded-pill bg-brand opacity-35" style={{ width: `${now * 100}%` }} />
+          <span className="absolute bottom-[34px] left-0 h-[3px] rounded-pill bg-brand" style={{ width: `${now * 100}%` }} />
           <span className="absolute bottom-[34px] right-0 h-1 rounded-pill bg-subtle" style={{ width: `${(1 - now) * 100}%` }} />
           {hours.map((h, i) => (
             <span key={h} className="absolute bottom-0 -translate-x-1/2 text-small text-muted" style={{ left: `${(i / (hours.length - 1)) * 100}%` }}>{now > (i - 0.4) / 6 && now < (i + 0.4) / 6 ? "" : String(h).padStart(2, "0")}</span>

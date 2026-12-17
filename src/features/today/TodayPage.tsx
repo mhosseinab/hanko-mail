@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useApp } from "../../state";
 import { DayLine, type DayPin } from "../../patterns/DayLine";
 import { MoveCard } from "../../patterns/MoveCard";
+import { QuietPile } from "../../patterns/QuietPile";
+import { Surface } from "../../ui/Surface";
 import { Button } from "../../ui/Button";
 import { CountPill } from "../../ui/CountPill";
 import { MoveRow, WaitDots } from "../../ui/MoveRow";
@@ -37,12 +39,12 @@ export function TodayPage() {
   const pins: DayPin[] = placePins(raw, 980).map((p) => ({ key: p.pin.key, x: p.x, lane: p.lane, flip: p.flip, label: p.pin.label, icon: p.pin.icon, tone: p.pin.tone, past: p.pin.at * 1000 < now.getTime(), onClick: p.pin.onClick }));
   const your = t?.yourMove ?? [], their = t?.theirMove ?? [];
   return (
-    <div className="size-full overflow-y-auto">
-      <div className="flex max-w-[1124px] flex-col gap-6 px-12 py-8">
+    <Surface tone="canvas" scroll>
+      <div className="flex max-w-[1220px] flex-col gap-6 px-12 pb-12 pt-8">
         <div className="flex items-center gap-5">
           <PostmarkStamp weekday={WEEKDAY[now.getDay()].slice(0, 3)} day={now.getDate()} month={`${MONTH[now.getMonth()]} ${now.getFullYear()}`} />
           <div className="flex flex-col gap-2">
-            <Text variant="title" as="h1">{WEEKDAY[now.getDay()]}, {now.getDate()} {MONTH[now.getMonth()]}</Text>
+            <Text variant="title" as="h1">{WEEKDAY[now.getDay()]}</Text>
             <div className="flex flex-wrap gap-2">
               <CountPill icon="hourglass" label={`${t?.due.length ?? 0} due`} tone="warning" />
               <CountPill icon="chess-knight" label={`${your.length} your move`} tone="brand" />
@@ -61,21 +63,17 @@ export function TodayPage() {
           </MoveCard>
           <MoveCard title="Their move" subtitle="Waiting on others" mirrored>
             {their.length ? their.map((m) => {
-              const days = Math.max(1, Math.round((now.getTime() / 1000 - m.date) / 86_400));
-              return <MoveRow key={m.id} initials={initialsOf(firstName(m.to))} name={`To ${firstName(m.to)}`} subject={m.subject} meta={`${days} d`} metaTone="warning" onOpen={() => void s.openFromToday(m.id)} end={<WaitDots days={Math.min(days, 5)} of={5} fired />} />;
+              const of = m.waitDays, days = Math.min(of, Math.max(1, Math.round((now.getTime() / 1000 - m.date) / 86_400)));
+              return <MoveRow key={m.id} initials={initialsOf(firstName(m.to))} name={`To ${firstName(m.to)}`} subject={m.subject} before={<WaitDots days={days} of={of} fired={days >= of} />} meta={`${days}/${of} d`} metaTone={days >= of ? "warning" : "muted"} onOpen={() => void s.openFromToday(m.id)} />;
             }) : <div className="py-5"><Text tone="muted">No follow-up is overdue.</Text></div>}
           </MoveCard>
         </div>
-        <section aria-label="The quiet pile" className="flex flex-wrap items-center gap-6 pb-4">
-          <div className="flex w-[260px] flex-col">
-            <Text variant="heading" as="h2">The quiet pile</Text>
-            <Text variant="small" tone="secondary">Nothing here needs you today.</Text>
-          </div>
+        <QuietPile onOpenOther={() => (s.selectFolder(-1), s.setTab("other"))}>
           <PileTile icon="news" count={t?.pile.newsletters ?? 0} label="newsletters" onClick={() => (s.selectFolder(-1), s.setTab("other"))} />
           <PileTile icon="receipt" count={t?.pile.notices ?? 0} label="notifications" onClick={() => (s.selectFolder(-1), s.setTab("other"))} />
           <PileTile icon="box" count={t?.pile.aside ?? 0} label="set aside" onClick={() => s.selectFolder(-3)} />
-        </section>
+        </QuietPile>
       </div>
-    </div>
+    </Surface>
   );
 }
