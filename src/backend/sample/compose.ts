@@ -2,6 +2,7 @@
 import type { Backend } from "../index";
 import type { LocalDraft, SavedSignature, SavedTemplate, SignatureDefaults } from "../../types";
 import { PERSONAL, WORK, accounts, folderId, make, messages, outbox } from "./data";
+import { remindAbout } from "./followUps";
 import { changed, desktopOnly, outboxChanged, sendFailedListeners } from "./state";
 
 type ComposeApi = Pick<
@@ -37,7 +38,7 @@ let defaults: SignatureDefaults[] = [
 ];
 
 export const compose: ComposeApi = {
-  sendMessage: async (out) => {
+  sendMessage: async (out, followUpAt) => {
     nextLocal += 1;
     const id = nextLocal;
     const account = accounts.find((a) => a.id === out.accountId)!;
@@ -48,6 +49,7 @@ export const compose: ComposeApi = {
       const text = out.html.replace(/<br\s*\/?>|<\/p>/gi, "\n").replace(/<[^>]+>/g, "").trim();
       const sent = make({ from: "Alex Morgan", address: account.address, subject: out.subject, preview: text.slice(0, 80), body: [text], date: Math.floor(Date.now() / 1000), account: account.id, role: "sent", html: out.html });
       messages.push({ ...sent, folderId: folderId(account.id, "sent") });
+      if (followUpAt) remindAbout(sent.id, followUpAt);
       changed(account.id);
       outboxChanged(id);
     };
