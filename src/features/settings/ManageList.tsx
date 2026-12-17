@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { entryName, initialsOf } from "../../lib/senders";
+import { entryName, initialsOf, senderEntry } from "../../lib/senders";
 import { DialogHeader } from "../../patterns/DialogHeader";
 import { Avatar } from "../../ui/Avatar";
 import { Button } from "../../ui/Button";
@@ -12,11 +12,15 @@ import { Text } from "../../ui/Text";
 // A list of addresses or domains kept in a setting (image senders, blocked senders, priority
 // senders): remove one, or add one. Used from Settings · Mail. Each entry is a 56 px row with an
 // amber avatar (initials, or @ for a domain), its name over the address, and Remove (frame 2b).
-export function ManageList({ open, onClose, title, text, entries, onChange, adding, icon, iconTone, names = {} }: { open: boolean; onClose: () => void; title: string; text: string; entries: string[]; onChange: (entries: string[]) => void; adding: string; icon?: IconName; iconTone?: IconTone; names?: Record<string, string> }) {
+// A domain typed without @ is kept as "@domain"; `addressesOnly` lists (images) take no domains.
+export function ManageList({ open, onClose, title, text, entries, onChange, adding, icon, iconTone, names = {}, addressesOnly = false }: { open: boolean; onClose: () => void; title: string; text: string; entries: string[]; onChange: (entries: string[]) => void; adding: string; icon?: IconName; iconTone?: IconTone; names?: Record<string, string>; addressesOnly?: boolean }) {
   const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string>();
+  const type = (v: string) => { setTyped(v); setError(undefined); };
   const add = () => {
-    const v = typed.trim().toLowerCase();
-    if (v && !entries.includes(v)) onChange([...entries, v]);
+    const v = senderEntry(typed, !addressesOnly);
+    if (!v) return setError(addressesOnly ? "Type an address, such as name@example.com." : "Type an address, such as name@example.com, or a domain, such as example.com.");
+    if (!entries.includes(v)) onChange([...entries, v]);
     setTyped("");
   };
   return (
@@ -47,7 +51,7 @@ export function ManageList({ open, onClose, title, text, entries, onChange, addi
             </div>
           </div>
           <div className="flex items-end gap-2">
-            <div className="min-w-0 flex-1"><Field label={adding} hideLabel value={typed} onChange={setTyped} placeholder="name@example.com or example.com" /></div>
+            <div className="min-w-0 flex-1"><Field label={adding} hideLabel value={typed} onChange={type} error={error} placeholder={addressesOnly ? "name@example.com" : "name@example.com or example.com"} /></div>
             <Button size={40} iconStart="plus" onClick={add} disabled={!typed.trim()}>Add</Button>
           </div>
           <div className="flex justify-end pt-1"><Button variant="primary" size={40} width={80} onClick={onClose}>Done</Button></div>

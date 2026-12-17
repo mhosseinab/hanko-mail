@@ -16,10 +16,25 @@ export function matchesSender(entries: string[], address: string): boolean {
   return entries.some((e) => (e.startsWith("@") ? !!domain && (domain === e.slice(1) || domain.endsWith(`.${e.slice(1)}`)) : e === a));
 }
 
+const ADDRESS = /^[^@\s]+@[^@\s]+$/;
+const DOMAIN = /^[^@\s]+\.[^@\s]+$/;
+
+/** What a typed entry is kept as: an address, or "@domain" for a whole domain, typed with or without
+ * the @ (a bare domain would match nobody). Null for anything else, and for a domain when the list
+ * takes `domains` = false (addresses only). */
+export function senderEntry(typed: string, domains = true): string | null {
+  const v = typed.trim().toLowerCase();
+  if (ADDRESS.test(v) && !v.startsWith("@")) return v;
+  const domain = v.startsWith("@") ? v.slice(1) : v;
+  const ok = v.startsWith("@") ? /^[^@\s]+$/.test(domain) : DOMAIN.test(domain);
+  return domains && ok ? `@${domain}` : null;
+}
+
 /** The list with `address` added, or, when it already matches, without every entry that matches
  * it (its address, and a domain that covers it), so the sender is no longer on the list. */
 export function toggleSender(entries: string[], address: string): string[] {
   const a = address.trim().toLowerCase();
+  if (!senderEntry(a, false)) return entries;
   return matchesSender(entries, a) ? entries.filter((e) => !matchesSender([e], a)) : [...entries, a];
 }
 
