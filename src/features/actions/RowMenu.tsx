@@ -25,15 +25,15 @@ export function RowMenu({ m, ids: rowIds = [m.id], group, at, onClose }: { m: Me
     <>
       <span ref={anchor} className="fixed size-0" style={{ left: at.x, top: at.y }} />
       <Menu anchor={anchor} open onClose={onClose} label="Message actions" width={260}>
-        <MenuItem icon="archive" label="Archive" onSelect={run(() => void s.moveMessages(ids, { role: "archive" }))} />
-        <MenuItem icon="trash" label="Delete" onSelect={run(() => void s.deleteMessages(ids))} />
+        <MenuItem icon="archive" label="Archive" onSelect={run(() => void s.moveAsking(ids, { role: "archive" }))} />
+        <MenuItem icon="trash" label="Delete" onSelect={run(() => void s.deleteAsking(ids))} />
         <MenuItem icon="clock" label="Snooze…" onSelect={picker("snooze")} />
         <MenuItem icon="folder" label="Move to…" onSelect={picker("move")} />
         <MenuItem icon="folder" label="Label…" onSelect={picker("label")} />
         <MenuItem icon="hourglass" label="Set a deadline…" onSelect={picker("deadline")} />
         <Divider />
         {group && m.unread && ids === rowIds ? (
-          <MenuItem icon="mail" label="Mark all read" onSelect={run(() => void s.actOnGroup(group, "read"))} />
+          <MenuItem icon="mail" label="Mark all read" onSelect={run(() => void s.groupAsking(group, "read"))} />
         ) : (
           <MenuItem icon="mail" label={m.unread ? "Mark as read" : "Mark as unread"} onSelect={run(() => void s.markMany(ids, !m.unread))} />
         )}

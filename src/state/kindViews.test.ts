@@ -52,7 +52,7 @@ describe("the views' unread counts", () => {
   it("are read only with the views on, and All inboxes leaves them out", async () => {
     vi.spyOn(backend, "listMessageIds").mockImplementation(async (id) => (id === -14 ? [1, 2, 3] : [4, 5]));
     const store = createAppStore();
-    store.setState({ folders: [inbox], folderId: -1, settings: {} });
+    store.setState({ folders: [inbox], folderId: -1, settings: { kind_views: "off" } });
     await store.getState().loadKindCounts();
     expect(store.getState().kindCounts).toBeNull();
     expect(currentFolder(store.getState())?.unread).toBe(9);

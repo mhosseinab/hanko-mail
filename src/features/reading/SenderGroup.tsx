@@ -50,8 +50,8 @@ export function SenderGroup({ mail }: { mail: MessageSummary[] }) {
               </div>
             </div>
             <div className="mt-[18px] flex flex-wrap gap-2">
-              <Button size={38} iconStart="check" disabled={!unread.length} onClick={() => void s.actOnGroup(key, "read")}>Mark all read</Button>
-              <Button size={38} iconStart="archive" onClick={() => void s.actOnGroup(key, "archive")}>Archive all</Button>
+              <Button size={38} iconStart="check" disabled={!unread.length} onClick={() => void s.groupAsking(key, "read")}>Mark all read</Button>
+              <Button size={38} iconStart="archive" onClick={() => void s.groupAsking(key, "archive")}>Archive all</Button>
               {(s.kinds[newest.id] ?? view) === "newsletter" && <Button size={38} onClick={() => void s.unsubscribe(newest)}>Unsubscribe</Button>}
             </div>
             <div className="mt-[18px] flex flex-col">

@@ -183,12 +183,13 @@ pub fn list_filtered(
 }
 
 /// The condition of the kind views; with `views` ("kind_views" on), All inboxes leaves their
-/// mail out. Empty for the other folders.
+/// mail out, but for the Other tab (`?2` false), which sorts it under headings of its own. Empty
+/// for the other folders.
 fn kind_condition(folder_id: i64, views: bool) -> String {
     match folder_id {
         ALL_NEWSLETTERS => format!(" AND m.kind = 'newsletter' AND NOT {FROM_PRIORITY}"),
         ALL_NOTICES => format!(" AND m.kind = 'notice' AND NOT {FROM_PRIORITY}"),
-        ALL_INBOXES if views => format!(" AND (coalesce(m.kind, 'person') = 'person' OR {FROM_PRIORITY})"),
+        ALL_INBOXES if views => format!(" AND (?2 = 0 OR coalesce(m.kind, 'person') = 'person' OR {FROM_PRIORITY})"),
         _ => String::new(),
     }
 }
@@ -469,6 +470,16 @@ pub fn move_local(conn: &Connection, id: i64, folder_id: i64, uid: Option<u32>) 
         params![id, folder_id, uid],
     )?;
     conn.execute("UPDATE messages SET pinned = 0 WHERE id = ?1", [id])?;
+    Ok(())
+}
+
+/// Drop the local copy of a message archived to Gmail's All Mail, which nothing here lists.
+pub fn forget_in_all_mail(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM messages WHERE id = ?1 AND id IN (SELECT mf.message_id FROM message_folders mf
+           JOIN folders f ON f.id = mf.folder_id WHERE f.hidden = 1)",
+        [id],
+    )?;
     Ok(())
 }
 

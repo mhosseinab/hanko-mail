@@ -84,7 +84,7 @@ export function FolderNav() {
   const due = useApp((s) => Object.keys(s.deadlines).length);
   const screened = useApp((s) => s.screenedCount);
   const shownItems = useApp((s) => s.items);
-  const views = useApp((s) => s.settings.kind_views === "on");
+  const views = useApp((s) => s.settings.kind_views !== "off");
   const kindCounts = useApp((s) => s.kindCounts);
   // Mail changed (a delete, a move, a sync): the counts are read again, deadlines too, since the
   // engine drops one with its message.
@@ -93,7 +93,7 @@ export function FolderNav() {
   const expanded: string[] = JSON.parse(useApp((s) => s.settings.nav_expanded) ?? "[]");
   const labels = useApp((s) => s.labels);
   const navLabels = labels.filter((l) => l.inNav).map((l) => l.name).sort((a, b) => a.localeCompare(b));
-  const { selectFolder, selectLabel, compose, setDialog, setSetting, moveMessages, deleteMessages, addLabel } = useApp.getState();
+  const { selectFolder, selectLabel, compose, setDialog, setSetting, moveAsking, deleteAsking, addLabel } = useApp.getState();
   const unread = allInboxes(folders, kindCounts).unread;
   const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-14]: kindCounts?.newsletter ?? 0, [-15]: kindCounts?.notice ?? 0, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due, [-12]: screened };
   const toggle = (id: number) => {
@@ -109,8 +109,8 @@ export function FolderNav() {
       {VIEWS.filter((v) => (v.id !== -9 || hasPriority) && (v.id !== -10 || waiting > 0) && (v.id !== -11 || due > 0) && (v.id !== -12 || screened > 0)).map((v) => {
         const item = <NavItem key={v.id} icon={v.icon} label={v.label} count={counts[v.id]} selected={folderId === v.id && !label} onClick={() => selectFolder(v.id)} />;
         // Rows dropped on Archive or Trash go there, from whichever account they belong to.
-        if (v.id === -6) return <Drop key={v.id} onIds={(ids) => void moveMessages(ids, { role: "archive" })}>{item}</Drop>;
-        if (v.id === -7) return <Drop key={v.id} onIds={(ids) => void deleteMessages(ids)}>{item}</Drop>;
+        if (v.id === -6) return <Drop key={v.id} onIds={(ids) => void moveAsking(ids, { role: "archive" })}>{item}</Drop>;
+        if (v.id === -7) return <Drop key={v.id} onIds={(ids) => void deleteAsking(ids)}>{item}</Drop>;
         // Newsletters and Notifications sit under All inboxes, when they are views of their own (frame 7).
         if (v.id === ALL_INBOXES && views) return (
           <div key={v.id} className="flex flex-col gap-1">
@@ -136,7 +136,7 @@ export function FolderNav() {
             {open && (
               <div role="group" aria-label={a.name} className="flex flex-col gap-1 pl-4">
                 {own.map((f) => (
-                  <Drop key={f.id} onIds={(ids) => void moveMessages(ids, { folderId: f.id })}>
+                  <Drop key={f.id} onIds={(ids) => void moveAsking(ids, { folderId: f.id })}>
                     <NavItem icon={ROLE_ICON[f.role]} label={f.name} count={f.unread} selected={folderId === f.id} onClick={() => selectFolder(f.id)} />
                   </Drop>
                 ))}

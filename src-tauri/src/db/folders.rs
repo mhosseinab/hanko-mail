@@ -26,6 +26,34 @@ pub fn upsert_folder(
     )?)
 }
 
+/// Save the server's folders (path, name, role) and return those to sync, with the ids of all
+/// to keep. Gmail's All Mail (role "all") is kept hidden as the archive: it is only where
+/// archived mail goes, and syncing it would show all mail twice.
+pub fn save_folders<'a>(
+    conn: &Connection,
+    account_id: i64,
+    remote: impl Iterator<Item = (&'a str, &'a str, &'a str)>,
+) -> Result<(Vec<(i64, String, String)>, Vec<i64>)> {
+    let (mut synced, mut kept) = (Vec::new(), Vec::new());
+    for (path, name, role) in remote {
+        let all = role == "all";
+        let id = upsert_folder(conn, account_id, path, name, if all { "archive" } else { role })?;
+        kept.push(id);
+        if all {
+            hide_folder(conn, id)?;
+        } else {
+            synced.push((id, path.to_string(), name.to_string()));
+        }
+    }
+    Ok((synced, kept))
+}
+
+/// Keep a folder out of the folder list and out of sync (Gmail's All Mail).
+pub fn hide_folder(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("UPDATE folders SET hidden = 1 WHERE id = ?1", [id])?;
+    Ok(())
+}
+
 /// Drop local folders that no longer exist on the server.
 pub fn keep_only_folders<'a>(db: impl Into<Turns<'a>>, account_id: i64, keep: &[i64]) -> Result<()> {
     let db = db.into();
@@ -47,6 +75,7 @@ const FOLDERS: &str = "SELECT f.id, f.account_id, f.name, f.role, f.favorite, CO
            LEFT JOIN (SELECT mf.folder_id, count(*) AS unread FROM messages m
                         JOIN message_folders mf ON mf.message_id = m.id JOIN folders fs ON fs.id = mf.folder_id
                        WHERE m.unread = 1 AND (m.screened = 0 OR fs.role != 'inbox') GROUP BY mf.folder_id) u ON u.folder_id = f.id
+          WHERE f.hidden = 0
           ORDER BY a.position, a.id,
                    CASE f.role WHEN 'inbox' THEN 0 WHEN 'drafts' THEN 1 WHEN 'sent' THEN 2 WHEN 'trash' THEN 3
                                WHEN 'junk' THEN 4 WHEN 'archive' THEN 5 ELSE 6 END,
@@ -471,5 +500,17 @@ mod tests {
         let conn = lock(&db);
         assert_eq!(conn.query_row("SELECT count(*) FROM folders", [], |r| r.get::<_, i64>(0)).unwrap(), 1);
         assert_eq!(conn.query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap(), 100);
+    }
+
+    #[test]
+    fn gmails_all_mail_is_saved_as_a_hidden_archive_that_is_neither_listed_nor_synced() {
+        let conn = crate::store::open_in_memory().unwrap();
+        let account = insert_account(&conn, "k@x.test", "K", "imap", &Default::default()).unwrap();
+        let remote = [("INBOX", "Inbox", "inbox"), ("[Gmail]/Alle Nachrichten", "Alle Nachrichten", "all")];
+        let (synced, kept) = save_folders(&conn, account, remote.into_iter()).unwrap();
+        assert_eq!(synced.iter().map(|f| f.1.as_str()).collect::<Vec<_>>(), ["INBOX"]);
+        assert_eq!(kept.len(), 2);
+        assert_eq!(folder_by_role(&conn, account, "archive").unwrap().unwrap(), (kept[1], "[Gmail]/Alle Nachrichten".into()));
+        assert_eq!(list_folders(&conn).unwrap().iter().map(|f| f.id).collect::<Vec<_>>(), [kept[0]]);
     }
 }

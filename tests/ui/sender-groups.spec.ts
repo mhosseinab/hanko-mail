@@ -34,6 +34,7 @@ test("sender groups: Mark all read from a closed group's row reads all its unrea
   await other(page);
   await group(page, "Papertrail").hover();
   await group(page, "Papertrail").getByRole("button", { name: "Mark all read" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Archive|Move|Mark) / }).click();
   await expect(page.getByText("1 message marked as read")).toBeVisible();
   expect(await calls(page, "setFlagsMany")).toEqual([[[expect.any(Number)], { unread: false }]]);
   expect((await calls(page, "listSenderIds"))[0]?.[3]).toBe("receipts@papertrail.example");
@@ -45,6 +46,7 @@ test("sender groups: Archive all archives all 23, and Undo brings the group back
   await other(page);
   await group(page, "Papertrail").hover();
   await group(page, "Papertrail").getByRole("button", { name: "Archive all" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Archive|Move|Mark) / }).click();
   await expect(page.getByText("23 messages archived")).toBeVisible();
   expect(await ids(page, "moveMessages")).toHaveLength(23);
   await expect(chip(page, "Papertrail")).toHaveCount(0);
@@ -58,6 +60,7 @@ test("sender groups: Delete all from an open group's header deletes all of the s
   await chip(page, "Northstar Updates").click();
   await group(page, "Northstar Updates").hover();
   await group(page, "Northstar Updates").getByRole("button", { name: "Delete all" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete 6 messages" }).click();
   await expect.poll(async () => (await ids(page, "deleteMessages")).length).toBe(6);
   await expect(list(page).getByText("Your November digest")).toHaveCount(0);
 });
@@ -84,6 +87,7 @@ test("sender groups: the row's menu archives all of the group, and Undo restores
   await other(page);
   await group(page, "Papertrail").click({ button: "right" });
   await page.getByRole("menu", { name: "Message actions" }).getByRole("menuitem", { name: "Archive" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Archive|Move|Mark) / }).click();
   await expect.poll(async () => (await ids(page, "moveMessages")).length).toBe(23);
   await page.getByRole("button", { name: "Undo" }).click();
   await expect.poll(async () => ((await calls(page, "undoMoves"))[0]?.[0] as number[] | undefined)?.length).toBe(23);
@@ -107,6 +111,7 @@ test("sender groups: Snooze, Move to, Label and Set a deadline from the row's me
   await expect(chip(page, "Papertrail")).toHaveAccessibleName("Show 23 messages from Papertrail");
   await menu("Move to…");
   await page.getByRole("dialog", { name: "Move to" }).getByRole("menuitem", { name: "Archive" }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(Archive|Move|Mark) / }).click();
   await expect.poll(async () => (await ids(page, "moveMessages")).length).toBe(23);
 });
 
@@ -115,6 +120,7 @@ test("sender groups: dragging a group onto Archive moves all of its mail", async
   await group(page, "Papertrail").hover();
   await expect.poll(async () => (await calls(page, "listSenderIds")).length).toBeGreaterThan(0);
   await group(page, "Papertrail").dragTo(page.getByRole("navigation", { name: "Folders" }).getByRole("button", { name: "Archive" }));
+  await page.getByRole("dialog").getByRole("button", { name: /^(Archive|Move|Mark) / }).click();
   await expect.poll(async () => (await ids(page, "moveMessages")).length).toBe(23);
 });
 
@@ -128,4 +134,18 @@ test("sender groups: Select all and a Shift-click range take all of a group's ma
   await page.getByRole("checkbox", { name: "Select all" }).click();
   const all = await page.evaluate(() => (window as unknown as Win).hankomail.backend.listMessageIds(-1, false, null) as Promise<number[]>);
   await expect.poll(selected).toBe(all.length);
+});
+
+test("sender groups: Delete all asks first, naming how many, and Cancel keeps the mail", async ({ page }) => {
+  await other(page);
+  await chip(page, "Northstar Updates").click();
+  await group(page, "Northstar Updates").hover();
+  await group(page, "Northstar Updates").getByRole("button", { name: "Delete all" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Delete 6 messages from this sender?" })).toBeVisible();
+  await expect(dialog).toContainText("Trash");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await calls(page, "deleteMessages")).toHaveLength(0);
+  await expect(list(page).getByText("Your November digest")).toBeVisible();
 });

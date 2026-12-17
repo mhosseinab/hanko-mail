@@ -142,6 +142,7 @@ mod tests {
         )
         .unwrap();
         set_setting(&conn, "priority_senders", r#"["@studio.example"]"#).unwrap();
+        set_setting(&conn, "kind_views", "off").unwrap();
         let list = |view| list_filtered(&conn, view, None, None, 50, 0, 100).unwrap().into_iter().map(|m| m.subject).collect::<Vec<_>>();
         assert_eq!(list(ALL_NEWSLETTERS), ["old digest", "digest"]);
         assert_eq!(list(ALL_NOTICES), ["receipt"]);
@@ -166,6 +167,7 @@ mod tests {
              INSERT INTO message_folders (message_id, folder_id, date) VALUES (1, 10, 1);",
         )
         .unwrap();
+        set_setting(&conn, "kind_views", "off").unwrap();
         let pinned = |view| list_pinned(&conn, view, None).unwrap().len();
         assert_eq!((pinned(ALL_NEWSLETTERS), pinned(ALL_NOTICES), pinned(ALL_INBOXES)), (1, 0, 1));
         set_setting(&conn, "kind_views", "on").unwrap();
@@ -193,6 +195,7 @@ mod tests {
              INSERT INTO message_folders (message_id, folder_id, date) SELECT id, CASE id WHEN 5 THEN 11 WHEN 6 THEN 12 ELSE 10 END, date FROM messages;",
         )
         .unwrap();
+        set_setting(&conn, "kind_views", "off").unwrap();
         let ids = |view, focused, only| sender_ids(&conn, view, focused, only, "news@shop.example", 100).unwrap();
         // Other: not snoozed, not in Junk or Trash, not waiting in the Screener, not in Focused.
         assert_eq!(ids(ALL_INBOXES, Some(false), None), [2, 1]);
@@ -207,5 +210,31 @@ mod tests {
         set_setting(&conn, "kind_views", "on").unwrap();
         assert_eq!(ids(ALL_INBOXES, None, None), Vec::<i64>::new());
         assert_eq!(ids(ALL_NEWSLETTERS, None, None), [8, 2, 1]);
+    }
+
+    /// With the views on, the Other tab still lists its newsletters and notifications (sorted
+    /// there under their headings); All inboxes and Focused leave them out.
+    #[test]
+    fn the_other_tab_keeps_its_newsletters_and_notifications_with_the_views_on() {
+        use crate::db::{list_filtered, list_ids, list_pinned, sender_ids, set_setting, ALL_INBOXES};
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'ann@work.example', 'imap');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES (10, 1, 'INBOX', 'Inbox', 'inbox');
+             INSERT INTO messages (id, account_id, subject, from_address, kind, focused, pinned, date) VALUES
+               (1, 1, 'digest', 'news@shop.example', 'newsletter', 0, 1, 1),
+               (2, 1, 'receipt', 'no-reply@bank.example', 'notice', 0, 0, 2),
+               (3, 1, 'hello', 'lena@studio.example', 'person', 1, 0, 3);
+             INSERT INTO message_folders (message_id, folder_id, date) SELECT id, 10, date FROM messages;",
+        )
+        .unwrap();
+        set_setting(&conn, "kind_views", "on").unwrap();
+        let page = |focused| list_filtered(&conn, ALL_INBOXES, focused, None, 50, 0, 100).unwrap().into_iter().map(|m| m.id).collect::<Vec<_>>();
+        assert_eq!(page(Some(false)), [2, 1]);
+        assert_eq!(page(Some(true)), [3]);
+        assert_eq!(page(None), [3]);
+        assert_eq!(list_ids(&conn, ALL_INBOXES, Some(false), None, 100).unwrap(), [2, 1]);
+        assert_eq!(sender_ids(&conn, ALL_INBOXES, Some(false), None, "news@shop.example", 100).unwrap(), [1]);
+        assert_eq!(list_pinned(&conn, ALL_INBOXES, Some(false)).unwrap().len(), 1);
     }
 }

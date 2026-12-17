@@ -1,7 +1,7 @@
 // Mail kinds for the Other tab's groups, read for the rows on screen; each group over all of Other;
 // and the unread counts of the Newsletters and Notifications views.
 import { backend } from "../backend";
-import type { Kind } from "../lib/kinds";
+import { closedKinds, type Kind } from "../lib/kinds";
 import { currentFolder } from "./accounts";
 import type { Slice } from "./types";
 
@@ -23,6 +23,9 @@ export interface KindsSlice {
   /** Senders whose long open group shows all its mail ("Show all", frame 7e). */
   allSenders: string[];
   showAll: (key: string) => void;
+  /** Closes an Other tab section (Newsletters, Notifications) to its heading, or opens it again;
+   * kept in "closed_kinds". */
+  toggleKindSection: (kind: Kind) => Promise<void>;
 }
 
 // The groups belong to one folder and filter; an answer for another, or an older one, is dropped.
@@ -35,7 +38,7 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
   otherGroups: null,
   kindCounts: null,
   loadKindCounts: async () => {
-    if (get().settings.kind_views !== "on") return void (get().kindCounts && set({ kindCounts: null }));
+    if (get().settings.kind_views === "off") return void (get().kindCounts && set({ kindCounts: null }));
     try {
       const [newsletter, notice] = await Promise.all([backend.listMessageIds(-14, null, "unread"), backend.listMessageIds(-15, null, "unread")]);
       set({ kindCounts: { newsletter: newsletter.length, notice: notice.length } });
@@ -45,6 +48,10 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
   },
   openSenders: [],
   allSenders: [],
+  toggleKindSection: async (kind) => {
+    const closed = closedKinds(get().settings);
+    await get().setSetting("closed_kinds", (closed.has(kind) ? [...closed].filter((k) => k !== kind) : [...closed, kind]).join(","));
+  },
   showAll: (key) => set((s) => ({ allSenders: s.allSenders.includes(key) ? s.allSenders : [...s.allSenders, key] })),
   toggleSender: (key) => set((s) => ({ openSenders: s.openSenders.includes(key) ? s.openSenders.filter((k) => k !== key) : [...s.openSenders, key] })),
   loadKinds: async (ids) => {

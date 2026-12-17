@@ -13,7 +13,7 @@ import { VirtualRows, type VirtualItem } from "./VirtualRows";
 import { groupItem } from "./groupItems";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
-import type { Kind } from "../../lib/kinds";
+import { closedKinds, type Kind } from "../../lib/kinds";
 import { matchesSender, senderList } from "../../lib/senders";
 import { dueLabel } from "../../lib/deadline";
 import { isSetAside } from "../../lib/snooze";
@@ -49,7 +49,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   // Until the kinds are read (or when they cannot be), the Other tab is listed by date.
   const bySender = s.settings.group_by_sender !== "off";
   const [open, all] = [new Set(s.openSenders), new Set(s.allSenders)];
-  const list = view ? viewEntries(s.items, view, bySender, open, now, s.pinned, pinnedTop, all) : kindsShown(s) ? otherEntries(s.items, s.kinds, bySender, open, s.pinned, pinnedTop, all) : entries(s.items, s.pinned, now, searching, pinnedTop);
+  const list = view ? viewEntries(s.items, view, bySender, open, now, s.pinned, pinnedTop, all) : kindsShown(s) ? otherEntries(s.items, s.kinds, bySender, open, s.pinned, pinnedTop, all, closedKinds(s.settings)) : entries(s.items, s.pinned, now, searching, pinnedTop);
   // Every message the rows on screen stand for, a sender group's loaded mail included.
   const visible = drawnRows(s).flatMap((r) => r.ids);
   const bulk = s.checking || s.selected.length > 1;
@@ -80,7 +80,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const shown = screener ? list.filter((e, i) => e.kind !== "group" || i === 0) : list;
   const items: VirtualItem[] = shown.filter((e) => !(s.narrow && e.kind === "group")).map((e, i) => {
     if (e.kind === "group" && screener) return { key: "g-screener", height: 32, render: () => <GroupLabel tall label="Waiting for you" note={people(s.screenedCount)} /> };
-    if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={view ? e.note : e.ids && groupNote(groupIds(e))} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(unreadOf(groupIds(e)), false) }} /> };
+    if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={view ? e.note : e.ids && groupNote(groupIds(e))} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(unreadOf(groupIds(e)), false) }} fold={e.group && e.group !== "person" && !view ? { open: !e.closed, onToggle: () => void s.toggleKindSection(e.group!) } : undefined} /> };
     const grouped = groupItem(e, { s, now, density, bulk, hoverId, afterHeader: shown[i - 1]?.kind === "sender", wrap });
     if (grouped || e.kind !== "row") return grouped!;
     const m = e.message;

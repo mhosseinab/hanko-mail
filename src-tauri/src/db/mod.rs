@@ -72,7 +72,7 @@ pub use files::{
 };
 pub use folders::{
     account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
-    folder_imported, folder_path, folder_uid_validity, keep_only_folders, list_folders, list_labels,
+    folder_imported, folder_path, folder_uid_validity, hide_folder, keep_only_folders, save_folders, list_folders, list_labels,
     mark_folder_read, rename_label, set_favorite, set_folder_imported, set_folder_uid_validity, set_label_colour,
     upsert_folder,
 };
@@ -81,7 +81,7 @@ pub use mailbox::{
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, uids_with_message_ids, without_body, NewMessage,
 };
 pub use messages::{
-    delete_message, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
+    delete_message, forget_in_all_mail, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
     message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
     set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
     ALL_DRAFTS, ALL_FLAGGED, ALL_DUE, ALL_FOLLOW_UP, ALL_SCREENER, ALL_INBOXES, ALL_NEWSLETTERS, ALL_NOTICES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,

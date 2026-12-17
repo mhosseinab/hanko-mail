@@ -45,7 +45,7 @@ export function MovePicker({ anchor, open, onClose, messages, moving, inline, hi
   const carried = messages[0]?.categories ?? [];
   const move = (f: Folder) => {
     onClose();
-    void s.moveMessages(ids, { folderId: f.id });
+    void s.moveAsking(ids, { folderId: f.id });
   };
   const toggle = (name: string) => {
     for (const m of messages) void s.setCategories(m.id, m.categories.includes(name) ? m.categories.filter((c) => c !== name) : [...m.categories, name]);

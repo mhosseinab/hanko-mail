@@ -49,20 +49,20 @@ export const shownMail = (mail: MessageSummary[], all: boolean) => (all || mail.
 /** Newsletters, then Notifications, then the rest. A sender's mail of a kind is one group, unread
  * mail inside it, unless `bySender` is off; a sender in `open` shows theirs. Mail of no known kind
  * goes with the rest. */
-export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>) {
+export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, closed: Set<Kind> = new Set()) {
   return KIND_ORDER.map((kind) => {
     const these = items.filter((m) => (kinds[m.id] ?? "person") === kind);
     const rows: SenderRow[] = [];
     const seen = new Set<string>();
-    for (const m of these) {
+    for (const m of closed.has(kind) ? [] : these) {
       const key = m.fromAddress.toLowerCase();
       if (seen.has(key)) continue;
       const same = bySender ? these.filter((x) => x.fromAddress.toLowerCase() === key) : [m];
       if (bySender) seen.add(key);
       rows.push(same.length > 1 ? { message: m, ids: same.map((x) => x.id), key, open: open.has(key), mail: same } : { message: m, ids: [m.id], open: false, mail: [m] });
     }
-    return { kind, ids: these.map((m) => m.id), rows };
-  }).filter((g) => g.rows.length);
+    return { kind, ids: these.map((m) => m.id), rows, closed: closed.has(kind) };
+  }).filter((g) => g.ids.length);
 }
 
 /** The rows a reader moves through: a group's row stands for all its mail, and once opened its

@@ -9,3 +9,6 @@ export function kindOf(from: string, unsubscribe: boolean, focused: boolean): Ki
   const automatic = AUTOMATIC.some((a) => local.startsWith(a));
   return unsubscribe && !automatic ? "newsletter" : automatic || !focused ? "notice" : "person";
 }
+
+/** The Other tab sections closed to their heading, from the "closed_kinds" setting. */
+export const closedKinds = (settings: Record<string, string>) => new Set((settings.closed_kinds ?? "").split(",").filter(Boolean) as Kind[]);

@@ -69,19 +69,8 @@ pub async fn sync_headers(
 ) -> Result<()> {
     report(notifier, account_id, "folders", 0, 0, "");
     let remote = imap::list_folders(session).await?;
-    let folders: Vec<(i64, String, String)> = {
-        let conn = db::lock(db);
-        let mut out = Vec::new();
-        for f in &remote {
-            out.push((
-                db::upsert_folder(&conn, account_id, &f.path, &f.name, f.role)?,
-                f.path.clone(),
-                f.name.clone(),
-            ));
-        }
-        out
-    };
-    let kept: Vec<i64> = folders.iter().map(|f| f.0).collect();
+    let remote = remote.iter().map(|f| (f.path.as_str(), f.name.as_str(), f.role));
+    let (folders, kept) = db::save_folders(&db::lock(db), account_id, remote)?;
     in_turns(db, move |db| db::keep_only_folders(db, account_id, &kept)).await?;
     notifier.changed(account_id);
     // Gmail's labels are the account's categories.
@@ -366,6 +355,9 @@ pub async fn run_ops(db: &Db, session: &mut Session, account_id: i64) -> Result<
         match result {
             Ok(()) => {
                 db::remove_op(&conn, op.id)?;
+                if op.kind == "move" {
+                    db::forget_in_all_mail(&conn, op.payload["messageId"].as_i64().unwrap_or(0))?;
+                }
                 ran += 1;
             }
             // After repeated failures give up, so one bad operation cannot block the rest forever.

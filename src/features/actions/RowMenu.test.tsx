@@ -20,6 +20,7 @@ describe("RowMenu", () => {
     act(() => root.render(<RowMenu m={m} ids={[1, 3]} at={{ x: 0, y: 0 }} onClose={() => {}} />));
     const del = [...document.querySelectorAll("[role=menuitem]")].find((e) => e.textContent?.includes("Delete")) as HTMLElement;
     act(() => del.click());
+    act(() => useApp.getState().answerConfirm(true));
     expect(deleteMessages).toHaveBeenCalledWith([1, 3]);
     act(() => root.unmount());
   });

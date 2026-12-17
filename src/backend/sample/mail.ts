@@ -41,14 +41,14 @@ const isInbox = (m: MessageDetail) => roleOf(m) === "inbox";
 const snoozed = (m: MessageDetail) => m.snoozedUntil !== null && m.snoozedUntil > sampleSeconds();
 const UNIFIED_ROLES: Record<number, FolderRole> = { [UNIFIED.inbox]: "inbox", [UNIFIED.sent]: "sent", [UNIFIED.drafts]: "drafts", [UNIFIED.archive]: "archive", [UNIFIED.trash]: "trash" };
 /** A folder, or one of the unified views across accounts (negative ids, as in the engine). */
-function inView(id: number, m: MessageDetail): boolean {
+function inView(id: number, m: MessageDetail, focused: boolean | null = null): boolean {
   if (id === UNIFIED.flagged) return m.flagged && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   if (id === UNIFIED.snoozed) return snoozed(m);
   if (id === UNIFIED.priority) return roleOf(m) === "inbox" && priorityMail(m);
   if (id === UNIFIED.followUp) return roleOf(m) === "sent" && waitingForReply(m);
   if (id === UNIFIED.screener) return roleOf(m) === "inbox" && isScreened(m);
   if (isScreened(m) && roleOf(m) === "inbox") return false;
-  const kind = inKindView(id, m, roleOf(m) === "inbox", priorityMail(m));
+  const kind = inKindView(id, m, roleOf(m) === "inbox", priorityMail(m), focused);
   if (kind !== undefined) return kind;
   if (id === UNIFIED.due) return hasDeadline(m.id) && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   return id < 0 ? roleOf(m) === UNIFIED_ROLES[id] : m.folderId === id;
@@ -71,7 +71,7 @@ function order(sort: ListSort, by: ListSortBy) {
 }
 const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest", by: ListSortBy = "date") =>
   messages
-    .filter((m) => inView(id, m))
+    .filter((m) => inView(id, m, focused))
     .filter((m) => (focused === null || (m.focused || priorityMail(m)) === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
     .sort(order(sort, by))
     .map(named);

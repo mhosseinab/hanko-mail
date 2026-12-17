@@ -7,6 +7,7 @@ import { NarrowTop } from "./NarrowTop";
 import { Button } from "../ui/Button";
 import { isMac, KEYMAP, useKeymap } from "./keymap";
 import { FileViewer } from "../features/reading/FileViewer";
+import { ConfirmDialog } from "../features/actions/ConfirmDialog";
 import { SourceDialog } from "../features/reading/SourceDialog";
 import { SendToDialog } from "../features/sendto/SendToDialog";
 import { RequestReview } from "../features/ai/RequestReview";
@@ -130,6 +131,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const submit = (q: string) => (isQuestion(q) && aiAsk ? void useApp.getState().ask(q) : (useApp.getState().setView("mail"), setQuery(q)));
   return (
     <>
+    <ConfirmDialog />
     <SourceDialog />
     <SendToDialog />
     <RequestReview />

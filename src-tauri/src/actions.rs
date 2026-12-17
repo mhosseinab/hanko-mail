@@ -253,4 +253,18 @@ mod tests {
         assert!(db::placement(&db::lock(&db), id).unwrap().is_none());
         assert!(queued(&db).is_empty());
     }
+
+    #[test]
+    fn gmail_archives_to_all_mail_which_is_not_listed_and_is_forgotten_once_moved() {
+        let (db, id) = account(AccountSettings::default());
+        let all = db::upsert_folder(&db::lock(&db), 1, "[Gmail]/Alle Nachrichten", "Alle Nachrichten", "archive").unwrap();
+        db::hide_folder(&db::lock(&db), all).unwrap();
+        assert!(move_to_role(&db, id, "archive", 0).unwrap().is_some());
+        assert_eq!(queued(&db)[0].1["dstPath"], "[Gmail]/Alle Nachrichten");
+        assert_eq!(db::placement(&db::lock(&db), id).unwrap().unwrap().1, all);
+        assert!(db::list_folders(&db::lock(&db)).unwrap().iter().all(|f| f.id != all));
+        // Once the server has it, nothing here shows All Mail, so the copy goes.
+        db::forget_in_all_mail(&db::lock(&db), id).unwrap();
+        assert!(db::placement(&db::lock(&db), id).unwrap().is_none());
+    }
 }

@@ -31,6 +31,8 @@ async function pick(label: string, choice: string, messageId: number | null, sel
   await act(async () => item(label).click());
   act(() => root.render(<MessageActions m={m} />));
   await act(async () => item(choice).click());
+  // Moving several asks first (state/confirm.ts): agree.
+  if (useApp.getState().confirming) act(() => useApp.getState().answerConfirm(true));
   act(() => root.unmount());
   container.remove();
   return spies;

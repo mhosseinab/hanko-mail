@@ -61,7 +61,7 @@ export function groupItem(e: Entry, c: GroupContext): VirtualItem | null {
       selected={!c.bulk && s.messageId === m.id && (s.senderGroup === key || (!open && !s.senderGroup))}
       checked={c.bulk && s.selected.includes(m.id)} hover={c.hoverId === m.id} density={c.density}
       onClick={click} onToggle={() => s.toggleSender(key)} onCheck={() => void s.checkGroup(key)}
-      actions={{ markRead: () => void s.actOnGroup(key, "read"), archive: () => void s.actOnGroup(key, "archive"), remove: () => void s.actOnGroup(key, "delete") }}
+      actions={{ markRead: () => void s.groupAsking(key, "read"), archive: () => void s.groupAsking(key, "archive"), remove: () => void s.groupDeleteAsking(key) }}
     />
   );
   return {

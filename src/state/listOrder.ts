@@ -1,7 +1,7 @@
 // The list's rows in the order they are drawn, each with the messages it stands for: what the
 // keyboard steps through, a Shift-click range takes, Select all ticks and an action opens next.
 import { kindGroups, otherRows, sections, viewGroups, type DrawnRow } from "../lib/listOrder";
-import type { Kind } from "../lib/kinds";
+import { closedKinds, type Kind } from "../lib/kinds";
 import type { MessageSummary } from "../types";
 import { currentFolder } from "./accounts";
 import type { AppState } from "./types";
@@ -11,7 +11,7 @@ type ListState = Pick<AppState, "settings" | "folders" | "folderId" | "tab" | "q
 /** The Inbox's Other tab, drawn in groups by kind once the kinds are read. */
 export const otherTab = (s: ListState) =>
   s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox" && s.tab === "other" && !s.query.trim() && s.sortBy === "date";
-export const kindsShown = (s: ListState) => otherTab(s) && !s.kindsFailed && s.items.some((m) => m.id in s.kinds);
+export const kindsShown = (s: ListState) => otherTab(s) && s.settings.other_kinds !== "off" && !s.kindsFailed && s.items.some((m) => m.id in s.kinds);
 
 /** The views of one kind of mail (frame 7), by their folder ids. */
 export const KIND_VIEWS: Record<number, Kind> = { [-14]: "newsletter", [-15]: "notice" };
@@ -26,7 +26,7 @@ export function drawnRows(s: ListState): DrawnRow[] {
   const [open, all] = [new Set(s.openSenders), new Set(s.allSenders)];
   if (view) return [...parts.pinned.map(one), ...otherRows(viewGroups([...parts.aside, ...parts.rest], view, bySender, open, new Date()), all)];
   if (!kindsShown(s)) return [...parts.pinned, ...parts.aside, ...parts.rest].map(one);
-  return [...parts.pinned.map(one), ...otherRows(kindGroups([...parts.aside, ...parts.rest], s.kinds, bySender, open), all)];
+  return [...parts.pinned.map(one), ...otherRows(kindGroups([...parts.aside, ...parts.rest], s.kinds, bySender, open, closedKinds(s.settings)), all)];
 }
 
 /** The sender group whose row or header is this message (its newest) on the Other tab or in a view

@@ -35,8 +35,8 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
   const mine = s.accounts.some((a) => a.address.toLowerCase() === m.fromAddress.toLowerCase());
   return (
     <>
-      <IconButton icon="archive" label="Archive" size={size} onClick={() => void s.moveMessages(ids, { role: "archive" })} />
-      <IconButton icon="trash" label="Delete" size={size} onClick={() => void s.deleteMessages(ids)} />
+      <IconButton icon="archive" label="Archive" size={size} onClick={() => void s.moveAsking(ids, { role: "archive" })} />
+      <IconButton icon="trash" label="Delete" size={size} onClick={() => void s.deleteAsking(ids)} />
       {!narrow && (
         <>
           <span ref={clock} className="flex">
@@ -76,7 +76,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
         <MenuItem icon="folder" label="Label…" onSelect={() => s.setPicker("label")} />
         <SendToMenu messageId={m.id} onAdd={() => setAdding(true)} />
         <Divider />
-        <MenuItem icon="trash" label={`Delete all from ${m.fromName || m.fromAddress}`} onSelect={run(() => void s.sweep(m.id))} />
+        <MenuItem icon="trash" label={`Delete all from ${m.fromName || m.fromAddress}`} onSelect={run(() => void s.sweepAsking(m.id))} />
         <MenuItem icon="x" label="Block sender" onSelect={run(() => void s.blockSender(m.id, false))} />
         {narrow && s.detail?.id === m.id && s.detail.unsubscribe && <MenuItem icon="mail" label="Unsubscribe" onSelect={run(() => void s.unsubscribe())} />}
         <MenuItem icon="copy" label="View source" onSelect={run(() => s.showSource(m.id))} />

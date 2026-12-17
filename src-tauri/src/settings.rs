@@ -203,10 +203,10 @@ pub fn focused_inbox_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "focused_inbox")?.as_deref() != Some("off"))
 }
 
-/// Off unless switched on: Newsletters and Notifications as views of their own, left out of
+/// On unless switched off: Newsletters and Notifications as views of their own, left out of
 /// All inboxes (frame 7).
 pub fn kind_views_on(conn: &Connection) -> Result<bool> {
-    Ok(db::get_setting(conn, "kind_views")?.as_deref() == Some("on"))
+    Ok(db::get_setting(conn, "kind_views")?.as_deref() != Some("off"))
 }
 
 pub fn google_client_id(conn: &Connection) -> Result<Option<String>> {
@@ -469,11 +469,11 @@ mod tests {
         }
     }
 
-    /// Newsletters and Notifications get views of their own only once switched on (frame 7).
+    /// Newsletters and Notifications have views of their own until switched off (frame 7).
     #[test]
-    fn kind_views_are_off_unless_switched_on() {
+    fn kind_views_are_on_unless_switched_off() {
         let conn = conn();
-        assert!(!kind_views_on(&conn).unwrap());
+        assert!(kind_views_on(&conn).unwrap());
         put(&conn, KIND_VIEWS, "on");
         assert!(kind_views_on(&conn).unwrap());
         put(&conn, KIND_VIEWS, "off");

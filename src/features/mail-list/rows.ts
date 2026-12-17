@@ -6,7 +6,7 @@ import type { MatchedFile, MessageSummary } from "../../types";
 
 /** A label repeats when the list is not in date order, so a group is known by its first message. */
 type ListEntry =
-  | { kind: "group"; label: string; firstId: number; icon?: "news" | "receipt" | "box"; ids?: number[]; group?: Kind; note?: string }
+  | { kind: "group"; label: string; firstId: number; icon?: "news" | "receipt" | "box"; ids?: number[]; group?: Kind; note?: string; closed?: boolean }
   /** A message; in an open sender group (`child`), one of its messages, `last` ending the block. */
   | { kind: "row"; message: MessageSummary; child?: { key: string; last: boolean } }
   /** A sender group (frames 7c–7f): one row for its newest message until opened, then its header. */
@@ -47,12 +47,12 @@ const HEADINGS: Record<Kind, { label: string; icon?: "news" | "receipt" }> = {
 /** The Other tab: pinned mail (unless `pinnedTop` is off), then Newsletters, Notifications and the
  * rest; a sender's mail of a kind in one group unless `bySender` is off, opened for a sender in
  * `open`, all of it shown for a sender in `all`. */
-export function otherEntries(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, pinned: MessageSummary[] = [], pinnedTop = true, all: Set<string> = new Set()): ListEntry[] {
+export function otherEntries(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, pinned: MessageSummary[] = [], pinnedTop = true, all: Set<string> = new Set(), closed: Set<Kind> = new Set()): ListEntry[] {
   const out: ListEntry[] = [];
   const parts = sections(items, pinned, false, pinnedTop);
   pinnedGroup(out, parts.pinned);
-  for (const g of kindGroups([...parts.aside, ...parts.rest], kinds, bySender, open)) {
-    out.push({ kind: "group", label: HEADINGS[g.kind].label, firstId: g.ids[0], icon: HEADINGS[g.kind].icon, ids: g.ids, group: g.kind });
+  for (const g of kindGroups([...parts.aside, ...parts.rest], kinds, bySender, open, closed)) {
+    out.push({ kind: "group", label: HEADINGS[g.kind].label, firstId: g.ids[0], icon: HEADINGS[g.kind].icon, ids: g.ids, group: g.kind, closed: g.closed });
     senderRows(out, g.rows, all);
   }
   return out;
