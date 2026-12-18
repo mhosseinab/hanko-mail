@@ -22,11 +22,10 @@ function Clock({ until }: { until: number }) {
   return <Text tone="brand">{left > 0 ? Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") : "Time’s up · finish when ready"}</Text>;
 }
 
-function Checks({ p, task }: { p: Planner; task: Task }) {
-  return task.checks?.map((check, i) => <div key={i} className="flex items-center gap-2">
-    <Checkbox label={check.label} checked={check.done} onChange={done => void p.change(task, {
-      checks: task.checks?.map((c, j) => i === j ? { ...c, done } : c),
-    })} />
+function Checks({ items, update }: { items: Task["checks"]; update: (checks: NonNullable<Task["checks"]>) => void }) {
+  return items?.map((check, i) => <div key={i} className="flex items-center gap-2">
+    <Checkbox label={check.label} checked={check.done} onChange={done =>
+      update(items.map((c, j) => i === j ? { ...c, done } : c))} />
     <Text>{check.label}</Text>
   </div>);
 }
@@ -51,7 +50,7 @@ function Session({ p }: { p: Planner }) {
   return <TodayPanel title="10-minute session" compact action={<Clock until={session.until} />}>
     <Text variant="heading">{task.title}</Text>
     {mail && <Text tone="secondary" twoLines>{mail.preview}</Text>}
-    <Checks p={p} task={task} />
+    <Checks items={task.checks} update={checks => void p.change(task, { checks })} />
     {quick && !busy && <TextArea label={`Reply to ${mail.fromAddress}`} value={task.reply ?? ""} onChange={reply => void p.change(task, { reply })} />}
     {busy && <Text>Queuing reply…</Text>}
     <div className="flex flex-wrap gap-2">
@@ -99,18 +98,25 @@ export function TaskPage({ p }: { p: Planner }) {
   const a = p.plan.tasks.find(x => x.id === p.key);
   const [title, setTitle] = useState(a?.title ?? "");
   const [minutes, estimate] = useState(String(a?.minutes ?? ""));
+  const [date, setDate] = useState(a?.day ?? "");
+  const [checks, setChecks] = useState(a?.checks);
   const [check, setCheck] = useState("");
   const { plan, show, save, change, day, now } = p;
   const tomorrow = dayKey(now, 1);
   const home = () => show("home");
-  if (p.page === "review") return <TodayPanel title={`${p.tasks.length - p.open.length} finished. ${p.open.length} to decide.`} subtitle="Keep tomorrow intentional. Your drafts and deadlines stay intact.">
-    {p.open.map(task => <div className="flex flex-wrap items-center gap-2" key={task.id}>
+  const undecided = p.open.filter(t => t.keptOn !== day);
+  if (p.page === "review") return <TodayPanel title={`${p.tasks.length - p.open.length} finished. ${undecided.length} to decide.`} subtitle="Keep tomorrow intentional. Your drafts and deadlines stay intact.">
+    {undecided.map(task => <div className="flex flex-wrap items-center gap-2" key={task.id}>
       <div className="min-w-0 flex-1"><Text>{task.title}</Text></div>
       <Button onClick={() => void change(task, { day: tomorrow })}>Tomorrow</Button>
-      <Button onClick={() => { void change(task, { day }); p.s.showToast("Kept in today’s plan."); }}>Keep today</Button>
+      <Button onClick={() => void change(task, { day, keptOn: day })}>Keep today</Button>
       <Button onClick={() => void change(task, { day: "" })}>Remove</Button>
     </div>)}
-    {!p.open.length && <Text>Nothing left to carry forward.</Text>}
+    {!undecided.length && <Text>Nothing left to decide.</Text>}
+    {p.open.filter(t => t.keptOn === day).map(task => <div key={task.id} className="flex items-center justify-between gap-2">
+      <Text>Kept today · {task.title}</Text>
+      <Button label={`Undo keep · ${task.title}`} onClick={() => void change(task, { keptOn: undefined })}>Undo</Button>
+    </div>)}
     {p.tasks.filter(t => t.done).map(t => <Text key={t.id} tone="success">Finished · {t.title}</Text>)}
     {plan.tasks.filter(t => t.day > day).map(t => <TextButton key={t.id} label={`Planned for ${t.day === tomorrow ? "tomorrow" : t.day} · ${t.title}`} onClick={() => show("task", t.id)} />)}
   </TodayPanel>;
@@ -128,15 +134,18 @@ export function TaskPage({ p }: { p: Planner }) {
       <Button onClick={() => void p.s.openFromToday(mail.id)}>Open message</Button>
       <Button onClick={() => void p.s.openFromToday(mail.id, true)}>Reply</Button>
     </div></>}
-    <Checks p={p} task={a} />
+    <Checks items={checks} update={setChecks} />
     <Field label="Add a checklist item" value={check} onChange={setCheck} />
     <Field label="Outcome" value={title} onChange={setTitle} />
     <Field label="Minutes" type="number" value={minutes} onChange={estimate} />
-    <Field label="Plan for" type="date" value={a.day} onChange={date => { if (date) void change(a, { day: date }); }} />
+    <Field label="Plan for" type="date" value={date} onChange={setDate} />
     <div className="flex flex-wrap gap-2">
-      <Button variant="primary" disabled={!title.trim() || (!!minutes && !(Number(minutes) > 0))} onClick={() => {
-        void change(a, { title: title.trim(), minutes: Number(minutes), checks: check.trim() ? [...a.checks ?? [], { label: check.trim(), done: false }] : a.checks });
-        home();
+      <Button variant="primary" disabled={!date || !title.trim() || (!!minutes && !(Number(minutes) > 0))} onClick={async () => {
+        const saved = await change(a, {
+          day: date, title: title.trim(), minutes: minutes ? Number(minutes) : undefined,
+          checks: check.trim() ? [...checks ?? [], { label: check.trim(), done: false }] : checks,
+        });
+        if (saved) home();
       }}>Save</Button>
       {up && <Button onClick={() => void save({ tasks: plan.tasks.map(x => x === up ? a : x === a ? up : x) })}>Move up</Button>}
       <Button onClick={() => { void change(a, { done: !a.done }); home(); }}>{a.done ? "Reopen" : "Mark complete"}</Button>

@@ -57,6 +57,8 @@ function Home({ p }: { p: Planner }) {
       <NextUp p={p} />
     </div>
     <Agenda p={p} />
+    {t.meetings.filter(e => e.id !== p.meeting?.id && plan.notes?.[`event-${e.id}-${p.day}`]).map(e =>
+      <TextButton key={e.id} label={`Meeting notes · ${e.title}`} onClick={() => show("prepare", String(e.id))} />)}
     <Moves p={p} />
     {(draft || refs.length > 0) && <TodayPanel title="Useful today" compact>
       {draft && <div className="flex flex-wrap items-center gap-2">
@@ -83,7 +85,7 @@ function Content({ p }: { p: Planner }) {
   switch (p.page) {
     case "home": return <Home p={p} />;
     case "changes": return <Brief p={p} />;
-    case "prepare": return <NextUp key={p.meeting?.id} p={p} />;
+    case "prepare": return <NextUp p={p} />;
     case "reading": return <Reading p={p} />;
     case "waiting":
     case "mail": return <MailPage key={p.key} p={p} />;

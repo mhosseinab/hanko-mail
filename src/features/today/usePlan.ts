@@ -37,7 +37,10 @@ export function usePlan() {
   const drafts = s.drafts.filter(d => !d.outboxId && plan.hidden?.[d.id] !== d.updatedAt);
   const change = (a: Task, patch: Partial<Task>) => {
     const latest = readPlan(useApp.getState().settings.today_plan);
-    return save({ tasks: latest.tasks.map(x => x.id === a.id ? { ...x, ...patch } : x) });
+    const resetReview = (patch.day !== undefined && patch.day !== a.day) || patch.done !== undefined;
+    return save({ tasks: latest.tasks.map(x => x.id === a.id ? {
+      ...x, keptOn: resetReview ? undefined : x.keptOn, ...patch,
+    } : x) });
   };
   const add = (title: string, m?: MessageSummary, draft?: StoredDraft) => {
     const source = m && sourceKey(m);

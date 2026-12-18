@@ -18,7 +18,7 @@ export function actionFor(m: Pick<MessageSummary, "subject" | "preview" | "fromA
   return "Check";
 }
 
-export interface Task { id: string; title: string; day: string; done: boolean; source?: string; draft?: number; minutes?: number; reply?: string; checks?: { label: string; done: boolean }[] }
+export interface Task { id: string; title: string; day: string; done: boolean; keptOn?: string; source?: string; draft?: number; minutes?: number; reply?: string; checks?: { label: string; done: boolean }[] }
 interface Review { at: number; events: Record<number, number>; waiting: string[] }
 export interface Plan {
   tasks: Task[];

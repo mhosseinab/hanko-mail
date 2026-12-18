@@ -36,22 +36,30 @@ export function Brief({ p }: { p: Planner }) {
 }
 
 export function NextUp({ p }: { p: Planner }) {
-  const { s, meeting: e, plan, seconds, save, show } = p;
+  const { s, plan, seconds, save, show } = p;
   const t = p.t!;
-  const id = "event-" + e?.id + "-" + p.day;
+  // Refresh the home card freely. An open editor belongs to the event and day it started on.
+  const preparing = p.page === "prepare";
+  const [editor] = useState(() => ({
+    event: p.key ? t.meetings.find(m => String(m.id) === p.key) : p.meeting,
+    guests: p.key ? [] : t.guests,
+    day: p.day,
+  }));
+  const e = preparing ? editor.event : p.meeting;
+  const guests = preparing ? editor.guests : t.guests;
+  const id = "event-" + e?.id + "-" + (preparing ? editor.day : p.day);
   const [note, setNote] = useState(plan.notes?.[id] ?? "");
   if (!e) return <TodayPanel title="Next up" compact>
     <Text>{t.unavailable ? "Calendar unavailable" : "No remaining calendar events."}</Text>
     <Button onClick={() => t.unavailable ? void s.loadToday() : s.setView("calendar")}>{t.unavailable ? "Retry" : "Open calendar"}</Button>
   </TodayPanel>;
-  const call = callLink(e.video);
-  const suggested = p.all.filter(m => t.guests.some(g => g.address.toLowerCase() === m.fromAddress.toLowerCase()));
+  const call = e.end > seconds && callLink(e.video);
+  const suggested = p.all.filter(m => guests.some(g => g.address.toLowerCase() === m.fromAddress.toLowerCase()));
   const checks = plan.preparation?.[id] ?? [];
-  const preparing = p.page === "prepare";
   return <TodayPanel title={preparing ? "Before you join" : "Next up"} compact>
     <Text variant="subject">{time(e.at)} — {time(e.end)}</Text>
     <Text variant="strong">{e.title}</Text>
-    <Text tone="secondary" variant="small">{t.guests.map(g => g.name || g.address).join(", ") || e.location}</Text>
+    <Text tone="secondary" variant="small">{guests.map(g => g.name || g.address).join(", ") || e.location}</Text>
     <div className="flex flex-wrap gap-2">
       {preparing ? <Button onClick={() => s.openEventFromToday(e.id)}>Event details</Button> : <Button size={32} onClick={() => show("prepare")}>Prepare</Button>}
       {call && <Button size={32} iconStart="video" onClick={() => call.lookAlike ? s.openEventFromToday(e.id) : s.openLink(call.url)}>Join</Button>}
@@ -68,9 +76,9 @@ export function NextUp({ p }: { p: Planner }) {
       {suggested.map(m => <TextButton key={m.id} label={`From an attendee · ${m.subject}`} onClick={() => void s.openFromToday(m.id)} />)}
       {p.open.map(task => <TextButton key={task.id} label={task.title} onClick={() => show("task", task.id)} />)}
       <TextArea label="Private preparation notes" value={note} onChange={setNote} />
-      <Button variant="primary" onClick={() => { void save({ notes: { ...plan.notes, [id]: note } }); show("home"); }}>Save preparation</Button>
+      <Button variant="primary" onClick={async () => { if (await save({ notes: { ...plan.notes, [id]: note } })) show("home"); }}>Save preparation</Button>
     </>}
-    <div className="mt-auto"><Text variant="small" tone="secondary">{e.at <= seconds ? "In progress" : `Starts in ${Math.ceil((e.at - seconds) / 60)} min`} · {suggested.length} messages from attendees</Text></div>
+    <div className="mt-auto"><Text variant="small" tone="secondary">{e.end <= seconds ? "Ended" : e.at <= seconds ? "In progress" : `Starts in ${Math.ceil((e.at - seconds) / 60)} min`} · {suggested.length} messages from attendees</Text></div>
   </TodayPanel>;
 }
 
