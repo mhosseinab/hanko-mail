@@ -6,7 +6,7 @@ use super::{collect, evidence, find, json, types, Basis, Mask, Period, Result, V
 use crate::ai::amount::amounts_with_currency;
 use super::super::{hide, text, MOST};
 
-pub(super) type Issues = BTreeMap<&'static str, BTreeSet<i64>>;
+pub(super) type Issues = BTreeMap<String, BTreeSet<i64>>;
 
 const UNREADABLE: &str = "Incomplete or unreadable attachments";
 const WAITING: &str = "Waiting for download or indexing";
@@ -34,7 +34,7 @@ impl Documents {
                 "too-large" => "PDFs over the file size limit",
                 _ => UNREADABLE,
             };
-            self.issues.entry(issue).or_default().insert(id);
+            self.issues.entry(issue.into()).or_default().insert(id);
         }
         read
     }
@@ -50,7 +50,7 @@ pub(super) fn read(w: &Window, m: &mut Mask, files: bool, ids: &[i64]) -> Result
         let sql = format!("SELECT id FROM mail WHERE id IN ({list}) AND attachments LIKE '%.pdf%'");
         for row in find(w, m, &sql, done)?.rows {
             if let types::Value::Integer(id) = row[0] {
-                docs.issues.entry("PDFs skipped because AI attachment access is off").or_default().insert(id);
+                docs.issues.entry("PDFs skipped because AI attachment access is off".into()).or_default().insert(id);
             }
         }
         return Ok(docs);
@@ -62,7 +62,7 @@ pub(super) fn read(w: &Window, m: &mut Mask, files: bool, ids: &[i64]) -> Result
         let sql = format!("SELECT document, part, name, text, complete, pdf FROM files WHERE message = {id} ORDER BY document, part");
         let parts = find(w, m, &sql, 128)?;
         if parts.total > parts.rows.len() || w.met().held.contains(&id) {
-            docs.issues.entry(UNREADABLE).or_default().insert(id);
+            docs.issues.entry(UNREADABLE.into()).or_default().insert(id);
             continue;
         }
         let mut pdfs = 0;
@@ -72,24 +72,24 @@ pub(super) fn read(w: &Window, m: &mut Mask, files: bool, ids: &[i64]) -> Result
             let name = text(&first[2]);
             if first[4] != types::Value::Integer(1) {
                 if first[5] != types::Value::Integer(1) {
-                    docs.issues.entry(UNREADABLE).or_default().insert(id);
+                    docs.issues.entry(UNREADABLE.into()).or_default().insert(id);
                 }
                 continue;
             }
             pdfs += usize::from(first[5] == types::Value::Integer(1));
             let body = pages.iter().map(|page| text(&page[3])).collect::<Vec<_>>().join("\n");
             let hidden = hide(m, &[name, body]);
-            let [name, body] = hidden.as_slice() else { docs.issues.entry(UNREADABLE).or_default().insert(id); continue };
+            let [name, body] = hidden.as_slice() else { docs.issues.entry(UNREADABLE.into()).or_default().insert(id); continue };
             let line = json!({"message":id,"attachment":name,"text":body}).to_string();
             if line.chars().count() > MOST || body.trim().is_empty() {
-                docs.issues.entry(UNREADABLE).or_default().insert(id);
+                docs.issues.entry(UNREADABLE.into()).or_default().insert(id);
                 continue;
             }
             docs.opened.push((id, part));
             docs.batches.push(collect::Batch { partial: Vec::new(), texts: vec![(id,body.clone())], sent: line, done: 1 });
         }
         if pdfs < expected {
-            docs.issues.entry(UNREADABLE).or_default().insert(id);
+            docs.issues.entry(UNREADABLE.into()).or_default().insert(id);
         }
     }
     Ok(docs)
@@ -111,7 +111,7 @@ pub(super) fn select_dates(batch: &mut collect::Batch, p: Period, issues: &mut I
     batch.texts.retain_mut(|(id, text)| {
         let Some(line) = lines.next() else { return false };
         if batch.partial.contains(id) {
-            issues.entry("Missing or shortened message text").or_default().insert(*id);
+            issues.entry("Missing or shortened message text".into()).or_default().insert(*id);
             return false;
         }
         let masked = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -122,7 +122,7 @@ pub(super) fn select_dates(batch: &mut collect::Batch, p: Period, issues: &mut I
             // Search also finds unrelated uses of words such as "credit".
             // Keep financial amounts for review even if a sibling was verified.
             if !amounts_with_currency(text).is_empty() {
-                issues.entry("Documents with a missing transaction date").or_default().insert(*id);
+                issues.entry("Documents with a missing transaction date".into()).or_default().insert(*id);
             }
             return false;
         }

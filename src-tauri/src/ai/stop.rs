@@ -2,6 +2,7 @@
 //! request may leave. It names each one with a token.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use tokio::sync::watch;
@@ -10,11 +11,16 @@ use crate::error::{Error, Result};
 
 /// The requests that can be stopped, by token.
 #[derive(Default)]
-pub struct Calls(Mutex<HashMap<String, watch::Sender<Said>>>);
+pub struct Calls {
+    active: Mutex<HashMap<String, watch::Sender<Said>>>,
+    pub(super) paused: super::resume::Shelf,
+    removals: AtomicUsize,
+}
 
 #[derive(Clone, Copy, Default)]
 struct Said {
     stopped: bool,
+    question: bool,
     /// The requests up to this number may leave.
     allowed: i64,
     // Independent of the permission to send masked text.
@@ -31,7 +37,28 @@ pub(super) struct Stop<'a> {
 
 impl Calls {
     fn open(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<Said>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.active.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn active(&self, token: &str) -> bool {
+        self.open().contains_key(token)
+    }
+
+    /// Ask can read across accounts. Stop it before the first deletion and
+    /// keep new questions out until the last concurrent removal finishes.
+    pub(crate) fn removing_account(&self) -> impl Drop + '_ {
+        struct Removal<'a>(&'a AtomicUsize);
+        impl Drop for Removal<'_> {
+            fn drop(&mut self) { self.0.fetch_sub(1, Ordering::SeqCst); }
+        }
+        self.removals.fetch_add(1, Ordering::SeqCst);
+        for call in self.open().values() {
+            call.send_modify(|said| {
+                if said.question { said.stopped = true }
+            });
+        }
+        self.paused.clear();
+        Removal(&self.removals)
     }
 
     pub(super) fn start(&self, token: Option<String>) -> Stop<'_> {
@@ -51,6 +78,7 @@ impl Calls {
 
     /// End what runs under this token. A token nothing runs under is left alone.
     pub(super) fn stop(&self, token: &str) {
+        self.paused.discard(token);
         if let Some(call) = self.open().get(token) {
             call.send_modify(|said| said.stopped = true);
         }
@@ -75,6 +103,24 @@ impl Calls {
 }
 
 impl Stop<'_> {
+    pub(super) fn begin_question(&self) -> Result<()> {
+        let calls = self.calls.open();
+        if self.calls.removals.load(Ordering::SeqCst) != 0 {
+            return Err(Error("Please wait until account removal finishes before asking a question.".into()));
+        }
+        if let Some(call) = calls.get(&self.token) {
+            call.send_modify(|said| said.question = true);
+        }
+        Ok(())
+    }
+
+    /// Check again under the writer or shelf lock, even if the save was
+    /// queued before Stop and only runs after the old progress was cleared.
+    pub(super) fn stop_check(&self) -> impl Fn() -> bool + 'static {
+        let said = self.said.clone();
+        move || said.as_ref().is_some_and(|s| s.borrow().stopped)
+    }
+
     /// Runs `work` until it ends or is stopped. Stopped, the work is dropped, which closes its connection.
     pub(super) async fn or<T>(&self, work: impl std::future::Future<Output = Result<T>>) -> Result<T> {
         let Some(said) = &self.said else {

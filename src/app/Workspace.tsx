@@ -50,12 +50,14 @@ interface WorkspaceProps {
 export function Workspace({ header, folders, foldersLabel = "Folders", list, main, top, slot, ask, askWide, wide, wideLabel = "Search", position = "right", foldersOpen, onFoldersClose }: WorkspaceProps) {
   const layout = layoutFor(useWindowWidth());
   const showFolders = layout === "three" || foldersOpen;
-  const showAsk = !!ask && layout === "three";
+  const showAsk = !!ask && layout !== "one";
   const opened = slot !== "empty";
   const listWidth = showAsk ? "w-[300px]" : "w-[340px]";
   // One pane, or "full window" reading: the open message replaces the list.
-  const mainOnly = opened && (layout === "one" || position === "full");
-  const listOnly = layout === "one" && !opened;
+  // In two panes Ask Hanko leaves one slot for the list or the open message.
+  const singleMailPane = layout === "one" || (layout === "two" && showAsk && !askWide);
+  const mainOnly = opened && (singleMailPane || position === "full");
+  const listOnly = singleMailPane && !opened;
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden">
       {header}

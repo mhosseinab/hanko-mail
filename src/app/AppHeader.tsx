@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from "react";
 import { Avatar } from "../ui/Avatar";
 import { BrandMark } from "../ui/BrandMark";
-import { Button } from "../ui/Button";
+import { AskButton } from "../features/ask/AskButton";
 import { IconButton } from "../ui/IconButton";
 import { SearchField } from "../ui/SearchField";
 import { Surface } from "../ui/Surface";
@@ -57,11 +57,7 @@ export function AppHeader(p: AppHeaderProps) {
       <span data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
       {p.work}
       {/* With the switch beside the mark, Ask Hanko keeps only its icon to leave the search room. */}
-      {p.compact || p.viewSwitch ? (
-        <IconButton icon="sparkles" label="Ask Hanko" onClick={p.onAskHanko} />
-      ) : (
-        <Button variant="subtle" iconStart="sparkles" onClick={p.onAskHanko} width={124}>Ask Hanko</Button>
-      )}
+      <AskButton compact={p.compact || !!p.viewSwitch} onClick={p.onAskHanko} />
       <IconButton icon="settings" label="Settings" onClick={p.onSettings} />
       <Avatar initials={p.initials} onClick={p.onAccount} label="Account" />
       {!mac && controls}

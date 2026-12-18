@@ -1,3 +1,4 @@
+import { PausedWork } from "./PausedWork";
 import { Notice } from "../../patterns/Notice";
 import { useApp } from "../../state";
 import type { Turn } from "../../state/assistant";
@@ -9,6 +10,7 @@ export function TurnNotices({ turn }: { turn: Turn }) {
   const { result: r, failed } = turn;
   const again = { label: "Try again", onClick: () => void reask(turn.id) };
   const onward = { label: "Keep going", onClick: () => void keepGoing(turn.id) };
+  if (turn.checkpoint) return <PausedWork turn={turn} />;
   if (failed)
     return <Notice tone="warning" icon="alert-triangle" touch={touch} title="Couldn’t reach your model" text={r ? `${failed} The earlier answer is below.` : `No answer this time: ${failed}`} action={again} />;
   if (r?.incomplete)

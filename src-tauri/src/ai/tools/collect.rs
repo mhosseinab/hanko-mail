@@ -65,14 +65,14 @@ struct Inputs {
     fields: Vec<Field>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 struct Field {
     name: String,
     about: String,
     kind: Kind,
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Clone, Copy, PartialEq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Text,
@@ -81,6 +81,7 @@ enum Kind {
 }
 
 /// Some messages as they go to the model.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Batch {
     /// Text missing or cut short before extraction.
     pub(super) partial: Vec<i64>,
@@ -93,8 +94,9 @@ pub(super) struct Batch {
 }
 
 /// What was found so far.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Found {
+    #[serde(with = "crate::db::cells")]
     rows: Vec<Vec<types::Value>>,
     /// The messages that gave a row.
     from: HashSet<i64>,
@@ -113,43 +115,94 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     if ids.is_empty() {
         return Ok("No message matches the query, so there is nothing to collect.".into());
     }
+    let signature = serde_json::to_string(&(&ids, &fields))?;
+    let previous = tools.desk().plan.completed.get(&signature).cloned();
+    if let Some(said) = previous {
+        tools.line.status("Reusing verified results…");
+        return Ok(said);
+    }
     tools.desk().uncollected.extend(&ids);
-    let instruction = instruction(&fields);
-    let (mut found, mut at, mut stopped) = (Found::default(), 0, None);
-    let hiding = || tools.hidden();
-    while at < ids.len() {
-        tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
-        let next = ids[at..ids.len().min(at + BATCH)].to_vec();
-        let (batch, shortened, without_text) = tools.look(move |window, mask, files| batch(window, mask, files, &next)).await?;
-        at += batch.done;
-        if batch.texts.is_empty() {
-            continue;
+    Progress { ids, fields, signature, found: Found::default(), at: 0, limit: BATCH }.finish(tools).await
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Progress {
+    ids: Vec<i64>,
+    fields: Vec<Field>,
+    signature: String,
+    found: Found,
+    at: usize,
+    pub(super) limit: usize,
+}
+
+impl Progress {
+    pub(super) fn refresh_names(&mut self, mask: &mut Mask) {
+        // The batch itself is read afresh, but its instructions are saved.
+        for field in &mut self.fields {
+            field.about = mask.hide_names(&field.about);
         }
-        let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
-        match ask_once(tools.line, task).await {
-            Ok(answer) => found.add(&answer, &batch, &fields, &tools.desk().mask),
-            Err(error) if found.rows.is_empty() => return Err(error),
-            Err(error) => {
-                stopped = Some(error.0);
-                break;
+    }
+
+    async fn read(&mut self, tools: &Tools<'_>) -> Result<()> {
+        let instruction = instruction(&self.fields);
+        let hiding = || tools.hidden();
+        while self.at < self.ids.len() {
+            tools.reading(self.at, self.ids.len());
+            let next = self.ids[self.at..self.ids.len().min(self.at + self.limit)].to_vec();
+            let (batch, shortened, without_text) = tools.look(move |window, mask, files| batch(window, mask, files, &next)).await?;
+            if !batch.texts.is_empty() {
+                if batch.done > 1 && !tools.fits(&instruction, &batch.sent) {
+                    self.limit = tools.smaller_batch(batch.done);
+                    continue;
+                }
+                let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
+                match ask_once(tools.line, task).await {
+                    Ok(answer) => self.found.add(&answer, &batch, &self.fields, &tools.desk().mask),
+                    Err(error) if batch.done > 1 && crate::ai::agent::context_error(&error) => {
+                        self.limit = tools.smaller_batch(batch.done);
+                        continue;
+                    }
+                    Err(error) if crate::ai::agent::context_error(&error) => {
+                        tools.desk().plan.oversized += 1;
+                        self.found.partial.extend(batch.texts.iter().map(|(id, _)| *id));
+                    }
+                    Err(error) => return Err(error),
+                }
             }
+            self.found.shortened += shortened;
+            self.found.without_text += without_text;
+            self.found.partial.extend(batch.partial);
+            self.at += batch.done;
+            tools.checkpoint(Some(super::checkpoint::Cursor::Collection(self)), self.at as i64).await?;
         }
-        found.shortened += shortened;
-        found.without_text += without_text;
-        found.partial.extend(batch.partial);
+        Ok(())
     }
-    tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
-    let mut desk = tools.desk();
-    for id in found.from.difference(&found.partial) {
-        desk.uncollected.remove(id);
+
+    pub(super) async fn finish(mut self, tools: &Tools<'_>) -> Result<String> {
+        let stopped = match self.read(tools).await {
+            Ok(()) => None,
+            Err(error) if tools.desk().can_pause => return Err(tools.pause(super::resume::Pending::Collection(self), error)),
+            Err(error) if self.found.rows.is_empty() => return Err(error),
+            Err(error) => Some(error.0),
+        };
+        let Self { at, ids, fields, found, signature, .. } = self;
+        tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
+        tools.checking();
+        let mut desk = tools.desk();
+        for id in found.from.difference(&found.partial) {
+            desk.uncollected.remove(id);
+        }
+        let columns: Vec<String> = std::iter::once("message".to_string()).chain(fields.into_iter().map(|field| field.name)).collect();
+        let name = format!("collected_{}", desk.tables.len() + 1);
+        let said = found.told(&name, &columns, ids.len(), stopped);
+        if found.from.len() == ids.len() && found.partial.is_empty() {
+            desk.plan.completed.insert(signature, said.clone());
+        }
+        if !found.rows.is_empty() {
+            desk.tables.push(Table { name, columns, rows: found.rows });
+        }
+        Ok(said)
     }
-    let columns: Vec<String> = std::iter::once("message".to_string()).chain(fields.into_iter().map(|field| field.name)).collect();
-    let name = format!("collected_{}", desk.tables.len() + 1);
-    let said = found.told(&name, &columns, ids.len(), stopped);
-    if !found.rows.is_empty() {
-        desk.tables.push(Table { name, columns, rows: found.rows });
-    }
-    Ok(said)
 }
 
 /// The names become columns, so they have to be plain ones.
@@ -398,6 +451,80 @@ mod tests {
 
     fn sql(query: &str) -> (&'static str, Value) {
         ("sql", json!({ "query": query }))
+    }
+
+    #[tokio::test]
+    async fn a_failed_collection_pauses_instead_of_answering_from_a_partial_table() {
+        let state = bills(160);
+        let (server, _) = model(|n, text| match n {
+            0 => Says::Calls("collect", every("SELECT id FROM mail ORDER BY id")),
+            1 | 2 => all(text),
+            3 => Says::Fails("busy"),
+            _ => Says::Text("Partial.".into()),
+        }).await;
+        let asked = Question { question: "How much?".into(), ..Question::default() };
+        let result = answer(&line(&state, &server, "paused"), asked, &Silent).await;
+        assert!(result.is_err_and(|e| e.0.contains("busy")));
+    }
+
+    #[tokio::test]
+    async fn resumes_collection_and_the_final_answer_without_repeating_a_successful_batch() {
+        use crate::ai::question::ask;
+        use crate::ai::answer::Told;
+        let state = bills(160);
+        db::set_setting(&state.conn(), "ai_preview", "on").unwrap();
+        let (server, got) = model(|n, text| match n {
+            0 => Says::Calls("collect", every("SELECT id FROM mail ORDER BY id")),
+            3 | 16 => Says::Fails("busy"),
+            1..=15 => all(text),
+            17 => Says::Calls("sql", json!({"query":"SELECT sum(amount) FROM collected_1"})),
+            _ => Says::Text("The total is 12960 francs.".into()),
+        }).await;
+        let reviewed = std::sync::Mutex::new(Vec::new());
+        let tell = |told| {
+            if let Told::Review(review) = told {
+                state.ai_calls.allow(&review.token, None);
+                reviewed.lock().unwrap().push(review.token);
+            }
+        };
+        let q = || Question { question: "How much?".into(), ..Question::default() };
+        assert!(answer(&line(&state, &server, "a").telling(&tell), q(), &Silent).await.is_err());
+        assert!(ask(&line(&state, &server, "b").telling(&tell), q(), &Silent, Some("a".into())).await.is_err());
+        let result = ask(&line(&state, &server, "c").telling(&tell), q(), &Silent, Some("b".into())).await.unwrap();
+        assert!(result.incomplete.is_none() && result.unproven.is_empty());
+        assert_eq!(*reviewed.lock().unwrap(), ["a", "b", "c"]);
+        let prompts = got.texts();
+        assert_eq!(prompts.len(), 19);
+        assert!(prompts[17].contains("collected_1") && !prompts[17].contains("You paid"));
+        let ids = prompts[1..3].iter().chain(&prompts[4..16]).flat_map(|text| objects(text))
+            .map(|r| r["message"].as_i64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(ids, (1..=160).collect::<Vec<_>>());
+        assert!(!state.ai_calls.paused.contains("a") && !state.ai_calls.paused.contains("b"));
+    }
+
+    #[tokio::test]
+    async fn resume_rechecks_access_and_stopping_discards_progress_before_sending() {
+        use crate::ai::question::ask;
+        for stop in [false, true] {
+            let state = bills(16);
+            let (server, got) = model(|n, text| match n {
+                0 => Says::Calls("collect", every("SELECT id FROM mail ORDER BY id")),
+                1 => all(text),
+                _ => Says::Fails("busy"),
+            }).await;
+            let q = || Question { question: "How much?".into(), ..Question::default() };
+            assert!(answer(&line(&state, &server, "a"), q(), &Silent).await.is_err());
+            assert!(state.ai_calls.paused.contains("a"));
+            if stop {
+                state.ai_calls.stop("a");
+            } else {
+                state.conn().execute("DELETE FROM message_folders WHERE message_id=1", []).unwrap();
+            }
+            let result = ask(&line(&state, &server, "b"), q(), &Silent, Some("a".into())).await;
+            assert!(result.is_err_and(|e| e.0.contains("start over")));
+            assert_eq!(got.texts().len(), 3);
+            assert!(!state.ai_calls.paused.contains("a"));
+        }
     }
 
     #[tokio::test]

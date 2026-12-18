@@ -3,6 +3,7 @@ ai_allow
 ai_ask
 ai_dismiss_note
 ai_keep_note
+ai_paused
 ai_pending_notes
 ai_preview
 ai_provider_has_key

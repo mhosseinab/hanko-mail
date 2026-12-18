@@ -54,7 +54,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
         Err(_) => Some("The mail server search failed."),
     };
     if let Some(why) = gap {
-        desk.incomplete.insert(words, why);
+        desk.incomplete.insert(words, why.into());
     } else {
         desk.incomplete.remove(&words);
     }

@@ -144,6 +144,7 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     // In the browser preview, "?welcome" shows the welcome screens although the sample has accounts.
     const firstStart = (get().accounts.length === 0 && get().settings.onboarded !== "yes") || (!backend.real && location.search.includes("welcome"));
     set({ ready: true, welcome: firstStart });
+    if (!firstStart) void get().restoreHanko();
     // An installation with accounts never sees the welcome screen. Record it as done: the usage count waits for that.
     if (!firstStart && get().settings.onboarded !== "yes") void get().setSetting("onboarded", "yes");
     // After an update, say what is new. The preview has no version: add ?whatsnew to see it.

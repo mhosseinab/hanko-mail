@@ -65,9 +65,18 @@ export async function review(get: () => AppState, run: Run, { number, host, inst
   else await backend.aiAllow(run.token, rest ? undefined : number);
 }
 
+interface Asked {
+  question: string;
+  messageId: number | null;
+  earlier: AiEarlier[];
+  resume?: string;
+  steps?: AiStep[];
+  paused?: (reason: string) => void;
+}
+
 /** Takes a question to its answer, reporting each step. False when there is nothing to show: stopped, or cancelled in a review. */
-export async function runQuestion(get: () => AppState, run: Run, asked: { question: string; messageId: number | null; earlier: AiEarlier[] }, report: (patch: Partial<Progressing>) => void): Promise<boolean> {
-  let steps: AiStep[] = [];
+export async function runQuestion(get: () => AppState, run: Run, asked: Asked, report: (patch: Partial<Progressing>) => void): Promise<boolean> {
+  let steps = asked.steps ?? [];
   const hear = {
     step: (step: AiStep) => {
       if (run.stopped) return;
@@ -78,11 +87,20 @@ export async function runQuestion(get: () => AppState, run: Run, asked: { questi
     review: (asks: AiReview) => void review(get, run, asks),
   };
   try {
-    const result = await backend.aiAsk(asked.question, asked.messageId, asked.earlier, run.token, hear);
+    const result = await backend.aiAsk(asked.question, asked.messageId, asked.earlier, run.token, hear, asked.resume, !!asked.paused);
     if (run.stopped) return false;
     tellTook(get, result);
     report({ busy: false, result });
   } catch (e) {
+    if (e && typeof e === "object" && "resumable" in e && e.resumable === true && "message" in e && typeof e.message === "string") {
+      if (!run.stopped && asked.paused) {
+        asked.paused(e.message);
+        return true;
+      }
+      // Only Ask Hanko chat can resume. Don't leave orphaned work in the engine.
+      void backend.aiStop(run.token).catch(() => undefined);
+      e = e.message;
+    }
     const failed = errorText(e);
     if (run.stopped || failed === STOPPED) return false;
     report({ busy: false, failed });
