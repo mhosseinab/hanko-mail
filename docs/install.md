@@ -45,7 +45,7 @@ Open `HankoMail_<version>_universal.dmg` from the [latest release](https://githu
 
 ## Updating HankoMail
 
-Windows installations from GitHub, macOS and Linux AppImage show a notice when a release is available. Choose **Update and restart** to download and verify it. You can keep writing during the download. HankoMail saves drafts before restarting and stays open if saving fails. If a draft has not synced and the Drafts list is empty, open **Today → Choose a task**, choose the saved draft and click **Resume draft** in your plan.
+Windows installations from GitHub, macOS and Linux AppImage show a notice when a release is available. Choose **Update and restart** to download and verify it. You can keep writing during the download. HankoMail saves drafts before restarting and stays open if saving fails. After restarting, open **Drafts** and select a saved message to continue writing, even offline.
 
 **Later** hides the notice for this version until you quit. You can still update under **Settings → About HankoMail**. Turn on **Download updates automatically** there to have updates ready in memory. HankoMail waits for you to choose when to restart.
 
