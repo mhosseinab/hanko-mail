@@ -40,7 +40,7 @@ interface FieldProps {
   onChange: (value: string, unfinished: boolean) => void;
   error?: string;
   disabled?: boolean;
-  type?: "text" | "email" | "password" | "number" | "url" | "datetime-local" | "date";
+  type?: "text" | "email" | "password" | "number" | "url" | "datetime-local" | "date" | "time";
   placeholder?: string;
   autoFocus?: boolean;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;

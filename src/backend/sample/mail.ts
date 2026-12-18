@@ -9,7 +9,7 @@ import { sampleSeconds, SAMPLE_NOW } from "./clock";
 import { fileText, matchedFile } from "./files";
 import { changed, find, named, settings } from "./state";
 import { matchesSender, senderList } from "../../lib/senders";
-import { waitingForReply } from "./followUps";
+import { tracked, waitingForReply } from "./followUps";
 import { hasDeadline } from "./deadlines";
 import { isScreened } from "./screening";
 import { inKindView, isKindView } from "./kinds";
@@ -45,6 +45,7 @@ function inView(id: number, m: MessageDetail, focused: boolean | null = null): b
   if (id === UNIFIED.flagged) return m.flagged && roleOf(m) !== "trash" && roleOf(m) !== "junk";
   if (id === UNIFIED.snoozed) return snoozed(m);
   if (id === UNIFIED.priority) return roleOf(m) === "inbox" && priorityMail(m);
+  if (id === -16) return roleOf(m) === "sent" && tracked(m);
   if (id === UNIFIED.followUp) return roleOf(m) === "sent" && waitingForReply(m);
   if (id === UNIFIED.screener) return roleOf(m) === "inbox" && isScreened(m);
   if (isScreened(m) && roleOf(m) === "inbox") return false;
@@ -72,7 +73,7 @@ function order(sort: ListSort, by: ListSortBy) {
 const inFolder = (id: number, focused: boolean | null, sort: ListSort = "newest", by: ListSortBy = "date") =>
   messages
     .filter((m) => inView(id, m, focused))
-    .filter((m) => (focused === null || (m.focused || priorityMail(m)) === focused) && (id === UNIFIED.snoozed || !snoozed(m)))
+    .filter((m) => (focused === null || (m.focused || priorityMail(m)) === focused) && (id === -16 || id === UNIFIED.snoozed || !snoozed(m)))
     .sort(order(sort, by))
     .map(named);
 const narrows: Record<ListOnly, (m: MessageDetail) => boolean> = { unread: (m) => m.unread, flagged: (m) => m.flagged, files: (m) => m.hasAttachment, to_me: (m) => m.to === "me", priority: (m) => priorityMail(m), your_move: (m) => m.to === "me" && !/^(no-?reply|notif)/i.test(m.fromAddress) };

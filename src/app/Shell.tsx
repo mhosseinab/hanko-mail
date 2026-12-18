@@ -1,3 +1,4 @@
+import { aiOn } from "../lib/ai";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OUTBOX, useApp } from "../state";
 import { isQuestion } from "../lib/question";
@@ -59,7 +60,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const calendar = useApp((s) => s.view === "calendar");
   const today = useApp((s) => s.view !== "calendar" && s.folderId === -13);
   const setupOpen = useApp((s) => s.dialog === "add-account" || s.welcome);
-  const aiAsk = useApp((s) => s.settings.ai_consent === "yes" && s.settings.ai_ask !== "off");
+  const aiAsk = useApp((s) => aiOn(s.settings, "ask"));
   const toggleAsk = useApp((s) => s.toggleAsk);
   const windowAction = useApp((s) => s.windowAction);
   const setDialog = useApp((s) => s.setDialog);
@@ -155,9 +156,10 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <Workspace
       header={
         compact ? (
-          narrowList || narrowCalendar ? <NarrowTop typed={typed} onTyped={setTyped} onSubmit={submit} onEscape={() => (setTyped(""), setQuery(""))} onFolders={() => setFoldersOpen(true)} initials={initialsOf(accounts[0]?.displayName ?? "")} /> : null
+          narrowList || narrowCalendar ? <NarrowTop canAsk={aiAsk} typed={typed} onTyped={setTyped} onSubmit={submit} onEscape={() => (setTyped(""), setQuery(""))} onFolders={() => setFoldersOpen(true)} initials={initialsOf(accounts[0]?.displayName ?? "")} /> : null
         ) : (
         <AppHeader
+          canAsk={aiAsk}
           platform={platform ?? detectPlatform()}
           query={typed}
           onQuery={setTyped}

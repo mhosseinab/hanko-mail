@@ -1,7 +1,9 @@
+import { aiOn } from "../../lib/ai";
 import { Fragment, useEffect, useRef } from "react";
 import { EmptyState } from "../../patterns/EmptyState";
 import { useApp } from "../../state";
 import type { Turn } from "../../state/assistant";
+import { Button } from "../../ui/Button";
 import { AskField } from "../../ui/AskField";
 import { Divider } from "../../ui/Divider";
 import { Icon } from "../../ui/Icon";
@@ -34,11 +36,32 @@ export function AskPanel() {
   const latest = useRef<HTMLDivElement>(null);
   const count = s.detail ? Math.max(1, s.thread.length) : 0;
   const here = s.askScope === "conversation";
-  const consent = s.settings.ai_consent === "yes";
+  const ready = aiOn(s.settings, "ask");
   const last = s.chat.at(-1);
   useEffect(() => {
     latest.current?.scrollIntoView?.({ block: "start" });
   }, [last?.id, last?.busy]);
+  if (!ready) {
+    const off = s.settings.ai_consent !== "yes";
+    const disabled = s.settings.ai_ask === "off";
+    const info = off ? STATES.aiOff() : disabled ? STATES.questionsOff() : STATES.noProvider();
+    const settings = () => {
+      s.toggleAsk();
+      s.setAiTab(off || disabled ? "features" : "connection");
+      s.setDialog("settings", "ai");
+    };
+    return <div className="flex h-full flex-col gap-3 overflow-y-auto p-4">
+      <div className="flex items-center justify-between">
+        <Text as="h2" variant="heading">Ask Hanko</Text>
+        <IconButton icon="x" size={size} label="Close Ask Hanko" onClick={s.toggleAsk} />
+      </div>
+      <div><EmptyState {...card(info)} /></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button onClick={settings}>{info.action}</Button>
+        <Button variant="subtle" onClick={s.toggleAsk}>Not now</Button>
+      </div>
+    </div>;
+  }
   const column = s.askMax && !narrow ? "mx-auto w-full max-w-[720px]" : "";
   return (
     <div className="flex size-full flex-col">
@@ -65,8 +88,7 @@ export function AskPanel() {
       <div className={`relative flex min-h-0 flex-1 flex-col overflow-y-auto ${narrow ? "p-4 pt-2" : "px-6 pb-4 pt-1"}`}>
         <span role="status" className="sr-only">{progress(last)}</span>
         <div className={`flex flex-col gap-5 ${column}`}>
-          {!consent && <EmptyState {...card(STATES.aiOff(), () => s.setDialog("settings", "ai"))} />}
-          {consent && s.chat.length === 0 && <AskStart here={here} count={count} />}
+          {s.chat.length === 0 && <AskStart here={here} count={count} />}
           {s.chat.map((t, i) => (
             <Fragment key={t.id}>
               {i > 0 && <Divider />}
@@ -77,7 +99,7 @@ export function AskPanel() {
       </div>
       <div className={`flex shrink-0 flex-col gap-2.5 ${narrow ? "h-[156px] px-4 pb-4 pt-3" : "px-6 pb-5 pt-2"}`}>
         <div className={`flex flex-col gap-2.5 ${column}`}>
-          <AskField placeholder={here ? "Ask about this conversation…" : "Ask about your mail…"} onAsk={(q) => void s.askHanko(q)} disabled={!consent || s.chat.some((t) => t.busy)} />
+          <AskField placeholder={here ? "Ask about this conversation…" : "Ask about your mail…"} onAsk={(q) => void s.askHanko(q)} disabled={s.chat.some((t) => t.busy)} />
           <Text variant="small" tone="secondary">Check the linked messages for details.</Text>
         </div>
       </div>

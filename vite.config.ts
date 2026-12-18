@@ -14,7 +14,7 @@ export default defineConfig({
     port: Number(process.env.HANKOMAIL_UI_PORT) || 1420,
     strictPort: true,
     // The usage counter is a project of its own; their local databases change constantly.
-    watch: { ignored: ["**/src-tauri/**"] },
+    watch: { ignored: ["**/src-tauri/**", "**/.cloud/**"] },
   },
   test: { environment: "node", include: ["src/**/*.test.ts", "src/**/*.test.tsx"] },
 });

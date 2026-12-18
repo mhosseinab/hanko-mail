@@ -12,6 +12,7 @@ import { backend } from "../backend";
 // The header, which is also the window's title bar. Its empty parts drag the window; a double-click maximises (Tauri's drag region).
 
 interface AppHeaderProps {
+  canAsk: boolean;
   /** "none" draws no window buttons (the design's generic frames). */
   platform: Platform | "none";
   query: string;
@@ -51,7 +52,7 @@ export function AppHeader(p: AppHeaderProps) {
       </div>
       {p.viewSwitch}
       <div className={`w-[620px] shrink ${p.viewSwitch ? "min-w-[120px]" : "min-w-0"} ${p.compact ? "overflow-hidden" : ""}`}>
-        <SearchField ref={p.searchRef} value={p.query} onChange={p.onQuery} onSubmit={p.onSubmit} onEscape={p.onEscape} placeholder="Search mail or ask a question" />
+        <SearchField ref={p.searchRef} value={p.query} onChange={p.onQuery} onSubmit={p.onSubmit} onEscape={p.onEscape} placeholder={p.canAsk ? "Search mail or ask a question" : "Search mail"} />
       </div>
       <span data-tauri-drag-region className="min-w-0 flex-1 self-stretch" />
       {p.work}

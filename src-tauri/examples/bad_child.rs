@@ -66,6 +66,16 @@ fn main() {
             limit::watch_memory(200 << 20);
             eat_memory();
         }
+        #[cfg(target_os = "linux")]
+        "protected-owner" => {
+            use std::os::unix::fs::MetadataExt;
+            let owner = || std::fs::metadata("/proc/self/status").unwrap().uid();
+            let before = owner();
+            // SAFETY: these prctl operations use integer arguments only in this test child.
+            assert_eq!(unsafe { libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0) }, 0);
+            assert_eq!(unsafe { libc::prctl(libc::PR_GET_DUMPABLE, 0, 0, 0, 0) }, 0);
+            println!("{before} {}", owner());
+        }
         "limited-hang" => {
             limit::this_process(Duration::from_secs(20));
             hang();

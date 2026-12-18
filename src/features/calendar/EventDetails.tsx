@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { addDays, wallClock } from "../../lib/calendar/dates";
 import { dayLabel, timeRange } from "../../lib/calendar/format";
-import { lookAlike, readableHost } from "../../lib/privacy";
+import { callLink } from "../../lib/callLink";
 import { calendarLocale, useApp } from "../../state";
 import { CalendarLabel, EventPanel, EventTitle, FactRow, MeetingCard, PanelSection, PersonRow } from "../../patterns/EventPanel";
 import { Banner } from "../../ui/Banner";
@@ -43,19 +43,6 @@ function meetingName(host: string): string {
 function previewText(text: string, html: string | null): string {
   const plain = html === null ? text : (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "");
   return plain.replace(/\s+/g, " ").trim();
-}
-
-/** A call link that may be offered: https only, with no name before an @ (which would hide where
- * it leads). Shown by its host alone, as people read it, and flagged when the host uses look-alike letters. */
-function callLink(raw: string | null): { url: string; host: string; lookAlike: boolean } | null {
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" || url.username || url.password || !url.hostname) return null;
-    return { url: url.href, host: readableHost(url.hostname), lookAlike: lookAlike(url.hostname) };
-  } catch {
-    return null;
-  }
 }
 
 /** "10 minutes before", "1 hour before", "2 days before", or "At the start". */

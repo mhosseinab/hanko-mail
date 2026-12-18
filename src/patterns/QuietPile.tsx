@@ -12,7 +12,7 @@ export function QuietPile({ onOpenOther, children }: { onOpenOther: () => void; 
         <Icon name="stack-3" size={24} tone="secondary" />
         <div className="flex flex-col">
           <Text variant="heading" as="h2">The quiet pile</Text>
-          <Text variant="small" tone="secondary">Nothing here needs you today.</Text>
+          <Text variant="small" tone="secondary">Ready when you have a moment.</Text>
         </div>
       </div>
       <div className="flex flex-1 flex-wrap items-center gap-4 pt-3">{children}</div>

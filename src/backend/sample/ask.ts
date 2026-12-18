@@ -34,6 +34,18 @@ function designed(question: string, messageId: number | null): MessageDetail[] |
 
 /** What the model says about what it has read. */
 function said(question: string, messageId: number | null, read: MessageDetail[]): Pick<AiAnswer, "text" | "sources"> {
+  if (/daily mail briefing|weekly mail review|Find explicit promises/.test(question)) {
+    const launch = read.find(m => m.subject === "Launch checklist — final review");
+    return launch
+      ? { text: "Outstanding request\n\nLena needs a review of the checklist and sign-off by Friday at 15:00. [1]\n\nNo confirmed overdue commitment in the messages reviewed.", sources: [sourceOf(launch)] }
+      : { text: "No confirmed changes in the messages reviewed.", sources: [] };
+  }
+  if (question.includes("Rank up to three outstanding requests")) {
+    const launch = read.find(m => m.subject === "Launch checklist — final review");
+    return launch
+      ? { text: "Review the three open checklist items first. Lena needs your sign-off by Friday at 15:00. [1]", sources: [sourceOf(launch)] }
+      : { text: "No open requests found in the mail I could read.", sources: [] };
+  }
   const drawn = designed(question, messageId);
   if (drawn) return { text: DESIGNED, sources: drawn.map(sourceOf) };
   if (/\burgent\b/i.test(question)) return { text: "Nothing in this mail is marked as urgent.", sources: [] };

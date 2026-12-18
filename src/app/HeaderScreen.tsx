@@ -18,7 +18,7 @@ export function HeaderScreen({ platform }: { platform: Platform }) {
     <div className="flex w-[1440px] flex-col gap-3">
       <ScreenCaption title={title} text={text} />
       <div className="contents">
-        <AppHeader platform={platform} query="" onQuery={noop} onSubmit={noop} onAskHanko={noop} onSettings={noop} onAccount={noop} onWindow={noop} initials="AM" />
+        <AppHeader canAsk platform={platform} query="" onQuery={noop} onSubmit={noop} onAskHanko={noop} onSettings={noop} onAccount={noop} onWindow={noop} initials="AM" />
       </div>
     </div>
   );

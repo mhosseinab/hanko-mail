@@ -2,7 +2,7 @@
 
 ## Build
 
-Needs Node.js 22+ with pnpm, Rust 1.77+, and Tauri's system libraries. On Debian/Ubuntu:
+Needs Node.js 22+ with pnpm, Rust at least as new as the `rust-version` in `src-tauri/Cargo.toml`, and Tauri's system libraries. On Debian/Ubuntu:
 
 ```bash
 sudo apt install -y rustc cargo libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev pkg-config
@@ -17,6 +17,34 @@ pnpm tauri build --bundles deb    # output: src-tauri/target/release/bundle/deb/
 `sh scripts/install-launcher.sh` adds a menu entry without installing a package.
 
 Google/Microsoft sign-in needs OAuth clients: see [oauth-setup.md](oauth-setup.md).
+
+## Codex Cloud on Debian 13
+
+Use `bash scripts/cloud-init.sh` as the setup command from the repository root. The default Codex
+image provides Node 22+, pnpm, the C/C++ toolchain, Perl, OpenSSL, curl and APT. The first run
+needs access to the configured Debian mirrors, Rust, crates.io and npm. Allow several minutes
+and about 10 GB of free space for the toolchain, dependencies, builds and tests.
+
+The script downloads Debian packages into the checkout without sudo, installs the Rust version
+from Cargo.toml, restores both lockfiles, builds a debug executable with the frontend embedded
+and starts it on a virtual display. Success requires the app's `hankomail-ready-ms` signal after
+the first message list renders. Later runs reuse the tools in `.cloud/` and Cargo's target directory.
+Nothing needs to be sourced in subsequent shells.
+
+```bash
+scripts/cloud-init.sh setup             # dependencies only
+scripts/cloud-init.sh build             # rebuild after edits
+scripts/cloud-init.sh smoke             # start, wait for the UI, then exit
+scripts/cloud-init.sh run               # use DISPLAY if set, otherwise Xvfb
+scripts/cloud-init.sh exec pnpm dev     # browser UI with sample mail
+scripts/cloud-init.sh exec pnpm test    # frontend unit tests
+scripts/cloud-init.sh test --lib        # Rust library tests
+scripts/cloud-init.sh test              # full native suite
+```
+
+Each desktop launch uses a disposable home and private keyring. Its data is removed on exit.
+Use test accounts only. WebKit's helper paths are mapped with PRoot when installed locally.
+The debug build uses unoptimized dependencies to fit the cloud worker. Release settings are unchanged.
 
 ## Test
 
