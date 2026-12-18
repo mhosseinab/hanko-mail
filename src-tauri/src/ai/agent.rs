@@ -138,7 +138,7 @@ impl Asking<'_, '_> {
                                 // A finished calculation is already the answer. Rewriting it can
                                 // lose a qualification or change the sum.
                                 let name = wanted.name().to_string();
-                                let final_answer = name == super::tools::RECURRING;
+                                let final_answer = matches!(name.as_str(), super::tools::RECURRING | super::tools::FINANCIAL);
                                 let result = call(name, wanted.arguments()).await;
                                 if final_answer {
                                     return Ok((result?, Vec::new()));

@@ -4,6 +4,9 @@
 //! and put back in what the model asks for.
 
 mod collect;
+mod financial;
+#[cfg(test)]
+mod financial_tests;
 mod open;
 mod recurring;
 mod remote;
@@ -29,6 +32,7 @@ use crate::sync::Notifier;
 /// The most letters one call gives back.
 const MOST: usize = 24_000;
 
+pub(super) const FINANCIAL: &str = "financial_report";
 pub(super) const RECURRING: &str = "recurring_costs";
 
 pub(super) const WITHOUT_LOOKING: &str = "The model answered without looking at your mail. If it does this every time, it cannot use tools: choose another model in Settings, AI.";
@@ -79,7 +83,7 @@ impl Desk {
 
 /// The tools there are. `files`: whether the text of attached files may be sent.
 pub(super) fn offered(files: bool) -> Vec<Tool> {
-    vec![sql::tool(files), open::tool(files), remote::tool(), collect::tool(), recurring::tool(), skill::tool()]
+    vec![sql::tool(files), open::tool(files), remote::tool(), collect::tool(), recurring::tool(), financial::tool(), skill::tool()]
 }
 
 /// The tools at work on one question.
@@ -123,11 +127,12 @@ impl<'l> Tools<'l> {
             "remote_search" => remote::words(&inputs),
             _ => String::new(),
         };
-        let tool = if name == RECURRING { "collect".to_string() } else { name.clone() };
+        let tool = if matches!(name.as_str(), RECURRING | FINANCIAL) { "collect".to_string() } else { name.clone() };
         self.step(|step, mask| *step = Step { n: step.n + 1, tool, about: mask.show(&words), ..Step::default() });
         let opens = (name == "open").then(|| (inputs["message"].as_i64().unwrap_or_default(), inputs["part"].as_i64()));
-        let lookup = matches!(name.as_str(), "sql" | "open" | "collect" | RECURRING);
+        let lookup = matches!(name.as_str(), "sql" | "open" | "collect" | RECURRING | FINANCIAL);
         let done = match name.as_str() {
+            FINANCIAL => financial::run(self, inputs).await,
             RECURRING => recurring::run(self, inputs).await,
             "collect" => collect::run(self, inputs).await,
             "remote_search" => remote::run(self, inputs).await,

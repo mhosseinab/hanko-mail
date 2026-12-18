@@ -41,7 +41,8 @@ const MAIL: &str = "
 
 const FILES: &str = "
     SELECT m.id AS message, (t.id & 0xFFFFF) + 1 AS part, (SELECT name FROM attachments WHERE id = t.attachment_id) AS name,
-           t.page, t.text, i.file_index AS words
+           t.page, t.text, i.file_index AS words, t.attachment_id AS document,
+           (SELECT text_status = 'read' FROM attachments WHERE id = t.attachment_id) AS complete
       FROM file_text t JOIN file_index i ON i.rowid = t.id
       JOIN messages m ON m.id = t.id >> 20 AND t.id BETWEEN m.id << 20 AND (m.id << 20) + 0xFFFFF
      WHERE {seen} AND may_go(m.id, {facts}, (SELECT plain FROM bodies WHERE message_id = m.id))

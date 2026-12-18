@@ -216,6 +216,17 @@ fn newest<T>(db: Turns, account_id: i64, range: FileRange, limit: usize, find: i
     Ok(found)
 }
 
+/// A pending PDF in the user's download range. The caller has already
+/// restricted the message to the permitted results of a report.
+pub fn pending_pdf(conn: &Connection, id: i64, (from, until): FileRange) -> Result<Option<(i64, Remote)>> {
+    let sql = format!("SELECT m.account_id, f.path, mf.uid, m.size FROM messages m
+        JOIN attachments a ON a.message_id = m.id {REMOTE} AND m.id = ?4 AND a.text_status = 'waiting'
+        AND (a.name LIKE '%.pdf' OR a.mime_type = 'application/pdf') LIMIT 1");
+    Ok(conn.query_row(&sql, params![from, until, LONGEST_MESSAGE, id], |r| {
+        Ok((r.get(0)?, Remote { message_id: id, folder_path: r.get(1)?, uid: r.get(2)?, size: r.get(3)? }))
+    }).optional()?)
+}
+
 /// The next messages of an account to download again for their files, newest first. `without` are
 /// those whose files are being read already.
 pub fn files_to_fetch<'a>(db: impl Into<Turns<'a>>, account_id: i64, range: FileRange, without: &[i64], limit: usize) -> Result<Vec<Remote>> {
