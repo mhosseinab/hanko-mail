@@ -83,6 +83,7 @@ function keepOpen(before: MessageSummary[], loaded: MessageSummary[], open: numb
 }
 
 export const createMail: Slice<MailSlice> = (set, get) => {
+  let pagingPaused = false;
   /** What the list asks for: the Focused / Other tab of an inbox (when that is on), and the filter. */
   const narrowed = (): [boolean | null, ListOnly | null] => {
     const s = get();
@@ -126,15 +127,13 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     detail: null,
     detailError: null,
     thread: [],
-
     reloadList: async (keepLength) => {
       const request = ++listRequest;
-      // The old folder's pagination must not race the new first page and discard its pins.
-      if (!keepLength) {
-        prefetch([]);
-        if (get().hasMore) set({ hasMore: false });
-      }
-      const { query, filters, answer } = get();
+      const { query, filters, answer, hasMore } = get();
+      if (!keepLength) prefetch([]);
+      // Paging from the old rows would cancel the reload and discard new mail and pins.
+      pagingPaused = keepLength && (hasMore || pagingPaused);
+      if (hasMore) set({ hasMore: false });
       // An answered question lists the messages the answer came from.
       const answered = answer?.question === query.trim() ? answeredBy(answer) : null;
       if (answered) return set({ items: answered, pinned: [], hasMore: false });
@@ -151,14 +150,16 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       const [focused] = narrowed();
       const { label } = get();
       const limit = keepLength ? Math.max(PAGE, loadedCount()) : PAGE;
-      const [loaded, pinned] = await Promise.all([page(folder.id, limit, 0), backend.listPinned(folder.id, focused)]);
+      const [loaded, pinned] = await Promise.all([page(folder.id, limit, 0), backend.listPinned(folder.id, focused)]).catch((error) => {
+        if (pagingPaused && request === listRequest) set({ hasMore: true });
+        throw error;
+      }).finally(() => { if (request === listRequest) pagingPaused = false; });
       if (request !== listRequest) return;
       labelOffset = loaded.length;
       const items = keepOpen(get().items, labelled(loaded, label), get().messageId);
       set({ items, pinned: labelled(pinned, label), hasMore: loaded.length === limit });
       prefetch([...get().pinned.slice(0, PREFETCH_LIMIT), ...items.slice(0, PREFETCH_LIMIT)].map((m) => m.id));
     },
-
     selectLabel: (label) => openFolder(-1, label),
     selectFolder: (folderId) => openFolder(folderId, null),
     setOnly: (only) => {

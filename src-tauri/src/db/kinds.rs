@@ -49,7 +49,7 @@ pub fn message_kinds(conn: &Connection, ids: &[i64]) -> Result<Vec<MessageKind>>
 /// Every message id from one sender in a folder or view under a filter, beyond the loaded page:
 /// what a sender group's actions cover (frame 7c). The mail the list shows, as `list_ids` reads it.
 pub fn sender_ids(conn: &Connection, folder_id: i64, focused: Option<bool>, only: Option<&str>, sender: &str, now: i64) -> Result<Vec<i64>> {
-    let (prefix, condition) = super::messages::listing_where(folder_id, crate::settings::kind_views_on(conn)?, only);
+    let (prefix, condition) = super::messages::listing_where(conn, folder_id, only)?;
     let sql = format!(
         "{prefix} SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id
          {condition} AND lower(m.from_address) = lower(?3) AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC"
@@ -63,6 +63,40 @@ pub fn sender_ids(conn: &Connection, folder_id: i64, focused: Option<bool>, only
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn focused_inboxes_keep_notices_and_senders_moved_to_focused() {
+        use crate::db::{list_filtered, list_ids, list_pinned, set_sender_focus, set_setting, ALL_INBOXES, ALL_NEWSLETTERS, ALL_NOTICES};
+        let conn = crate::store::open_in_memory().unwrap();
+        conn.execute_batch(
+            "INSERT INTO accounts (id, address, kind) VALUES (1, 'a@example.test', 'imap'), (2, 'b@example.test', 'imap');
+             INSERT INTO folders (id, account_id, path, name, role) VALUES
+               (10, 1, 'INBOX', 'Inbox', 'inbox'), (20, 2, 'INBOX', 'Inbox', 'inbox');
+             INSERT INTO messages (id, account_id, from_address, kind, focused, unread, pinned, date, unsubscribe) VALUES
+               (1, 1, 'no-reply@jobs.test', 'notice', 1, 1, 1, 1331, ''),
+               (2, 1, 'sam@jobs.test', 'person', 1, 0, 0, 840, ''),
+               (3, 2, 'team@shop.test', 'newsletter', 0, 1, 0, 901, 'leave'),
+               (4, 2, 'alerts@shop.test', 'notice', 0, 1, 0, 902, '');
+             INSERT INTO message_folders (message_id, folder_id, date) SELECT id, account_id * 10, date FROM messages;"
+        ).unwrap();
+        set_setting(&conn, "kind_views", "on").unwrap();
+        set_sender_focus(&conn, 3, true).unwrap();
+        let page = |folder, focus, offset| list_filtered(&conn, folder, Some(focus), None, 2, offset, 2000)
+            .unwrap().into_iter().map(|m| m.id).collect::<Vec<_>>();
+        assert_eq!(page(10, true, 0), [1, 2]);
+        assert_eq!(page(20, true, 0), [3]);
+        assert_eq!(page(ALL_INBOXES, true, 0), [1, 3]);
+        assert_eq!(page(ALL_INBOXES, true, 2), [2]);
+        assert_eq!(page(ALL_INBOXES, false, 0), [4]);
+        assert_eq!(list_ids(&conn, ALL_INBOXES, Some(true), Some("unread"), 2000).unwrap(), [1, 3]);
+        assert_eq!(sender_ids(&conn, ALL_INBOXES, Some(true), None, "no-reply@jobs.test", 2000).unwrap(), [1]);
+        assert_eq!(list_pinned(&conn, ALL_INBOXES, Some(true)).unwrap()[0].id, 1);
+        assert_eq!(list_ids(&conn, ALL_NOTICES, None, None, 2000).unwrap(), [1, 4]);
+        assert_eq!(list_ids(&conn, ALL_NEWSLETTERS, None, None, 2000).unwrap(), [3]);
+        // Today requests the combined inbox without narrowing it to either tab.
+        set_setting(&conn, "focused_inbox", "on").unwrap();
+        assert_eq!(list_ids(&conn, ALL_INBOXES, None, None, 2000).unwrap(), [1, 4, 3, 2]);
+    }
 
     #[test]
     fn mail_is_a_newsletter_a_notice_or_from_a_person() {

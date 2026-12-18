@@ -84,7 +84,8 @@ export function FolderNav() {
   const due = useApp((s) => Object.keys(s.deadlines).length);
   const screened = useApp((s) => s.screenedCount);
   const shownItems = useApp((s) => s.items);
-  const views = useApp((s) => s.settings.kind_views !== "off");
+  const settings = useApp((s) => s.settings);
+  const views = settings.kind_views !== "off";
   const kindCounts = useApp((s) => s.kindCounts);
   // Mail changed (a delete, a move, a sync): the counts are read again, deadlines too, since the
   // engine drops one with its message.
@@ -94,7 +95,7 @@ export function FolderNav() {
   const labels = useApp((s) => s.labels);
   const navLabels = labels.filter((l) => l.inNav).map((l) => l.name).sort((a, b) => a.localeCompare(b));
   const { selectFolder, selectLabel, compose, setDialog, setSetting, moveAsking, deleteAsking, addLabel } = useApp.getState();
-  const unread = allInboxes(folders, kindCounts).unread;
+  const unread = allInboxes({ folders, kindCounts, settings }).unread;
   const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-14]: kindCounts?.newsletter ?? 0, [-15]: kindCounts?.notice ?? 0, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due, [-12]: screened };
   const toggle = (id: number) => {
     const key = String(id);

@@ -7,9 +7,13 @@ import type { Slice } from "./types";
 /** Folder id that stands for the inboxes of every account together. */
 export const ALL_INBOXES = -1;
 
-/** With Newsletters and Notifications as views of their own, All inboxes counts only the rest. */
-export function allInboxes(folders: Folder[], kindCounts: { newsletter: number; notice: number } | null = null): Folder {
-  const unread = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0) - (kindCounts ? kindCounts.newsletter + kindCounts.notice : 0);
+type InboxState = { folders: Folder[]; kindCounts?: { newsletter: number; notice: number } | null; settings?: Record<string, string> };
+
+/** Focused and Other together include every kind, even when it also has its own view. */
+export function allInboxes({ folders, kindCounts, settings }: InboxState): Folder {
+  const separate = settings?.focused_inbox !== "on" && settings?.kind_views !== "off";
+  const total = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0);
+  const unread = separate && kindCounts ? Math.max(0, total - kindCounts.newsletter - kindCounts.notice) : total;
   return { id: ALL_INBOXES, accountId: 0, name: "All inboxes", role: "inbox", favorite: true, unread };
 }
 
@@ -33,8 +37,8 @@ export const VIEWS: Record<number, { name: string; role: Folder["role"] }> = {
 export const OUTBOX = -8;
 
 /** The folder being shown, which may be "All inboxes" or another unified view. */
-export function currentFolder(s: { folders: Folder[]; folderId: number | null; kindCounts?: { newsletter: number; notice: number } | null }): Folder | undefined {
-  if (s.folderId === ALL_INBOXES) return allInboxes(s.folders, s.kindCounts);
+export function currentFolder(s: InboxState & { folderId: number | null }): Folder | undefined {
+  if (s.folderId === ALL_INBOXES) return allInboxes(s);
   const view = s.folderId === null ? undefined : VIEWS[s.folderId];
   if (view) return { id: s.folderId!, accountId: 0, name: view.name, role: view.role, favorite: true, unread: 0 };
   return s.folders.find((f) => f.id === s.folderId);
