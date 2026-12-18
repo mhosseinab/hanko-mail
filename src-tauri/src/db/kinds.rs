@@ -49,10 +49,10 @@ pub fn message_kinds(conn: &Connection, ids: &[i64]) -> Result<Vec<MessageKind>>
 /// Every message id from one sender in a folder or view under a filter, beyond the loaded page:
 /// what a sender group's actions cover (frame 7c). The mail the list shows, as `list_ids` reads it.
 pub fn sender_ids(conn: &Connection, folder_id: i64, focused: Option<bool>, only: Option<&str>, sender: &str, now: i64) -> Result<Vec<i64>> {
+    let (prefix, condition) = super::messages::listing_where(folder_id, crate::settings::kind_views_on(conn)?, only);
     let sql = format!(
-        "SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id {}
-         AND lower(m.from_address) = lower(?3) AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC",
-        super::messages::listing_where(folder_id, crate::settings::kind_views_on(conn)?)
+        "{prefix} SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id
+         {condition} AND lower(m.from_address) = lower(?3) AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC"
     );
     let mut stmt = conn.prepare(&sql)?;
     let none: Option<i64> = None;

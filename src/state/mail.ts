@@ -144,7 +144,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
         return;
       }
       const folder = currentFolder(get());
-      if (!folder) {
+      if (!folder || folder.id === -13) {
         set({ items: [], pinned: [], hasMore: false });
         return;
       }

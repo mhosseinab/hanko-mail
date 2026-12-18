@@ -11,6 +11,7 @@ import { time, type Planner } from "./usePlan";
 
 function capacity(p: Planner) {
   const planned = p.ready.reduce((n, a) => n + (a.minutes || 10), 0);
+  if (!p.has("calendar")) return { text: "Checking your calendar…", over: false };
   if (!p.free) return { text: "Capacity unavailable", over: false };
   const left = p.free.minutes - planned;
   return { over: left < 0, text: planned + " min planned · " + (left < 0 ? -left + " min over capacity" : p.free.minutes + " min available") };

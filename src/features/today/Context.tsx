@@ -20,7 +20,7 @@ export function Brief({ p }: { p: Planner }) {
   const diff = changes(prior ?? { at: t.asOf, events: {}, waiting: [] }, t.recent, t.meetings);
   const inbox = diff.mail.filter(m => !t.replies.some(r => r.id === m.id));
   const count = diff.moved.length + inbox.length + t.replies.length;
-  const caught = prior && !count && !s.todayError && !t.unavailable && !Object.values(s.progress).some(x => x.phase === "error");
+  const caught = prior && !count && !s.todayError && !t.unavailable && !s.failed;
   const mark = async () => {
     if (await save({ review: { at: t.asOf, events: t.unavailable ? prior?.events ?? {} : Object.fromEntries(t.meetings.map(e => [e.id, e.at])), waiting: [...t.theirMove, ...p.waiting].map(sourceKey) } })) {
       show("home");
@@ -100,7 +100,7 @@ export function NextUp({ p }: { p: Planner }) {
         {e.end <= seconds && <Button onClick={async () => { if (await persist(true)) show("home"); }}>Finish review</Button>}
       </div>
     </>}
-    <div className="mt-auto"><Text variant="small" tone="secondary">{e.end <= seconds ? "Ended" : e.at <= seconds ? "In progress" : `Starts in ${Math.ceil((e.at - seconds) / 60)} min`} · {suggested.length} messages from attendees</Text></div>
+    <div className="mt-auto"><Text variant="small" tone="secondary">{e.end <= seconds ? "Ended" : e.at <= seconds ? "In progress" : `Starts in ${Math.ceil((e.at - seconds) / 60)} min`} · {p.has("mail") && p.has("moves") ? suggested.length + " messages from attendees" : "Checking related mail…"}</Text></div>
   </TodayPanel>;
 }
 

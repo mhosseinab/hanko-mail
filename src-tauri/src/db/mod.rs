@@ -286,6 +286,48 @@ mod tests {
     }
 
     #[test]
+    fn today_checks_replies_without_scanning_the_mailbox_for_each_candidate() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let conn = two_accounts();
+        conn.execute_batch("WITH RECURSIVE seq(id) AS (VALUES(100) UNION ALL SELECT id+1 FROM seq WHERE id < 4099)
+            INSERT INTO messages (id, account_id, date, message_id, from_address, to_addresses, focused, refs)
+            SELECT id, 1, 1000000, 'msg-' || id, 'sender@example.org', 'a1@example.com', 1,
+                CASE WHEN id >= 300 THEN 'older previous-' || id END FROM seq;
+            INSERT INTO message_folders (message_id, folder_id, date) SELECT id, 10, date FROM messages WHERE id BETWEEN 100 AND 299;
+            UPDATE messages SET refs = 'older MSG-102 last', in_reply_to = 'msg-101' WHERE id = 300;
+            UPDATE messages SET refs = 'msg-103' WHERE id = 20;
+            UPDATE messages SET refs = 'msg-104' WHERE id = 104;").unwrap();
+        // A progress callback every 1,000 virtual machine steps gives a stable work budget
+        // independent of hardware and concurrent tests. A scan per candidate took 15.9M.
+        let ticks = std::sync::Arc::new(AtomicUsize::new(0));
+        let counter = ticks.clone();
+        conn.progress_handler(1000, Some(move || { counter.fetch_add(1, Ordering::Relaxed); false }));
+        let ids = list_ids(&conn, ALL_INBOXES, Some(true), Some("your_move"), 1000000).unwrap();
+        let steps = ticks.load(Ordering::Relaxed);
+        assert_eq!(ids.len(), 198);
+        assert!(!ids.contains(&101) && !ids.contains(&102));
+        assert!(ids.contains(&103) && ids.contains(&104));
+        assert!(steps < 1500, "repeated mailbox scans: {steps} thousand steps");
+    }
+
+    #[test]
+    fn your_move_matches_whole_literal_message_ids_in_the_same_account() {
+        let conn = two_accounts();
+        conn.execute_batch("UPDATE messages SET from_address = 'a@work.example', to_addresses = 'a1@example.com',
+            message_id = 'a_b%z@x' WHERE id = 10;
+            UPDATE messages SET from_address = 'b@work.example', to_addresses = 'a2@example.com',
+            message_id = 'a_b%z@x' WHERE id = 20;
+            UPDATE messages SET refs = 'other aBbbz@x a_b%z@xy' WHERE id = 11;
+            UPDATE messages SET in_reply_to = 'other a_B%z@x' WHERE id = 21;").unwrap();
+        let ids = list_ids(&conn, ALL_INBOXES, Some(true), Some("your_move"), 2000).unwrap();
+        assert_eq!(ids, vec![10]);
+        let page = list_filtered(&conn, ALL_INBOXES, Some(true), Some("your_move"), 4, 0, 2000).unwrap();
+        assert_eq!(subjects(&page), vec!["inbox 1"]);
+        let sender = sender_ids(&conn, ALL_INBOXES, Some(true), Some("your_move"), "a@work.example", 2000).unwrap();
+        assert_eq!(sender, ids);
+    }
+
+    #[test]
     fn your_move_is_recent_mail_from_people_to_you_that_you_have_not_answered() {
         let conn = two_accounts();
         let now = 1_000_000;

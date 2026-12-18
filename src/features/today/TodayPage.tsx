@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { DayLine, type DayPin } from "../../patterns/DayLine";
 import { QuietPile } from "../../patterns/QuietPile";
+import { PendingPanel, TodayStatus } from "../../patterns/TodayLoading";
 import { TodayPanel } from "../../patterns/TodayPanel";
 import { Surface } from "../../ui/Surface";
 import { Button } from "../../ui/Button";
@@ -50,26 +51,32 @@ function Agenda({ p }: { p: Planner }) {
 
 function Home({ p }: { p: Planner }) {
   const { s, plan, show, save, now } = p;
-  const t = p.t!;
-  const recent = t.meetings.filter(e => e.end <= p.seconds && e.end > p.seconds - 3600 &&
+  const t = p.t;
+  const pending = (title: string, rows = 1) => <PendingPanel title={title} rows={rows} failed={s.todayError} />;
+  const recent = t?.meetings.filter(e => e.end <= p.seconds && e.end > p.seconds - 3600 &&
     !plan.packs?.["event-" + e.id + "-" + p.day]?.reviewed).at(-1);
   const draft = p.drafts.find(d => !p.tasks.some(a => a.draft === d.id));
+  const current = new Set(p.all);
   const refs = p.library.filter(m => plan.references?.[sourceKey(m)] === p.day ||
-    (p.all.includes(m) && !plan.references?.[sourceKey(m)] && p.action(m) === "Reference"));
+    (current.has(m) && !plan.references?.[sourceKey(m)] && p.action(m) === "Reference"));
   const reading = plan.reading && new Date(readingTime(plan.reading, plan.repeat, now)!);
   return <>
     <Toolbar p={p} />
-    {!plan.scope && <Brief p={p} />}
+    {!plan.scope && (p.has("calendar") && p.has("moves") && p.has("mail")
+      ? <Brief p={p} /> : pending("Since your last review"))}
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.52fr)_minmax(0,1fr)]">
       <PlanCard p={p} />
-      <NextUp p={p} />
+      {p.has("calendar") ? <NextUp p={p} /> : pending("Next up", 4)}
     </div>
-    <Agenda p={p} />
+    {p.has("calendar") && p.has("agenda") ? <Agenda p={p} /> : pending("Your day")}
     {recent && <TextButton link truncate label={"After the meeting · " + recent.title} onClick={() => show("prepare", String(recent.id))} />}
-    {t.meetings.filter(e => e.id !== p.meeting?.id && (plan.notes?.[`event-${e.id}-${p.day}`] || plan.packs?.[`event-${e.id}-${p.day}`])).map(e =>
+    {t?.meetings.filter(e => e.id !== p.meeting?.id && (plan.notes?.[`event-${e.id}-${p.day}`] || plan.packs?.[`event-${e.id}-${p.day}`])).map(e =>
       <TextButton key={e.id} label={`Meeting notes · ${e.title}`} onClick={() => show("prepare", String(e.id))} />)}
-    <Moves p={p} />
-    {(draft || refs.length > 0) && <TodayPanel title="Useful today" compact>
+    {p.has("moves") ? <Moves p={p} /> : <div className="grid gap-4 xl:grid-cols-2">
+      {pending("Your move", 4)}
+      {pending("Their move", 4)}
+    </div>}
+    {t && p.has("drafts") && (draft || refs.length > 0) && <TodayPanel title="Useful today" compact>
       {draft && <div className="flex flex-wrap items-center gap-2">
         <Text>{draft.subject || "(No subject)"}</Text>
         {!!draft.updatedAt && <Text tone="secondary" variant="small">Saved {new Date(draft.updatedAt * 1000).toLocaleString()}</Text>}
@@ -79,22 +86,22 @@ function Home({ p }: { p: Planner }) {
       </div>}
       {refs.map(m => <TextButton key={m.id} label={m.subject} onClick={() => show("mail", sourceKey(m))} />)}
     </TodayPanel>}
-    {!plan.scope && <QuietPile onOpenOther={() => { s.selectFolder(-1); s.setTab("other"); }}>
+    {!plan.scope && (!t || !p.has("reading") ? pending("The quiet pile") : <QuietPile onOpenOther={() => { s.selectFolder(-1); s.setTab("other"); }}>
       <PileTile icon="news" count={t.pile.newsletters} label="newsletters" onClick={() => s.selectFolder(-14)} />
       <PileTile icon="receipt" count={t.pile.notices} label="notifications" onClick={() => s.selectFolder(-15)} />
       <PileTile icon="box" count={t.pile.aside} label="set aside" onClick={() => s.selectFolder(-3)} />
       <Button size={32} onClick={() => show("reading")}>Review</Button>
       {!!reading && (reading > now || reading.toDateString() === now.toDateString()) &&
         <Text tone="brand">{reading <= now ? "Reading time" : `Reading time: ${reading.toDateString() === now.toDateString() ? "today" : dayKey(reading) === dayKey(now, 1) ? "tomorrow" : dayKey(reading)} at ${time(reading.getTime() / 1000)}`}</Text>}
-    </QuietPile>}
+    </QuietPile>)}
   </>;
 }
 
 function Content({ p }: { p: Planner }) {
   switch (p.page) {
-    case "check": return <Evidence p={p} />;
+    case "check": return p.has("mail") ? <Evidence p={p} /> : <PendingPanel title="Worth checking" rows={4} failed={p.s.todayError} />;
     case "views": return <Views p={p} />;
-    case "week": return <Week p={p} />;
+    case "week": return p.has("agenda") && p.has("moves") ? <Week p={p} /> : <PendingPanel title="Weekly review" rows={4} failed={p.s.todayError} />;
     case "home": return <Home p={p} />;
     case "changes": return <Brief p={p} />;
     case "prepare": return <NextUp p={p} />;
@@ -112,7 +119,8 @@ export function TodayPage() {
   const due = (t?.theirMove.filter(m => m.dueAt <= p.seconds).length ?? 0) +
     p.waiting.filter(m => (p.plan.reminders?.[sourceKey(m)] ?? "9999") <= p.day).length;
   const remaining = t?.meetings.filter(e => e.end > p.seconds).length ?? 0;
-  const failed = Object.values(s.progress).some(x => x.phase === "error");
+  const checking = !p.has("calendar") ? "Checking mail and calendar…"
+    : !p.has("moves") || !p.has("mail") ? "Checking mail…" : "Updating Today…";
   return <Surface tone="canvas" scroll>
     <div key={p.page} ref={el => { if (el?.parentElement && el.parentElement.dataset.page !== p.page) {
       el.parentElement.dataset.page = p.page;
@@ -122,20 +130,24 @@ export function TodayPage() {
         <PostmarkStamp weekday={weekday.slice(0,3)} day={now.getDate()} month={now.toLocaleDateString("en", { month: "short", year: "numeric" })} />
         <div className="flex flex-1 flex-col gap-2">
           <Text variant="title" as="h1">{weekday}</Text>
-          {t && <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap gap-1">
             <CountPill icon="check" label={`${p.open.length} planned`} tone="brand" onClick={() => show("review")} />
-            <CountPill icon="clock" label={`${due} follow-up due`} tone={due ? "warning" : "neutral"} onClick={() => {
+            {p.has("moves") && <CountPill icon="clock" label={`${due} follow-up due`} tone={due ? "warning" : "neutral"} onClick={() => {
               show("home");
               requestAnimationFrame(() => document.getElementById("waiting")?.scrollIntoView());
-            }} />
-            <CountPill icon="video" label={t.unavailable ? "Calendar unavailable" : `${remaining} meeting${remaining === 1 ? "" : "s"}`} tone="neutral" onClick={() => s.setView("calendar")} />
-          </div>}
+            }} />}
+            {t && p.has("calendar") && <CountPill icon="video" label={t.unavailable ? "Calendar unavailable" : `${remaining} meeting${remaining === 1 ? "" : "s"}`} tone="neutral" onClick={() => s.setView("calendar")} />}
+            {(s.todayLoading || (!t && !s.todayError)) && <TodayStatus label={checking} />}
+          </div>
         </div>
         {p.page === "home" ? <Button variant={time(p.seconds) >= p.hours.end ? "primary" : "subtle"} iconStart="moon" onClick={() => show("review")}>Review day</Button> :
           <Button iconStart="arrow-left" onClick={() => show("home")}>Back to Today</Button>}
       </div>
-      {(s.todayError || failed) && <Text tone="warning">Couldn’t refresh all mail. Today may be out of date.</Text>}
-      {t ? <Content p={p} /> : s.todayError ? <Button onClick={() => void s.loadToday()}>Retry</Button> : <Text>Loading Today…</Text>}
+      {(s.todayError || s.failed) && <div className="flex items-center gap-2">
+        <Text tone="warning">Couldn’t refresh all mail. Today may be out of date.</Text>
+        {s.todayError && <Button size={28} onClick={() => void s.loadToday()}>Retry</Button>}
+      </div>}
+      <Content p={p} />
     </div>
   </Surface>;
 }

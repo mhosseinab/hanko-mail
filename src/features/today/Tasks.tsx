@@ -81,13 +81,13 @@ export function PlanCard({ p }: { p: Planner }) {
   }, [session?.until]);
   if (session && session.until > Date.now() && (!session.day || session.day === p.day)) return <Session p={p} />;
   const { start, minutes, fit, remaining, next } = focusPlan(p);
-  const subtitle = !p.ready.length ? undefined : !minutes ? "Less than a minute before the next break."
+  const subtitle = !p.has("calendar") || !p.ready.length ? undefined : !minutes ? "Less than a minute before the next break."
     : [`${minutes} min focus`, next && `before ${next.title}`, fit !== p.ready[0] && `Start with ${fit?.title}`].filter(Boolean).join(" · ");
   return <TodayPanel title="Your plan for today" subtitle={subtitle}
-    action={!session && p.ready.length > 0 && <Button variant="primary" size={32} disabled={!minutes} onClick={start}>Start session</Button>}>
+    action={!session && p.ready.length > 0 && <Button variant="primary" size={32} disabled={!p.has("calendar") || !minutes} onClick={start}>Start session</Button>}>
     {session && <div className="flex flex-wrap items-center gap-2">
       <Text>Session ended · {remaining.length} left</Text>
-      {!!remaining.length && <Button size={32} disabled={!minutes} onClick={start}>Resume session</Button>}
+      {!!remaining.length && <Button size={32} disabled={!p.has("calendar") || !minutes} onClick={start}>Resume session</Button>}
       <Button size={32} onClick={() => void save({ session: undefined })}>Finish session</Button>
     </div>}
     {!tasks.length && <FirstStep p={p} />}
@@ -99,7 +99,7 @@ export function PlanCard({ p }: { p: Planner }) {
         <TaskCircle title={a.title} done={a.done} onClick={() => void change(a, { done: !a.done })} />
         <div className="flex min-w-0 flex-1 flex-col items-start">
           <TextButton big truncate label={a.title} onClick={() => show("task", a.id)} />
-          <Text variant="small" tone="secondary" truncate>{draft ? "Saved draft" : m?.fromName || m?.fromAddress || "Personal task"}{a.minutes ? ` · ${a.minutes} min` : ""}{a.day < p.day && " · Carried over"}</Text>
+          <Text variant="small" tone="secondary" truncate>{draft ? "Saved draft" : m?.fromName || m?.fromAddress || (a.source && !p.has("moves") ? "Checking linked mail…" : "Personal task")}{a.minutes ? ` · ${a.minutes} min` : ""}{a.day < p.day && " · Carried over"}</Text>
           {!a.done && a.blocked && <Text variant="small" tone="warning">{a.blocked.reason} · {
             a.blocked.source && (p.t?.incoming[a.blocked.source] ?? 0) > a.blocked.since ? "New reply · review"
             : a.blocked.review <= p.day ? "Review now" : "Check " + a.blocked.review}</Text>}
