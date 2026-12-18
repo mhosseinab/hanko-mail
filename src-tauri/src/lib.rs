@@ -335,6 +335,7 @@ pub fn run() {
             commands::system::open_link,
             commands::system::update_status,
             commands::system::check_update,
+            commands::system::download_update,
             commands::system::install_update,
             app::mark_ready,
             commands::messages::pick_attachments,

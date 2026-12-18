@@ -66,10 +66,10 @@ export function Composer() {
   const [promptFocus, setPromptFocus] = useState(0);
   const onTools = (patch: Partial<ComposeTools>) => setTools((t) => ({ ...t, ...patch }));
   const [copies, setCopies] = useState({ cc: false, bcc: false });
-  const latest = useRef(d);
-  latest.current = d;
-  // Saved on close as well: leaving the composer never loses a change.
-  useEffect(() => () => void (latest.current && !useApp.getState().draftSaved && useApp.getState().saveDraft(latest.current)), [s.composeSeq]);
+  // The composer may unmount during a save, or while another draft opens.
+  useEffect(() => () => {
+    void s.savePending(s.composeSeq).catch(() => s.showToast("Couldn’t save the draft. Try again before quitting."));
+  }, [s.composeSeq]);
   // Left for other mail, sent or closed: a rewrite on its way has no draft to go to.
   useEffect(() => () => void (!useApp.getState().draft && useApp.getState().discardRewrite()), [!d]);
   if (!d) return null;
@@ -107,7 +107,9 @@ export function Composer() {
     />
   );
   const close = () => {
-    if (!s.draftSaved) void s.saveDraft(d).then((id) => s.showToast("Draft saved", { label: "Open", run: () => s.openDraft(id) }));
+    if (!s.draftSaved) void s.savePending(s.composeSeq).then((id) => {
+      if (id !== undefined) s.showToast("Draft saved", { label: "Open", run: () => s.openDraft(id) });
+    }).catch(() => {}); // The unmount handler reports a failed save.
     s.closeCompose();
   };
 

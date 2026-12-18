@@ -41,6 +41,7 @@ delete_signature
 delete_template
 discard_ai_suggestion
 disconnect_calendar
+download_update
 files_progress
 follow_up_of
 follow_ups_waiting

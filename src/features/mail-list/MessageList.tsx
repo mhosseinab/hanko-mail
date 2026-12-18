@@ -11,6 +11,7 @@ import { HeaderTools } from "./HeaderTools";
 import { ScreenerBar } from "./ScreenerBar";
 import { entries, inFile, initialsOf, otherEntries, timeOf, viewEntries } from "./rows";
 import { VirtualRows, type VirtualItem } from "./VirtualRows";
+import { useDraftItems } from "./draftItems";
 import { groupItem } from "./groupItems";
 import { RowMenu } from "../actions/RowMenu";
 import type { MessageSummary } from "../../types";
@@ -51,6 +52,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const density = (s.settings.list_density as Density | undefined) ?? "cozy";
   const searching = !!s.query.trim();
   const now = new Date();
+  const drafts = useDraftItems(searching ? undefined : folder, s.only, density, now);
   const priority = senderList(s.settings.priority_senders);
   const other = otherTab(s);
   // Newsletters or Notifications as a view of its own (frame 7).
@@ -140,6 +142,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
     };
   });
 
+  const rows = drafts.length ? drafts.concat(items) : items;
   return (
     <div className="flex size-full flex-col">
       {s.narrow ? (
@@ -153,21 +156,21 @@ function Mail({ hoverId }: { hoverId?: number }) {
           filters={tabs}
           filter={s.tab}
           onFilter={(t) => s.setTab(t)}
-          selectAll={{ checked: allChecked, mixed: bulk, onChange: (on) => (on ? void s.selectAllRows() : useApp.setState({ selected: [] })) }}
+          selectAll={drafts.length && !items.length ? undefined : { checked: allChecked, mixed: bulk, onChange: (on) => (on ? void s.selectAllRows() : useApp.setState({ selected: [] })) }}
         >
           <HeaderTools />
         </ListHeader>
       )}
       {folder?.role === "inbox" && !searching && <ScreenerBar />}
       {rowMenu && <RowMenu m={rowMenu.m} ids={rowMenu.ids} group={rowMenu.group} at={rowMenu} onClose={() => setRowMenu(null)} />}
-      {s.ready && !s.hasMore && list.length === 0 && !searching ? (
+      {s.ready && !s.hasMore && rows.length === 0 && !searching ? (
         <div className="flex p-4">
           <div className="h-[340px] w-full max-w-[389px]">
             <EmptyState {...card(STATES.inboxClear(), s.only !== "all" ? () => s.setOnly("all") : s.folderId !== -1 && folder?.role === "inbox" ? () => s.selectFolder(-1) : undefined)} />
           </div>
         </div>
       ) : (
-        <VirtualRows items={items} label="Message list" onNearEnd={s.hasMore && folder && !searching ? () => s.loadMore() : undefined} scrollTo={s.jump && { key: s.jump.id, n: s.jump.n }} />
+        <VirtualRows items={rows} label="Message list" onNearEnd={s.hasMore && folder && !searching ? () => s.loadMore() : undefined} scrollTo={s.jump && { key: s.jump.id, n: s.jump.n }} />
       )}
     </div>
   );

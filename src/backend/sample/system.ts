@@ -9,7 +9,7 @@ import { desktopOnly, onChanged, outboxListeners, sendFailedListeners, settings 
 type SystemApi = Pick<
   Backend,
   | "real" | "appInfo" | "windowAction" | "listAccounts" | "addAccount" | "serverCertificate" | "updateAccount" | "retryAccount" | "pop3Settings" | "setDeleteFromServer" | "oauthSignIn" | "oauthCancelSignIn" | "signInProviders" | "removeAccount"
-  | "reorderAccounts" | "renameAccount" | "setSenderName" | "syncNow" | "listRules" | "saveRule" | "deleteRule" | "updateStatus" | "checkUpdate" | "installUpdate" | "onUpdate" | "markReady"
+  | "reorderAccounts" | "renameAccount" | "setSenderName" | "syncNow" | "listRules" | "saveRule" | "deleteRule" | "updateStatus" | "checkUpdate" | "downloadUpdate" | "installUpdate" | "onUpdate" | "markReady"
   | "getSetting" | "setSetting" | "openLink" | "onSaving" | "onChanged" | "onProgress" | "onSendFailed" | "onOutboxChanged" | "onSentCopyFailed" | "onNoticeOpened"
 >;
 
@@ -20,6 +20,14 @@ let rules: Rule[] = [
   { id: 3, name: "Travel is starred", enabled: false, fromContains: "atlastravel.example", subjectContains: "", action: "flag", target: "" },
 ];
 const query = () => (typeof location === "undefined" ? "" : location.search);
+
+const sampleUpdate: SystemApi["updateStatus"] = async () => {
+  const params = new URLSearchParams(query());
+  if (!params.has("update") && params.get("screen") !== "settings-about") return null;
+  const kind = params.get("update") || "appimage";
+  return { version: "0.12.0", notes: "Faster search and a new look for conversations.",
+    how: kind === "deb" ? "system" : kind === "rpm" ? "download" : "install", package: kind };
+};
 
 export const system: SystemApi = {
   real: false,
@@ -81,8 +89,14 @@ export const system: SystemApi = {
   },
 
   // Add ?update to the address to see the notice in the preview.
-  updateStatus: async () => (query().includes("update") || query().includes("screen=settings-about") ? { version: "0.3.0", notes: "Faster search and a new look for conversations.", how: "download", package: "deb" } : null),
-  checkUpdate: async () => null,
+  updateStatus: sampleUpdate,
+  checkUpdate: sampleUpdate,
+  downloadUpdate: async (_, progress) => {
+    for (const n of [25, 50, 75, 100]) {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      progress(n);
+    }
+  },
   installUpdate: async () => {},
   onUpdate: () => () => {},
   markReady: async () => {},

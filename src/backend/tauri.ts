@@ -141,7 +141,15 @@ export const tauriBackend: Backend = {
 
   updateStatus: () => invoke("update_status"),
   checkUpdate: () => invoke("check_update"),
-  installUpdate: () => invoke("install_update"),
+  downloadUpdate: async (version, progress) => {
+    const off = await listen<number>("update-progress", (e) => progress(e.payload));
+    try {
+      await invoke("download_update", { version });
+    } finally {
+      off();
+    }
+  },
+  installUpdate: (version) => change("install_update", { version }),
   onUpdate: (listener) => subscribe("update-available", listener),
   onNoticeOpened: (listener) => subscribe("notice-opened", listener),
   markReady: () => invoke("mark_ready"),
