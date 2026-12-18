@@ -51,7 +51,7 @@ pub struct AppState {
     pub(crate) sign_ins: signin::SignIns,
     /// One renewal at a time per account, so a rotated refresh token is never used twice.
     /// Held across the network request; other accounts renew meanwhile.
-    pub(crate) renewals: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+    pub(crate) renewals: crate::sessions::Renewals,
     /// Held briefly while credentials are written, and while an account and its token are
     /// deleted, so a renewal or sign-in cannot put back the credential of a removed account.
     pub(crate) credentials: tokio::sync::Mutex<()>,

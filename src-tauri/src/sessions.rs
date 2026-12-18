@@ -178,16 +178,11 @@ fn cached(cache: &TokenCache, account_id: i64) -> Option<String> {
 }
 
 type Renewal = std::sync::Arc<tokio::sync::Mutex<()>>;
+pub(crate) type Renewals = std::sync::Arc<std::sync::Mutex<std::collections::HashMap<i64, Renewal>>>;
 
 /// The lock that one renewal of the account holds at a time.
 fn renewal_of(state: &AppState, account_id: i64) -> Renewal {
-    state
-        .renewals
-        .lock()
-        .unwrap()
-        .entry(account_id)
-        .or_default()
-        .clone()
+    AccountOwner::new(&state.renewals, account_id).renewal
 }
 
 /// An access token from `cache`, or renewed with the refresh token in the keyring.
@@ -252,7 +247,7 @@ async fn renew(
     let _saving = state.credentials.lock().await;
     // A reconnect supersedes both a rotated token and a refusal of the old grant.
     if state.sign_in_generation(account_id) != generation {
-        if matches!(grant, Grant::Mail) && same_renewal(state, account_id, renewal) {
+        if matches!(grant, Grant::Mail) && same_renewal(&state.renewals, account_id, renewal) {
             if let Some(token) = cached(cache, account_id) {
                 return Ok(token);
             }
@@ -265,8 +260,8 @@ async fn renew(
 }
 
 // Account IDs can be reused after removal. Never return another account's credentials.
-fn same_renewal(state: &AppState, id: i64, renewal: &Renewal) -> bool {
-    state.renewals.lock().unwrap().get(&id)
+fn same_renewal(renewals: &Renewals, id: i64, renewal: &Renewal) -> bool {
+    renewals.lock().unwrap().get(&id)
         .is_some_and(|now| std::sync::Arc::ptr_eq(now, renewal))
 }
 
@@ -280,7 +275,7 @@ async fn keep_renewed(
     tokens: &oauth::Tokens,
     (cache, grant): (&TokenCache, Grant),
 ) -> Result<()> {
-    if !same_renewal(state, account_id, renewal) || !state.read(move |conn| db::account_exists(conn, account_id)).await? {
+    if !same_renewal(&state.renewals, account_id, renewal) || !state.read(move |conn| db::account_exists(conn, account_id)).await? {
         return Err(Error("This account was removed.".into()));
     }
     // Calendar may be switched off, or the account replaced, while the provider answers.
@@ -341,14 +336,9 @@ fn discard_refused_token(cache: &TokenCache, account_id: i64, refused: &str) {
 }
 
 /// Removal retires the renewal lock, even when another account immediately reuses the ID.
-pub(crate) fn account_guard(state: &AppState, id: i64) -> impl Fn() -> Result<()> + '_ {
-    let account = renewal_of(state, id);
-    move || {
-        if !same_renewal(state, id, &account) {
-            return Err(Error("This account was removed.".into()));
-        }
-        Ok(())
-    }
+pub(crate) fn account_guard(state: &AppState, id: i64) -> impl Fn() -> Result<()> {
+    let owner = AccountOwner::new(&state.renewals, id);
+    move || owner.check()
 }
 
 pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result<Session> {
@@ -384,7 +374,7 @@ pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result
 }
 
 mod interactive;
-pub(crate) use interactive::{open_session, return_session, take_kept, take_session};
+pub(crate) use interactive::{open_session, return_session, take_kept, take_session, AccountOwner};
 
 #[cfg(test)]
 mod tests {

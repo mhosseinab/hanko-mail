@@ -46,7 +46,7 @@ pub fn store_pop3_download<'a>(
     received: i64,
 ) -> Result<i64> {
     let kept = Kept { account_id, folder_id, uid: Some(uid), unread: true, on_server: true };
-    store_original(db.into(), &kept, raw, header, received)
+    store_original(db.into(), &kept, raw, header, received, || Ok(()))
 }
 
 /// File a sent message in this account's own Sent folder: POP3 has no server folders.
@@ -57,9 +57,21 @@ pub fn store_sent_copy<'a>(
     raw: &[u8],
     sent: i64,
 ) -> Result<i64> {
+    store_sent_copy_if_current(db, account_id, folder_id, raw, sent, || Ok(()))
+}
+
+/// A queued copy may outlive its account. Check after parsing, with the writer held.
+pub(crate) fn store_sent_copy_if_current<'a>(
+    db: impl Into<Turns<'a>>,
+    account_id: i64,
+    folder_id: i64,
+    raw: &[u8],
+    sent: i64,
+    check_account: impl FnOnce() -> Result<()>,
+) -> Result<i64> {
     // Kept under an id the server never lists, so never downloaded or deleted there.
     let kept = Kept { account_id, folder_id, uid: None, unread: false, on_server: false };
-    store_original(db.into(), &kept, raw, &parse_header(raw), sent)
+    store_original(db.into(), &kept, raw, &parse_header(raw), sent, check_account)
 }
 
 struct Kept<'a> {
@@ -72,12 +84,17 @@ struct Kept<'a> {
 }
 
 /// The message is parsed and packed before the database is taken: a large one takes a while.
-fn store_original(db: Turns, k: &Kept, raw: &[u8], header: &Header, date: i64) -> Result<i64> {
+fn store_original(
+    db: Turns, k: &Kept, raw: &[u8], header: &Header, date: i64, check_account: impl FnOnce() -> Result<()>,
+) -> Result<i64> {
     let body = parse_body(raw);
     let mut packed = ZlibEncoder::new(Vec::new(), Compression::default());
     packed.write_all(raw)?;
     let packed = packed.finish()?;
-    db.turn(|conn| write_original(conn, k, (&packed, raw.len()), &body, header, date))
+    db.turn(|conn| {
+        check_account()?;
+        write_original(conn, k, (&packed, raw.len()), &body, header, date)
+    })
 }
 
 fn write_original(conn: &Connection, k: &Kept, (packed, size): (&[u8], usize), body: &Body, header: &Header, date: i64) -> Result<i64> {

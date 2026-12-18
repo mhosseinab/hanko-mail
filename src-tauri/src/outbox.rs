@@ -10,15 +10,18 @@ use crate::commands::messages::remove_old_opened_attachments;
 use crate::db;
 use crate::error::{Error, Result};
 use crate::events::{Events, SendFailed};
-use crate::sessions::{account_guard, account_secret, open_session, return_session, take_kept};
+use crate::model::AccountSettings;
+use crate::sessions::{account_secret, open_session, return_session, take_kept, AccountOwner};
 use crate::state::AppState;
 use crate::{commands, now, smtp};
 
 /// Put a copy of a sent message into the Sent folder. The connection kept from earlier
 /// may have been closed by the server while idle, so a failure is tried once more on a new one.
-async fn save_sent_copy(state: &AppState, account_id: i64, path: &str, raw: &[u8]) -> Result<()> {
-    let check_account = account_guard(state, account_id);
+async fn save_sent_copy(state: &AppState, owner: &AccountOwner, path: &str, raw: &[u8]) -> Result<()> {
+    owner.check()?;
+    let account_id = owner.id;
     if let Some(mut session) = take_kept(state, account_id).await? {
+        owner.check()?;
         if session
             .append(path, Some("(\\Seen)"), None, raw)
             .await
@@ -28,17 +31,27 @@ async fn save_sent_copy(state: &AppState, account_id: i64, path: &str, raw: &[u8
             return Ok(());
         }
     }
-    check_account()?;
+    owner.check()?;
     let mut session = open_session(state, account_id).await?;
+    owner.check()?;
     session.append(path, Some("(\\Seen)"), None, raw).await?;
     return_session(state, account_id, session).await;
     Ok(())
 }
 
+/// Capture each owner before removal can recycle an ID, including mail waiting behind a slow send.
+async fn due_deliveries(state: &AppState) -> Result<Vec<(AccountOwner, db::Queued)>> {
+    let _reading = state.credentials.lock().await;
+    let due = state.read(|conn| db::due_outgoing(conn, now())).await?;
+    Ok(due.into_iter().map(|item| (AccountOwner::new(&state.renewals, item.account_id), item)).collect())
+}
+
 /// Sends one queued message. The answer is a problem with the copy in Sent, if there
 /// was one: by then the message itself has gone out.
-async fn deliver(state: &AppState, item: &mut db::Queued) -> Result<Option<String>> {
-    let (_, settings, secret) = account_secret(state, item.account_id).await?;
+async fn deliver(state: &AppState, item: &mut db::Queued, owner: &AccountOwner) -> Result<Option<String>> {
+    owner.check()?;
+    let (_, settings, secret) = account_secret(state, owner.id).await?;
+    owner.check()?;
     let smtp_settings = settings
         .smtp
         .clone()
@@ -53,34 +66,40 @@ async fn deliver(state: &AppState, item: &mut db::Queued) -> Result<Option<Strin
     .await?;
 
     // From here on the message is sent; problems below must not cause a second send.
-    after_delivery(state, item, &settings).await
+    after_delivery_for(state, item, &settings, owner).await
 }
 
-async fn after_delivery(state: &AppState, item: &mut db::Queued, settings: &crate::model::AccountSettings) -> Result<Option<String>> {
+async fn after_delivery_for(
+    state: &AppState, item: &mut db::Queued, settings: &AccountSettings, owner: &AccountOwner,
+) -> Result<Option<String>> {
     let (account_id, recipients) = (item.account_id, item.recipients.clone());
-    let remembering = state.write(move |conn| {
+    let original = owner.clone();
+    let sent = state.write(move |conn| {
+        original.check()?;
         for recipient in &recipients {
             let _ = db::remember_contact(conn, "", recipient, 5, now());
         }
         // People you write to may reach your inbox (Gatekeeper).
         let _ = db::allow_senders(conn, &recipients);
-        Ok(())
-    });
-    let _ = remembering.await;
-    let sent = match state.read(move |conn| db::folder_by_role(conn, account_id, "sent")).await {
+        db::folder_by_role(conn, account_id, "sent")
+    }).await;
+    let sent = match sent {
         Ok(folder) => folder,
         Err(e) => return Ok(Some(e.0)),
     };
     // POP3 has no server folders: the copy is kept here.
     if let (Some((folder, _)), true) = (&sent, settings.pop3.is_some()) {
         let (folder, raw) = (*folder, std::mem::take(&mut item.raw));
-        let kept = state.write_in_turns(move |db| db::store_sent_copy(db, account_id, folder, &raw, now())).await;
+        let original = owner.clone();
+        let kept = state.write_in_turns(move |db| {
+            db::store_sent_copy_if_current(db, account_id, folder, &raw, now(), || original.check())
+        }).await;
         return Ok(kept.err().map(|e| e.0));
     }
     // Gmail and Outlook file their own copy of sent mail; adding one would duplicate it.
     if let (Some((_, path)), true) = (sent, settings.imap.is_some() && !settings.files_sent_mail())
     {
-        if let Err(e) = save_sent_copy(state, item.account_id, &path, &item.raw).await {
+        if let Err(e) = save_sent_copy(state, owner, &path, &item.raw).await {
             return Ok(Some(e.0));
         }
     }
@@ -118,12 +137,13 @@ pub async fn outbox_worker(app: AppHandle) {
         if let Ok(due) = state.write(|conn| db::announce_deadlines(conn, now(), db::notice_time)).await {
             announce(&app, &state, due, "Deadline", "A message with a deadline is due").await;
         }
-        let due = match state.read(|conn| db::due_outgoing(conn, now())).await {
-            Ok(due) => due,
-            Err(_) => continue,
-        };
-        for mut item in due {
-            match deliver(&state, &mut item).await {
+        let Ok(due) = due_deliveries(&state).await else { continue };
+        for (owner, mut item) in due {
+            let result = deliver(&state, &mut item, &owner).await;
+            // Keep the outbox row and its notifications together with the original account.
+            let _finishing = state.credentials.lock().await;
+            if owner.check().is_err() { continue; }
+            match result {
                 Ok(copy_problem) => {
                     if let Some(error) = copy_problem {
                         eprintln!("Sent, but no copy was saved in Sent: {error}");
@@ -163,6 +183,11 @@ pub async fn outbox_worker(app: AppHandle) {
 mod tests {
     use super::*;
 
+    async fn after_delivery(state: &AppState, item: &mut db::Queued, settings: &AccountSettings) -> Result<Option<String>> {
+        let owner = AccountOwner::new(&state.renewals, item.account_id);
+        after_delivery_for(state, item, settings, &owner).await
+    }
+
     #[tokio::test]
     async fn a_broken_sent_folder_must_not_retry_smtp() {
         let state = AppState::new(crate::store::open_in_memory().unwrap());
@@ -173,5 +198,50 @@ mod tests {
         };
         let outcome = after_delivery(&state, &mut item, &Default::default()).await;
         assert!(matches!(outcome, Ok(Some(_))), "copy failure was treated as a send failure");
+    }
+
+    async fn replaced_while_sending(settings: &AccountSettings) -> (AppState, AccountOwner, db::Queued) {
+        let state = AppState::new(crate::store::open_in_memory().unwrap());
+        let kind = settings.stored_kind();
+        let id = db::insert_account(&state.conn(), "old@example.test", "", kind, settings).unwrap();
+        db::upsert_folder(&state.conn(), id, "Sent", "Sent", "sent").unwrap();
+        let raw = b"Subject: Old\r\n\r\nHello";
+        db::queue_outgoing(&state.conn(), id, raw, "old@example.test", &[], "", "Old", 0).unwrap();
+        let (owner, item) = due_deliveries(&state).await.unwrap().pop().unwrap();
+
+        // The account changes while SMTP is delivering the old message.
+        db::delete_account(&state.conn(), id).unwrap();
+        crate::sessions::retire_account(&state, &crate::calendar::Runtime::default(), id).await;
+        assert_eq!(db::insert_account(&state.conn(), "new@example.test", "", kind, settings).unwrap(), id);
+        db::upsert_folder(&state.conn(), id, "Sent", "Sent", "sent").unwrap();
+        (state, owner, item)
+    }
+
+    #[tokio::test]
+    async fn a_sent_copy_cannot_land_in_a_replacement_account() {
+        use crate::model::{Security, ServerSettings};
+        let settings = AccountSettings {
+            pop3: Some(ServerSettings {
+                host: "pop.example.test".into(), port: 995, security: Security::Tls,
+                username: "sam".into(), trusted_certificate: None,
+            }),
+            ..Default::default()
+        };
+        let (state, owner, mut item) = replaced_while_sending(&settings).await;
+        after_delivery_for(&state, &mut item, &settings, &owner).await.unwrap();
+        let copies: i64 = state.conn().query_row("SELECT count(*) FROM messages", [], |row| row.get(0)).unwrap();
+        assert_eq!(copies, 0, "the replacement account received the old message");
+    }
+
+    #[tokio::test]
+    async fn a_sent_copy_cannot_append_to_a_replacement_session() {
+        let (state, owner, item) = replaced_while_sending(&AccountSettings::default()).await;
+        let (session, heard) = crate::server_search::tests::server(1..=1).await;
+        state.interactive.lock().await.insert(owner.id, session);
+
+        let result = save_sent_copy(&state, &owner, "Sent", &item.raw).await;
+        assert!(!heard.lock().unwrap().iter().any(|cmd| cmd.starts_with("APPEND")));
+        assert!(result.is_err());
+        assert!(state.interactive.lock().await.contains_key(&owner.id));
     }
 }

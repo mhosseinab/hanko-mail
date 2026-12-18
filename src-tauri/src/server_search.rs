@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::imap::Session;
 
 mod outlook;
-use crate::sessions::{return_session, take_session};
+use crate::sessions::{return_session, take_session, AccountOwner};
 use crate::state::AppState;
 use crate::sync::{fetch_selected, Notifier};
 
@@ -75,6 +75,7 @@ async fn search_account(
     fetched: &mut HashSet<i64>,
     left: &mut HashSet<i64>,
 ) -> Result<()> {
+    let owner = AccountOwner::new(&state.renewals, account);
     let folders = state.read(move |conn| db::account_folders(conn, account)).await?;
     let mut skipped = folders.is_empty();
     let before = fetched.len();
@@ -98,6 +99,7 @@ async fn search_account(
             Some(session) => session,
             None => active.insert(take_session(state, account).await?),
         };
+        owner.check()?;
         if session.select(&path).await.is_err() {
             skipped = true;
             continue;
@@ -108,7 +110,7 @@ async fn search_account(
         }
         let (now, later) = missing.split_at(missing.len().min(AT_ONCE * TIMES));
         for chunk in now.chunks(AT_ONCE) {
-            fetch_selected(&state.db, session, chunk, notifier).await?;
+            fetch_selected(&state.db, session, chunk, notifier, Some(&owner)).await?;
             fetched.extend(chunk.iter().map(|(id, _)| *id));
         }
         left.extend(later.iter().map(|(id, _)| *id));
@@ -308,6 +310,58 @@ pub(crate) mod tests {
         state.interactive.lock().await.clear();
         theirs.read_to_string(&mut commands).await.unwrap();
         assert!(commands.contains("UID SEARCH"));
+    }
+
+    #[tokio::test]
+    async fn delayed_download_cannot_fill_a_replacement_mailbox() {
+        replace_during_download(false).await;
+    }
+
+    #[tokio::test]
+    async fn delayed_search_cannot_fill_a_replacement_mailbox() {
+        replace_during_download(true).await;
+    }
+
+    async fn replace_during_download(searching: bool) {
+        let state = mailbox(1).await;
+        let (ours, mut theirs) = tokio::io::duplex(4096);
+        theirs.write_all(b"* OK ready\r\nA0001 OK login\r\nA0002 OK noop\r\nA0003 OK selected\r\n").await.unwrap();
+        if searching { theirs.write_all(b"* SEARCH 1\r\nA0004 OK done\r\n").await.unwrap(); }
+        let mut client = async_imap::Client::new(Box::new(ours) as Box<dyn IoStream>);
+        client.read_response().await.unwrap();
+        let session = client.login("katy", "pass").await.map_err(|(error, _)| error).unwrap();
+        state.interactive.lock().await.insert(1, session);
+
+        let replace_during_fetch = async {
+            let mut lines = BufReader::new(&mut theirs).lines();
+            let tag = loop {
+                let line = lines.next_line().await.unwrap().expect("expected UID FETCH");
+                if let Some((tag, _)) = line.split_once(" UID FETCH ") { break tag.to_string() }
+            };
+            let _removing = state.credentials.lock().await;
+            db::delete_account(&state.conn(), 1).unwrap();
+            crate::sessions::retire_account(&state, &crate::calendar::Runtime::default(), 1).await;
+            state.conn().execute_batch(
+                "INSERT INTO accounts (id, address, kind) VALUES (1, 'other@example.test', 'imap');
+                 INSERT INTO folders (id, account_id, path, name) VALUES (10, 1, 'INBOX', 'Inbox');
+                 INSERT INTO messages (id, account_id, date) VALUES (1, 1, 0);
+                 INSERT INTO message_folders (message_id, folder_id, uid) VALUES (1, 10, 1);"
+            ).unwrap();
+            let mail = "Subject: Old\r\n\r\nOld mailbox\r\n";
+            let reply = format!("* 1 FETCH (UID 1 BODY[] {{{}}}\r\n{mail})\r\n{tag} OK done\r\n", mail.len());
+            theirs.write_all(reply.as_bytes()).await.unwrap();
+            theirs.shutdown().await.unwrap();
+        };
+        let download = async {
+            if searching {
+                let found = search(&state, &words(&["nine"]), Some(1), &Silent).await.unwrap();
+                assert_eq!(found.fetched, 0);
+            } else {
+                assert!(crate::commands::messages::load_message(&state, 1, &Silent).await.is_err());
+            }
+        };
+        tokio::join!(download, replace_during_fetch);
+        assert!(!db::has_body(&state.conn(), 1).unwrap(), "the old download reached a new message");
     }
 
     #[tokio::test]

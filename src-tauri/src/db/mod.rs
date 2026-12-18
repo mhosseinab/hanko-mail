@@ -97,6 +97,7 @@ pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
+pub(crate) use pop3::store_sent_copy_if_current;
 pub use pop3::{
     add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,

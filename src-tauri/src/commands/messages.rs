@@ -8,7 +8,7 @@ use crate::attachments::{self, check_file_dialog, fetch_raw};
 use crate::error::{Error, Result};
 use crate::events::Events;
 use crate::model::{MessageDetail, MessageSummary, SearchFilters};
-use crate::sessions::{return_session, take_session};
+use crate::sessions::{return_session, take_session, AccountOwner};
 use crate::state::AppState;
 use crate::{db, now, search, server_search, sync, unsubscribe};
 
@@ -242,14 +242,25 @@ pub async fn search_messages(
 /// A message with its body. Fetches the body from the server the first time.
 #[tauri::command]
 pub async fn get_message(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<MessageDetail> {
+    load_message(&state, id, &Events::new(&app)).await
+}
+
+pub(crate) async fn load_message(state: &AppState, id: i64, notifier: &dyn sync::Notifier) -> Result<MessageDetail> {
     // Only a message whose text is not downloaded yet needs the server; everything else opens from disk.
-    let missing = state.read(move |conn| if db::has_body(conn, id)? { Ok(None) } else { db::location(conn, id) });
-    if let Some(location) = missing.await? {
-        let mut session = take_session(&state, location.account_id).await?;
-        sync::ensure_body_and_tell(&state.db, &mut session, id, &Events::new(&app)).await?;
-        return_session(&state, location.account_id, session).await;
-    }
-    state.read(move |conn| db::message_detail(conn, id)).await
+    let renewals = state.renewals.clone();
+    let missing = state.read(move |conn| {
+        if db::has_body(conn, id)? { return Ok(None) }
+        Ok(db::location(conn, id)?.map(|loc| AccountOwner::new(&renewals, loc.account_id)))
+    }).await?;
+    let Some(owner) = missing else { return state.read(move |conn| db::message_detail(conn, id)).await };
+    let mut session = take_session(state, owner.id).await?;
+    sync::ensure_body_for(&state.db, &mut session, id, notifier, Some(&owner)).await?;
+    return_session(state, owner.id, session).await;
+    state.read(move |conn| {
+        let detail = db::message_detail(conn, id)?;
+        owner.check_account(detail.summary.account_id)?;
+        Ok(detail)
+    }).await
 }
 
 #[tauri::command]
