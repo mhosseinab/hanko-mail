@@ -26,6 +26,7 @@ pub fn move_to_folder(db: &Db, id: i64, target_folder_id: i64, now: i64) -> Resu
     }
     // POP3 has no folders on the server: the move is all there is.
     if db::account_settings(&conn, account_id)?.1.pop3.is_some() {
+        rescued_from_junk(&conn, id, folder_id, target_folder_id)?;
         db::move_local(&conn, id, target_folder_id, None)?;
         return Ok(None);
     }
@@ -34,15 +35,35 @@ pub fn move_to_folder(db: &Db, id: i64, target_folder_id: i64, now: i64) -> Resu
             "This message is still being moved. Try again in a moment.".into(),
         ));
     };
+    let rescued = rescued_from_junk(&conn, id, folder_id, target_folder_id)?;
     db::move_local(&conn, id, target_folder_id, None)?;
     let payload = json!({ "messageId": id, "srcFolderId": folder_id, "srcPath": src_path, "uid": uid, "dstPath": dst_path });
-    Ok(Some(db::enqueue_op(
-        &conn,
-        account_id,
-        "move",
-        &payload,
-        now + UNDO_WINDOW,
-    )?))
+    let op = db::enqueue_op(&conn, account_id, "move", &payload, now + UNDO_WINDOW)?;
+    // Gmail and other servers learn it from the move itself; Outlook is told over Graph.
+    if rescued && db::account_settings(&conn, account_id)?.1.provider() == Some(crate::model::Provider::Microsoft) {
+        let report = json!({ "id": id, "move": op });
+        db::enqueue_op(&conn, account_id, db::GRAPH_NOT_JUNK, &report, now + UNDO_WINDOW)?;
+    }
+    Ok(Some(op))
+}
+
+/// A move from Junk to the Inbox says the message is not junk: its sender comes off the
+/// block list (a blocked domain stays blocked), so their next mail is not sent back.
+fn rescued_from_junk(conn: &rusqlite::Connection, id: i64, from: i64, to: i64) -> Result<bool> {
+    let role = |folder: i64| -> Result<String> {
+        Ok(conn.query_row("SELECT role FROM folders WHERE id = ?1", [folder], |r| r.get(0))?)
+    };
+    if role(from)? != "junk" || role(to)? != "inbox" {
+        return Ok(false);
+    }
+    let address: String = conn.query_row("SELECT from_address FROM messages WHERE id = ?1", [id], |r| r.get(0))?;
+    let address = address.trim().to_lowercase();
+    let entries = crate::blocked::list(conn)?;
+    if entries.contains(&address) {
+        let kept: Vec<String> = entries.into_iter().filter(|e| *e != address).collect();
+        crate::blocked::save(conn, &kept)?;
+    }
+    Ok(true)
 }
 
 /// Move to the account's folder with the given role ("trash", "archive", "junk", "inbox").
@@ -89,6 +110,10 @@ pub fn undo(db: &Db, op_id: i64) -> Result<bool> {
     if op.kind != "move" || !db::remove_op(&conn, op_id)? {
         return Ok(false);
     }
+    conn.execute(
+        "DELETE FROM pending_ops WHERE kind = ?1 AND json_extract(payload, '$.move') = ?2",
+        rusqlite::params![db::GRAPH_NOT_JUNK, op_id],
+    )?;
     let field = |key: &str| op.payload[key].as_i64().unwrap_or(0);
     db::move_local(
         &conn,
@@ -266,5 +291,51 @@ mod tests {
         // Once the server has it, nothing here shows All Mail, so the copy goes.
         db::forget_in_all_mail(&db::lock(&db), id).unwrap();
         assert!(db::placement(&db::lock(&db), id).unwrap().is_none());
+    }
+
+    /// The account's message moved to a new Junk folder, from a sender on the block list.
+    fn in_junk(settings: AccountSettings) -> (Db, i64) {
+        let (db, id) = account(settings);
+        let conn = db::lock(&db);
+        let junk = db::upsert_folder(&conn, 1, "Junk", "Junk", "junk").unwrap();
+        conn.execute("UPDATE messages SET from_address = 'ann@shop.example' WHERE id = ?1", [id]).unwrap();
+        conn.execute("UPDATE message_folders SET folder_id = ?1 WHERE message_id = ?2", [junk, id]).unwrap();
+        crate::blocked::save(&conn, &["ann@shop.example".into(), "@other.example".into()]).unwrap();
+        drop(conn);
+        (db, id)
+    }
+
+    #[test]
+    fn moving_mail_out_of_junk_to_the_inbox_unblocks_its_sender_and_tells_outlook_it_is_not_junk() {
+        let outlook = AccountSettings { oauth: true, provider: Some(Provider::Microsoft), ..Default::default() };
+        let (db, id) = in_junk(outlook);
+        let op = move_to_role(&db, id, "inbox", 0).unwrap().unwrap();
+        assert_eq!(crate::blocked::list(&db::lock(&db)).unwrap(), ["@other.example"]);
+        let kinds: Vec<String> = queued(&db).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(kinds, ["move", db::GRAPH_NOT_JUNK]);
+        assert_eq!(queued(&db)[1].1, json!({ "id": id, "move": op }));
+        // Taken back within the undo window, Outlook hears nothing.
+        assert!(undo(&db, op).unwrap());
+        assert!(queued(&db).is_empty());
+    }
+
+    #[test]
+    fn other_servers_learn_it_from_the_move_alone() {
+        let (db, id) = in_junk(AccountSettings::default());
+        move_to_role(&db, id, "inbox", 0).unwrap().unwrap();
+        let kinds: Vec<String> = queued(&db).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(kinds, ["move"]);
+        assert_eq!(crate::blocked::list(&db::lock(&db)).unwrap(), ["@other.example"]);
+    }
+
+    #[test]
+    fn a_move_out_of_junk_to_another_folder_is_not_a_not_junk() {
+        let (db, id) = in_junk(AccountSettings { oauth: true, provider: Some(Provider::Microsoft), ..Default::default() });
+        move_to_role(&db, id, "archive", 0).ok();
+        let archive = db::upsert_folder(&db::lock(&db), 1, "Archive", "Archive", "archive").unwrap();
+        move_to_folder(&db, id, archive, 0).unwrap();
+        let kinds: Vec<String> = queued(&db).into_iter().map(|(k, _)| k).collect();
+        assert_eq!(kinds, ["move"]);
+        assert_eq!(crate::blocked::list(&db::lock(&db)).unwrap().len(), 2);
     }
 }

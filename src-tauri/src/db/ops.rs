@@ -7,6 +7,9 @@ use rusqlite::{params, Connection, OptionalExtension};
 use super::rows::{op_row, OP_COLUMNS};
 use crate::error::Result;
 
+/// Tells Outlook, over Graph, that a message moved out of Junk is not junk.
+pub const GRAPH_NOT_JUNK: &str = "graph-not-junk";
+
 pub struct Op {
     pub id: i64,
     pub kind: String,

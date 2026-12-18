@@ -331,7 +331,7 @@ pub async fn run_ops(db: &Db, session: &mut Session, account_id: i64) -> Result<
                 crate::labels::push(db, session, &text("srcPath"), uid, id).await
             }
             // Sent over Microsoft Graph, not this connection (graph.rs).
-            db::GRAPH_CATEGORIES => continue,
+            kind if crate::graph::over_graph(kind) => continue,
             "mark-read" => mark_all_read(session, &text("srcPath")).await,
             "draft-upload" => {
                 crate::drafts::upload(db, session, op.payload["draftId"].as_i64().unwrap_or(0))
