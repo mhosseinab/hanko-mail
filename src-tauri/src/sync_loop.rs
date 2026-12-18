@@ -11,7 +11,7 @@ use crate::events::Events;
 use crate::extract::backfill;
 use crate::imap::Session;
 use crate::model::*;
-use crate::sessions::{account_secret, connect_account};
+use crate::sessions::{account_guard, account_secret, connect_account};
 use crate::state::AppState;
 use crate::{db, network, settings, sync};
 
@@ -135,6 +135,7 @@ fn idle(notifier: &Events, account_id: i64) {
         Progress {
             account_id,
             phase: "idle".into(),
+            sign_in_generation: None,
             done: 0,
             total: 0,
             message: String::new(),
@@ -178,21 +179,15 @@ pub(crate) fn retry_now(state: &AppState, account_id: i64) {
 pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
     let wake = Arc::new(Notify::new());
     let retry = Arc::new(Notify::new());
-    app.state::<AppState>()
-        .wakers
-        .lock()
-        .unwrap()
-        .insert(account_id, wake.clone());
-    app.state::<AppState>()
-        .retries
-        .lock()
-        .unwrap()
-        .insert(account_id, retry.clone());
+    let state = app.state::<AppState>();
+    state.wakers.lock().unwrap().insert(account_id, wake.clone());
+    state.retries.lock().unwrap().insert(account_id, retry.clone());
     tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let check_account = account_guard(&state, account_id);
         let mut failures = 0u32;
         loop {
-            let state = app.state::<AppState>();
-            if !state.read(move |conn| db::account_exists(conn, account_id)).await.unwrap_or(false) {
+            if check_account().is_err() || !state.read(move |conn| db::account_exists(conn, account_id)).await.unwrap_or(false) {
                 return; // the account was removed
             }
             let opened = network::generation();
@@ -207,10 +202,9 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
                 sync_loop(&app, account_id, &wake, &mut failures).await
             };
             if let Err(e) = ended {
-                let state = app.state::<AppState>();
+                if check_account().is_err() { return; }
                 backfill::fetching(&state.db, &state.files, &Events::new(&app), account_id, false).await;
-                // Discard failures from a superseded connection, even if they arrived
-                // while the browser was saving new credentials.
+                // Discard failures from a superseded connection or browser sign-in.
                 if network::generation() != opened || state.sign_in_generation(account_id) != sign_in {
                     failures = 0;
                     continue;
@@ -221,6 +215,7 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
                     Events::new(&app).sync_progress(Progress {
                         account_id,
                         phase: "error".into(),
+                        sign_in_generation: Some(sign_in),
                         done: 0,
                         total: 0,
                         message: e.0,

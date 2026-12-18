@@ -33,7 +33,7 @@ import type {
   SignatureDefaults,
   Provider,
 } from "../types";
-import type { AppInfo, ListSort, ListSortBy, Pop3Settings, ServerCertificate, ServerSettings, UpdateAvailable } from "./generated";
+import type { AppInfo, ListSort, ListSortBy, Pop3Settings, ServerCertificate, ServerSettings, SignedInAccount, UpdateAvailable } from "./generated";
 import type { CalendarApi } from "./calendarApi";
 import type { AiHear } from "./hear";
 export type { AppInfo, ListSort, ListSortBy, UpdateAvailable };
@@ -121,7 +121,7 @@ export interface AccountApi {
   setDeleteFromServer(id: number, on: boolean): Promise<void>;
   /** Opens the system browser to sign in with Google or Microsoft, then adds the account. */
   /** A new account passes no address or name: both come from the provider's sign-in. A reconnect passes its own. */
-  oauthSignIn(provider: Provider, address: string | null, displayName: string | null, requestId: string): Promise<Account>;
+  oauthSignIn(provider: Provider, address: string | null, displayName: string | null, requestId: string): Promise<SignedInAccount>;
   /** Cancel this dialog's pending browser sign-in before an account is saved. */
   oauthCancelSignIn(requestId: string): Promise<void>;
   /** The providers whose browser sign-in works now: a client ID is built in or entered in Settings. */

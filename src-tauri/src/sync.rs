@@ -51,6 +51,7 @@ fn report(
 ) {
     notifier.progress(Progress {
         account_id,
+        sign_in_generation: None,
         phase: phase.into(),
         done,
         total,

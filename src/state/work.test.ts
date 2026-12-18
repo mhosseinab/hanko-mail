@@ -108,3 +108,31 @@ it("preserves a different sync failure received during reconnect", async () => {
   await reconnect;
   expect(store.getState().progress[2]).toBe(failure);
 });
+
+it("discards differently worded and delayed failures from the previous sign-in", async () => {
+  const store = createAppStore();
+  const old = { ...sync(2, "error"), message: "Sign in again.", signInGeneration: 3 };
+  store.setState({ accounts, progress: { 2: old }, refresh: async () => {} });
+  const signedIn = { ...accounts[1], signInGeneration: 4 };
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(signedIn);
+  const reconnect = store.getState().reconnectAccount(2);
+  store.getState().setProgress({ ...old, message: "Microsoft no longer accepts the saved sign-in." });
+  await reconnect;
+  expect(store.getState().progress[2].phase).toBe("folders");
+  store.getState().setProgress(sync(2, "headers", 3, 10));
+  store.getState().setProgress(old);
+  expect(store.getState().progress[2].phase).toBe("headers");
+});
+
+it("keeps a genuine new failure even when its text matches the old warning", async () => {
+  const store = createAppStore();
+  const old = { ...sync(2, "error"), message: "Sign in again.", signInGeneration: 3 };
+  store.setState({ accounts, progress: { 2: old }, refresh: async () => {} });
+  const signedIn = { ...accounts[1], signInGeneration: 4 };
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(signedIn);
+  const reconnect = store.getState().reconnectAccount(2);
+  const current = { ...old, signInGeneration: 4 };
+  store.getState().setProgress(current);
+  await reconnect;
+  expect(store.getState().progress[2]).toBe(current);
+});

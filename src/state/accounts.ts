@@ -161,20 +161,28 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
     if (!a) return;
     const previous = get().progress[id];
     try {
-      await backend.oauthSignIn(a.kind === "gmail" ? "google" : "microsoft", a.address, a.displayName, `reconnect-${id}-${Date.now()}`);
-      // Background retries can repeat the old warning while the browser is open.
-      // Keep any different failure or progress already reported by the new sync.
+      const { signInGeneration } = await backend.oauthSignIn(a.kind === "gmail" ? "google" : "microsoft", a.address, a.displayName, `reconnect-${id}-${Date.now()}`);
+      // Sync may have already reported progress or a new error before the command returned.
       const current = get().progress[id];
-      if (previous?.phase === "error" && current?.phase === "error"
-        && (current === previous || (current.message === previous.message && needsSignIn(current.message)))) {
-        get().setProgress({ accountId: id, phase: "folders", done: 0, total: 0, message: "" });
+      const superseded = signInGeneration !== undefined
+        ? (current?.signInGeneration ?? -1) < signInGeneration
+        : previous?.phase === "error" && current?.phase === "error"
+          && (current === previous || needsSignIn(current.message));
+      if (superseded) {
+        get().setProgress({ accountId: id, phase: "folders", done: 0, total: 0, message: "", signInGeneration });
       }
       await get().refresh();
     } catch (e) {
       get().showToast(errorText(e));
     }
   },
-  setProgress: (p) => set((s) => ({ progress: { ...s.progress, [p.accountId]: p } })),
+  setProgress: (p) => set((s) => {
+    const generation = s.progress[p.accountId]?.signInGeneration;
+    if (generation !== undefined && p.signInGeneration !== undefined && p.signInGeneration < generation) return s;
+    // A local "Sync now" update must preserve the current sign-in generation.
+    const next = generation !== undefined && p.signInGeneration === undefined ? { ...p, signInGeneration: generation } : p;
+    return { progress: { ...s.progress, [p.accountId]: next } };
+  }),
 
   toggleFavorite: async (folder) => {
     const favorite = !folder.favorite;

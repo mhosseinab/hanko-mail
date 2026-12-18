@@ -332,29 +332,44 @@ fn discard_refused_token(cache: &TokenCache, account_id: i64, refused: &str) {
     }
 }
 
+/// Removal retires the renewal lock, even when another account immediately reuses the ID.
+pub(crate) fn account_guard(state: &AppState, id: i64) -> impl Fn() -> Result<()> + '_ {
+    let account = renewal_of(state, id);
+    move || {
+        if !same_renewal(state, id, &account) {
+            return Err(Error("This account was removed.".into()));
+        }
+        Ok(())
+    }
+}
+
 pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result<Session> {
     use imap::LoginFailure;
-    let mut retried = false;
+    let check_account = account_guard(state, account_id);
+    let mut reconnected = false;
+    let mut renewed = false;
     loop {
-        let (_, settings, secret) = account_secret(state, account_id).await?;
+        check_account()?;
+        let (_, settings, secret) = account_secret(state, account_id).await.map_err(|error| {
+            if renewed { Error(format!("Could not renew IMAP access. {}", error.0)) } else { error }
+        })?;
         let imap = settings.imap.ok_or(Error("This account has no IMAP server.".into()))?;
-        let failure = match imap::connect_once(&imap, &secret).await {
-            Ok(session) => return Ok(session),
-            Err(error) => error,
-        };
-        match (&failure, &secret) {
-            (LoginFailure::TokenRefused, Secret::OAuthToken(token)) => {
+        check_account()?;
+        let result = imap::connect_once(&imap, &secret).await;
+        check_account()?;
+        // One transport retry and one renewal, in either order. Never retry a password.
+        match (result, &secret) {
+            (Ok(session), _) => return Ok(session),
+            (Err(LoginFailure::TokenRefused), Secret::OAuthToken(token)) => {
                 discard_refused_token(&state.tokens, account_id, token);
+                if renewed {
+                    return Err(LoginFailure::TokenRefused.into());
+                }
+                renewed = true;
             }
-            (LoginFailure::Interrupted, Secret::OAuthToken(_)) => {}
-            _ => return Err(failure.into()),
+            (Err(LoginFailure::Interrupted), Secret::OAuthToken(_)) if !reconnected => reconnected = true,
+            (Err(failure), _) => return Err(failure.into()),
         }
-        // Re-read through the account's normal renewal lock. A lost connection
-        // keeps the token. Only an explicit refusal forces renewal.
-        if retried {
-            return Err(failure.into());
-        }
-        retried = true;
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     }
 }
@@ -365,11 +380,15 @@ const STILL_THERE: std::time::Duration = std::time::Duration::from_secs(3);
 /// Borrow the account's interactive connection, opening one if needed. One that the server or a
 /// router on the way gave up while it was idle is replaced: waiting for it would take minutes.
 pub(crate) async fn take_session(state: &AppState, account_id: i64) -> Result<Session> {
-    let kept = state.interactive.lock().await.remove(&account_id);
+    let check_account = account_guard(state, account_id);
+    let mut sessions = state.interactive.lock().await;
+    check_account()?;
+    let kept = sessions.remove(&account_id);
+    drop(sessions);
     if let Some(mut session) = kept {
-        if matches!(tokio::time::timeout(STILL_THERE, session.noop()).await, Ok(Ok(_))) {
-            return Ok(session);
-        }
+        let alive = tokio::time::timeout(STILL_THERE, session.noop()).await;
+        check_account()?;
+        if matches!(alive, Ok(Ok(_))) { return Ok(session); }
     }
     connect_account(state, account_id).await
 }

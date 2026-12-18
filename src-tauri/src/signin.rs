@@ -5,15 +5,13 @@
 
 use std::{
     collections::HashMap,
-    fmt::Debug,
     sync::Mutex,
     time::{Duration, Instant},
 };
-use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::oneshot;
 
 use crate::error::{Error, Result};
-use crate::imap::{self, Session};
+use crate::imap::{self, LoginFailure, Session};
 use crate::model::{
     Account, AccountSettings, ImapSettings, Provider, Secret, Security, ServerSettings,
 };
@@ -50,17 +48,6 @@ pub(crate) fn signed_in_mailbox(
             Ok((typed.to_string(), user.to_string()))
         }
     }
-}
-
-/// Some providers accept AUTHENTICATE before reporting that no mailbox is available.
-/// Prove read-only mailbox access before saving the account or its refresh token.
-pub async fn check_mailbox<T: AsyncRead + AsyncWrite + Unpin + Debug + Send>(
-    session: &mut async_imap::Session<T>,
-) -> Result<()> {
-    tokio::time::timeout(Duration::from_secs(20), session.examine("INBOX"))
-        .await
-        .map_err(|_| Error("Checking access to the inbox timed out. Try again.".into()))??;
-    Ok(())
 }
 
 /// True when the name Microsoft signed the user in with shows that the mailbox is not the
@@ -152,6 +139,19 @@ pub(crate) fn provider_servers(provider: Provider, user: &str) -> (ServerSetting
     }
 }
 
+async fn verify_inbox(
+    session: &mut async_imap::Session<impl imap::IoStream>,
+) -> std::result::Result<(), LoginFailure> {
+    use async_imap::error::Error as ImapError;
+    // examine() can return a partial mailbox on EOF. Require the tagged OK.
+    let check = session.run_command_and_check_ok("EXAMINE \"INBOX\"");
+    match tokio::time::timeout(Duration::from_secs(20), check).await {
+        Err(_) => Err(LoginFailure::InboxTimeout),
+        Ok(Err(ImapError::No(reply))) if reply.contains("not connected") => Err(LoginFailure::NoMailbox),
+        Ok(result) => result.map_err(LoginFailure::from),
+    }
+}
+
 /// Open the mailbox with the new access token, which proves access before anything is saved.
 pub(crate) async fn open_mailbox(
     provider: Provider,
@@ -159,18 +159,16 @@ pub(crate) async fn open_mailbox(
     access_token: &str,
     user: &str,
 ) -> Result<Session> {
-    let connect = async {
-        let mut session =
-            imap::connect_with(imap, &Secret::OAuthToken(access_token.to_string())).await?;
-        check_mailbox(&mut session).await?;
-        Ok::<_, Error>(session)
-    };
-    connect.await.map_err(|e| match provider {
-        Provider::Microsoft if e.0.contains("not connected") => Error(format!(
-            "Microsoft signed you in as {user}, but its mail server would not open a mailbox for that name. The account may have no Outlook mailbox, or IMAP may be switched off in Outlook's settings. ({})",
-            e.0
+    let secret = Secret::OAuthToken(access_token.to_string());
+    imap::retry_login(&secret, || async {
+        let mut session = imap::connect_once(imap, &secret).await?;
+        verify_inbox(&mut session).await?;
+        Ok(session)
+    }).await.map_err(|failure| match failure {
+        LoginFailure::NoMailbox if provider == Provider::Microsoft => Error(format!(
+            "Microsoft signed you in as {user}, but its mail server would not open a mailbox for that name. The account may have no Outlook mailbox, or IMAP may be switched off in Outlook's settings."
         )),
-        _ => e,
+        _ => failure.into(),
     })
 }
 
@@ -402,6 +400,10 @@ impl Drop for Attempt<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn check_mailbox(session: &mut async_imap::Session<impl imap::IoStream>) -> Result<()> {
+        verify_inbox(session).await.map_err(Error::from)
+    }
 
     async fn mailbox_server(
         reply: Option<&'static str>,

@@ -10,7 +10,7 @@ use tauri::{AppHandle, State};
 use crate::db::{self, Db};
 use crate::error::{Error, Result};
 use crate::events::Events;
-use crate::sessions::{return_session, take_session};
+use crate::sessions::{account_guard, return_session, take_session};
 use crate::state::AppState;
 use crate::sync_loop::{wake_account, wake_later};
 use crate::{actions, blocked, model, now, settings, sync};
@@ -92,7 +92,15 @@ pub async fn set_flags(
     if unread.is_none() && flagged.is_none() {
         return Ok(()); // pinning is local only
     }
-    // Send to the server now; if that is not possible (offline), queue it for the next sync.
+    send_flags(&state, location.account_id, location.folder_path, location.uid, unread, flagged).await
+}
+
+/// A failed login can mean the account was removed while connecting. Only queue
+/// offline changes for the original account.
+async fn send_flags(
+    state: &AppState, account_id: i64, path: String, uid: u32, unread: Option<bool>, flagged: Option<bool>,
+) -> Result<()> {
+    let check_account = account_guard(state, account_id);
     let mut changes = Vec::new();
     if let Some(unread) = unread {
         changes.push(("\\Seen", !unread));
@@ -100,22 +108,27 @@ pub async fn set_flags(
     if let Some(flagged) = flagged {
         changes.push(("\\Flagged", flagged));
     }
-    let mut session = take_session(&state, location.account_id).await.ok();
+    let mut session = take_session(state, account_id).await.ok();
+    check_account()?;
     for (flag, on) in changes {
         let sent = match session.as_mut() {
-            Some(s) => sync::store_flag(s, &location.folder_path, location.uid, flag, on)
+            Some(s) => sync::store_flag(s, &path, uid, flag, on)
                 .await
                 .is_ok(),
             None => false,
         };
         if !sent {
             session = None;
-            let payload = serde_json::json!({ "srcPath": location.folder_path, "uid": location.uid, "flag": flag, "on": on });
-            state.write(move |conn| db::enqueue_op(conn, location.account_id, "flag", &payload, 0)).await?;
+            let _saving = state.credentials.lock().await;
+            check_account()?;
+            let payload = serde_json::json!({ "srcPath": path, "uid": uid, "flag": flag, "on": on });
+            state.write(move |conn| db::enqueue_op(conn, account_id, "flag", &payload, 0)).await?;
         }
     }
     if let Some(session) = session {
-        return_session(&state, location.account_id, session).await;
+        let _saving = state.credentials.lock().await;
+        check_account()?;
+        return_session(state, account_id, session).await;
     }
     Ok(())
 }
@@ -319,6 +332,32 @@ pub async fn set_sender_focus(
 #[cfg(test)]
 mod tests {
     use super::accounts_of;
+
+    #[tokio::test]
+    async fn offline_flags_are_not_queued_for_a_reused_account_id() {
+        use super::{db, send_flags, AppState};
+        let state = AppState::new(crate::store::open_in_memory().unwrap());
+        let settings = crate::model::AccountSettings {
+            oauth: true, provider: Some(crate::model::Provider::Microsoft), ..Default::default()
+        };
+        let add = |address| db::insert_account(&state.conn(), address, "Sam", settings.stored_kind(), &settings).unwrap();
+        let id = add("old@example.test");
+        let held = state.interactive.lock().await;
+        let sending = send_flags(&state, id, "INBOX".into(), 42, Some(false), None);
+        tokio::pin!(sending);
+        tokio::select! {
+            biased;
+            _ = &mut sending => panic!("the session was still held"),
+            _ = tokio::task::yield_now() => {}
+        }
+        db::delete_account(&state.conn(), id).unwrap();
+        state.renewals.lock().unwrap().remove(&id);
+        assert_eq!(add("new@example.test"), id);
+        state.tokens.lock().unwrap().insert(id, ("new".into(), crate::now() + 3600));
+        drop(held);
+        assert!(sending.await.is_err());
+        assert!(db::due_ops(&state.conn(), id, crate::now()).unwrap().is_empty());
+    }
 
     #[test]
     fn flag_and_move_commands_report_the_message_account_and_a_pending_move_reports_zero() {

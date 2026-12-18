@@ -337,6 +337,16 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
 
 // ---------- browser sign-in ----------
 
+#[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct SignedInAccount {
+    #[serde(flatten)]
+    account: Account,
+    #[cfg_attr(test, ts(optional))]
+    sign_in_generation: Option<u64>,
+}
+
 /// Sign in to Gmail or Outlook in the system browser and add the account. A new account
 /// gives no address or name: both come from the provider. A reconnect gives its own.
 #[tauri::command]
@@ -347,7 +357,7 @@ pub async fn oauth_sign_in(
     address: Option<String>,
     display_name: Option<String>,
     request_id: String,
-) -> Result<Account> {
+) -> Result<SignedInAccount> {
     sign_in_and_save(app, &state, provider, address, display_name, request_id).await
 }
 
@@ -358,7 +368,7 @@ async fn sign_in_and_save(
     address: Option<String>,
     display_name: Option<String>,
     request_id: String,
-) -> Result<Account> {
+) -> Result<SignedInAccount> {
     let typed = address.map(|a| a.trim().to_lowercase());
     if let Some(typed) = &typed {
         if !typed.contains('@') || typed.chars().any(|c| c.is_whitespace() || c.is_control()) {
@@ -381,16 +391,10 @@ async fn sign_in_and_save(
         guard = state.credentials.lock() => guard,
     };
     attempt.start_saving()?;
-    let saved = save_signed_in(
-        state,
-        typed.is_some(),
-        address,
-        display_name,
-        tokens,
-        refresh,
-        settings,
-    );
-    let (account, reconnect) = saved.await?;
+    let (account, reconnect) = save_signed_in(
+        state, typed.is_some(), address, display_name, tokens, refresh, settings,
+    ).await?;
+    let generation = state.sign_in_generation(account.id);
     let id = account.id;
     drop(_saving);
     return_session(state, id, session).await;
@@ -400,7 +404,7 @@ async fn sign_in_and_save(
     } else {
         spawn_account(app, id)
     }
-    Ok(account)
+    Ok(SignedInAccount { account, sign_in_generation: Some(generation) })
 }
 
 /// The browser half of a sign-in: open the provider's page, wait for the code, trade it for

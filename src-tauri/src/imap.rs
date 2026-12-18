@@ -91,6 +91,8 @@ async fn open(
 pub(crate) enum LoginFailure {
     TokenRefused,
     Interrupted,
+    InboxTimeout,
+    NoMailbox,
     Other(Error),
 }
 
@@ -99,6 +101,8 @@ impl From<LoginFailure> for Error {
         match failure {
             LoginFailure::TokenRefused => Error("The mail server could not verify access to the inbox. Check that IMAP is enabled and try again.".into()),
             LoginFailure::Interrupted => Error("The connection to the mail server was lost during sign-in.".into()),
+            LoginFailure::InboxTimeout => Error("Checking access to the inbox timed out. Try again.".into()),
+            LoginFailure::NoMailbox => Error("The server authenticated the user but is not connected to a mailbox.".into()),
             LoginFailure::Other(error) => error,
         }
     }
@@ -159,14 +163,24 @@ pub async fn connect(settings: &ImapSettings, password: &str) -> Result<Session>
 }
 
 pub async fn connect_with(settings: &ImapSettings, secret: &Secret) -> Result<Session> {
-    // A browser sign-in already has a fresh token. Give the mail server one
-    // more chance to accept it before reporting failure to the dialog.
-    match connect_once(settings, secret).await {
-        Err(LoginFailure::TokenRefused | LoginFailure::Interrupted) if matches!(secret, Secret::OAuthToken(_)) => {
+    retry_login(secret, || connect_once(settings, secret)).await.map_err(Error::from)
+}
+
+/// One retry with the same fresh token, including any mailbox check in the attempt.
+pub(crate) async fn retry_login<F>(
+    secret: &Secret,
+    attempt: impl Fn() -> F,
+) -> std::result::Result<Session, LoginFailure>
+where
+    F: std::future::Future<Output = std::result::Result<Session, LoginFailure>>,
+{
+    use LoginFailure::*;
+    match attempt().await {
+        Err(TokenRefused | Interrupted | InboxTimeout) if matches!(secret, Secret::OAuthToken(_)) => {
             tokio::time::sleep(Duration::from_secs(1)).await;
-            connect_once(settings, secret).await.map_err(Error::from)
+            attempt().await
         }
-        result => result.map_err(Error::from),
+        result => result,
     }
 }
 

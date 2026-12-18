@@ -430,14 +430,14 @@ pub struct SearchFilters {
 pub struct Progress {
     pub account_id: i64,
     /// "folders", "headers", "bodies", "idle" or "error".
-    #[cfg_attr(
-        test,
-        ts(type = "\"folders\" | \"headers\" | \"bodies\" | \"idle\" | \"error\"")
-    )]
+    #[cfg_attr(test, ts(type = "\"folders\" | \"headers\" | \"bodies\" | \"idle\" | \"error\""))]
     pub phase: String,
     pub done: u32,
     pub total: u32,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub sign_in_generation: Option<u64>,
 }
 
 /// One request to a model, as listed in Settings. Its text is fetched separately.

@@ -70,3 +70,74 @@ async fn a_disconnect_during_tls_setup_is_an_interruption() {
     let result = imap::connect_once(&settings, &Secret::OAuthToken("example".into())).await;
     assert!(matches!(result, Err(imap::LoginFailure::Interrupted)));
 }
+
+#[tokio::test]
+async fn retry_never_connects_to_an_account_reusing_the_id() {
+    let (listener, settings) = local_imap().await;
+    let state = cached_mailbox(settings);
+    let server = async {
+        let first = listener.accept().await.unwrap().0;
+        let (_, settings) = state.read(|c| db::account_settings(c, 1)).await.unwrap();
+        remove_account(&state, 1).await;
+        let id = db::insert_account(&state.conn(), "other@example.test", "Other", settings.stored_kind(), &settings).unwrap();
+        assert_eq!(id, 1);
+        state.cache_browser_sign_in(id, renewed("other", "other-refresh"));
+        answer_login(first, None).await;
+        if let Ok(Ok((socket, _))) = tokio::time::timeout(std::time::Duration::from_secs(2), listener.accept()).await {
+            answer_login(socket, Some("OK authenticated")).await;
+            panic!("the removed account retried with its replacement");
+        }
+    };
+    let (result, ()) = tokio::join!(connect_account(&state, 1), server);
+    assert!(result.is_err());
+    assert!(token_in(&state.tokens).as_deref() == Some("other"));
+}
+
+#[tokio::test]
+async fn an_interruption_does_not_spend_the_token_renewal_attempt() {
+    let (listener, settings) = local_imap().await;
+    let state = cached_mailbox(settings);
+    let server = async {
+        answer_login(listener.accept().await.unwrap().0, None).await;
+        answer_login(listener.accept().await.unwrap().0, Some("NO AUTHENTICATE failed.")).await;
+        // A concurrent renewal makes a fresh token available once the refused one is gone.
+        while token_in(&state.tokens).is_some() {
+            tokio::task::yield_now().await;
+        }
+        state.tokens.lock().unwrap().insert(1, ("fresh".into(), crate::now() + 3600));
+        answer_login(listener.accept().await.unwrap().0, Some("OK authenticated")).await;
+    };
+    let client = async { assert!(connect_account(&state, 1).await.is_ok()) };
+    tokio::time::timeout(std::time::Duration::from_secs(6), async {
+        tokio::join!(client, server);
+    }).await.unwrap();
+}
+
+#[tokio::test]
+async fn browser_retries_a_disconnect_during_inbox_verification() {
+    use tokio::io::{AsyncBufReadExt, BufReader};
+    let (listener, settings) = local_imap().await;
+    let server = async {
+        let mut socket = BufReader::new(listener.accept().await.unwrap().0);
+        socket.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+        let mut line = String::new();
+        socket.read_line(&mut line).await.unwrap();
+        let tag = line.split_whitespace().next().unwrap().to_string();
+        socket.get_mut().write_all(b"+ \r\n").await.unwrap();
+        line.clear();
+        socket.read_line(&mut line).await.unwrap();
+        socket.get_mut().write_all(format!("{tag} OK authenticated\r\n").as_bytes()).await.unwrap();
+        line.clear();
+        socket.read_line(&mut line).await.unwrap();
+        assert!(line.contains(" EXAMINE \"INBOX\""));
+        drop(socket);
+        answer_login(listener.accept().await.unwrap().0, Some("OK check inbox")).await;
+    };
+    let client = async {
+        let opened = crate::signin::open_mailbox(Provider::Microsoft, &settings, "example", &settings.username).await;
+        assert!(opened.is_ok());
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(6), async {
+        tokio::join!(client, server);
+    }).await.unwrap();
+}

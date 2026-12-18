@@ -28,7 +28,11 @@ impl Events {
         Self(app.clone())
     }
 
-    pub fn sync_progress(&self, progress: Progress) {
+    pub fn sync_progress(&self, mut progress: Progress) {
+        // Failures already carry the generation that opened the connection.
+        if progress.sign_in_generation.is_none() {
+            progress.sign_in_generation = Some(self.0.state::<AppState>().sign_in_generation(progress.account_id));
+        }
         // A closed window is not an error: nobody is listening, and the next start re-reads.
         let _ = self.0.emit("sync-progress", progress);
     }
