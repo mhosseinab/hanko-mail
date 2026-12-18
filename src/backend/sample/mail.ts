@@ -1,3 +1,4 @@
+import { checkDeletion, messageMetadata } from "./deletion";
 // Reading and moving mail in the sample backend.
 import { parseQuery } from "../../lib/query";
 import { searchMessages } from "../../lib/search";
@@ -13,13 +14,11 @@ import { tracked, waitingForReply } from "./followUps";
 import { hasDeadline } from "./deadlines";
 import { isScreened } from "./screening";
 import { inKindView, isKindView } from "./kinds";
-
 type MailApi = Pick<
   Backend,
   | "listFolders" | "setFavorite" | "markFolderRead" | "listMessages" | "listPinned" | "search" | "searchServer" | "getMessage" | "threadMessages"
-  | "setFlags" | "setFlagsMany" | "listMessageIds" | "moveMessages" | "deleteMessages" | "undoMoves" | "sweep" | "setCategories" | "listLabels" | "createLabel" | "renameLabel" | "setLabelColour" | "snooze" | "blockSender" | "setSenderFocus" | "unsubscribe" | "messageSource"
+  | "setFlags" | "setFlagsMany" | "listMessageIds" | "moveMessages" | "deleteMessages" | "undoMoves" | "messageMetadata" | "sweep" | "setCategories" | "listLabels" | "createLabel" | "renameLabel" | "setLabelColour" | "snooze" | "blockSender" | "setSenderFocus" | "unsubscribe" | "messageSource"
 >;
-
 /** The labels made so far: the design's five, two of them in the navigation. */
 const labels: Label[] = [
   { name: "Work", colour: "brand", inNav: false },
@@ -34,7 +33,6 @@ function labelName(raw: string): string {
   if (!name || name.length > 60) throw "A label needs a name of 1 to 60 characters.";
   return name;
 }
-
 const newestFirst = (a: MessageDetail, b: MessageDetail) => b.date - a.date;
 const roleOf = (m: MessageDetail) => folders.find((f) => f.id === m.folderId)?.role;
 const isInbox = (m: MessageDetail) => roleOf(m) === "inbox";
@@ -81,7 +79,6 @@ function priorityMail(m: MessageDetail) {
   return matchesSender(senderList(settings.get("priority_senders")), m.fromAddress);
 }
 const narrowed = (list: MessageDetail[], only: ListOnly | null) => list.filter((m) => only === null || narrows[only](m));
-
 // Moves that can still be undone: operation id -> where the message was.
 const undoable = new Map<number, { id: number; folderId: number }>();
 let nextOp = 0;
@@ -94,7 +91,6 @@ function moveTo(id: number, target: number): number[] {
   (m.folderId = target), (m.pinned = false);
   return [nextOp];
 }
-
 export const mail: MailApi = {
   listFolders: async () => folders.map((f) => ({ ...f, unread: messages.filter((m) => m.folderId === f.id && m.unread).length })),
   setFavorite: async (id, favorite) => {
@@ -103,13 +99,14 @@ export const mail: MailApi = {
     changed(0);
   },
   markFolderRead: async (id) => {
-    for (const m of messages) if (id === -1 ? isInbox(m) : m.folderId === id) m.unread = false;
+    const ids = new Set(inFolder(id, null).map(m => m.id));
+    for (const m of messages) if (ids.has(m.id)) m.unread = false;
     changed(0);
   },
-  listMessages: async (id, focused, limit, offset, only, sort, by) => narrowed(inFolder(id, focused, sort, by), only).slice(offset, offset + limit),
+  listMessages: async (id, focused, limit, offset, only, sort, by, peek = false) => narrowed(inFolder(id, focused, sort, by), only).slice(offset, offset + limit + Number(peek)),
   listMessageIds: async (id, focused, only) => narrowed(inFolder(id, focused), only).map((m) => m.id),
-  listPinned: async (id, focused) => (id < UNIFIED.inbox && !isKindView(id) ? [] : inFolder(id, focused).filter((m) => m.pinned)),
-  search: async (query, filters) => searchMessages(messages, query, filters, SAMPLE_NOW, fileText).map((m) => ({ ...named(m), matchedFile: matchedFile(m, parseQuery(query).words) })),
+  listPinned: async (id, focused, only = null) => (id < UNIFIED.inbox && !isKindView(id) ? [] : narrowed(inFolder(id, focused),only).filter((m) => m.pinned)),
+  search: async (query, filters, offset = 0) => searchMessages(messages, query, filters, SAMPLE_NOW, fileText).slice(offset, offset+301).map((m) => ({ ...named(m), matchedFile: matchedFile(m, parseQuery(query).words) })),
   searchServer: async () => 0,
   getMessage: async (id) => {
     const m = find(id);
@@ -122,7 +119,6 @@ export const mail: MailApi = {
     const key = (x: MessageDetail) => x.references?.split(" ")[0] ?? x.messageIdHeader;
     return messages.filter((x) => x.accountId === m.accountId && key(x) === key(m)).sort((a, b) => a.date - b.date).map(named);
   },
-
   setFlags: async (id, flags) => {
     const m = find(id);
     if (!m) return;
@@ -140,7 +136,9 @@ export const mail: MailApi = {
     changed(0);
     return ops;
   },
-  deleteMessages: async (ids) => {
+  messageMetadata,
+  deleteMessages: async (ids, targets) => {
+    checkDeletion(targets ?? []);
     const ops = ids.flatMap((id) => {
       const m = find(id);
       if (!m) return [];
@@ -171,7 +169,7 @@ export const mail: MailApi = {
   sweep: async (id) => {
     const m = find(id);
     if (!m) return [];
-    return mail.deleteMessages(messages.filter((x) => x.folderId === m.folderId && x.fromAddress === m.fromAddress).map((x) => x.id));
+    return messages.filter((x) => x.folderId === m.folderId && x.fromAddress === m.fromAddress).map((x) => x.id);
   },
   setCategories: async (id, categories) => {
     const m = find(id);

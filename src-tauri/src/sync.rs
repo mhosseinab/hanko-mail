@@ -39,7 +39,7 @@ impl Notifier for Silent {
 const HEADER_QUERY: &str = "(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER])";
 const HEADER_CHUNK: usize = 200;
 const BODY_CHUNK: usize = 20;
-/// Bodies downloaded right after the inbox's headers, ahead of everything else.
+/// Prefetch only after reconciling all folders' headers.
 const NEWEST_FIRST: u32 = 60;
 
 fn report(
@@ -79,7 +79,7 @@ pub async fn sync_headers(
     let folders = in_turns(db, move |db| {
         let remote = remote.iter().map(|f| (f.path.as_str(), f.name.as_str(), f.role));
         let (folders, kept) = db::save_folders(&db::lock(db), account_id, remote)?;
-        db::keep_only_folders(db, account_id, &kept)?;
+        db::quarantine_missing(&db::lock(db),account_id,&kept)?;
         Ok(folders)
     }).await?;
     notifier.changed(account_id);
@@ -89,21 +89,22 @@ pub async fn sync_headers(
     // Inbox first, so the most useful mail appears first.
     let mut ordered = folders;
     ordered.sort_by_key(|f| !f.1.eq_ignore_ascii_case("INBOX"));
+    let mut result = Ok(());
     for (folder_id, path, name) in ordered {
-        sync_folder(db, session, (account_id, gmail), folder_id, &path, &name, notifier).await?;
-        if path.eq_ignore_ascii_case("INBOX") {
-            // The newest mail is what gets opened first: download its text now,
-            // before the other folders, so it opens without a wait.
-            sync_bodies(db, session, account_id, NEWEST_FIRST, 0, notifier).await?;
-        }
+        let synced = sync_folder(db, session, (account_id, gmail), folder_id, &path, &name, notifier).await;
+        result = result.and(synced);
     }
-    Ok(())
+    let bodies = sync_bodies(db, session, account_id, NEWEST_FIRST, 0, notifier).await;
+    result.and(bodies.map(|_| ()))
 }
 
 /// A changed UIDVALIDITY means the server renumbered everything: start over.
 /// The new number is stored last, so that a start cut short is made again.
 fn check_uid_validity(db: &Db, folder_id: i64, uid_validity: Option<u32>) -> Result<bool> {
     let known = db::folder_uid_validity(&db::lock(db), folder_id)?;
+    if known.is_some() && uid_validity.is_none() {
+        return Err("The mail server did not confirm the folder identity.".into());
+    }
     if known.is_some() && known != uid_validity {
         db::delete_folder_messages(db, folder_id)?;
     }
@@ -157,13 +158,8 @@ fn store_header_chunk(
     let tx = conn.transaction()?;
     for f in fetches {
         let Some(uid) = f.uid else { continue };
-        let header = parse::parse_header(f.header().unwrap_or_default());
-        // A message moved here by the user is already shown; just record its new UID.
-        if let Some(id) = &header.message_id {
-            if db::adopt_placeholder(&tx, folder_id, id, uid)? {
-                continue;
-            }
-        }
+        let Some(bytes) = f.header().or_else(|| f.body()) else { continue };
+        let header = parse::parse_header(bytes);
         let (unread, flagged) = imap::flags_of(f);
         let header = run.with_focus_override(header);
         let id = db::insert_message(
@@ -179,6 +175,9 @@ fn store_header_chunk(
                 flagged,
             },
         )?;
+        if let Some(owner) = crate::drafts::marker(bytes) {
+            tx.execute("UPDATE messages SET draft_owner=?2 WHERE id=?1",rusqlite::params![id,owner])?;
+        }
         run.note_stored(&tx, id, header, unread)?;
     }
     tx.commit()?;
@@ -224,16 +223,14 @@ async fn sync_folder(
     notifier: &dyn Notifier,
 ) -> Result<()> {
     let mailbox = session.select(path).await?;
+    // A disconnected SELECT can look like zero EXISTS. Even an empty snapshot
+    // needs a successful SEARCH before replacing anything stored locally.
+    let remote = imap::search_all(session, mailbox.exists).await?;
     let is_inbox = path.eq_ignore_ascii_case("INBOX");
     let (filters, imported) = in_turns(db, move |db| {
         Ok((inbox_filters(db, is_inbox)?, first_import_done(db, folder_id, mailbox.uid_validity)?))
     }).await?;
 
-    let remote = if mailbox.exists == 0 {
-        Default::default()
-    } else {
-        session.uid_search("ALL").await?
-    };
     // Messages queued to leave this folder are no longer shown here; do not bring them back.
     let path = path.to_owned();
     let (local, leaving) = in_turns(db, move |db| {
@@ -255,14 +252,20 @@ async fn sync_folder(
     let mut done = 0;
     let mut run = NewHeaders::new((account_id, folder_id), is_inbox, imported, &filters);
     for chunk in new.chunks(HEADER_CHUNK) {
-        let fetches = imap::fetch(session, &imap::uid_set(chunk), HEADER_QUERY).await?;
+        let mut fetches = imap::fetch(session, &imap::uid_set(chunk), HEADER_QUERY).await?;
+        let mut missing: std::collections::HashSet<_> = chunk.iter().copied().collect();
+        fetches.retain(|f| f.header().or_else(|| f.body()).is_some() && f.uid.is_some_and(|uid| missing.remove(&uid)));
+        done += fetches.len() as u32;
         run = in_turns(db, move |db| {
             store_header_chunk(db, &fetches, &mut run)?;
             Ok(run)
         }).await?;
-        done += chunk.len() as u32;
         report(notifier, account_id, "headers", done, total, name);
         notifier.changed(account_id);
+    }
+    if done != total {
+        run.finish(db, filters.rules, notifier).await?;
+        return Err("Some message headers were missing. Sync will retry.".into());
     }
     in_turns(db, move |db| {
         db::drop_stale_placeholders(&db::lock(db), account_id, folder_id)?;
@@ -271,139 +274,60 @@ async fn sync_folder(
     run.finish(db, filters.rules, notifier).await
 }
 
-async fn move_on_server(session: &mut Session, src: &str, uid: u32, dst: &str) -> Result<()> {
-    session.select(src).await?;
-    if session.uid_mv(uid.to_string(), dst).await.is_ok() {
-        return Ok(());
-    }
-    // Servers without MOVE: copy, mark the original deleted, expunge.
-    session.uid_copy(uid.to_string(), dst).await?;
-    remove_on_server(session, src, uid).await
-}
+mod moves;
 
-pub async fn remove_on_server(session: &mut Session, folder: &str, uid: u32) -> Result<()> {
-    use futures::TryStreamExt;
-    store_flag(session, folder, uid, "\\Deleted", true).await?;
-    if let Ok(stream) = session.uid_expunge(uid.to_string()).await {
-        let _: Vec<_> = stream.try_collect().await?;
-        return Ok(());
-    }
-    let _: Vec<_> = session.expunge().await?.try_collect().await?;
-    Ok(())
-}
-
-/// Mark every unread message of a folder as read on the server.
-async fn mark_all_read(session: &mut Session, folder: &str) -> Result<()> {
-    use futures::TryStreamExt;
-    session.select(folder).await?;
-    let mut unread: Vec<u32> = session.uid_search("UNSEEN").await?.into_iter().collect();
-    unread.sort_unstable();
-    for chunk in unread.chunks(500) {
-        let _: Vec<_> = session
-            .uid_store(imap::uid_set(chunk), "+FLAGS.SILENT (\\Seen)")
-            .await?
-            .try_collect()
-            .await?;
-    }
-    Ok(())
-}
-
-/// Replay queued operations (moves, permanent deletes, flag changes) on the server.
-/// Returns how many were carried out.
-pub async fn run_ops(db: &Db, session: &mut Session, account_id: i64) -> Result<u32> {
-    let ops = in_turns(db, move |db| db::due_ops(&db::lock(db), account_id, crate::now())).await?;
-    let mut ran = 0;
-    for op in ops {
-        let text = |key: &str| op.payload[key].as_str().unwrap_or_default().to_string();
-        let uid = op.payload["uid"].as_u64().unwrap_or(0) as u32;
-        let result = match op.kind.as_str() {
-            "move" => move_on_server(session, &text("srcPath"), uid, &text("dstPath")).await,
-            "expunge" => remove_on_server(session, &text("srcPath"), uid).await,
-            "flag" => {
-                store_flag(
-                    session,
-                    &text("srcPath"),
-                    uid,
-                    &text("flag"),
-                    op.payload["on"].as_bool().unwrap_or(false),
-                )
-                .await
-            }
-            db::GMAIL_LABELS => {
-                let id = op.payload["id"].as_i64().unwrap_or(0);
-                crate::labels::push(db, session, &text("srcPath"), uid, id).await
-            }
-            // Sent over Microsoft Graph, not this connection (graph.rs).
-            kind if crate::graph::over_graph(kind) => continue,
-            "mark-read" => mark_all_read(session, &text("srcPath")).await,
-            "draft-upload" => {
-                crate::drafts::upload(db, session, op.payload["draftId"].as_i64().unwrap_or(0))
-                    .await
-            }
-            "draft-delete" => {
-                crate::drafts::remove_copies(
-                    session,
-                    &text("dstPath"),
-                    &text("messageIdHeader"),
-                    false,
-                )
-                .await
-            }
-            _ => Ok(()),
-        };
-        ran += in_turns(db, move |db| {
-            let conn = db::lock(db);
-            match result {
-                Ok(()) => {
-                    db::remove_op(&conn, op.id)?;
-                    if op.kind == "move" {
-                        db::forget_in_all_mail(&conn, op.payload["messageId"].as_i64().unwrap_or(0))?;
-                    }
-                    return Ok(1);
-                }
-                // A repeatedly failing operation must not hold up the rest.
-                Err(_) if op.attempts >= 5 => { db::remove_op(&conn, op.id)?; }
-                Err(e) => db::fail_op(&conn, op.id, &e.0)?,
-            }
-            Ok(0)
-        }).await?;
-    }
-    Ok(ran)
-}
+mod replay;
+pub use replay::{run_ops, remove_on_server};
+pub(crate) use replay::{run_before_headers, remove_selected};
 
 /// Download and store the bodies of the given (message id, uid) pairs in one folder.
 pub async fn fetch_bodies(db: &Db, session: &mut Session, folder_path: &str, items: &[(i64, u32)], notifier: &dyn Notifier) -> Result<()> {
-    session.select(folder_path).await?;
-    fetch_selected(db, session, items, notifier, None).await
+    let selected = session.select(folder_path).await?;
+    fetch_selected(db, session, (folder_path, selected.uid_validity), items, notifier, None).await
 }
 
 /// Removal waits for background sync. Interactive downloads must check their owner at each write.
-pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, items: &[(i64, u32)], notifier: &dyn Notifier, owner: Option<&AccountOwner>) -> Result<()> {
+pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, selected: (&str, Option<u32>), items: &[(i64, u32)], notifier: &dyn Notifier, owner: Option<&AccountOwner>) -> Result<()> {
+    let missing = download_selected(db, session, selected, items, notifier, owner).await?;
+    if !missing.is_empty() { return Err("Some message bodies were missing. Sync will retry.".into()); }
+    Ok(())
+}
+
+async fn download_selected(
+    db: &Db, session: &mut Session, selected: (&str, Option<u32>), items: &[(i64, u32)],
+    notifier: &dyn Notifier, owner: Option<&AccountOwner>,
+) -> Result<Vec<i64>> {
     let uids: Vec<u32> = items.iter().map(|i| i.1).collect();
     let fetches = imap::fetch(session, &imap::uid_set(&uids), "(UID BODY.PEEK[])").await?;
     let wanted = items.to_vec();
+    let (path,validity) = (selected.0.to_owned(),selected.1);
     let owner = owner.cloned();
     let reader = notifier.file_reader();
     in_turns(db, move |db| {
         let raw: HashMap<_, _> = fetches.iter().filter_map(|f| Some((f.uid?, f.body()?))).collect();
+        let mut missing = Vec::new();
         for (id, uid) in wanted {
-            // A missing response still gets an empty body so it is not retried forever.
-            let bytes = raw.get(&uid).copied();
-            let body = bytes.map(parse::parse_body).unwrap_or_default();
+            let Some(bytes) = raw.get(&uid).copied() else { missing.push(id); continue };
+            let body = parse::parse_body(bytes);
             {
                 // A foreground request may have beaten this batch to the same
                 // message. Replacing it would discard already indexed files.
                 let mut conn = db::lock(db);
                 if let Some(owner) = &owner { owner.check_message(&conn, id)?; }
+                let Some(loc) = db::location(&conn,id)? else { continue };
+                // Moved since the batch was planned: retry it alone, keep the rest.
+                if loc.uid != uid || loc.folder_path != path || loc.validity != validity {
+                    missing.push(id); continue;
+                }
                 if db::has_body(&conn, id)? { continue }
                 db::save_body(&mut conn, id, &body)?;
             }
-            if let (Some(reader), Some(bytes)) = (&reader, bytes) {
+            if let Some(reader) = &reader {
                 // A failed handoff leaves the files pending and keeps the mail.
                 let _ = reader.offer_for(db, id, bytes, owner.as_ref());
             }
         }
-        Ok(())
+        Ok(missing)
     }).await
 }
 
@@ -424,8 +348,10 @@ pub(crate) async fn ensure_body_for(db: &Db, session: &mut Session, message_id: 
     }).await?;
     let Some(location) = location else { return Ok(()) };
     if let Some(owner) = owner { owner.check_account(location.account_id)?; }
-    session.select(&location.folder_path).await?;
-    fetch_selected(db, session, &[(message_id, location.uid)], notifier, owner).await
+    let selected = session.select(&location.folder_path).await?;
+    if selected.uid_validity != location.validity { return Err("The mailbox changed. Sync again.".into()); }
+    let folder = (location.folder_path.as_str(), selected.uid_validity);
+    fetch_selected(db, session, folder, &[(message_id, location.uid)], notifier, owner).await
 }
 
 /// Pass 2: download up to `limit` missing bodies, newest first.
@@ -450,13 +376,23 @@ pub async fn sync_bodies(
     for (id, path, uid) in &missing {
         by_folder.entry(path).or_default().push((*id, *uid));
     }
+    let mut result = Ok(());
     let mut unreported = 0;
     for (_, path, _) in &missing {
         let Some(items) = by_folder.remove(path.as_str()) else { continue };
-        session.select(path).await?;
+        let selected = match session.select(path).await {
+            Ok(mailbox) => mailbox,
+            Err(e) => { result = result.and(Err(e.into())); continue; }
+        };
         for chunk in items.chunks(BODY_CHUNK) {
-            fetch_selected(db, session, chunk, notifier, None).await?;
-            unreported += chunk.len();
+            let missing = match download_selected(db, session, (path,selected.uid_validity), chunk, notifier, None).await {
+                Ok(missing) => missing,
+                Err(e) => { result = result.and(Err(e)); continue; }
+            };
+            unreported += chunk.len() - missing.len();
+            if !missing.is_empty() {
+                in_turns(db, move |db| db::defer_bodies(&db::lock(db),&missing)).await?;
+            }
             if unreported < BODY_CHUNK && !by_folder.is_empty() { continue }
             have += unreported as u32;
             unreported = 0;
@@ -464,6 +400,7 @@ pub async fn sync_bodies(
             notifier.changed(account_id);
         }
     }
+    result?;
     Ok(in_turns(db, move |db| db::missing_bodies(db, account_id, 1, not_older_than)).await?.len() as u32)
 }
 
@@ -475,8 +412,19 @@ pub async fn store_flag(
     flag: &str,
     on: bool,
 ) -> Result<()> {
-    use futures::TryStreamExt;
     session.select(folder_path).await?;
+    store_selected_flag(session,uid,flag,on).await
+}
+
+pub(crate) async fn store_flag_checked(session: &mut Session, path: &str, uid: u32,
+    expected: Option<u32>, flag: &str, on: bool) -> Result<()> {
+    let selected = session.select(path).await?;
+    if expected.is_none() || selected.uid_validity != expected { return Ok(()); }
+    store_selected_flag(session,uid,flag,on).await
+}
+
+async fn store_selected_flag(session: &mut Session,uid: u32,flag: &str,on: bool) -> Result<()> {
+    use futures::TryStreamExt;
     let command = format!("{}FLAGS.SILENT ({flag})", if on { "+" } else { "-" });
     let _: Vec<_> = session
         .uid_store(uid.to_string(), command)
@@ -672,3 +620,6 @@ mod body_request_tests {
         verify();
     }
 }
+
+#[cfg(test)]
+mod reliability;

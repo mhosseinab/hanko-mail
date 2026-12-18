@@ -2,7 +2,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { AiAnswer } from "../types";
+import type { AiAnswer, MessageSummary } from "../types";
 import type { AiHear, Backend, Unsubscribe } from "./api";
 import { changeQueue } from "./changes";
 
@@ -15,6 +15,11 @@ function subscribe<T>(event: string, listener: (payload: T) => void): Unsubscrib
 }
 
 const queue = changeQueue();
+
+async function snapshot(command: string, args: Record<string, unknown>) {
+  const [revision, rows] = await invoke<[number, MessageSummary[]]>(command, args);
+  return Object.assign(rows, { revision });
+}
 
 /** A command that changes what is stored. */
 const change = <T>(command: string, args?: Record<string, unknown>): Promise<T> => queue.change(() => invoke<T>(command, args));
@@ -73,10 +78,10 @@ export const tauriBackend: Backend = {
   onCalendarChanged: (listener) => subscribe("calendar-changed", listener),
   onCalendarStatus: (listener) => subscribe("calendar-status", listener),
   markFolderRead: (folderId) => change("mark_folder_read", { folderId }),
-  listMessages: (folderId, focused, limit, offset, only, sort, by) => invoke("list_messages", { folderId, focused, limit, offset, only, sort: sort ?? null, by: by ?? null }),
+  listMessages: (folderId, focused, limit, offset, only, sort, by, peek = false) => snapshot("list_messages", { folderId, focused, limit, offset, only, sort: sort ?? null, by: by ?? null, peek }),
   listMessageIds: (folderId, focused, only) => invoke("list_message_ids", { folderId, focused, only, sender: null }),
-  listPinned: (folderId, focused) => invoke("list_pinned", { folderId, focused }),
-  search: (query, filters) => invoke("search_messages", { query, filters }),
+  listPinned: (folderId, focused, only) => invoke("list_pinned", { folderId, focused, only }),
+  search: (query, filters, offset) => snapshot("search_messages", { query, filters, offset }),
   searchServer: (query, accountId) => invoke("search_server", { query, accountId }),
   getMessage: (id) => invoke("get_message", { id }),
   threadMessages: (id) => invoke("thread_messages", { id }),
@@ -85,9 +90,11 @@ export const tauriBackend: Backend = {
   setFlagsMany: (ids, flags) => invoke("set_flags_many", { ids, unread: flags.unread ?? null, flagged: flags.flagged ?? null }),
   moveMessages: (ids, target) =>
     change("move_messages", { ids, folderId: "folderId" in target ? target.folderId : null, role: "role" in target ? target.role : null }),
-  deleteMessages: (ids) => change("delete_messages", { ids }),
+  messageMetadata: (ids, sender) => invoke("message_metadata", { ids, sender }),
+  deleteMessages: (_ids, targets) => change("delete_messages", { targets }),
   undoMoves: (ops) => change("undo_moves", { ops }),
-  sweep: (id) => change("sweep", { id }),
+  sweep: (id) => invoke("sweep", { id }),
+  patchLabel: (id, label, add) => change("set_categories", { id, categories: [], patch: [label, add] }),
   setCategories: (id, categories) => change("set_categories", { id, categories }),
   listLabels: () => invoke("list_labels"),
   createLabel: (name, colour) => change("create_label", { name, colour }),
@@ -97,14 +104,14 @@ export const tauriBackend: Backend = {
   blockSender: (id, wholeDomain) => change("block_sender", { id, wholeDomain }),
   setSenderFocus: (id, focused) => change("set_sender_focus", { id, focused }),
 
-  sendMessage: (draft, followUpAt) => invoke("send_message", { draft, followUp: followUpAt ?? null }),
-  cancelSend: (id) => invoke("cancel_send", { id }),
+  sendMessage: ({ editable, ...draft }, followUpAt) => invoke("send_message", { draft, editable, followUp: followUpAt ?? null }),
+  cancelSend: (id, draftId) => invoke("cancel_send", { id, draftId }),
   listOutbox: () => invoke("list_outbox"),
-  sendNow: (id) => invoke("send_now", { id }),
+  sendNow: (id, filing) => invoke("send_now", { id, filing }),
   saveDraft: (id, accountId, content, messageId) => change("save_draft", { id, accountId, content, messageId }),
   unsubscribe: (id) => invoke("unsubscribe", { id }),
   listDrafts: () => invoke("list_drafts"),
-  deleteDraft: (id) => change("delete_draft", { id }),
+  deleteDraft: (id, mode) => change("delete_draft", { id, mode }),
   suggestContacts: (typed) => invoke("suggest_contacts", { typed }),
   // File dialogs are shown by the engine, which then accepts only what the user chose there.
   pickFiles: () => invoke("pick_attachments"),

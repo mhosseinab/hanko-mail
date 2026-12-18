@@ -34,6 +34,40 @@ pub fn known_pop3_uids(conn: &Connection, account_id: i64) -> Result<HashSet<Str
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+pub(crate) fn active_uids(conn: &Connection, account_id: i64) -> Result<HashSet<String>> {
+    let mut stmt = conn.prepare("SELECT uid FROM pop3_messages WHERE account_id=?1 AND on_server=1")?;
+    let rows = stmt.query_map([account_id], |r| r.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+// A lost QUIT reply leaves the UIDL ambiguous until we fetch it again.
+// Keep this state on disk before sending QUIT, including across crashes.
+const UNCERTAIN: i64 = 2;
+
+pub(crate) fn set_quitting(conn: &Connection, account: i64, uids: &[String], pending: bool) -> Result<()> {
+    crate::store::durable(conn, |conn| {
+        let tx = conn.unchecked_transaction()?;
+        for uid in uids {
+            tx.execute("UPDATE pop3_messages SET on_server=?3 WHERE account_id=?1 AND uid=?2",
+                params![account,uid,if pending { UNCERTAIN } else { 1 }])?;
+        }
+        Ok(tx.commit()?)
+    })
+}
+
+pub(crate) fn uncertain_deletions(conn: &Connection, account: i64) -> Result<Vec<(String,Option<i64>)>> {
+    let mut stmt = conn.prepare("SELECT uid,message_id FROM pop3_messages WHERE account_id=?1 AND on_server=?2")?;
+    let rows = stmt.query_map(params![account,UNCERTAIN], |r| Ok((r.get(0)?,r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+// Spaces cannot occur in a server UIDL. Keep the original under a local key.
+fn retire_collision(conn: &Connection, account: i64, uid: &str) -> Result<()> {
+    conn.execute("UPDATE pop3_messages SET uid='local retired ' || message_id
+        WHERE account_id=?1 AND uid=?2 AND on_server=0 AND message_id IS NOT NULL", params![account,uid])?;
+    Ok(())
+}
+
 /// Store one downloaded message in a folder: header, text and original, all or nothing.
 /// `header` is the one parsed from `raw`, with the Focused choice already applied.
 pub fn store_pop3_download<'a>(
@@ -113,9 +147,10 @@ fn write_original(conn: &Connection, k: &Kept, (packed, size): (&[u8], usize), b
         },
     )?;
     write_body(&tx, id, body)?;
+    if let Some(uid) = k.uid { retire_collision(&tx, k.account_id, uid)?; }
     tx.execute(
         "INSERT INTO pop3_messages (account_id, uid, message_id, raw, on_server) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![k.account_id, k.uid.map_or(format!("sent:{id}"), str::to_string), id, packed, k.on_server],
+        params![k.account_id, k.uid.map_or(format!("local sent {id}"), str::to_string), id, packed, k.on_server],
     )?;
     tx.commit()?;
     Ok(id)
@@ -135,6 +170,11 @@ pub fn pop3_original<'a>(db: impl Into<Turns<'a>>, message_id: i64) -> Result<Op
 
 /// Server ids whose copy should be deleted: the message is in Trash or gone from here.
 pub fn server_deletions(conn: &Connection, account_id: i64) -> Result<Vec<String>> {
+    // A round started with deletion enabled may have been superseded.
+    let enabled: Option<bool> = conn.query_row(
+        "SELECT json_extract(settings,'$.deleteFromServer') FROM accounts WHERE id=?1",
+        [account_id], |r| r.get(0))?;
+    if enabled == Some(false) { return Ok(Vec::new()); }
     let mut stmt = conn.prepare(
         "SELECT p.uid FROM pop3_messages p WHERE p.account_id = ?1 AND p.on_server = 1 AND (
            (p.message_id IS NULL AND p.keep_on_server = 0) OR EXISTS (
@@ -149,10 +189,19 @@ pub fn server_deletions(conn: &Connection, account_id: i64) -> Result<Vec<String
 /// A message that will not be downloaded (too large): known, so never asked for again,
 /// and never deleted on the server from here.
 pub fn leave_on_server(conn: &Connection, account_id: i64, uid: &str) -> Result<()> {
+    retire_collision(conn,account_id,uid)?;
     conn.execute(
         "INSERT OR IGNORE INTO pop3_messages (account_id, uid, keep_on_server) VALUES (?1, ?2, 1)",
         params![account_id, uid],
     )?;
+    Ok(())
+}
+
+/// An interrupted deletion of mail whose original is gone here: never asked for again,
+/// and never deleted on the server unchecked.
+pub(crate) fn keep_unverified(conn: &Connection, account: i64, uid: &str) -> Result<()> {
+    conn.execute("UPDATE pop3_messages SET on_server=1, keep_on_server=1 WHERE account_id=?1 AND uid=?2",
+        params![account,uid])?;
     Ok(())
 }
 

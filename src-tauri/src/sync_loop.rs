@@ -61,7 +61,7 @@ async fn sync_loop(
     let notifier = Events::new(app);
     let mut session = connect_account(&state, account_id).await?;
     loop {
-        sync::run_ops(&state.db, &mut session, account_id).await?;
+        let more_ops = sync::run_before_headers(&state.db, &mut session, account_id).await?;
         sync::sync_headers(&state.db, &mut session, account_id, &notifier).await?;
         // Which server's sender checks to believe is learned from the mailbox as a whole.
         if state.write_in_turns(move |db| db::learn_auth_server(db, account_id)).await? {
@@ -84,7 +84,7 @@ async fn sync_loop(
         )
         .await?;
         *failures = 0;
-        if left > 0 {
+        if more_ops || left > 0 {
             continue;
         }
         // Once per pass that reaches the end, not on every round of message text.

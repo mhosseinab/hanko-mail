@@ -184,16 +184,16 @@ pub fn list_filtered(
     )
 }
 
-/// The condition of the kind views; with `views` ("kind_views" on), All inboxes leaves their
-/// mail out, but for the Other tab (`?2` false), which sorts it under headings of its own. Empty
-/// for the other folders.
-fn kind_condition(folder_id: i64, views: bool) -> String {
-    match folder_id {
+/// Only an unsplit inbox separates out the kind views. An explicit tab (?2) always
+/// follows the same focus rule as the individual inbox, even for automatic senders.
+fn kind_condition(conn: &Connection, folder_id: i64) -> Result<String> {
+    Ok(match folder_id {
         ALL_NEWSLETTERS => format!(" AND m.kind = 'newsletter' AND NOT {FROM_PRIORITY}"),
         ALL_NOTICES => format!(" AND m.kind = 'notice' AND NOT {FROM_PRIORITY}"),
-        ALL_INBOXES if views => format!(" AND (?2 = 0 OR coalesce(m.kind, 'person') = 'person' OR {FROM_PRIORITY})"),
+        ALL_INBOXES if crate::settings::separate_inbox_kinds(conn)? =>
+            format!(" AND (?2 IS NOT NULL OR coalesce(m.kind, 'person') = 'person' OR {FROM_PRIORITY})"),
         _ => String::new(),
-    }
+    })
 }
 
 // Build the set of answered rows once, even for a page spanning several inboxes.
@@ -225,7 +225,7 @@ fn your_move() -> String {
 }
 
 /// The optional WITH clause and condition shared by a page and the whole folder (E11).
-pub(super) fn listing_where(folder_id: i64, views: bool, only: Option<&str>) -> (&'static str, String) {
+pub(super) fn listing_where(conn: &Connection, folder_id: i64, only: Option<&str>) -> Result<(&'static str, String)> {
     // The snoozed view shows exactly what the others hide.
     let snoozed = if matches!(folder_id, ALL_SNOOZED | ALL_TRACKED) {
         "1"
@@ -236,7 +236,7 @@ pub(super) fn listing_where(folder_id: i64, views: bool, only: Option<&str>) -> 
         ALL_PRIORITY => format!(" AND {FROM_PRIORITY}"),
         ALL_TRACKED => format!(" AND EXISTS (SELECT 1 FROM follow_ups u WHERE u.account_id = m.account_id AND u.message_id = m.message_id AND NOT {})", super::follow_ups::REPLIED),
         ALL_FOLLOW_UP => format!(" AND EXISTS (SELECT 1 FROM follow_ups u WHERE u.account_id = m.account_id AND u.message_id = m.message_id AND u.fired = 1 AND NOT {})", super::follow_ups::REPLIED),
-        _ => kind_condition(folder_id, views),
+        _ => kind_condition(conn, folder_id)?,
     };
     let (prefix, yours) = if only == Some("your_move") {
         (ANSWERED, format!(" OR (?6 = 'your_move' AND {})", your_move()))
@@ -245,7 +245,7 @@ pub(super) fn listing_where(folder_id: i64, views: bool, only: Option<&str>) -> 
     };
     let condition = format!(
         "WHERE {}{priority} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2) AND {snoozed} AND (m.screened = 0 OR f.role != 'inbox' OR ?1 = -12)
-            AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)
+            AND NOT EXISTS (SELECT 1 FROM drafts d WHERE f.role = 'drafts' AND d.account_id = m.account_id AND d.owner = m.draft_owner AND d.message_id = m.message_id)
             AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
                  OR (?6 = 'files' AND m.has_attachment = 1)
                  OR (?6 = 'priority' AND {FROM_PRIORITY}){yours}
@@ -254,7 +254,7 @@ pub(super) fn listing_where(folder_id: i64, views: bool, only: Option<&str>) -> 
                         OR instr(lower(m.to_addresses), '<' || lower(a.address) || '>') > 0))))",
         in_folder(folder_id)
     );
-    (prefix, condition)
+    Ok((prefix, condition))
 }
 
 /// `list_filtered` in the order asked for.
@@ -310,7 +310,7 @@ fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy, only: 
         None => ("mf.date".to_string(), format!("mf.date {order}, mf.message_id {order}"), format!("sort_date {order}, sort_id {order}")),
         Some(key) => (key.to_string(), format!("{key} {order}, mf.date DESC, mf.message_id DESC"), format!("sort_key {order}, sort_date DESC, sort_id DESC")),
     };
-    let (prefix, condition) = listing_where(folder_id, crate::settings::kind_views_on(conn)?, only);
+    let (prefix, condition) = listing_where(conn, folder_id, only)?;
     let Some(role) = unified_role(folder_id) else {
         return Ok(format!(
             "{prefix} {SUMMARY} {condition} ORDER BY {by_date} LIMIT ?3 OFFSET ?4"
@@ -368,7 +368,7 @@ pub fn list_ids(
     only: Option<&str>,
     now: i64,
 ) -> Result<Vec<i64>> {
-    let (prefix, condition) = listing_where(folder_id, crate::settings::kind_views_on(conn)?, only);
+    let (prefix, condition) = listing_where(conn, folder_id, only)?;
     let sql = format!(
         "{prefix} SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id
          {condition} AND ?3 IS NULL AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC"
@@ -387,32 +387,20 @@ pub fn list_pinned(
     folder_id: i64,
     focused: Option<bool>,
 ) -> Result<Vec<MessageSummary>> {
-    // The unified views other than the inbox and its kinds have no pinned group.
-    if folder_id < ALL_INBOXES && folder_id != ALL_NEWSLETTERS && folder_id != ALL_NOTICES {
+    filtered_pins(conn, folder_id, focused, None)
+}
+
+/// Use the same eligibility rules for pins as pages and bulk actions.
+pub(crate) fn filtered_pins(conn: &Connection, folder: i64, focus: Option<bool>, only: Option<&str>) -> Result<Vec<MessageSummary>> {
+    if folder < ALL_INBOXES && folder != ALL_NEWSLETTERS && folder != ALL_NOTICES {
         return Ok(Vec::new());
     }
-    // Pinned mail is a handful of messages: start from those (a small index) and
-    // keep the ones in this folder, instead of walking the whole folder.
-    let mut pinned =
-        conn.prepare_cached("SELECT id FROM messages INDEXED BY messages_pinned WHERE pinned = 1")?;
-    let ids: Vec<i64> = pinned
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let sql = format!(
-        "{SUMMARY} WHERE m.id = ?3 AND {}{} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2)",
-        in_folder(folder_id),
-        kind_condition(folder_id, crate::settings::kind_views_on(conn)?)
-    );
+    let (prefix, condition) = listing_where(conn, folder, only)?;
+    let sql = format!("{prefix} {SUMMARY} {condition} AND m.pinned=1
+        AND ?3 IS NULL AND ?4 IS NULL ORDER BY m.date DESC,m.id DESC");
     let mut stmt = conn.prepare_cached(&sql)?;
-    let mut out = Vec::new();
-    for id in ids {
-        out.extend(
-            stmt.query_map(params![folder_id, focused, id], summary)?
-                .collect::<rusqlite::Result<Vec<_>>>()?,
-        );
-    }
-    out.sort_by(|a, b| b.date.cmp(&a.date));
-    Ok(out)
+    let rows = stmt.query_map(params![folder, focus, None::<i64>, None::<i64>, crate::now(), only], summary)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn message_detail(conn: &Connection, id: i64) -> Result<MessageDetail> {

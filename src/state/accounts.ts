@@ -7,9 +7,13 @@ import type { Slice } from "./types";
 /** Folder id that stands for the inboxes of every account together. */
 export const ALL_INBOXES = -1;
 
-/** With Newsletters and Notifications as views of their own, All inboxes counts only the rest. */
-export function allInboxes(folders: Folder[], kindCounts: { newsletter: number; notice: number } | null = null): Folder {
-  const unread = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0) - (kindCounts ? kindCounts.newsletter + kindCounts.notice : 0);
+type InboxState = { folders: Folder[]; kindCounts?: { newsletter: number; notice: number } | null; settings?: Record<string, string> };
+
+/** Focused and Other together include every kind, even when it also has its own view. */
+export function allInboxes({ folders, kindCounts, settings }: InboxState): Folder {
+  const separate = settings?.focused_inbox !== "on" && settings?.kind_views !== "off";
+  const total = folders.filter((f) => f.role === "inbox").reduce((n, f) => n + f.unread, 0);
+  const unread = separate && kindCounts ? Math.max(0, total - kindCounts.newsletter - kindCounts.notice) : total;
   return { id: ALL_INBOXES, accountId: 0, name: "All inboxes", role: "inbox", favorite: true, unread };
 }
 
@@ -33,8 +37,8 @@ export const VIEWS: Record<number, { name: string; role: Folder["role"] }> = {
 export const OUTBOX = -8;
 
 /** The folder being shown, which may be "All inboxes" or another unified view. */
-export function currentFolder(s: { folders: Folder[]; folderId: number | null; kindCounts?: { newsletter: number; notice: number } | null }): Folder | undefined {
-  if (s.folderId === ALL_INBOXES) return allInboxes(s.folders, s.kindCounts);
+export function currentFolder(s: InboxState & { folderId: number | null }): Folder | undefined {
+  if (s.folderId === ALL_INBOXES) return allInboxes(s);
   const view = s.folderId === null ? undefined : VIEWS[s.folderId];
   if (view) return { id: s.folderId!, accountId: 0, name: view.name, role: view.role, favorite: true, unread: 0 };
   return s.folders.find((f) => f.id === s.folderId);
@@ -79,35 +83,35 @@ export const selectAccounts = (s: AccountsSlice) => s.accounts;
 export const selectFolders = (s: AccountsSlice) => s.folders;
 export const selectProgress = (s: AccountsSlice) => s.progress;
 
-export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
-  accounts: [],
-  folders: [],
-  labels: [],
-  progress: {},
-  snoozedCount: 0,
-  checkedAt: null,
-
-  refresh: async () => {
+function refreshAccounts(set: Parameters<Slice<AccountsSlice>>[0], get: Parameters<Slice<AccountsSlice>>[1]) {
+  let latest = 0;
+  return async () => {
+    const request = ++latest;
     const [accounts, folders, saved, snoozed] = await Promise.all([backend.listAccounts(), backend.listFolders(), backend.listDrafts(), backend.listMessageIds(-3, null, null).catch(() => [])]);
     const labels = await backend.listLabels().catch(() => get().labels);
+    const outbox = await backend.listOutbox().catch(() => get().outbox);
+    if (request !== latest) return;
     const current = get().folderId;
     const kept = current !== null && current < 0 ? accounts.length > 0 : folders.some((f) => f.id === current);
     const folderId = kept ? current : accounts.length > 0 ? ALL_INBOXES : null;
     const drafts = saved.flatMap((d): StoredDraft[] => {
       try {
         return [{ ...(JSON.parse(d.content) as Draft), id: d.id, accountId: d.accountId, updatedAt: d.updatedAt }];
-      } catch {
-        return []; // unreadable draft: leave it out instead of breaking the list
-      }
+      } catch { return []; } // An unreadable draft must not break the list.
     });
-    const outbox = await backend.listOutbox().catch(() => get().outbox);
-    // Copies kept for messages in the outbox are not drafts; a copy whose message has left goes.
     const sending = drafts.filter((d) => d.outboxId !== undefined);
-    for (const gone of sending.filter((d) => !outbox.some((o) => o.id === d.outboxId))) void backend.deleteDraft(gone.id);
+    if (!backend.real) for (const gone of sending.filter((d) => !outbox.some((o) => o.id === d.outboxId))) void backend.deleteDraft(gone.id);
     set({ accounts, folders, folderId, drafts: drafts.filter((d) => d.outboxId === undefined), sending: sending.filter((d) => outbox.some((o) => o.id === d.outboxId)), outbox, labels, snoozedCount: snoozed.length });
     await get().reloadList(true);
-  },
+  };
+}
 
+export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
+  accounts: [], folders: [], labels: [],
+  progress: {},
+  snoozedCount: 0,
+  checkedAt: null,
+  refresh: refreshAccounts(set, get),
   createLabel: async (name, messageIds) => {
     // A new label takes the next colour of the design's five, in turn.
     const colours = ["brand", "success", "warning", "ai", "danger"] as const;

@@ -92,13 +92,18 @@ pub async fn set_flags(
     if unread.is_none() && flagged.is_none() {
         return Ok(()); // pinning is local only
     }
-    send_flags(&state, location.account_id, location.folder_path, location.uid, unread, flagged).await
+    send_flags_at(&state, location.account_id, location.folder_path, location.uid, location.validity, unread, flagged).await
 }
 
 /// A failed login can mean the account was removed while connecting. Only queue
 /// offline changes for the original account.
-async fn send_flags(
-    state: &AppState, account_id: i64, path: String, uid: u32, unread: Option<bool>, flagged: Option<bool>,
+#[cfg(test)]
+async fn send_flags(state: &AppState, account_id: i64, path: String, uid: u32, unread: Option<bool>, flagged: Option<bool>) -> Result<()> {
+    send_flags_at(state,account_id,path,uid,None,unread,flagged).await
+}
+
+async fn send_flags_at(
+    state: &AppState, account_id: i64, path: String, uid: u32, validity: Option<u32>, unread: Option<bool>, flagged: Option<bool>,
 ) -> Result<()> {
     let check_account = account_guard(state, account_id);
     let mut changes = Vec::new();
@@ -112,7 +117,7 @@ async fn send_flags(
     check_account()?;
     for (flag, on) in changes {
         let sent = match session.as_mut() {
-            Some(s) => sync::store_flag(s, &path, uid, flag, on)
+            Some(s) => sync::store_flag_checked(s, &path, uid, validity, flag, on)
                 .await
                 .is_ok(),
             None => false,
@@ -121,7 +126,7 @@ async fn send_flags(
             session = None;
             let _saving = state.credentials.lock().await;
             check_account()?;
-            let payload = serde_json::json!({ "srcPath": path, "uid": uid, "flag": flag, "on": on });
+            let payload = serde_json::json!({ "srcPath": path, "uid": uid, "uidValidity": validity, "flag": flag, "on": on });
             state.write(move |conn| db::enqueue_op(conn, account_id, "flag", &payload, 0)).await?;
         }
     }
@@ -201,17 +206,19 @@ fn report_moves(app: &AppHandle, accounts: Vec<i64>) {
 pub async fn delete_messages(
     app: AppHandle,
     state: State<'_, AppState>,
-    ids: Vec<i64>,
+    targets: Vec<(i64,i64,bool)>,
 ) -> Result<Vec<i64>> {
-    let deleted = state.write_in_turns(move |db| {
-        let accounts = accounts_of(db, &ids);
+    let (accounts, ops) = state.write(move |conn| {
+        let tx = conn.transaction()?;
+        let mut accounts = std::collections::BTreeSet::new();
         let mut ops = Vec::new();
-        for id in &ids {
-            ops.extend(actions::delete(db, *id, now())?);
+        for (id,folder,permanent) in targets {
+            accounts.insert(db::folder_path(&tx,folder)?.0);
+            ops.extend(actions::delete_checked(&tx,id,folder,permanent,now())?);
         }
-        Ok((accounts, ops))
-    });
-    let (accounts, ops) = deleted.await?;
+        tx.commit()?;
+        Ok((accounts.into_iter().collect(), ops))
+    }).await?;
     report_moves(&app, accounts);
     Ok(ops)
 }
@@ -239,12 +246,15 @@ pub async fn set_categories(
     state: State<'_, AppState>,
     id: i64,
     categories: Vec<String>,
-) -> Result<()> {
-    if let Some(account_id) = state.write_in_turns(move |db| actions::set_categories(db, id, &categories)).await? {
-        wake_account(&state, account_id);
-    }
+    patch: Option<(String,bool)>,
+) -> Result<Option<Vec<String>>> {
+    let (account,changed) = state.write_in_turns(move |db| match patch {
+        Some((label,add)) => actions::patch_label(db,id,&label,add),
+        None => Ok((actions::set_categories(db,id,&categories)?,None)),
+    }).await?;
+    if let Some(account_id) = account { wake_account(&state, account_id); }
     Events::new(&app).mail_changed(0);
-    Ok(())
+    Ok(changed)
 }
 
 #[tauri::command]
@@ -303,11 +313,22 @@ pub async fn snooze(
     Ok(())
 }
 
-/// Delete every message from the same sender in the same folder. Returns undo ids.
+/// Read a sender's current IDs. The UI can only delete the confirmed subset.
 #[tauri::command]
-pub async fn sweep(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Vec<i64>> {
-    let ids = state.read(move |conn| db::same_sender_in_folder(conn, id)).await?;
-    delete_messages(app, state, ids).await
+pub async fn sweep(state: State<'_, AppState>, id: i64) -> Result<Vec<i64>> {
+    state.read(move |conn| db::same_sender_in_folder(conn,id)).await
+}
+
+/// Read placement and labels without downloading bodies, including unloaded rows.
+#[tauri::command]
+pub async fn message_metadata(state: State<'_, AppState>, ids: Vec<i64>, sender: Option<i64>) -> Result<Vec<(i64,i64,bool,Vec<String>)>> {
+    state.read(move |conn| {
+        let ids = if let Some(id) = sender { db::same_sender_in_folder(conn,id)? } else { ids };
+        ids.into_iter().map(|id| {
+            let (_,folder,_,role,_) = db::placement(conn,id)?.ok_or(Error("A message moved. Review the selection again.".into()))?;
+            Ok((id,folder,role=="trash",db::categories_of(conn,id)?))
+        }).collect()
+    }).await
 }
 
 /// Always show this sender in Focused (or Other), now and for future mail.

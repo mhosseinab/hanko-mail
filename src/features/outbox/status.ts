@@ -8,6 +8,7 @@ type OutboxState = "failed" | "waiting" | "queued";
 const NETWORK = /network|offline|could not connect|timed out|unreachable|resolve/i;
 
 export function stateOf(o: OutboxItem, now: number): OutboxState {
+  if (o.filing) return "waiting";
   if (o.lastError && !NETWORK.test(o.lastError)) return "failed";
   if (o.lastError) return "queued";
   return o.sendAt > now ? "waiting" : "queued";
@@ -17,6 +18,7 @@ const two = (n: number) => String(n).padStart(2, "0");
 
 /** The time column: "Failed", a countdown ("0:08"), the time of a later send, or "Queued". */
 export function timeColumn(o: OutboxItem, now: number): string {
+  if (o.filing) return "Sent";
   const st = stateOf(o, now);
   if (st === "failed") return "Failed";
   if (st === "queued") return "Queued";
@@ -28,6 +30,7 @@ export function timeColumn(o: OutboxItem, now: number): string {
 
 /** The snippet: why it has not left, or when it will. */
 export function statusLine(o: OutboxItem, now: number, online: boolean): string {
+  if (o.filing) return "Sent. Waiting to save a copy in Sent.";
   const st = stateOf(o, now);
   if (st === "failed") return `Couldn’t send. ${o.lastError}`;
   if (st === "queued") return o.lastError || !online ? "Waits until you’re back online." : "Leaving now.";

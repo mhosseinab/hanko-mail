@@ -104,17 +104,17 @@ async fn search_mailbox(
             None => active.insert(take_session(state, account).await?),
         };
         owner.check()?;
-        if session.select(&path).await.is_err() {
+        let Ok(selected) = session.select(&path).await else {
             skipped = true;
             continue;
-        }
+        };
         if let Some(criteria) = criteria {
             let hits = uid_search(session, criteria).await?;
             missing = state.read(move |conn| db::without_body(conn, folder_id, &hits)).await?;
         }
         let (now, later) = missing.split_at(missing.len().min(AT_ONCE * TIMES));
         for chunk in now.chunks(AT_ONCE) {
-            fetch_selected(&state.db, session, chunk, notifier, Some(owner)).await?;
+            fetch_selected(&state.db, session, (&path,selected.uid_validity), chunk, notifier, Some(owner)).await?;
             fetched.extend(chunk.iter().map(|(id, _)| *id));
         }
         left.extend(later.iter().map(|(id, _)| *id));

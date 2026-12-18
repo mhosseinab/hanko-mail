@@ -47,11 +47,11 @@ const HEADINGS: Record<Kind, { label: string; icon?: "news" | "receipt" }> = {
 /** The Other tab: pinned mail (unless `pinnedTop` is off), then Newsletters, Notifications and the
  * rest; a sender's mail of a kind in one group unless `bySender` is off, opened for a sender in
  * `open`, all of it shown for a sender in `all`. */
-export function otherEntries(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, pinned: MessageSummary[] = [], pinnedTop = true, all: Set<string> = new Set(), closed: Set<Kind> = new Set()): ListEntry[] {
+export function otherEntries(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, pinned: MessageSummary[] = [], pinnedTop = true, all: Set<string> = new Set(), closed: Set<Kind> = new Set(), scope = ""): ListEntry[] {
   const out: ListEntry[] = [];
   const parts = sections(items, pinned, false, pinnedTop);
   pinnedGroup(out, parts.pinned);
-  for (const g of kindGroups([...parts.aside, ...parts.rest], kinds, bySender, open, closed)) {
+  for (const g of kindGroups([...parts.aside, ...parts.rest], kinds, bySender, open, closed, scope)) {
     out.push({ kind: "group", label: HEADINGS[g.kind].label, firstId: g.ids[0], icon: HEADINGS[g.kind].icon, ids: g.ids, group: g.kind, closed: g.closed });
     senderRows(out, g.rows, all);
   }
@@ -68,7 +68,7 @@ function senderRows(out: ListEntry[], rows: SenderRow[], all: Set<string>) {
     const key = r.key;
     out.push({ kind: "sender", message: r.message, ids: r.ids, key, open: r.open, mail: r.mail });
     if (!r.open) continue;
-    const shown = shownMail(r.mail, all.has(key));
+    const shown = shownMail(r.mail, all.has(key) || all.has(r.message.fromAddress.toLowerCase()));
     const more = shown.length < r.mail.length;
     shown.forEach((m, i) => out.push({ kind: "row", message: m, child: { key, last: !more && i === shown.length - 1 } }));
     if (more) out.push({ kind: "more", message: r.message, key, count: r.mail.length });
@@ -77,11 +77,11 @@ function senderRows(out: ListEntry[], rows: SenderRow[], all: Set<string>) {
 
 /** Newsletters or Notifications as a view of its own (frame 7): pinned mail, then a heading per
  * period ("This week · 3 unread") over the rows of the Other tab's group. */
-export function viewEntries(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, now: Date, pinned: MessageSummary[] = [], pinnedTop = true, all: Set<string> = new Set()): ListEntry[] {
+export function viewEntries(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, now: Date, pinned: MessageSummary[] = [], pinnedTop = true, all: Set<string> = new Set(), scope = ""): ListEntry[] {
   const out: ListEntry[] = [];
   const parts = sections(items, pinned, false, pinnedTop);
   pinnedGroup(out, parts.pinned);
-  for (const g of viewGroups([...parts.aside, ...parts.rest], kind, bySender, open, now)) {
+  for (const g of viewGroups([...parts.aside, ...parts.rest], kind, bySender, open, now, scope)) {
     const unread = g.rows.flatMap((r) => r.mail).filter((m) => m.unread).length;
     out.push({ kind: "group", label: g.label, firstId: g.ids[0], icon: HEADINGS[kind].icon, ids: g.ids, note: unread ? `${unread} unread` : undefined });
     senderRows(out, g.rows, all);

@@ -50,7 +50,16 @@ function Drop({ onIds, children }: { onIds: (ids: number[]) => void; children: R
       onDragOver={(e) => e.dataTransfer.types.includes("application/x-hankomail-ids") && e.preventDefault()}
       onDrop={(e) => {
         const ids = dragged(e);
-        if (ids) (e.preventDefault(), onIds(ids));
+        if (!ids) return;
+        e.preventDefault();
+        const key = e.dataTransfer.getData("application/x-hankomail-group");
+        if (!key) return onIds(ids);
+        // Hover data can be stale or incomplete. Validate the group at drop time.
+        void useApp.getState().groupIds(key).then(current => {
+          const visible = new Set(useApp.getState().dragIds(key));
+          const targets = current.filter(id => visible.has(id));
+          if (targets.length) onIds(targets);
+        });
       }}
     >
       {children}
@@ -84,7 +93,8 @@ export function FolderNav() {
   const due = useApp((s) => Object.keys(s.deadlines).length);
   const screened = useApp((s) => s.screenedCount);
   const shownItems = useApp((s) => s.items);
-  const views = useApp((s) => s.settings.kind_views !== "off");
+  const settings = useApp((s) => s.settings);
+  const views = settings.kind_views !== "off";
   const kindCounts = useApp((s) => s.kindCounts);
   // Mail changed (a delete, a move, a sync): the counts are read again, deadlines too, since the
   // engine drops one with its message.
@@ -94,7 +104,7 @@ export function FolderNav() {
   const labels = useApp((s) => s.labels);
   const navLabels = labels.filter((l) => l.inNav).map((l) => l.name).sort((a, b) => a.localeCompare(b));
   const { selectFolder, selectLabel, compose, setDialog, setSetting, moveAsking, deleteAsking, addLabel } = useApp.getState();
-  const unread = allInboxes(folders, kindCounts).unread;
+  const unread = allInboxes({ folders, kindCounts, settings }).unread;
   const counts: Record<number, number> = { [ALL_INBOXES]: unread, [-14]: kindCounts?.newsletter ?? 0, [-15]: kindCounts?.notice ?? 0, [-3]: snoozed, [-5]: drafts, [-10]: waiting, [-11]: due, [-12]: screened };
   const toggle = (id: number) => {
     const key = String(id);

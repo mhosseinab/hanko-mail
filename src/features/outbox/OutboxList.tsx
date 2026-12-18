@@ -42,6 +42,7 @@ export function OutboxList() {
             onClick={() => s.openOutbox(o.id)}
           />
           {/* A narrow window has no pane beside the list: a failed message's actions sit under it. */}
+          {narrow && o.filing && <Button onClick={() => void s.sendNow(o.id)}>Retry saving</Button>}
           {narrow && stateOf(o, now) === "failed" && (
             <div className="flex h-14 items-start gap-2 pb-3 pl-[60px]">
               {/sign in/i.test(o.lastError ?? "") ? <Button onClick={() => s.setDialog("settings", "accounts")}>Reconnect</Button> : <Button onClick={() => void s.sendNow(o.id)}>Try again</Button>}
@@ -66,12 +67,12 @@ export function OutboxList() {
       />
       </div>
       <Menu anchor={anchor} open={menu} onClose={() => setMenu(false)} label="Outbox actions" width={260}>
-        <MenuItem icon="send" label="Send everything now" onSelect={() => (setMenu(false), s.outbox.forEach((o) => void s.sendNow(o.id)))} />
+        <MenuItem icon="send" label="Send everything now" onSelect={() => (setMenu(false), s.outbox.filter(o => !o.filing).forEach((o) => void s.sendNow(o.id)))} />
       </Menu>
       <div role="list" aria-label="Outbox" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         {failed.length > 0 && !narrow && <GroupLabel label="Needs attention" />}
         {rows(failed)}
-        {waiting.length > 0 && !narrow && <GroupLabel label="Waiting to send" />}
+        {waiting.length > 0 && !narrow && <GroupLabel label={waiting.some(o => o.filing) ? "Pending" : "Waiting to send"} />}
         {rows(waiting)}
         <div className="flex h-[42px] shrink-0 items-center px-4">
           <Text variant="small" tone="secondary">{s.outbox.length ? "Messages leave the Outbox as soon as they are sent." : "Nothing is waiting to be sent."}</Text>

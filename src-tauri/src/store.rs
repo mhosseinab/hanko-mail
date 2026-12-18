@@ -33,6 +33,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0018_message_kind.sql"),
     include_str!("../migrations/0019_hidden_folders.sql"),
     include_str!("../migrations/0020_ask_checkpoints.sql"),
+    include_str!("../migrations/0021_mail_identity.sql"),
+    include_str!("../migrations/0022_mail_recovery.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
@@ -64,6 +66,10 @@ pub fn open(path: &Path, key: &str) -> Result<Connection> {
     // damage the file. What must not be undone goes through `durable`.
     conn.pragma_update(None, "synchronous", "NORMAL")?;
     configure(&mut conn)?;
+    // Interrupted SMTP submission has an uncertain outcome. Require an explicit retry.
+    conn.execute("UPDATE outbox SET delivery='queued', send_after=253402300799,
+        last_error='Delivery interrupted. Check Sent before retrying.', attempts=attempts+1
+        WHERE delivery='sending'", [])?;
     Ok(conn)
 }
 
@@ -125,7 +131,9 @@ pub fn open_in_memory() -> Result<Connection> {
 
 fn configure(conn: &mut Connection) -> Result<()> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
-    migrate(conn)
+    migrate(conn)?;
+    crate::db::init_body_retries(conn)?;
+    crate::db::init_discard_buffer(conn)
 }
 
 pub fn schema_version(conn: &Connection) -> Result<i64> {

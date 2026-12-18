@@ -28,18 +28,63 @@ pub fn queue_outgoing(
     subject: &str,
     send_at: i64,
 ) -> Result<i64> {
+    durable(conn, |conn| insert_outgoing(conn,account_id,raw,mail_from,recipients,to_list,subject,send_at))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_outgoing(
+    conn: &Connection, account_id: i64, raw: &[u8], mail_from: &str,
+    recipients: &[String], to_list: &str, subject: &str, send_at: i64,
+) -> Result<i64> {
+    conn.execute(
+        "INSERT INTO outbox (id, account_id, raw, send_after, mail_from, recipients, to_list, subject) VALUES ((SELECT last_id+1 FROM mail_sequences WHERE name = 'outbox'), ?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        params![account_id, raw, send_at, mail_from, serde_json::to_string(recipients)?, to_list, subject],
+    )?;
+    Ok(conn.last_insert_rowid())
+}
+
+pub(crate) fn queue(conn: &Connection, account: i64, built: &crate::smtp::Built, to: &str,
+    subject: &str, send_at: i64, follow_up: Option<i64>) -> Result<i64> {
+    let id = insert_outgoing(conn, account, &built.raw, &built.mail_from, &built.recipients, to, subject, send_at)?;
+    if let Some((at, mid)) = follow_up.and_then(|at| crate::parse::parse_header(&built.raw).message_id.map(|mid| (at, mid))) {
+        super::set_follow_up(conn, account, &mid, subject, Some(at))?;
+    }
+    Ok(id)
+}
+
+pub(crate) fn queue_for_owner(
+    conn: &Connection, owner: &crate::sessions::AccountOwner, built: &crate::smtp::Built,
+    to: &str, subject: &str, send_at: i64, follow_up: Option<i64>, editable: &str,
+) -> Result<(i64,i64)> {
+    // The writer lock also serializes removal and reuse of the numeric account ID.
+    owner.check()?;
+    queue_editable(conn,owner.id,built,to,subject,send_at,follow_up,editable)
+}
+
+/// Queue the envelope, editable source and reminder in one durable transaction.
+/// Hidden copies never sync to the server's Drafts folder.
+pub(crate) fn queue_editable(
+    conn: &Connection, account: i64, built: &crate::smtp::Built, to: &str, subject: &str,
+    send_at: i64, follow_up: Option<i64>, editable: &str,
+) -> Result<(i64,i64)> {
     durable(conn, |conn| {
-        conn.execute(
-            "INSERT INTO outbox (account_id, raw, send_after, mail_from, recipients, to_list, subject) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![account_id, raw, send_at, mail_from, serde_json::to_string(recipients)?, to_list, subject],
-        )?;
-        Ok(conn.last_insert_rowid())
+        if !serde_json::from_str::<serde_json::Value>(editable)?.is_object() {
+            return Err("Cannot queue mail without an editable draft.".into());
+        }
+        let tx = conn.unchecked_transaction()?;
+        let id = queue(&tx, account, built, to, subject, send_at, follow_up)?;
+        tx.execute("INSERT INTO drafts(id,account_id,content,updated_at)
+            VALUES((SELECT last_id+1 FROM mail_sequences WHERE name='drafts'),?1,json_set(?2,'$.outboxId',?3),?4)",
+            params![account,editable,id,crate::now()])?;
+        let copy = tx.last_insert_rowid();
+        tx.commit()?;
+        Ok((id,copy))
     })
 }
 
 pub fn due_outgoing(conn: &Connection, now: i64) -> Result<Vec<Queued>> {
     let mut stmt = conn.prepare(
-        "SELECT id, account_id, raw, mail_from, recipients, to_list, subject, attempts FROM outbox WHERE send_after <= ?1 ORDER BY send_after, id",
+        "SELECT id, account_id, raw, mail_from, recipients, to_list, subject, attempts FROM outbox WHERE delivery!='sending' AND send_after <= ?1 ORDER BY send_after, id",
     )?;
     let rows = stmt.query_map([now], |r| {
         let recipients: String = r.get(4)?;
@@ -57,6 +102,38 @@ pub fn due_outgoing(conn: &Connection, now: i64) -> Result<Vec<Queued>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Claim after any earlier slow send. Only the single worker retries filing.
+pub(crate) fn claim_outgoing(conn: &Connection, id: i64) -> Result<Option<bool>> {
+    durable(conn, |conn| {
+        if conn.execute("UPDATE outbox SET delivery='sending' WHERE id=?1 AND delivery='queued'", [id])? == 1 {
+            return Ok(Some(false));
+        }
+        Ok(conn.query_row("SELECT 1 FROM outbox WHERE id=?1 AND delivery='filing'", [id], |_| Ok(true)).optional()?)
+    })
+}
+
+pub(crate) fn awaiting_filing(conn: &Connection, id: i64, retry: i64) -> Result<()> {
+    durable(conn, |conn| {
+        conn.execute("UPDATE outbox SET delivery='filing',last_error=NULL,send_after=?2 WHERE id=?1", params![id,retry])?;
+        Ok(())
+    })
+}
+
+/// Restore the editable text and cancel together. An absent copy leaves the MIME intact.
+pub(crate) fn restore_outgoing(conn: &Connection, id: i64, draft: i64) -> Result<bool> {
+    durable(conn, |conn| {
+        let tx = conn.unchecked_transaction()?;
+        let restored = tx.execute("UPDATE drafts SET content=json_remove(content,'$.outboxId')
+            WHERE id=?1 AND json_extract(content,'$.outboxId')=?2 AND account_id=(
+                SELECT account_id FROM outbox WHERE id=?2 AND delivery='queued')", params![draft,id])?;
+        if restored != 1 { return Ok(false); }
+        super::drafts::restore_files(&tx,id,draft)?;
+        if !take_back(&tx,id)? { return Ok(false); }
+        tx.commit()?;
+        Ok(true)
+    })
+}
+
 /// Remove a queued message. Returns false when it was already sent or removed.
 pub fn remove_outgoing(conn: &Connection, id: i64) -> Result<bool> {
     durable(conn, |conn| Ok(conn.execute("DELETE FROM outbox WHERE id = ?1", [id])? > 0))
@@ -65,9 +142,13 @@ pub fn remove_outgoing(conn: &Connection, id: i64) -> Result<bool> {
 /// Take a queued message back (undo send), and the reminder set on it. False when it was
 /// already sent or removed: a sent message keeps its reminder.
 pub fn take_back_outgoing(conn: &Connection, id: i64) -> Result<bool> {
+    durable(conn, |conn| take_back(conn,id))
+}
+
+fn take_back(conn: &Connection, id: i64) -> Result<bool> {
     let queued: Option<(i64, Vec<u8>)> = conn.query_row("SELECT account_id, raw FROM outbox WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
     let Some((account_id, raw)) = queued else { return Ok(false) };
-    if !remove_outgoing(conn, id)? {
+    if conn.execute("DELETE FROM outbox WHERE id=?1 AND delivery='queued'", [id])? == 0 {
         return Ok(false);
     }
     if let Some(message_id) = crate::parse::parse_header(&raw).message_id {
@@ -80,21 +161,29 @@ pub fn take_back_outgoing(conn: &Connection, id: i64) -> Result<bool> {
 /// False when it is no longer in the outbox (already sent or taken back).
 pub fn send_outgoing_now(conn: &Connection, id: i64, now: i64) -> Result<bool> {
     Ok(conn.execute(
-        "UPDATE outbox SET send_after = MIN(send_after, ?2) WHERE id = ?1",
+        "UPDATE outbox SET send_after = MIN(send_after, ?2) WHERE id = ?1 AND delivery='queued'",
         params![id, now],
     )? > 0)
 }
 
 pub fn fail_outgoing(conn: &Connection, id: i64, error: &str, retry_at: i64) -> Result<()> {
     conn.execute(
-        "UPDATE outbox SET attempts = attempts + 1, last_error = ?2, send_after = ?3 WHERE id = ?1",
+        "UPDATE outbox SET delivery = 'queued', attempts = attempts + 1, last_error = ?2, send_after = ?3 WHERE id = ?1",
         params![id, error, retry_at],
     )?;
     Ok(())
 }
 
 pub fn list_outbox(conn: &Connection) -> Result<Vec<OutboxItem>> {
-    let mut stmt = conn.prepare("SELECT id, account_id, to_list, subject, send_after, attempts, last_error FROM outbox ORDER BY send_after, id")?;
+    Ok(outbox_with_filing(conn)?.into_iter().filter(|o| o.filing.is_none()).collect())
+}
+
+pub(crate) fn retry_filing(conn: &Connection, id: i64, now: i64) -> Result<bool> {
+    Ok(conn.execute("UPDATE outbox SET send_after=?2 WHERE id=?1 AND delivery='filing'",params![id,now])? == 1)
+}
+
+pub(crate) fn outbox_with_filing(conn: &Connection) -> Result<Vec<OutboxItem>> {
+    let mut stmt = conn.prepare("SELECT id, account_id, to_list, subject, send_after, attempts, last_error, delivery='filing' FROM outbox ORDER BY send_after, id")?;
     let rows = stmt.query_map([], |r| {
         Ok(OutboxItem {
             id: r.get(0)?,
@@ -104,6 +193,7 @@ pub fn list_outbox(conn: &Connection) -> Result<Vec<OutboxItem>> {
             send_at: r.get(4)?,
             attempts: r.get(5)?,
             last_error: r.get(6)?,
+            filing: r.get::<_,bool>(7)?.then_some(true),
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

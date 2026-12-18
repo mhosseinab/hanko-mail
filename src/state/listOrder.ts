@@ -1,16 +1,16 @@
 // The list's rows in the order they are drawn, each with the messages it stands for: what the
 // keyboard steps through, a Shift-click range takes, Select all ticks and an action opens next.
-import { kindGroups, otherRows, sections, viewGroups, type DrawnRow } from "../lib/listOrder";
+import { groupScope, kindGroups, otherRows, sections, viewGroups, type DrawnRow } from "../lib/listOrder";
 import { closedKinds, type Kind } from "../lib/kinds";
 import type { MessageSummary } from "../types";
 import { currentFolder } from "./accounts";
 import type { AppState } from "./types";
 
-type ListState = Pick<AppState, "settings" | "folders" | "folderId" | "tab" | "query" | "sortBy" | "items" | "pinned" | "kinds" | "kindsFailed" | "openSenders" | "allSenders">;
+type ListState = Partial<Pick<AppState, "narrow" | "only" | "label">> & Pick<AppState, "settings" | "folders" | "folderId" | "tab" | "query" | "sortBy" | "items" | "pinned" | "kinds" | "kindsFailed" | "openSenders" | "allSenders">;
 
 /** The Inbox's Other tab, drawn in groups by kind once the kinds are read. */
 export const otherTab = (s: ListState) =>
-  s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox" && s.tab === "other" && !s.query.trim() && s.sortBy === "date";
+  !s.narrow && s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox" && s.tab === "other" && !s.query.trim() && s.sortBy === "date";
 export const kindsShown = (s: ListState) => otherTab(s) && s.settings.other_kinds !== "off" && !s.kindsFailed && s.items.some((m) => m.id in s.kinds);
 
 /** The views of one kind of mail (frame 7), by their folder ids. */
@@ -24,16 +24,16 @@ export function drawnRows(s: ListState): DrawnRow[] {
   const view = kindView(s);
   const bySender = s.settings.group_by_sender !== "off";
   const [open, all] = [new Set(s.openSenders), new Set(s.allSenders)];
-  if (view) return [...parts.pinned.map(one), ...otherRows(viewGroups([...parts.aside, ...parts.rest], view, bySender, open, new Date()), all)];
+  if (view) return [...parts.pinned.map(one), ...otherRows(viewGroups([...parts.aside, ...parts.rest], view, bySender, open, new Date(), groupScope(s)), all)];
   if (!kindsShown(s)) return [...parts.pinned, ...parts.aside, ...parts.rest].map(one);
-  return [...parts.pinned.map(one), ...otherRows(kindGroups([...parts.aside, ...parts.rest], s.kinds, bySender, open, closedKinds(s.settings)), all)];
+  return [...parts.pinned.map(one), ...otherRows(kindGroups([...parts.aside, ...parts.rest], s.kinds, bySender, open, closedKinds(s.settings), groupScope(s)), all)];
 }
 
 /** The sender group whose row or header is this message (its newest) on the Other tab or in a view
  * of one kind: the sender's mail of that kind as loaded, newest first; else null. Selecting it
  * shows them together in the reading pane (frames 7c, 7d). */
-export function senderMail(s: ListState, id: number): MessageSummary[] | null {
-  const row = drawnRows(s).find((r) => r.group && r.message.id === id);
+export function senderMail(s: ListState, id: number, key?: string): MessageSummary[] | null {
+  const row = drawnRows(s).find((r) => r.group && (key ? r.group === key && r.ids.includes(id) : r.message.id === id));
   if (!row) return null;
   const ids = new Set(row.ids);
   return s.items.filter((m) => ids.has(m.id));
@@ -43,7 +43,7 @@ export function senderMail(s: ListState, id: number): MessageSummary[] | null {
  * (`senderGroup`), else the message's own row (an open group's child). */
 export function currentRow(s: ListState & Pick<AppState, "messageId" | "senderGroup">): { rows: DrawnRow[]; at: number } {
   const rows = drawnRows(s);
-  const mine = rows.findIndex((r) => r.message.id === s.messageId && (s.senderGroup ? r.group === s.senderGroup : !r.group));
+  const mine = rows.findIndex((r) => r.message.id === s.messageId && (s.senderGroup ? !!r.group : !r.group));
   return { rows, at: mine >= 0 ? mine : rows.findIndex((r) => r.message.id === s.messageId) };
 }
 

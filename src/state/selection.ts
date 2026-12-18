@@ -13,6 +13,7 @@ export interface SelectionSlice {
   checkMessage: (id: number | number[]) => void;
   /** The sender group whose header is selected: its mail is listed in the reading pane (their address, lower case). */
   senderGroup: string | null;
+  senderKey: string | null;
   /** Open a message, or on the Other tab list its sender's mail when there are several; "message"
    * opens it all the same. `mode` "toggle" or "range" extends the selection instead (Ctrl- or Shift-click). */
   selectMessage: (id: number, mode?: "single" | "toggle" | "range" | "message") => Promise<void>;
@@ -32,6 +33,7 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
   selected: [],
   checking: false,
   senderGroup: null,
+  senderKey: null,
 
   checkMessage: (id) =>
     set((s) => {
@@ -56,14 +58,14 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
     }
     const order = get().visibleMessages();
     const group = mode === "single" && !get().narrow ? senderMail(get(), id) : null;
-    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false, senderGroup: group ? group[0].fromAddress.toLowerCase() : null });
+    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false, senderGroup: group?.[0].fromAddress.toLowerCase() ?? null, senderKey: group ? drawnRows(get()).find(r => r.message.id === id)?.group ?? null : null });
     if (group) return get().clearDetail();
     await get().openDetail(id, order.find((m) => m.id === id), order);
   },
 
   closeMessage: () => {
     get().clearDetail();
-    set({ messageId: null, selected: [], checking: false, draft: null, senderGroup: null });
+    set({ messageId: null, selected: [], checking: false, draft: null, senderGroup: null, senderKey: null });
   },
 
   step: (direction) => {
@@ -74,7 +76,9 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
   },
 
   targets: () => {
-    const { selected, messageId } = get();
+    const { selected, messageId, senderKey, checking } = get();
+    if (senderKey && !checking && selected.length <= 1 &&
+        (messageId === null || !senderMail(get(), messageId, senderKey))) return [];
     return selected.length > 0 ? selected : messageId !== null ? [messageId] : [];
   },
 });

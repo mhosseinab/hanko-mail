@@ -66,6 +66,7 @@ list_templates
 mark_folder_read
 mark_ready
 message_kinds
+message_metadata
 message_source
 move_messages
 oauth_cancel_sign_in

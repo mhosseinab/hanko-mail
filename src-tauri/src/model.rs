@@ -207,18 +207,8 @@ pub struct InlineImage {
     pub data_url: String,
 }
 
-#[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
-#[serde(rename_all = "camelCase")]
-pub struct OutboxItem {
-    pub id: i64,
-    pub account_id: i64,
-    pub to: String,
-    pub subject: String,
-    pub send_at: i64,
-    pub attempts: i64,
-    pub last_error: Option<String>,
-}
+mod outbox;
+pub use outbox::OutboxItem;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(

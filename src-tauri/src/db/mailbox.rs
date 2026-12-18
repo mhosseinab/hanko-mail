@@ -40,9 +40,9 @@ pub struct NewMessage<'a> {
 pub fn insert_message(conn: &Connection, m: &NewMessage) -> Result<i64> {
     let h = m.header;
     conn.execute(
-        "INSERT INTO messages (account_id, message_id, in_reply_to, refs, from_name, from_address, to_list, cc_list,
+        "INSERT INTO messages (id, account_id, message_id, in_reply_to, refs, from_name, from_address, to_list, cc_list,
                                subject, date, size, unread, flagged, focused, has_attachment, thread_key, to_addresses, cc_addresses, auth, unsubscribe, kind)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
+         VALUES ((SELECT last_id+1 FROM mail_sequences WHERE name = 'messages'), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)",
         params![
             m.account_id, h.message_id, h.in_reply_to, h.refs, h.from_name, h.from_address, h.to_list, h.cc_list,
             h.subject, h.date.unwrap_or(m.fallback_date), m.size, m.unread, m.flagged, h.focused, h.maybe_attachment, h.thread_key(), h.to_addresses, h.cc_addresses, h.auth, h.unsubscribe,
@@ -162,12 +162,13 @@ pub struct Location {
     pub account_id: i64,
     pub folder_path: String,
     pub uid: u32,
+    pub validity: Option<u32>,
 }
 
 pub fn location(conn: &Connection, id: i64) -> Result<Option<Location>> {
     Ok(conn
         .query_row(
-            "SELECT m.account_id, f.path, mf.uid FROM messages m
+            "SELECT m.account_id, f.path, mf.uid, f.uid_validity FROM messages m
                JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id
               WHERE m.id = ?1 AND mf.uid IS NOT NULL LIMIT 1",
             [id],
@@ -176,10 +177,24 @@ pub fn location(conn: &Connection, id: i64) -> Result<Option<Location>> {
                     account_id: r.get(0)?,
                     folder_path: r.get(1)?,
                     uid: r.get(2)?,
+                    validity: r.get(3)?,
                 })
             },
         )
         .optional()?)
+}
+
+/// Background retries are per message. Opening a message bypasses this delay.
+pub(crate) fn init_body_retries(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch("CREATE TEMP TABLE body_retries(id INTEGER PRIMARY KEY, retry_at INTEGER NOT NULL)")
+}
+
+pub(crate) fn defer_bodies(conn: &Connection, ids: &[i64]) -> Result<()> {
+    let now = crate::now();
+    conn.execute("DELETE FROM body_retries WHERE retry_at<=?1",[now])?;
+    conn.execute("INSERT OR REPLACE INTO body_retries SELECT value,?2 FROM json_each(?1)",
+        params![serde_json::to_string(ids)?,now+120])?;
+    Ok(())
 }
 
 /// Newest messages whose body is not downloaded yet: (message id, folder path, uid).
@@ -199,7 +214,9 @@ pub fn missing_bodies<'a>(
             let mut stmt = conn.prepare_cached(&format!(
                 "WITH page AS ({PAGE}) SELECT p.id, f.path, mf.uid FROM page p
                    JOIN message_folders mf ON mf.message_id = p.id JOIN folders f ON f.id = mf.folder_id
-                  WHERE mf.uid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = p.id)
+                  WHERE f.missing_from_list=0 AND mf.uid IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM body_retries r WHERE r.id=p.id AND r.retry_at>unixepoch())
+                    AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = p.id)
                   ORDER BY p.date DESC, p.id"
             ))?;
             for row in stmt.query_map(page, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
@@ -253,21 +270,16 @@ pub fn unsubscribe_info(conn: &Connection, id: i64) -> Result<(i64, bool, Unsubs
     ))
 }
 
-/// A moved message waits in its new folder without a UID. When sync meets the
-/// real copy there, give the waiting row its UID instead of adding a duplicate.
-pub fn adopt_placeholder(
-    conn: &Connection,
-    folder_id: i64,
-    message_id_header: &str,
-    uid: u32,
-) -> Result<bool> {
-    let changed = conn.execute(
-        "UPDATE message_folders SET uid = ?3
-          WHERE rowid = (SELECT mf.rowid FROM message_folders mf JOIN messages m ON m.id = mf.message_id
-                          WHERE mf.folder_id = ?1 AND mf.uid IS NULL AND m.message_id = ?2 LIMIT 1)",
-        params![folder_id, message_id_header, uid],
+/// Only bind a waiting move when the destination generation matches COPYUID.
+pub fn bind_moved(conn: &Connection, id: i64, path: &str, generation: u32, uid: u32) -> Result<()> {
+    conn.execute(
+        "UPDATE message_folders SET uid=?4 WHERE message_id=?1 AND uid IS NULL
+           AND folder_id IN (SELECT f.id FROM folders f JOIN messages m ON m.account_id=f.account_id
+                WHERE m.id=?1 AND f.path=?2 AND f.uid_validity=?3
+                  AND NOT EXISTS (SELECT 1 FROM message_folders mf WHERE mf.folder_id=f.id AND mf.uid=?4))",
+        params![id, path, generation, uid],
     )?;
-    Ok(changed > 0)
+    Ok(())
 }
 
 /// After a folder is synced, rows still without a UID and without a queued

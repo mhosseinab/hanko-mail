@@ -68,9 +68,17 @@ pub fn changes(server: &[String], wanted: &[String]) -> (Vec<String>, Vec<String
 }
 
 /// Give the message at a UID the labels it carries here.
-pub async fn push(db: &Db, session: &mut Session, folder: &str, uid: u32, id: i64) -> Result<()> {
-    let wanted = crate::sync::in_turns(db, move |db| db::categories_of(&db::lock(db), id)).await?;
-    session.select(folder).await?;
+pub async fn push(db: &Db, session: &mut Session, folder: &str, uid: u32, id: i64, expected: Option<u64>) -> Result<()> {
+    let selected = session.select(folder).await?;
+    if expected.is_none() || selected.uid_validity.map(u64::from) != expected { return Ok(()); }
+    let path = folder.to_owned();
+    let wanted = crate::sync::in_turns(db, move |db| {
+        let conn = db::lock(db);
+        let Some(loc) = db::location(&conn,id)? else { return Ok(None); };
+        if loc.folder_path != path || loc.uid != uid || loc.validity.map(u64::from) != expected { return Ok(None); }
+        db::categories_of(&conn,id).map(Some)
+    }).await?;
+    let Some(wanted) = wanted else { return Ok(()); };
     let fetched = imap::fetch(session, &uid.to_string(), "(UID X-GM-LABELS)").await?;
     let Some(fetch) = fetched.iter().find(|f| f.uid == Some(uid)) else {
         return Ok(()); // gone from the server: nothing to label

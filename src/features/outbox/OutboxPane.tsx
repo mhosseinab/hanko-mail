@@ -36,8 +36,8 @@ export function OutboxPane() {
   return (
     <div className="flex size-full flex-col">
       <PaneToolbar position={`${at + 1} of ${order.length}`} onPrevious={() => step(-1)} onNext={() => step(1)}>
-        <IconButton icon="trash" label="Delete" onClick={() => void s.deleteOutgoing(o.id)} />
-        <IconButton icon="send" label="Send now" onClick={() => void s.sendNow(o.id)} />
+        {!o.filing && <><IconButton icon="trash" label="Delete" onClick={() => void s.deleteOutgoing(o.id)} />
+        <IconButton icon="send" label="Send now" onClick={() => void s.sendNow(o.id)} /></>}
       </PaneToolbar>
       <Divider />
       <div className="min-h-0 flex-1">
@@ -46,8 +46,10 @@ export function OutboxPane() {
             <ConversationHeader
               subject={o.subject || "(no subject)"}
               tags={[{ label: "Outbox", tone: "neutral" }, ...(account ? [{ label: account.name, tone: "brand" as const }] : [])]}
-              count={st === "failed" ? "Not sent" : st === "waiting" ? "Waiting to send" : "Queued"}
+              count={o.filing ? "Sent" : st === "failed" ? "Not sent" : st === "waiting" ? "Waiting to send" : "Queued"}
             />
+            {o.filing && <Banner tone="warning" title="Sent" text="Waiting to save a copy in Sent. Retrying won’t send this message again."
+              action={{ label: "Retry saving", onClick: () => void s.sendNow(o.id) }} />}
             {st === "failed" && (
               <Banner
                 tone="danger"
@@ -60,15 +62,15 @@ export function OutboxPane() {
               initials={initialsOf(account?.displayName ?? "")}
               name={account?.displayName ?? ""}
               detail={`to ${firstRecipient(o.to)}${account ? ` · ${account.name}` : ""}`}
-              time={o.attempts > 0 ? `Tried ${clock(lastTry(o))}` : st === "waiting" ? `Sends ${clock(o.sendAt)}` : "Queued"}
-              end={<IconButton icon="pencil" label="Edit" onClick={() => void s.editOutgoing(o.id)} />}
+              time={o.filing ? "Saving copy" : o.attempts > 0 ? `Tried ${clock(lastTry(o))}` : st === "waiting" ? `Sends ${clock(o.sendAt)}` : "Queued"}
+              end={!o.filing && <IconButton icon="pencil" label="Edit" onClick={() => void s.editOutgoing(o.id)} />}
             />
             {copy ? <MailBody html={copy.html || "<p></p>"} plain="" images={false} /> : <Text tone="secondary">The text of this message is not kept on this computer.</Text>}
-            <div className="flex gap-2">
+            {!o.filing && <div className="flex gap-2">
               <Button variant="primary" onClick={() => void s.sendNow(o.id)}>Send now</Button>
               <Button onClick={() => void s.editOutgoing(o.id)}>Edit</Button>
               <Button variant="subtle" onClick={() => void s.deleteOutgoing(o.id)}>Delete</Button>
-            </div>
+            </div>}
           </div>
         </Surface>
       </div>

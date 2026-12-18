@@ -605,7 +605,7 @@ export type NewAccount = { address: string, displayName: string, password: strin
  */
 pop3: ServerSettings | null, };
 
-export type OutboxItem = { id: number, accountId: number, to: string, subject: string, sendAt: number, attempts: number, lastError: string | null, };
+export type OutboxItem = { filing?: boolean, id: number, accountId: number, to: string, subject: string, sendAt: number, attempts: number, lastError: string | null, };
 
 /**
  * A message written in the composer, ready to queue for sending.

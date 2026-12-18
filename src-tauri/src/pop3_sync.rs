@@ -60,7 +60,7 @@ pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
         let inbox = db::folder_by_role(&conn, account_id, "inbox")?
             .ok_or("This account has no Inbox.")?
             .0;
-        Ok((inbox, db::known_pop3_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?, filters))
+        Ok((inbox, db::active_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?, filters))
     }).await?;
     // Until one round brings in the whole mailbox, nothing is announced or filtered.
     let mut run = NewHeaders::new((account_id, inbox), true, first_done, &filters);
@@ -82,11 +82,19 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     let listed = pop.list().await?;
     let on_server: HashMap<&str, u32> = listed.iter().map(|l| (l.uid.as_str(), l.number)).collect();
     // Mail removed from the server some other way: never asked about again.
-    let gone: Vec<String> = known.iter().filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
+    let uncertain = in_turns(db, move |db| db::uncertain_deletions(&db::lock(db),account_id)).await?;
+    let uncertain: HashMap<_,_> = uncertain.into_iter().collect();
+    let gone: Vec<String> = known.iter().chain(uncertain.keys()).filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
     in_turns(db, move |db| db::mark_off_server(&db::lock(db), account_id, &gone)).await?;
 
     let (mut problems, mut refused) = (Vec::new(), false);
     for l in listed.iter().filter(|l| !known.contains(&l.uid)) {
+        if uncertain.get(&l.uid) == Some(&None) {
+            // Deleted here with its original: it cannot be checked, so it stays on the server.
+            let uid = l.uid.clone();
+            in_turns(db, move |db| db::keep_unverified(&db::lock(db), account_id, &uid)).await?;
+            continue;
+        }
         // A dropped connection ends the round without QUIT, so the server deletes nothing.
         let raw = match pop.fetch(l.number).await? {
             Fetched::Mail(raw) => raw,
@@ -97,12 +105,19 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
                 continue;
             }
             Fetched::TooLarge => {
+                if uncertain.contains_key(&l.uid) {
+                    problems.push("Cannot verify a large message after an interrupted deletion.".into());
+                    continue;
+                }
                 let uid = l.uid.clone();
                 in_turns(db, move |db| db::leave_on_server(&db::lock(db), account_id, &uid)).await?;
                 problems.push("A message is too large to download; it stays on the server.".into());
                 continue;
             }
         };
+        if let Some(&Some(id)) = uncertain.get(&l.uid) {
+            if still_on_server(db, account_id, l.uid.clone(), id, &raw).await? { continue; }
+        }
         store_download(db, run, l.uid.clone(), raw, notifier).await?;
         notifier.changed(account_id);
     }
@@ -110,12 +125,23 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         in_turns(db, move |db| db::mark_first_round_done(&db::lock(db), account_id)).await?;
     }
 
+    finish_session(db,pop,account_id,delete_from_server,&on_server).await?;
+    match problems.is_empty() {
+        true => Ok(()),
+        false => Err(Error(problems.join(" "))),
+    }
+}
+
+async fn finish_session<S: AsyncRead + AsyncWrite + Unpin>(
+    db: &Db, mut pop: Pop3<S>, account_id: i64, delete_from_server: bool, on_server: &HashMap<&str,u32>,
+) -> Result<()> {
     let mut deleted = Vec::new();
     if delete_from_server {
         // Read first: the database is never held across a wait on the network.
         let wanted = in_turns(db, move |db| db::server_deletions(&db::lock(db), account_id)).await?;
         for uid in wanted {
             if let Some(&number) = on_server.get(uid.as_str()) {
+                verify_deletions(db, account_id, std::slice::from_ref(&uid)).await?;
                 // A refusal is asked again next round.
                 if pop.try_delete(number).await? {
                     deleted.push(uid);
@@ -123,12 +149,52 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
             }
         }
     }
-    pop.quit().await?;
-    in_turns(db, move |db| db::mark_off_server(&db::lock(db), account_id, &deleted)).await?;
-    match problems.is_empty() {
-        true => Ok(()),
-        false => Err(Error(problems.join(" "))),
+    if deleted.is_empty() { return pop.quit().await; }
+    verify_deletions(db, account_id, &deleted).await?;
+    let pending = deleted.clone();
+    in_turns(db, move |db| db::set_quitting(&db::lock(db), account_id,&pending,true)).await?;
+    match pop.quit_reply().await? {
+        None => in_turns(db, move |db| db::mark_off_server(&db::lock(db),account_id,&deleted)).await,
+        Some(reason) => {
+            in_turns(db, move |db| db::set_quitting(&db::lock(db),account_id,&deleted,false)).await?;
+            Err(Error(format!("The mail server said: {reason}")))
+        }
     }
+}
+
+async fn verify_deletions(db: &Db, account: i64, deleted: &[String]) -> Result<()> {
+    let wanted = in_turns(db, move |db| db::server_deletions(&db::lock(db), account)).await?;
+    if deleted.iter().any(|uid| !wanted.contains(uid)) {
+        return Err("The POP3 deletion request changed. Checking again.".into());
+    }
+    Ok(())
+}
+
+/// After a lost QUIT reply: whether the listed mail is the one asked to be deleted.
+async fn still_on_server(db: &Db, account_id: i64, uid: String, id: i64, raw: &[u8]) -> Result<bool> {
+    let original = in_turns(db, move |db| db::pop3_original(db,id)).await?;
+    let same = original.is_some_and(|o| comparable(&o) == comparable(raw));
+    in_turns(db, move |db| {
+        let c = db::lock(db);
+        if same { db::set_quitting(&c,account_id,&[uid],false) }
+        else { db::mark_off_server(&c,account_id,&[uid]) }
+    }).await?;
+    Ok(same)
+}
+
+/// The mail's lines without line-ending differences and the read markers some servers add.
+fn comparable(raw: &[u8]) -> Vec<&[u8]> {
+    let (mut lines, mut in_head, mut skipping) = (Vec::new(), true, false);
+    for line in raw.split(|&b| b == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if in_head && line.is_empty() { in_head = false; }
+        if in_head && !line.starts_with(b" ") && !line.starts_with(b"\t") {
+            let name = line.split(|&b| b == b':').next().unwrap_or_default().trim_ascii();
+            skipping = [&b"status"[..], b"x-status", b"x-uidl"].iter().any(|n| name.eq_ignore_ascii_case(n));
+        }
+        if !(in_head && skipping) { lines.push(line); }
+    }
+    lines
 }
 
 /// Parse and store the whole message away from the session's runtime thread.
@@ -391,5 +457,48 @@ mod tests {
         let verify = crate::state::AppState::check_background_sql(&db);
         sync_round(&db, pop, 1, true, &Silent).await.unwrap();
         verify();
+    }
+
+    #[tokio::test]
+    async fn safeguard_lost_quit_ack_checks_reused_uid_before_deleting() {
+        let db = two_downloaded().await;
+        trash(&db, "B");
+        let list = "+OK\r\n1 a\r\n2 b\r\n.\r\n";
+        let lost = signed_in(vec![("UIDL",list),("DELE 2","+OK\r\n"),("QUIT","")]).await;
+        assert!(sync_round(&db,lost,1,true,&Silent).await.is_err());
+        let again = signed_in(vec![("UIDL",list),("RETR 2",MAIL_C),("QUIT","+OK\r\n")]).await;
+        sync_round(&db,again,1,true,&Silent).await.unwrap();
+        assert_eq!(subjects(&db),["A","C"]);
+    }
+
+    #[tokio::test]
+    async fn receive_deleted_mail_is_not_brought_back_after_a_lost_quit_ack() {
+        let db = two_downloaded().await;
+        db::lock(&db).execute_batch("UPDATE accounts SET settings = '{\"deleteFromServer\":true}';
+            DELETE FROM messages WHERE subject = 'B';").unwrap();
+        let list = "+OK\r\n1 a\r\n2 b\r\n.\r\n";
+        let lost = signed_in(vec![("UIDL",list),("DELE 2","+OK\r\n"),("QUIT","")]).await;
+        assert!(sync_round(&db,lost,1,true,&Silent).await.is_err());
+        assert_eq!(db::uncertain_deletions(&db::lock(&db),1).unwrap(),[("b".to_string(),None)]);
+        // Still listed: it cannot be checked, so it is neither downloaded nor deleted again.
+        for _ in 0..2 {
+            let again = signed_in(vec![("UIDL",list),("QUIT","+OK\r\n")]).await;
+            sync_round(&db,again,1,true,&Silent).await.unwrap();
+        }
+        assert_eq!(subjects(&db),["A"]);
+    }
+
+    #[tokio::test]
+    async fn receive_read_marker_added_by_the_server_still_matches_after_a_lost_quit_ack() {
+        const MAIL_B_READ: &str = "+OK\r\nFrom: Bob <bob@example.com>\r\nSubject: B\r\nStatus: RO\r\nX-UIDL: b\r\n\r\nsecond\r\n.\r\n";
+        let db = two_downloaded().await;
+        trash(&db, "B");
+        let list = "+OK\r\n1 a\r\n2 b\r\n.\r\n";
+        let lost = signed_in(vec![("UIDL",list),("DELE 2","+OK\r\n"),("QUIT","")]).await;
+        assert!(sync_round(&db,lost,1,true,&Silent).await.is_err());
+        // The same mail, marked read by the server: not a new message, and still to be deleted.
+        let again = signed_in(vec![("UIDL",list),("RETR 2",MAIL_B_READ),("DELE 2","+OK\r\n"),("QUIT","+OK\r\n")]).await;
+        sync_round(&db,again,1,true,&Silent).await.unwrap();
+        assert_eq!(subjects(&db),["A"]);
     }
 }

@@ -241,25 +241,34 @@ pub fn decode_folder_name(encoded: &str) -> String {
 
 /// All selectable folders, with the role each plays.
 pub async fn list_folders(session: &mut Session) -> Result<Vec<RemoteFolder>> {
-    let names: Vec<_> = session
-        .list(Some(""), Some("*"))
-        .await?
-        .try_collect()
-        .await?;
+    use async_imap::imap_proto::{MailboxDatum, Response, Status};
+    let tag = session.run_command(r#"LIST "" "*""#).await?;
     let mut out = Vec::new();
-    for n in &names {
-        if let Some(folder) = selectable_folder(n.name(), n.delimiter(), n.attributes()) {
-            out.push(folder);
+    let mut all = None;
+    while let Some(answer) = session.read_response().await? {
+        match answer.parsed() {
+            Response::MailboxData(MailboxDatum::List { name_attributes, delimiter, name }) => {
+                if name_attributes.contains(&NameAttribute::All) { all = Some(name.to_string()); }
+                if let Some(folder) = selectable_folder(name, delimiter.as_deref(), name_attributes) {
+                    out.push(folder);
+                }
+            }
+            Response::Done { tag: done, status, .. } if *done == tag => {
+                if *status != Status::Ok || !out.iter().any(|f| f.path.eq_ignore_ascii_case("INBOX")) {
+                    return Err("The mail server did not return a complete folder list.".into());
+                }
+                name_unmarked_roles(&mut out);
+                add_all_mail(&mut out, all.as_deref());
+                return Ok(out);
+            }
+            _ => {}
         }
     }
-    name_unmarked_roles(&mut out);
-    let all = names.iter().find(|n| n.attributes().contains(&NameAttribute::All));
-    add_all_mail(&mut out, all.map(|n| n.name()));
-    Ok(out)
+    Err("The connection to the mail server was lost.".into())
 }
 
-/// Gmail has no Archive folder: archiving takes mail out of the Inbox into All Mail. Without
-/// an Archive, All Mail joins as role "all": a place to move mail to, never listed or synced.
+mod snapshot;
+pub(crate) use snapshot::search_all;
 fn add_all_mail(out: &mut Vec<RemoteFolder>, all: Option<&str>) {
     if let Some(path) = all.filter(|_| out.iter().all(|f| f.role != "archive")) {
         let name = path.rsplit('/').next().unwrap_or(path).to_string();

@@ -44,7 +44,7 @@ export function ReadingPane() {
   const [imagesFor, setImagesFor] = useState<number | null>(null);
   if (s.folderId === OUTBOX && s.outboxOpen !== null) return <OutboxPane />;
   // A sender group's row or header lists their mail (frames 7c, 7d).
-  const group = s.senderGroup && !m && s.messageId !== null ? senderMail(s, s.messageId) : null;
+  const group = s.senderKey && !m && s.messageId !== null ? senderMail(s, s.messageId, s.senderKey) : null;
   if (group) return <SenderGroup mail={group} />;
   if (!m) {
     if (s.detailError) return <Text tone="danger">{s.detailError}</Text>;

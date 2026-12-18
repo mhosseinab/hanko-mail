@@ -104,7 +104,7 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
     if (key === "update_download" || key === "update_check") void get().prepareUpdate();
     if (key === "time_format") useTwelveHourClock(value === "12");
     // These change what the list shows: read it again so every row is redrawn. Priority senders' mail is always Focused.
-    if (key === "focused_inbox" || key === "time_format" || key === "priority_senders") await get().reloadList(true);
+    if (key === "focused_inbox" || key === "kind_views" || key === "time_format" || key === "priority_senders") await get().reloadList(true);
     return true;
   },
 });

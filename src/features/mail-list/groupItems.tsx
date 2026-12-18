@@ -11,7 +11,7 @@ import { initialsOf, timeOf } from "./rows";
 import type { VirtualItem } from "./VirtualRows";
 
 type Store = Pick<AppState,
-  "messageId" | "senderGroup" | "showAll" | "selectMessage" | "moveMessages" | "deleteMessages" | "snooze" |
+  "messageId" | "senderKey" | "showAll" | "selectMessage" | "moveMessages" | "deleteAsking" | "snooze" |
   "checkGroup" | "toggleSender" | "groupAsking" | "groupDeleteAsking" | "dragIds" | "groupIds"
 >;
 type Entry =
@@ -51,9 +51,9 @@ export function groupItem(e: Entry, c: GroupContext): VirtualItem | null {
         const row = (
           <GroupChild
             subject={m.subject || "(no subject)"} snippet={m.preview} time={timeOf(m, now)} unread={m.unread} first={first} last={child.last}
-            selected={c.bulk ? c.selected.has(m.id) : s.messageId === m.id && s.senderGroup !== child.key} hover={c.hoverId === m.id}
+            selected={c.bulk ? c.selected.has(m.id) : s.messageId === m.id && s.senderKey !== child.key} hover={c.hoverId === m.id}
             onClick={select}
-            actions={{ archive: () => void s.moveMessages([m.id], { role: "archive" }), remove: () => void s.deleteMessages([m.id]), snooze: () => void s.snooze([m.id], Math.floor(now.getTime() / 1000) + 86400) }}
+            actions={{ archive: () => void s.moveMessages([m.id], { role: "archive" }), remove: () => void s.deleteAsking([m.id]), snooze: () => void s.snooze([m.id], Math.floor(now.getTime() / 1000) + 86400) }}
           />
         );
         return c.wrap(m, () => [m.id], async () => [m.id], row);
@@ -79,7 +79,7 @@ function senderHeader(e: Extract<Entry, { kind: "sender" }>, c: GroupContext) {
       sender={name} initials={initialsOf(name)} count={mail.length} open={open}
       subject={m.subject || "(no subject)"} snippet={m.preview} time={timeOf(m, now)}
       meta={`${messages(mail.length)}${unread ? ` · ${unread} unread` : ""}`} unread={unread > 0}
-      selected={!c.bulk && s.messageId === m.id && (s.senderGroup === key || (!open && !s.senderGroup))}
+      selected={!c.bulk && s.messageId === m.id && (s.senderKey === key || (!open && !s.senderKey))}
       checked={c.bulk && c.selected.has(m.id)} hover={c.hoverId === m.id} density={c.density}
       onClick={click} onToggle={() => s.toggleSender(key)} onCheck={() => void s.checkGroup(key)}
       actions={{ markRead: () => void s.groupAsking(key, "read"), archive: () => void s.groupAsking(key, "archive"), remove: () => void s.groupDeleteAsking(key) }}

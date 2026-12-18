@@ -51,7 +51,7 @@ export function MailSettings() {
         <SettingRow title="Screen people who write to you for the first time" description="Their first mail waits in Screener, without a notice, until you allow or block them. Everyone you have written to or who is in your inbox now is allowed. Works while HankoMail runs; your phone still shows the mail.">
           <Switch label="Screen people who write to you for the first time" checked={s.settings.screen_new_senders === "on"} onChange={(v) => void s.setScreening(v)} />
         </SettingRow>
-        <SettingRow title="Give Newsletters and Notifications their own views" description="Each gets a view under All inboxes with its unread count, and they leave All inboxes and Focused. Other still lists them.">
+        <SettingRow title="Give Newsletters and Notifications their own views" description="Each gets a view with its own unread count. With Focused and Other on, messages also stay in their usual tab. With the split off, they leave All inboxes.">
           <Switch label="Give Newsletters and Notifications their own views" checked={on("kind_views", true)} onChange={flip("kind_views")} />
         </SettingRow>
         <SettingRow title="Sort Other into Newsletters and Notifications" description="With the split on, Other lists bulk mail under Newsletters and Notifications headings, each of which you can close. Off, Other is one list by date.">

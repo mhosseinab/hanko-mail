@@ -66,6 +66,9 @@ pub use categories::{
 };
 pub use contacts::{remember_contact, suggest_contacts};
 pub use file_search::{file_page, FilePage};
+#[cfg(test)]
+pub(crate) use drafts::draft_owner;
+pub(crate) use drafts::{init_discard_buffer,forget_discard,upload_current,upload_owner,draft_file,STORED_FILE};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
 pub(crate) use files::{message_account, save_file_text_if_current};
 pub use files::{
@@ -73,37 +76,46 @@ pub use files::{
     pending_pdf, save_file_text, scanned_files, spend, stop_for_day, stopped_on, waiting_files, AttachedFile, FileRange, Remote, LIMIT_REACHED,
     LONGEST_MESSAGE, SERVER_REFUSED,
 };
+pub(crate) use folders::quarantine_missing;
 pub use folders::{
     account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
     folder_imported, folder_path, folder_uid_validity, hide_folder, keep_only_folders, save_folders, list_folders, list_labels,
     mark_folder_read, rename_label, set_favorite, set_folder_imported, set_folder_uid_validity, set_label_colour,
     upsert_folder,
 };
+pub(crate) use mailbox::{init_body_retries, defer_bodies};
 pub use mailbox::{
-    adopt_placeholder, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
+    bind_moved, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, uids_with_message_ids, without_body, NewMessage,
 };
+pub(crate) use messages::filtered_pins;
 pub use messages::{
     delete_message, forget_in_all_mail, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
     message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
     set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
     ALL_DRAFTS, ALL_FLAGGED, ALL_DUE, ALL_FOLLOW_UP, ALL_SCREENER, ALL_INBOXES, ALL_NEWSLETTERS, ALL_NOTICES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
+pub(crate) use ops::{mark_copied, restore_move};
 pub use ops::{
     GRAPH_NOT_JUNK,
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
     save_rule, Op,
 };
+#[cfg(test)]
+pub(crate) use outbox::queue;
+#[cfg(test)]
+pub(crate) use outbox::queue_editable;
+pub(crate) use outbox::{queue_for_owner, outbox_with_filing, retry_filing, claim_outgoing, awaiting_filing, restore_outgoing};
 pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
-pub(crate) use pop3::store_sent_copy_if_current;
+pub(crate) use pop3::{active_uids, keep_unverified, uncertain_deletions, set_quitting, store_sent_copy_if_current};
 pub use pop3::{
     add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,
 };
-pub use search::search;
+pub use search::{search, search_page};
 pub use settings::{
     announcement, forget_old_picks, get_setting, remember_picked, set_setting, setting_allowed,
     was_picked,
@@ -211,6 +223,27 @@ mod tests {
         assert!(list_filtered(&conn, ALL_SNOOZED, None, None, 50, 0, 6000)
             .unwrap()
             .is_empty());
+    }
+
+    #[test]
+    fn focused_inbox_hides_a_pinned_notice_only_while_snoozed() {
+        let conn = two_accounts();
+        set_setting(&conn, "kind_views", "on").unwrap();
+        set_setting(&conn, "focused_inbox", "on").unwrap();
+        conn.execute(
+            "UPDATE messages SET kind = 'notice', focused = 1, pinned = 1 WHERE id IN (10, 20)",
+            [],
+        ).unwrap();
+        let pinned = || subjects(&list_pinned(&conn, ALL_INBOXES, Some(true)).unwrap());
+        assert_eq!(pinned(), ["inbox 2", "inbox 1"]);
+
+        let now = crate::now();
+        set_snooze(&conn, 20, Some(now + 3600)).unwrap();
+        assert_eq!(list_ids(&conn, ALL_INBOXES, Some(true), None, now).unwrap(), [10]);
+        assert_eq!(pinned(), ["inbox 1"]);
+
+        set_snooze(&conn, 20, Some(now)).unwrap();
+        assert_eq!(pinned(), ["inbox 2", "inbox 1"]);
     }
 
     #[test]
@@ -509,3 +542,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod reliability;

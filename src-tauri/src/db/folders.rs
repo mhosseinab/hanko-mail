@@ -54,6 +54,17 @@ pub fn hide_folder(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// A wildcard LIST can omit the same folder indefinitely. Quarantine its
+/// cached mail until the server lists it again and we can reconcile its UIDs.
+pub(crate) fn quarantine_missing(conn: &Connection, account: i64, listed: &[i64]) -> Result<()> {
+    conn.execute(
+        "UPDATE folders SET missing_from_list=(id NOT IN (SELECT value FROM json_each(?2)))
+         WHERE account_id=?1 AND missing_from_list<>(id NOT IN (SELECT value FROM json_each(?2)))",
+        params![account,serde_json::to_string(listed)?],
+    )?;
+    Ok(())
+}
+
 /// Drop local folders that no longer exist on the server.
 pub fn keep_only_folders<'a>(db: impl Into<Turns<'a>>, account_id: i64, keep: &[i64]) -> Result<()> {
     let db = db.into();
@@ -99,27 +110,26 @@ pub fn list_folders(conn: &Connection) -> Result<Vec<Folder>> {
 /// Mark every message in a folder (or in all inboxes) as read here, and queue the
 /// same for the server. Returns the accounts to wake.
 pub fn mark_folder_read(conn: &Connection, folder_id: i64) -> Result<Vec<i64>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, account_id, path FROM folders WHERE (?1 < 0 AND role = 'inbox') OR id = ?1",
-    )?;
-    let folders: Vec<(i64, i64, String)> = stmt
-        .query_map([folder_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut accounts = Vec::new();
-    for (id, account_id, path) in folders {
-        let changed = conn.execute("UPDATE messages SET unread = 0 WHERE unread = 1 AND id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1)", [id])?;
-        if changed > 0 {
-            enqueue_op(
-                conn,
-                account_id,
-                "mark-read",
-                &serde_json::json!({ "srcPath": path }),
-                0,
-            )?;
-            accounts.push(account_id);
+    let tx = conn.unchecked_transaction()?;
+    let ids = super::list_ids(&tx, folder_id, None, Some("unread"), crate::now())?;
+    let mut accounts = std::collections::BTreeSet::new();
+    let mut groups = std::collections::BTreeMap::new();
+    for id in ids {
+        super::set_local_flags(&tx, id, Some(false), None, None)?;
+        if let Some(loc) = super::location(&tx, id)? {
+            groups.entry((loc.account_id,loc.folder_path,loc.validity)).or_insert_with(Vec::new).push(loc.uid);
         }
     }
-    Ok(accounts)
+    for ((account,path,validity),uids) in groups {
+        accounts.insert(account);
+        for batch in uids.chunks(250) {
+            let payload = serde_json::json!({"srcPath":path,"uidValidity":validity,
+                "uid":batch[0],"uids":batch,"flag":"\\Seen","on":true});
+            enqueue_op(&tx,account,"flag",&payload,0)?;
+        }
+    }
+    tx.commit()?;
+    Ok(accounts.into_iter().collect())
 }
 
 pub fn set_favorite(conn: &Connection, folder_id: i64, favorite: bool) -> Result<()> {
@@ -182,7 +192,7 @@ pub fn folder_by_role(
 ) -> Result<Option<(i64, String)>> {
     Ok(conn
         .query_row(
-            "SELECT id, path FROM folders WHERE account_id = ?1 AND role = ?2 ORDER BY id LIMIT 1",
+            "SELECT id, path FROM folders WHERE account_id = ?1 AND role = ?2 ORDER BY missing_from_list, id LIMIT 1",
             params![account_id, role],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
@@ -192,7 +202,7 @@ pub fn folder_by_role(
 pub fn folder_by_name(conn: &Connection, account_id: i64, name: &str) -> Result<Option<i64>> {
     Ok(conn
         .query_row(
-            "SELECT id FROM folders WHERE account_id = ?1 AND (name = ?2 COLLATE NOCASE OR role = lower(?2)) ORDER BY id LIMIT 1",
+            "SELECT id FROM folders WHERE account_id = ?1 AND (name = ?2 COLLATE NOCASE OR role = lower(?2)) ORDER BY missing_from_list, id LIMIT 1",
             params![account_id, name],
             |r| r.get(0),
         )

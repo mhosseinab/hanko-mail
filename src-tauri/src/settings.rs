@@ -209,10 +209,15 @@ pub fn focused_inbox_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "focused_inbox")?.as_deref() != Some("off"))
 }
 
-/// On unless switched off: Newsletters and Notifications as views of their own, left out of
-/// All inboxes (frame 7).
+/// Newsletters and Notifications have their own views unless switched off.
 pub fn kind_views_on(conn: &Connection) -> Result<bool> {
     Ok(db::get_setting(conn, "kind_views")?.as_deref() != Some("off"))
+}
+
+/// With the tabs enabled, a combined read (e.g. Today) includes both tabs.
+/// The interface shows the tabs only when the preference is explicitly on.
+pub(crate) fn separate_inbox_kinds(conn: &Connection) -> Result<bool> {
+    Ok(kind_views_on(conn)? && db::get_setting(conn, FOCUSED_INBOX)?.as_deref() != Some("on"))
 }
 
 pub fn google_client_id(conn: &Connection) -> Result<Option<String>> {

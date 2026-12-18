@@ -329,6 +329,7 @@ pub fn run() {
             commands::rules::save_rule,
             commands::rules::delete_rule,
             commands::actions::sweep,
+            commands::actions::message_metadata,
             commands::actions::set_sender_focus,
             commands::messages::save_attachment,
             commands::messages::message_source,
