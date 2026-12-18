@@ -1,9 +1,8 @@
 // The Today page: what needs you today, gathered from the views it summarises.
-import { linkedMail, localMail } from "./todayMail";
+import { emptyToday, sections, type Section } from "./todayData";
 import { aiOn } from "../lib/ai";
 import { backend, errorText } from "../backend";
 import { dayKey, readPlan, sourceKey } from "../lib/dayPlan";
-import { isSetAside } from "../lib/snooze";
 import type { MessageSummary } from "../types";
 import { newRun, runQuestion, stopRun, type Progressing } from "./question";
 import { composerReply, escapeHtml } from "./quote";
@@ -46,6 +45,8 @@ export interface TodaySlice {
   suggestPriorities: (report: (patch: Partial<Progressing> | null) => void, briefing?: boolean | "week" | "discover") => () => void;
   replyInSession: (m: MessageSummary, text: string) => Promise<boolean>;
   todayError: boolean;
+  todayLoading: boolean;
+  todayReady: Section[];
   today: TodayData | null;
   loadToday: () => Promise<void>;
   /** Show a message from the Today page in the mail. */
@@ -54,110 +55,51 @@ export interface TodaySlice {
   openEventFromToday: (id: number) => void;
 }
 
-const endOfToday = () => {
-  const d = new Date();
-  return Math.floor(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() / 1000);
-};
-
-// The engine caps pages at 500. Only load the full rows needed by the small working lists.
-async function rows(folder: number, count: number, yours = false) {
-  const page = (size: number, offset: number) => backend.listMessages(folder, yours ? true : null, size, offset, yours ? "your_move" : null);
-  const items = await page(yours ? 4 : 500, 0);
-  while (items.length < count) {
-    const next = await page(500, items.length);
-    if (!next.length) break;
-    items.push(...next);
-  }
-  return [...new Map(items.map(m => [m.id, m])).values()];
-}
-
-async function newMail(since?: number) {
-  const result: MessageSummary[] = [];
-  if (!since) return result;
-  for (;;) {
-    const page = await backend.listMessages(-1, null, 500, result.length, null);
-    result.push(...page);
-    if (page.length < 500 || page[page.length - 1].date <= since) return result.filter(m => m.date > since);
-  }
-}
-
-async function draftWarnings(get: () => AppState) {
-  const warnings: Record<number, string> = {};
-  for (const draft of get().drafts.filter(d => d.replyTo && !d.outboxId).slice(0, 5)) {
-    const r = draft.replyTo!;
-    const thread = await backend.threadMessages(r.id).catch(() => []);
-    if (!thread.some(m => m.id === r.id && m.date === r.date && m.fromAddress === r.from && m.accountId === draft.accountId))
-      warnings[draft.id] = "Thread unavailable. Check before sending.";
-    else if (thread.some(m => m.date > r.date && m.accountId === draft.accountId))
-      warnings[draft.id] = "Newer mail in this conversation. Check before sending.";
-  }
-  return warnings;
-}
-
-async function gather(get: () => AppState): Promise<TodayData> {
-  const plan = readPlan(get().settings.today_plan);
-  const asOf = Math.floor(Date.now() / 1000);
-  const start = Math.floor(new Date().setHours(0, 0, 0, 0) / 1000);
-  const end = endOfToday();
-  const ids = (folder: number) => backend.listMessageIds(folder, null, null);
-  const [events, yourIds, fired, tracked, later, news, notices, recent, warnings, extra, calendars] = await Promise.all([
-    backend.listEvents(start, end).catch(() => null),
-    backend.listMessageIds(-1, true, "your_move"), ids(-10), ids(-16), ids(-3), ids(-14), ids(-15),
-    newMail(plan.review?.at), draftWarnings(get), localMail(get().folders), backend.listCalendars().catch(() => []),
-  ]);
-  const [yourMove, sent, snoozed, newsletters, updates] = await Promise.all([
-    rows(-1, yourIds.length, true), rows(-16, tracked.length), rows(-3, later.length),
-    backend.listMessages(-14, null, 5, 0, null), backend.listMessages(-15, null, 5, 0, null),
-  ]);
-  const theirMove = (await Promise.all(sent.map(async m => {
-    const f = await backend.followUpOf(m.id);
-    if (!f) return null;
-    const dueAt = f.dueAt;
-    return { ...m, dueAt, waitDays: Math.max(1, Math.round((dueAt - m.date) / 86400)) };
-  }))).filter(m => m !== null);
-  const followingMonday = new Date(end * 1000);
-  followingMonday.setDate(followingMonday.getDate() + 13 - (new Date().getDay() + 6) % 7);
-  const dueIds = Object.entries(get().deadlines).filter(([, at]) => at < followingMonday.getTime() / 1000);
-  const deadlines = await Promise.all(dueIds.map(async ([key, at]) => {
-    const id = Number(key);
-    const m = await backend.threadMessages(id).then(rows => rows.find(m => m.id === id)).catch(() => null);
-    return { id, at, accountId: m?.accountId, subject: m ? m.subject || "(No subject)" : "Message unavailable" };
-  }));
-  const meetings = (events ?? []).flatMap(e => e.startUtc !== null && e.startUtc >= start && e.startUtc < end && e.status !== "cancelled" && e.myResponse !== "declined"
-    ? [{ accountId: calendars.find(c => c.id === e.calendarId)?.accountId, id: e.id, title: e.title, at: e.startUtc, end: e.endUtc ?? e.startUtc, video: e.videoUrl, location: e.location }] : []).sort((a,b) => a.at - b.at);
-  const busy = (events ?? []).flatMap(e => {
-    if (e.busy === false || e.status === "cancelled" || e.myResponse === "declined") return [];
-    return [{ at: e.startUtc ?? start, end: e.endUtc ?? end }];
-  });
-  const next = meetings.find(e => e.end > asOf);
-  const guests = next ? await backend.getEvent(next.id).then(e => e.attendees ?? []).catch(() => []) : [];
-  return {
-    ...await linkedMail(plan, yourMove, sent, get().folders),
-    ...extra, busy, deadlines, meetings, guests, asOf, recent, draftWarnings: warnings, unavailable: events === null,
-    yourMove, theirMove: theirMove.sort((a,b) => a.dueAt - b.dueAt), due: deadlines.filter(d => d.at < end),
-    returning: snoozed.filter(m => m.snoozedUntil !== null && !isSetAside(m.snoozedUntil) && m.snoozedUntil < end),
-    reading: { newsletters, notices: updates },
-    pile: { newsletters: news.length, notices: notices.length, aside: snoozed.filter(m => isSetAside(m.snoozedUntil)).length },
-    counts: { yourMove: yourIds.length, theirMove: new Set([...tracked, ...fired]).size },
-  };
-}
-
 export const createToday: Slice<TodaySlice> = (set, get) => {
-  let request = 0;
-  return {
-    today: null, todayError: false,
-    // A failed read says so, and keeps what the page showed.
-    loadToday: async () => {
-      const id = ++request;
+  let active: { input: AppState; day: string; done: Promise<void> } | undefined;
+
+  const gather = async (input: AppState) => {
+    const data = emptyToday(Math.floor(Date.now() / 1000));
+    const jobs = sections(input, data.asOf);
+    const names = Object.keys(jobs) as Section[];
+    const ready: Section[] = [];
+    // Fill an empty page incrementally. A refresh keeps the last complete
+    // snapshot together, including its review timestamp, until it succeeds.
+    const preview = input.todayReady.length < names.length;
+    const errors: unknown[] = [];
+    await Promise.all(names.map(async name => {
       try {
-        const today = await gather(get);
-        if (id === request) set({ today, todayError: false });
-      } catch (e) {
-        if (id === request) {
-          set({ todayError: true });
-          get().showToast(errorText(e));
-        }
+        const part = await jobs[name];
+        Object.assign(data, part);
+        ready.push(name);
+        if (preview && active?.input === input && ready.length < names.length)
+          set({ today: { ...data }, todayReady: [...ready] });
+      } catch (error) {
+        errors.push(error);
       }
+    }));
+    if (active?.input !== input) return;
+    active = undefined;
+    if (errors.length) {
+      set({ todayError: true, todayLoading: false });
+      get().showToast(errorText(errors[0]));
+    } else set({ today: data, todayReady: names, todayLoading: false, todayError: false });
+  };
+
+  return {
+    today: null, todayError: false, todayLoading: false, todayReady: [],
+    loadToday: () => {
+      const input = get();
+      const day = dayKey(new Date());
+      const previous = active?.input;
+      if (active && previous && active.day === day && previous.settings.today_plan === input.settings.today_plan &&
+        previous.drafts === input.drafts && previous.deadlines === input.deadlines && previous.folders === input.folders &&
+        previous.followUp === input.followUp)
+        return active.done;
+      const done = gather(input);
+      active = { input, day, done };
+      set({ todayLoading: true, todayError: false });
+      return done;
     },
     packFiles: async m => {
       const detail = await backend.getMessage(m.id).catch(() => null);

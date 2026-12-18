@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { affinity } from "../../lib/todayTools";
 import { useApp } from "../../state";
 import type { MessageSummary, StoredDraft } from "../../types";
@@ -13,15 +14,28 @@ export type Planner = ReturnType<typeof usePlan>;
 export const time = (at: number) => new Date(at * 1000).toTimeString().slice(0, 5);
 
 export function usePlan() {
-  const s = useApp();
+  const s = useApp(useShallow(state => ({
+    accounts: state.accounts, calendarAccounts: state.calendarAccounts, settings: state.settings,
+    deadlines: state.deadlines, drafts: state.drafts, outbox: state.outbox, today: state.today,
+    todayReady: state.todayReady, todayLoading: state.todayLoading, todayError: state.todayError,
+    failed: Object.values(state.progress).some(x => x.phase === "error"),
+    loadToday: state.loadToday, setSetting: state.setSetting, showToast: state.showToast,
+    openFromToday: state.openFromToday, openEventFromToday: state.openEventFromToday,
+    compose: state.compose, openLink: state.openLink, openDraft: state.openDraft, setView: state.setView,
+    setTab: state.setTab, selectFolder: state.selectFolder, setFollowUp: state.setFollowUp,
+    packFiles: state.packFiles, viewFile: state.viewFile, setDeadline: state.setDeadline,
+    suggestPriorities: state.suggestPriorities, replyInSession: state.replyInSession,
+  })));
+  const has = (part: typeof s.todayReady[number]) => s.todayReady.includes(part);
   const [page, go] = useState<Page>("home");
   const [key, select] = useState("");
   const [now, tick] = useState(() => new Date());
   const plan = useMemo(() => readPlan(s.settings.today_plan), [s.settings.today_plan]);
   const day = dayKey(now);
-  const { t, pool, project, account, visibleDrafts } = scoped(plan, s.today, s.drafts, day);
+  const { t, pool, project, account, visibleDrafts } = useMemo(() => scoped(plan, s.today, s.drafts, day), [plan, s.today, s.drafts, day]);
   const preference = useMemo(() => affinity(plan), [plan]);
-  const links = JSON.stringify([plan.actions, plan.packs, plan.references, plan.tasks.filter(a => !a.done).map(a => [a.source, a.links, a.blocked?.source])]);
+  const links = useMemo(() => JSON.stringify([plan.actions, plan.packs, plan.references, plan.reminders, plan.review,
+    plan.tasks.filter(a => !a.done).map(a => [a.source, a.links, a.blocked?.source])]), [plan]);
   useEffect(() => {
     const refresh = () => { tick(new Date()); void useApp.getState().loadToday(); };
     refresh();
@@ -38,7 +52,13 @@ export function usePlan() {
     (a.blocked.source && (t?.incoming[a.blocked.source] ?? 0) > a.blocked.since));
   const tasks = pool.filter(a => needsReview(a) || a.day === day || (a.day && a.day < day && !a.done));
   const open = tasks.filter(a => !a.done);
-  const action = (m: MessageSummary) => plan.actions[sourceKey(m)] ?? actionFor(m);
+  const action = useMemo(() => {
+    const choices = new Map<MessageSummary, ReturnType<typeof actionFor>>();
+    return (m: MessageSummary) => {
+      if (!choices.has(m)) choices.set(m, plan.actions[sourceKey(m)] ?? actionFor(m));
+      return choices.get(m)!;
+    };
+  }, [plan, t?.yourMove, t?.linked]);
   const all = [...t?.yourMove ?? [], ...t?.linked ?? []];
   const settled = new Set(pool.filter(a => a.done || a.day > day).map(a => a.source));
   for (const a of open) settled.delete(a.source);
@@ -77,10 +97,10 @@ export function usePlan() {
     if (plan.ignored?.[id] || plan.actions[id] === "Done" || m.date < seconds - 7 * 86400) return [];
     const detail = inspectMail(m, t!.sentKeys.includes(id));
     return detail ? [{ m, detail }] : [];
-  }), [t, plan, seconds]);
+  }), [t?.local, t?.sentKeys, plan, seconds]);
   const ready = open.filter(a => !a.blocked);
   const hours = plan.hours ?? defaults;
-  const free = !t || t.unavailable || s.todayError || s.calendarAccounts?.some(a => a.error) || Object.values(s.progress).some(x => x.phase === "error")
+  const free = !t || !has("calendar") || t.unavailable || s.todayError || s.calendarAccounts?.some(a => a.error) || s.failed
     ? null : freeTime(now, t.busy, hours);
-  return { pool, account, project, ready, library, findings, free, hours, s, t, preference, plan, page, show, key, tasks, open, save, change, add, day, now, seconds, meeting, drafts, resume, action, yours, waiting, all };
+  return { has, pool, account, project, ready, library, findings, free, hours, s, t, preference, plan, page, show, key, tasks, open, save, change, add, day, now, seconds, meeting, drafts, resume, action, yours, waiting, all };
 }

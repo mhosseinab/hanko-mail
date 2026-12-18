@@ -196,6 +196,20 @@ fn kind_condition(folder_id: i64, views: bool) -> String {
     }
 }
 
+// Build the set of answered rows once, even for a page spanning several inboxes.
+// Each header stores IDs separated by spaces. Quote before splitting so punctuation
+// stays literal. CROSS JOIN keeps the token lookup ahead of the indexed match on
+// (account_id, mid), avoiding a rescan of the account per candidate.
+const ANSWERED: &str = r#"WITH recent AS MATERIALIZED (
+    SELECT x.id, x.account_id, lower(x.message_id) AS mid FROM accounts a CROSS JOIN messages x
+    WHERE x.account_id = a.id AND x.date > ?5 - 7 * 86400 AND x.message_id IS NOT NULL
+), answered AS MATERIALIZED (
+    SELECT x.id FROM messages r
+    CROSS JOIN json_each('[' || replace(json_quote(trim(coalesce(r.in_reply_to,'') || ' ' || coalesce(r.refs,''))), ' ', '","') || ']') token
+    CROSS JOIN recent x ON x.account_id = r.account_id AND x.mid = lower(token.value) AND x.id != r.id
+    WHERE r.refs IS NOT NULL OR r.in_reply_to IS NOT NULL
+)"#;
+
 /// "Your move": mail from a person, to you, in the last week, that nothing has answered yet: no
 /// message since names it as the one it replies to, neither yours nor theirs.
 fn your_move() -> String {
@@ -205,14 +219,13 @@ fn your_move() -> String {
          AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id AND lower(m.from_address) != lower(a.address)
                AND (instr(lower(', ' || m.to_addresses || ', ' || m.cc_addresses || ','), ' ' || lower(a.address) || ',') > 0
                  OR instr(lower(m.to_addresses || m.cc_addresses), '<' || lower(a.address) || '>') > 0))
-         AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.account_id = m.account_id AND r.id != m.id
-               AND (' ' || coalesce(r.in_reply_to, '') || ' ' || coalesce(r.refs, '') || ' ') LIKE '% ' || m.message_id || ' %')",
+         AND m.id NOT IN answered",
         automatic.join(" OR ")
     )
 }
 
-/// The condition shared by a page of a folder and the ids of the whole folder (E11).
-pub(super) fn listing_where(folder_id: i64, views: bool) -> String {
+/// The optional WITH clause and condition shared by a page and the whole folder (E11).
+pub(super) fn listing_where(folder_id: i64, views: bool, only: Option<&str>) -> (&'static str, String) {
     // The snoozed view shows exactly what the others hide.
     let snoozed = if matches!(folder_id, ALL_SNOOZED | ALL_TRACKED) {
         "1"
@@ -225,19 +238,23 @@ pub(super) fn listing_where(folder_id: i64, views: bool) -> String {
         ALL_FOLLOW_UP => format!(" AND EXISTS (SELECT 1 FROM follow_ups u WHERE u.account_id = m.account_id AND u.message_id = m.message_id AND u.fired = 1 AND NOT {})", super::follow_ups::REPLIED),
         _ => kind_condition(folder_id, views),
     };
-    format!(
+    let (prefix, yours) = if only == Some("your_move") {
+        (ANSWERED, format!(" OR (?6 = 'your_move' AND {})", your_move()))
+    } else {
+        ("", String::new())
+    };
+    let condition = format!(
         "WHERE {}{priority} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2) AND {snoozed} AND (m.screened = 0 OR f.role != 'inbox' OR ?1 = -12)
             AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)
             AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
                  OR (?6 = 'files' AND m.has_attachment = 1)
-                 OR (?6 = 'priority' AND {FROM_PRIORITY})
-                 OR (?6 = 'your_move' AND {})
+                 OR (?6 = 'priority' AND {FROM_PRIORITY}){yours}
                  OR (?6 = 'to_me' AND EXISTS (SELECT 1 FROM accounts a WHERE a.id = m.account_id
                       AND (instr(lower(', ' || m.to_addresses || ','), ' ' || lower(a.address) || ',') > 0
                         OR instr(lower(m.to_addresses), '<' || lower(a.address) || '>') > 0))))",
-        in_folder(folder_id),
-        your_move()
-    )
+        in_folder(folder_id)
+    );
+    (prefix, condition)
 }
 
 /// `list_filtered` in the order asked for.
@@ -268,7 +285,7 @@ pub fn list_ordered(
     offset: u32,
     now: i64,
 ) -> Result<Vec<MessageSummary>> {
-    let mut stmt = conn.prepare(&ordered_sql(conn, folder_id, sort, by)?)?;
+    let mut stmt = conn.prepare(&ordered_sql(conn, folder_id, sort, by, only)?)?;
     let rows = stmt.query_map(
         params![folder_id, focused, limit, offset, now, only],
         summary,
@@ -279,11 +296,11 @@ pub fn list_ordered(
 /// The query for one page of a folder: `?3` rows from `?4` on.
 #[cfg(test)]
 pub(super) fn page_sql(conn: &Connection, folder_id: i64, sort: Sort) -> Result<String> {
-    ordered_sql(conn, folder_id, sort, SortBy::Date)
+    ordered_sql(conn, folder_id, sort, SortBy::Date, None)
 }
 
 /// `page_sql` sorted by `by`.
-fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Result<String> {
+fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy, only: Option<&str>) -> Result<String> {
     let order = match sort {
         Sort::Newest => "DESC",
         Sort::Oldest => "ASC",
@@ -293,11 +310,10 @@ fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Res
         None => ("mf.date".to_string(), format!("mf.date {order}, mf.message_id {order}"), format!("sort_date {order}, sort_id {order}")),
         Some(key) => (key.to_string(), format!("{key} {order}, mf.date DESC, mf.message_id DESC"), format!("sort_key {order}, sort_date DESC, sort_id DESC")),
     };
-    let views = crate::settings::kind_views_on(conn)?;
+    let (prefix, condition) = listing_where(folder_id, crate::settings::kind_views_on(conn)?, only);
     let Some(role) = unified_role(folder_id) else {
         return Ok(format!(
-            "{SUMMARY} {} ORDER BY {by_date} LIMIT ?3 OFFSET ?4",
-            listing_where(folder_id, views)
+            "{prefix} {SUMMARY} {condition} ORDER BY {by_date} LIMIT ?3 OFFSET ?4"
         ));
     };
     // Filtering on the role would read and sort every message of every such folder.
@@ -311,7 +327,7 @@ fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Res
         &format!(", {key} AS sort_key, mf.date AS sort_date, mf.message_id AS sort_id FROM messages m"),
         1,
     );
-    let rest = listing_where(folder_id, views).replacen(in_folder(folder_id), "?1 < 0", 1);
+    let rest = condition.replacen(in_folder(folder_id), "?1 < 0", 1);
     let pages: Vec<String> = folders
         .iter()
         .map(|id| {
@@ -327,7 +343,7 @@ fn ordered_sql(conn: &Connection, folder_id: i64, sort: Sort, by: SortBy) -> Res
         ));
     }
     Ok(format!(
-        "{} ORDER BY {then} LIMIT ?3 OFFSET ?4",
+        "{prefix} {} ORDER BY {then} LIMIT ?3 OFFSET ?4",
         pages.join(" UNION ALL ")
     ))
 }
@@ -352,10 +368,10 @@ pub fn list_ids(
     only: Option<&str>,
     now: i64,
 ) -> Result<Vec<i64>> {
+    let (prefix, condition) = listing_where(folder_id, crate::settings::kind_views_on(conn)?, only);
     let sql = format!(
-        "SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id {}
-         AND ?3 IS NULL AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC",
-        listing_where(folder_id, crate::settings::kind_views_on(conn)?)
+        "{prefix} SELECT m.id FROM messages m JOIN message_folders mf ON mf.message_id = m.id JOIN folders f ON f.id = mf.folder_id
+         {condition} AND ?3 IS NULL AND ?4 IS NULL ORDER BY mf.date DESC, mf.message_id DESC"
     );
     let mut stmt = conn.prepare(&sql)?;
     let none: Option<i64> = None;
