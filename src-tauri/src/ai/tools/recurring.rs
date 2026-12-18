@@ -1,6 +1,9 @@
 //! Current subscription costs. A model groups receipts and picks price positions.
 //! Only the computer reads amounts, chooses the latest entry and adds them up.
 
+mod report;
+
+use report::report;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
@@ -39,6 +42,7 @@ const BATCHES: usize = 12;
 
 type Price = (&'static str, i64);
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Receipt {
     id: i64,
     age: i64,
@@ -46,6 +50,7 @@ struct Receipt {
     strong: bool,
     monthly: bool,
     annual: bool,
+    #[serde(deserialize_with = "super::saved::prices")]
     prices: Vec<Price>,
     sent: String,
 }
@@ -118,7 +123,11 @@ fn scan(window: &Window, mask: &mut Mask, search: Search) -> Result<(Vec<Receipt
         if age > 45 && monthly && !status && !annual {
             continue;
         }
-        let sent = json!({"id":id, "date":day.to_string(), "account":hidden[0], "prices":choices, "excerpt":excerpt}).to_string();
+        let mut input = json!({"id":id, "date":day.to_string(), "account":hidden[0], "prices":choices, "excerpt":excerpt});
+        if prices.is_empty() {
+            input["allowed_kinds"] = json!(["cancelled", "trial", "copy"]);
+        }
+        let sent = input.to_string();
         receipts.push(Receipt { id, age, account: hidden[0].clone(), strong, monthly, annual, prices, sent });
     }
     Ok((receipts, partial))
@@ -130,39 +139,100 @@ Cover every input id exactly once. Use the exact id beside each excerpt. Keep di
 monthly or annual: actual paid fixed subscription with explicit billing interval. A footer about how to cancel does not cancel a plan.
 possible: payment to a subscription service like streaming with no explicit period. No shops, variable usage bills, domain purchases, instalments or one-off charges.
 cancelled: ended, refunded or auto-renewal stopped, even if access remains. trial: free now or future charge. copy: duplicate payment processor receipt. Omit price for these three kinds.
+When prices is empty, the message is a status notice. Only use its allowed_kinds, without price. If it confirms a cancellation, identify the cancelled plan. Ignore unrelated expirations and instructions about how to cancel. If you see evidence of a payment without an amount, leave the ID unresolved for review.
 Use ignore for unrelated mail, marketing, reminders, variable or one-time purchases. Do not ignore a real subscription receipt just because it is old."#;
 
 pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     let search: Search = read(inputs)?;
-    let (receipts, mut partial) = tools.look(move |window, mask, _| scan(window, mask, search)).await?;
-    let mut entries = BTreeMap::new();
-    let mut pending: Vec<_> = receipts.iter().collect();
-    // Check clear recurring evidence first so a crowded mailbox cannot bury it.
-    pending.sort_by_key(|r| !r.strong);
-    let mut retry = Vec::new();
-    let total = pending.len() as i64;
-    let mut at = 0;
-    for _ in 0..BATCHES {
-        if at == pending.len() {
-            break;
+    let (receipts, partial) = tools.look(move |window, mask, _| scan(window, mask, search)).await?;
+    Progress::new(receipts, partial).finish(tools).await
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(super) struct Progress {
+    receipts: Vec<Receipt>,
+    entries: BTreeMap<i64, Entry>,
+    order: Vec<usize>,
+    at: usize,
+    retry: Vec<usize>,
+    retrying: bool,
+    #[serde(default)]
+    review: Vec<i64>,
+    partial: bool,
+    pub(super) limit: usize,
+}
+
+impl Progress {
+    pub(super) fn refresh_names(&mut self, mask: &mut Mask) {
+        // Each receipt is a single JSON line. Search the names once for the whole set.
+        let lines = self.receipts.iter().map(|r| r.sent.as_str()).collect::<Vec<_>>().join("\n");
+        for (receipt, sent) in self.receipts.iter_mut().zip(mask.hide_names(&lines).lines()) {
+            receipt.sent = sent.to_string();
         }
-        tools.step(|step, _| (step.read, step.total) = (at as i64, total));
-        let next = batch(&pending[at..]);
-        let answer = select(tools, next).await?;
-        retry.extend(apply(&answer, next, &mut entries));
-        at += next.len();
     }
-    tools.step(|step, _| step.read = at as i64);
-    // One bounded retry, confined to skipped receipts and invalid choices.
-    if !retry.is_empty() {
-        let next = batch(&retry);
-        let answer = select(tools, next).await?;
-        partial |= !apply(&answer, next, &mut entries).is_empty() || next.len() != retry.len();
+
+    fn new(receipts: Vec<Receipt>, partial: bool) -> Self {
+        // Keep the original search limit even when a small model needs more requests.
+        let mut order = (0..receipts.len()).collect::<Vec<_>>();
+        order.sort_by_key(|&i| !receipts[i].strong);
+        let all = order.iter().map(|&i| &receipts[i]).collect::<Vec<_>>();
+        let mut end = 0;
+        for _ in 0..BATCHES { end += batch(&all[end..]).len() }
+        order.truncate(end);
+        Self { receipts, partial, order, entries: BTreeMap::new(), at: 0, retry: Vec::new(), retrying: false, review: Vec::new(), limit: 16 }
     }
-    if partial || at != receipts.len() {
-        tools.desk().incomplete.insert(Vec::new(), "Some receipts were missing, unreadable or could not be verified. These subtotals may be incomplete.");
+
+    async fn read(&mut self, tools: &Tools<'_>) -> Result<()> {
+        while self.at < self.order.len() {
+            if !self.retrying {
+                tools.reading(self.at, self.receipts.len());
+            }
+            let indices = &self.order[self.at..self.order.len().min(self.at + self.limit)];
+            let pending = indices.iter().map(|&i| &self.receipts[i]).collect::<Vec<_>>();
+            let next = batch(&pending);
+            let missing = match select(tools, next, self.retrying).await {
+                Err(error) if next.len() > 1 && crate::ai::agent::context_error(&error) => {
+                    self.limit = tools.smaller_batch(next.len());
+                    continue;
+                }
+                Err(error) if crate::ai::agent::context_error(&error) => {
+                    tools.desk().plan.oversized += 1;
+                    Vec::new()
+                }
+                result => apply(&result?, next, &mut self.entries),
+            };
+            if self.retrying {
+                self.review.extend(missing.iter().map(|r| r.id));
+            } else {
+                self.retry.extend(indices[..next.len()].iter().copied().filter(|&i| missing.iter().any(|r| r.id == self.receipts[i].id)));
+            }
+            self.at += next.len();
+            let read = if self.retrying { tools.desk().step.read } else { self.at as i64 };
+            tools.checkpoint(Some(super::checkpoint::Cursor::Receipts(self)), read).await?;
+        }
+        Ok(())
     }
-    Ok(report(latest(&receipts, entries)))
+
+    pub(super) async fn finish(mut self, tools: &Tools<'_>) -> Result<String> {
+        if let Err(error) = self.read(tools).await {
+            return Err(tools.pause(super::resume::Pending::Receipts(self), error));
+        }
+        if !self.retrying {
+            tools.step(|step, _| step.read = self.at as i64);
+            tools.checking();
+            self.partial |= self.at != self.receipts.len();
+            // Each unresolved receipt gets one more chance, across as many
+            // model-sized batches as needed. Verified receipts stay out of it.
+            self.order = std::mem::take(&mut self.retry);
+            self.retrying = true;
+            self.at = 0;
+            if let Err(error) = self.read(tools).await {
+                return Err(tools.pause(super::resume::Pending::Receipts(self), error));
+            }
+        }
+        let review = self.coverage(tools);
+        Ok(report(latest(&self.receipts, self.entries)) + &review)
+    }
 }
 
 /// Compare in original date order, independent of how the model grouped batches.
@@ -200,15 +270,21 @@ fn batch<'a>(pending: &'a [&Receipt]) -> &'a [&'a Receipt] {
     pending
 }
 
-async fn select(tools: &Tools<'_>, batch: &[&Receipt]) -> Result<String> {
+async fn select(tools: &Tools<'_>, batch: &[&Receipt], retrying: bool) -> Result<String> {
     let hiding = || tools.hidden();
-    let instruction = format!("{RULES}\nToday is {}.\n{ABOUT_THE_MAIL}", Local::now().date_naive());
+    let check = if retrying {
+        "Recheck these unresolved messages independently. Verify each price index against that message's own prices. With no prices, never return monthly, annual or possible. Use ignore for an unrelated notice, even if it mentions a subscription."
+    } else { "" };
+    let instruction = format!("{RULES}\n{check}\nToday is {}.\n{ABOUT_THE_MAIL}", Local::now().date_naive());
     let question = batch.iter().map(|r| r.sent.as_str()).collect::<Vec<_>>().join("\n");
+    if batch.len() > 1 && !tools.fits(&instruction, &question) {
+        return Err(crate::error::Error("context_length_exceeded".into()));
+    }
     let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &question, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
     ask_once(tools.line, task).await
 }
 
-#[derive(Deserialize, PartialEq, Eq, Clone, Copy)]
+#[derive(Deserialize, PartialEq, Eq, Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Monthly, Annual, Possible, Cancelled, Trial, Copy,
@@ -222,10 +298,12 @@ struct Rule {
     price: Option<usize>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Entry {
     plan: String,
     id: i64,
     kind: Kind,
+    #[serde(deserialize_with = "super::saved::price")]
     price: Option<Price>,
     ambiguous: bool,
 }
@@ -298,44 +376,6 @@ fn money((currency, cents): Price) -> String {
     format!("{currency} {}.{:02}", cents / 100, cents % 100)
 }
 
-fn report(plans: Vec<Entry>) -> String {
-    let mut lines = Vec::new();
-    for (kind, title) in [
-        (Kind::Monthly, "Confirmed monthly"),
-        (Kind::Annual, "Annual plans"),
-        (Kind::Possible, "Possible subscriptions, frequency unverified"),
-    ] {
-        let mut totals: BTreeMap<&str, i128> = BTreeMap::new();
-        let mut items = Vec::new();
-        for entry in plans.iter().filter(|e| e.kind == kind) {
-            let Some(price) = entry.price else { continue };
-            if kind != Kind::Possible {
-                *totals.entry(price.0).or_default() += i128::from(price.1);
-            }
-            let shown = if entry.ambiguous { "amount unclear".into() } else { money(price) };
-            items.push(format!("• {}  {shown} [{}]", entry.plan, entry.id));
-        }
-        if items.is_empty() {
-            if kind == Kind::Monthly {
-                lines.push("No confirmed monthly subtotal.".into());
-            }
-            continue;
-        }
-        let sums = totals.into_iter().map(|(currency, cents)| {
-            let cents = if kind == Kind::Annual { (cents + 6) / 12 } else { cents };
-            format!("{currency} {}.{:02}", cents / 100, cents % 100)
-        }).collect::<Vec<_>>().join(", ");
-        let heading = match kind {
-            Kind::Annual => format!("{title} (equivalent to {sums} per month)"),
-            Kind::Possible => format!("{title} (excluded)"),
-            _ => format!("{title} subtotal  {sums}"),
-        };
-        lines.push(format!("{heading}\n{}", items.join("\n")));
-    }
-    lines.push("Based on 13 months of locally available mail across all allowed accounts. Monthly payments must be from the last 45 days. Trials, cancellations and variable charges are excluded.".into());
-    lines.join("\n\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -402,3 +442,6 @@ mod payment_evidence {
         assert!(text.contains("Confirmed monthly subtotal  EUR 4.00"), "{text}");
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;

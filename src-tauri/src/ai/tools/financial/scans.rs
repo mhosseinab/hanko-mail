@@ -16,18 +16,18 @@ pub(super) async fn read(tools: &Tools<'_>, p: Period, ledger: &mut Ledger) -> R
     let Some(ids) = ledger.issues.remove(PENDING) else { return Ok(()) };
     let support = vision::probe(tools.line).await?;
     if support != Some(true) {
-        ledger.issues.insert(if support.is_none() { PENDING } else { UNSUPPORTED }, ids);
+        ledger.issues.insert(if support.is_none() { PENDING } else { UNSUPPORTED }.into(), ids);
         return Ok(());
     }
     let mut left = LIMIT;
     for id in ids {
         let files = eligible(tools, id).await.unwrap_or_default();
         if files.is_empty() {
-            ledger.issues.entry(UNREAD).or_default().insert(id);
+            ledger.issues.entry(UNREAD.into()).or_default().insert(id);
         }
         for (file, part) in files {
             if left == 0 {
-                ledger.issues.entry(PENDING).or_default().insert(id);
+                ledger.issues.entry(PENDING.into()).or_default().insert(id);
                 continue;
             }
             left -= 1;
@@ -47,8 +47,8 @@ pub(super) async fn read(tools: &Tools<'_>, p: Period, ledger: &mut Ledger) -> R
                         ledger.supporting.push(item);
                     }
                 }
-                Ok(None) => { ledger.issues.entry(PENDING).or_default().insert(id); }
-                Err(_) => { ledger.issues.entry(UNREAD).or_default().insert(id); }
+                Ok(None) => { ledger.issues.entry(PENDING.into()).or_default().insert(id); }
+                Err(_) => { ledger.issues.entry(UNREAD.into()).or_default().insert(id); }
             }
         }
     }

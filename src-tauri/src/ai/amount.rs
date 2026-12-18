@@ -21,7 +21,7 @@ const NAMES: [(&str, &str); 40] = [
 const UNCLEAR: [&str; 3] = ["kr", "¥", "円"];
 
 /// A decimal number: `units` divided by ten to the power of `scale`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub(super) struct Decimal {
     units: i128,
     scale: u32,

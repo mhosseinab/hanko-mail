@@ -11,6 +11,7 @@ use rusqlite::functions::{Context, FunctionFlags};
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, Connection};
+use sha2::{Digest, Sha256};
 
 use super::auth_server;
 use crate::error::{Error, Result};
@@ -37,7 +38,7 @@ const MAIL: &str = "
            s.search_index AS words {pdfs}
       FROM messages m JOIN search_index s ON s.rowid = m.id
       LEFT JOIN bodies b ON b.message_id = m.id
-     WHERE {seen} AND may_go(m.id, {facts}, b.plain)";
+     WHERE {seen} AND may_go(m.id, {facts}, b.plain, {identity})";
 
 // Only available when the user has enabled AI attachment access. Include PDFs
 // without extracted text, which have no searchable row in files.
@@ -51,8 +52,8 @@ const FILES: &str = "
       FROM file_text t JOIN file_index i ON i.rowid = t.id
       JOIN attachments a ON a.id = t.attachment_id
       JOIN messages m ON m.id = t.id >> 20 AND m.id = a.message_id AND t.id BETWEEN m.id << 20 AND (m.id << 20) + 0xFFFFF
-     WHERE {seen} AND may_go(m.id, {facts}, (SELECT plain FROM bodies WHERE message_id = m.id))
-       AND may_go(m.id, {facts}, t.text)";
+     WHERE {seen} AND may_go(m.id, {facts}, (SELECT plain FROM bodies WHERE message_id = m.id), {identity})
+       AND may_go(m.id, {facts}, t.text, NULL)";
 
 /// Not deleted mail, junk or drafts.
 const SEEN: &str = "EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f.id = mf.folder_id
@@ -62,6 +63,15 @@ const SEEN: &str = "EXISTS (SELECT 1 FROM message_folders mf JOIN folders f ON f
 const FACTS: &str = "m.account_id, m.from_address, m.subject, m.auth,
        (SELECT group_concat(folder_id) FROM message_folders WHERE message_id = m.id),
        (SELECT group_concat(mime_type) FROM attachments WHERE message_id = m.id), m.from_name, m.to_list, m.cc_list";
+
+// Keep identity inside the trusted views. Neither the header nor the digest
+// is a column the model can query. Message-ID alone can be missing or reused.
+const IDENTITY: &str = "json_array(m.account_id, m.message_id, m.date, m.size,
+    m.from_address, m.to_list, m.cc_list, m.subject, m.thread_key,
+    (SELECT uid FROM pop3_messages WHERE message_id = m.id),
+    (SELECT json_array(mf.folder_id, f.uid_validity, mf.uid) FROM message_folders mf
+     JOIN folders f ON f.id = mf.folder_id WHERE mf.message_id = m.id AND mf.uid IS NOT NULL
+     ORDER BY mf.folder_id LIMIT 1))";
 
 /// What a query found.
 #[derive(Debug)]
@@ -73,17 +83,20 @@ pub struct Rows {
 }
 
 /// A table beside the mail that queries can read. Its names are trusted.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Table {
     /// Begins with "collected_".
     pub name: String,
     pub columns: Vec<String>,
+    #[serde(with = "super::cells")]
     pub rows: Vec<Vec<Value>>,
 }
 
 /// The mail that queries came across.
 #[derive(Debug, Default, Clone)]
 pub struct Met {
+    /// Previously visible messages must still be allowed when resuming a question.
+    pub allowed: HashSet<(i64, [u8; 32])>,
     /// The messages that matched and were left out, because they may not be sent.
     pub held: HashSet<i64>,
     /// Who the others are from and to, as names to hide.
@@ -132,11 +145,20 @@ impl<'c> Window<'c> {
             self.met.lock().unwrap().addresses.insert(address);
         }
         let met = self.met.clone();
-        self.conn.create_scalar_function("may_go", 11, FunctionFlags::SQLITE_UTF8, move |row| {
+        self.conn.create_scalar_function("may_go", 12, FunctionFlags::SQLITE_UTF8, move |row| {
             let server = servers.get(&row.get(1)?).and_then(Option::as_deref);
-            let may = may_go(row, server, &never)?;
+            let plain = text(row, 10)?;
+            let may = may_go(row, server, &never, &plain)?;
             let mut met = met.lock().unwrap();
             if may {
+                // A file also checks its parent mail. Only the parent supplies
+                // the identity, so a page's text never replaces the message body.
+                if let Some(header) = row.get::<Option<String>>(11)? {
+                    let mut digest = Sha256::new();
+                    digest.update(header);
+                    digest.update(&plain);
+                    met.allowed.insert((row.get(0)?, digest.finalize().into()));
+                }
                 met.people.insert(format!("{}, {}, {}", text(row, 7)?, text(row, 8)?, text(row, 9)?));
                 met.addresses.insert(text(row, 2)?);
             } else {
@@ -158,7 +180,8 @@ impl<'c> Window<'c> {
         };
         self.write(|| {
             for (name, sql) in self.views() {
-                let sql = sql.replace("{seen}", &seen).replace("{facts}", FACTS).replace("{pdfs}", if self.files { PDFS } else { "" });
+                let sql = sql.replace("{seen}", &seen).replace("{facts}", FACTS)
+                    .replace("{identity}", IDENTITY).replace("{pdfs}", if self.files { PDFS } else { "" });
                 let behind = format!("{name}_{}", self.secret);
                 self.conn.execute_batch(&format!("CREATE TEMP VIEW {behind} AS {sql}; CREATE TEMP VIEW {name} AS SELECT * FROM {behind};"))?;
             }
@@ -260,7 +283,7 @@ impl Drop for Window<'_> {
             }
             Ok(())
         });
-        let _ = self.conn.remove_function("may_go", 11);
+        let _ = self.conn.remove_function("may_go", 12);
         let _ = self.conn.remove_function("own_text", 1);
     }
 }
@@ -269,7 +292,7 @@ fn text(row: &Context, n: usize) -> rusqlite::Result<String> {
     Ok(row.get::<Option<String>>(n)?.unwrap_or_default())
 }
 
-fn may_go(row: &Context, server: Option<&str>, never: &[Never]) -> rusqlite::Result<bool> {
+fn may_go(row: &Context, server: Option<&str>, never: &[Never], plain: &str) -> rusqlite::Result<bool> {
     let folders: Vec<i64> = text(row, 5)?.split(',').filter_map(|id| id.parse().ok()).collect();
     let types: Vec<String> = text(row, 6)?.split(',').map(String::from).collect();
     let mail = guard::Mail {
@@ -278,7 +301,7 @@ fn may_go(row: &Context, server: Option<&str>, never: &[Never]) -> rusqlite::Res
         subject: &text(row, 3)?,
         warned: guard::sender_check_failed(&text(row, 4)?, server),
         folder_id: 0,
-        plain: &text(row, 10)?,
+        plain,
         attachment_types: &types,
     };
     Ok(guard::held_back_in(mail, &folders, never).is_none())

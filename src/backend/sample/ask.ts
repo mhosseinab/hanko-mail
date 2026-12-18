@@ -9,7 +9,7 @@ import { sourceOf } from "./files";
 import { STOPPED, host, log, stop, think } from "./history";
 import { settings } from "./state";
 
-type AskApi = Pick<Backend, "aiAsk" | "aiAllow" | "aiScanDecide" | "aiStop">;
+type AskApi = Pick<Backend, "aiAsk" | "aiPaused" | "aiAllow" | "aiScanDecide" | "aiStop">;
 
 const INSTRUCTION = "Find the answer in the user's mail with the tools, and name the message each fact comes from.";
 
@@ -73,7 +73,10 @@ export async function reviewed(token: string, number: number, hear: AiHear, show
 export const ended = (token: string) => (waiting.delete(token), allowed.delete(token));
 
 export const ask: AskApi = {
-  aiAsk: async (question, messageId, earlier, token, hear) => {
+  aiPaused: async () => [],
+  aiAsk: async (question, messageId, earlier, token, hear, resume) => {
+    // The sample model has no long-running collections or saved progress.
+    if (resume) throw new Error("This progress is no longer available. Try again to start over.");
     const { words, allowed: read, leftOut } = search(question, messageId);
     let text = [...earlier.map((e) => `Asked before: ${e.question}`), `The question: ${question}`].join("\n");
     let requestId = 0;

@@ -30,7 +30,7 @@ impl std::ops::Deref for Cited {
 }
 
 /// One thing the model does for a question, told when it begins, while it goes on and when it ends.
-#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, serde::Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiStep"))]
 pub struct Step {
     /// The token of the question.
@@ -49,6 +49,15 @@ pub struct Step {
     #[cfg_attr(test, ts(optional))]
     pub found: Option<String>,
     pub done: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub saved: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub phase: Option<String>,
 }
 
 /// Only for the active preview, never included in the chat or request history.
