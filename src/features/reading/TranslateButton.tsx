@@ -11,13 +11,14 @@ import { Text } from "../../ui/Text";
 
 // Translate, beside Summarize on the sender line (or one full-width button in a narrow window).
 // With a language saved in Settings it translates at once; otherwise it asks which language.
+// Once a message is translated it stays, and asks again, to retry or pick another language.
 
 export function TranslateButton({ messageId, warned, narrow }: { messageId: number; warned: boolean; narrow?: boolean }) {
   const s = useApp();
   const anchor = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
-  if (s.settings.ai_consent !== "yes" || s.settings.ai_translate === "off" || s.translations[messageId]) return null;
-  const saved = s.settings.ai_translate_to ?? "";
+  if (s.settings.ai_consent !== "yes" || s.settings.ai_translate === "off" || s.translations[messageId]?.busy) return null;
+  const saved = s.translations[messageId] ? "" : (s.settings.ai_translate_to ?? "");
   const go = () => (saved && LANGUAGES.some((l) => l.name === saved) ? void s.translate(messageId, warned, saved) : setOpen(true));
   return (
     <span ref={anchor} className={narrow ? "flex w-full" : "flex"}>

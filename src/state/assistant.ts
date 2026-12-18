@@ -59,9 +59,10 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
   /** The questions on their way. One asked again has an earlier state to go back to. */
   const runs = new Map<number, { run: Run; before?: Turn }>();
   let allChosen = false;
-  const scope = () => (get().messageId === null || allChosen ? "all" : "conversation");
+  // A sender group uses its first message's id for navigation, with no conversation open.
+  const scope = () => (get().messageId === null || get().senderGroup !== null || allChosen ? "all" : "conversation");
   api.subscribe((s, old) => {
-    if (s.messageId !== old.messageId) set({ askScope: scope() });
+    if (s.messageId !== old.messageId || s.senderGroup !== old.senderGroup) set({ askScope: scope() });
   });
 
   /** Takes a turn out of its run: gone, or as it was before it was asked again. */

@@ -174,3 +174,29 @@ test("translate: the bar has one colour while it runs and another once it is don
   const done = await background("Translated into German");
   expect(done).not.toBe(busy);
 });
+
+test("translate: a translated message can be translated again, into another language", async ({ page }) => {
+  await lena(page);
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  const picker = page.getByRole("dialog", { name: "Translate this message" });
+  await picker.getByRole("menuitem", { name: /German/ }).click();
+  await picker.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into German" })).toBeVisible();
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  await picker.getByRole("menuitem", { name: /French/ }).click();
+  await picker.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into French" })).toBeVisible();
+  await expect(pane(page).getByRole("region", { name: "Translated into German" })).toHaveCount(0);
+});
+
+test("translate: with a saved language, a translated message asks which language to translate it into next", async ({ page }) => {
+  await lena(page);
+  await set(page, "ai_translate_to", "German");
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into German" })).toBeVisible();
+  await pane(page).getByRole("button", { name: "Translate this message" }).click();
+  const picker = page.getByRole("dialog", { name: "Translate this message" });
+  await picker.getByRole("menuitem", { name: /German/ }).click();
+  await picker.getByRole("button", { name: "Translate", exact: true }).click();
+  await expect(pane(page).getByRole("region", { name: "Translated into German" })).toBeVisible();
+});

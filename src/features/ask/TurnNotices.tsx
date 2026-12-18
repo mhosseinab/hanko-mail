@@ -8,12 +8,13 @@ export function TurnNotices({ turn }: { turn: Turn }) {
   const { narrow: touch, reask, keepGoing } = useApp();
   const { result: r, failed } = turn;
   const again = { label: "Try again", onClick: () => void reask(turn.id) };
+  const onward = { label: "Keep going", onClick: () => void keepGoing(turn.id) };
   if (failed)
     return <Notice tone="warning" icon="alert-triangle" touch={touch} title="Couldn’t reach your model" text={r ? `${failed} The earlier answer is below.` : `No answer this time: ${failed}`} action={again} />;
   if (r?.incomplete)
-    return <Notice tone="warning" icon="alert-triangle" touch={touch} title="This answer may not be complete" text={r.incomplete} action={again} />;
+    return <Notice tone="warning" icon="alert-triangle" touch={touch} title="This answer may not be complete" text={[r.incomplete, cutLine(r)].filter(Boolean).join(" ")} action={r.cut ? onward : again} />;
   if (r?.cut)
-    return <Notice icon="search" touch={touch} title="There may be more" text={cutLine(r)} action={{ label: "Keep going", onClick: () => void keepGoing(turn.id) }} />;
+    return <Notice icon="search" touch={touch} title="There may be more" text={cutLine(r)} action={onward} />;
   if (r && isEmpty(r)) return <Notice icon="search" title="No answer in these messages" text="Ask in another way." />;
   return null;
 }

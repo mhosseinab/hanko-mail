@@ -34,16 +34,23 @@ const MAIL: &str = "
              WHERE mf.message_id = m.id) AS folders,
            m.unread, m.flagged,
            (SELECT group_concat(name, ', ') FROM attachments WHERE message_id = m.id) AS attachments,
-           s.search_index AS words
+           s.search_index AS words {pdfs}
       FROM messages m JOIN search_index s ON s.rowid = m.id
       LEFT JOIN bodies b ON b.message_id = m.id
      WHERE {seen} AND may_go(m.id, {facts}, b.plain)";
 
+// Only available when the user has enabled AI attachment access. Include PDFs
+// without extracted text, which have no searchable row in files.
+const PDFS: &str = ", (SELECT group_concat(coalesce(text_status, 'pending')) FROM attachments
+    WHERE message_id = m.id AND (name LIKE '%.pdf' OR mime_type = 'application/pdf')) AS pdf_status";
+
 const FILES: &str = "
-    SELECT m.id AS message, (t.id & 0xFFFFF) + 1 AS part, (SELECT name FROM attachments WHERE id = t.attachment_id) AS name,
-           t.page, t.text, i.file_index AS words
+    SELECT m.id AS message, (t.id & 0xFFFFF) + 1 AS part, a.name,
+           t.page, t.text, i.file_index AS words, t.attachment_id AS document,
+           a.text_status = 'read' AS complete, (a.name LIKE '%.pdf' OR a.mime_type = 'application/pdf') AS pdf
       FROM file_text t JOIN file_index i ON i.rowid = t.id
-      JOIN messages m ON m.id = t.id >> 20 AND t.id BETWEEN m.id << 20 AND (m.id << 20) + 0xFFFFF
+      JOIN attachments a ON a.id = t.attachment_id
+      JOIN messages m ON m.id = t.id >> 20 AND m.id = a.message_id AND t.id BETWEEN m.id << 20 AND (m.id << 20) + 0xFFFFF
      WHERE {seen} AND may_go(m.id, {facts}, (SELECT plain FROM bodies WHERE message_id = m.id))
        AND may_go(m.id, {facts}, t.text)";
 
@@ -151,7 +158,7 @@ impl<'c> Window<'c> {
         };
         self.write(|| {
             for (name, sql) in self.views() {
-                let sql = sql.replace("{seen}", &seen).replace("{facts}", FACTS);
+                let sql = sql.replace("{seen}", &seen).replace("{facts}", FACTS).replace("{pdfs}", if self.files { PDFS } else { "" });
                 let behind = format!("{name}_{}", self.secret);
                 self.conn.execute_batch(&format!("CREATE TEMP VIEW {behind} AS {sql}; CREATE TEMP VIEW {name} AS SELECT * FROM {behind};"))?;
             }

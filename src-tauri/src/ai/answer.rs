@@ -51,8 +51,18 @@ pub struct Step {
     pub done: bool,
 }
 
+/// Only for the active preview, never included in the chat or request history.
+#[derive(Clone, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct Scan {
+    #[cfg_attr(test, ts(type = "\"probe\" | \"send\" | \"confirm\""))]
+    pub stage: String,
+    pub model: String,
+    pub pictures: Vec<String>,
+}
+
 /// A request that waits until the user has looked at it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiReview"))]
 pub struct Review {
     /// The token of the question.
@@ -63,6 +73,10 @@ pub struct Review {
     pub instruction: String,
     pub text: String,
     pub hidden: Vec<Hidden>,
+    // Separate permission for one image check, document or proposed transaction.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional, inline))]
+    pub scan: Option<Scan>,
 }
 
 /// What the model has thought and written so far in one request, as the user may read it.

@@ -64,7 +64,8 @@ pub(super) async fn model(says: impl Fn(usize, &str) -> Says + Send + Sync + 'st
             let responses = path.ends_with("/responses");
             let (instruction, text) = match responses {
                 true => (sent["instructions"].as_str().unwrap_or_default().to_string(), asked(&sent["input"])),
-                false => (sent["messages"][0]["content"].as_str().unwrap().to_string(), sent["messages"][1]["content"].as_str().unwrap().to_string()),
+                false if sent["messages"][0]["role"] == "user" => (String::new(), asked(&sent["messages"])),
+                false => (sent["messages"][0]["content"].as_str().unwrap().to_string(), asked(&sent["messages"])),
             };
             let number = {
                 let mut requests = kept.requests.lock().unwrap();

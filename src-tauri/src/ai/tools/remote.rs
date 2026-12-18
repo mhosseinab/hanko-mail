@@ -13,7 +13,7 @@ pub(super) fn tool() -> Tool {
         name: "remote_search",
         about: "Searches the user's mail servers and downloads the text of the messages found there, so that sql and open can read it. \
                 Older messages are listed in mail with their sender, date and subject, but their text is empty (NULL) and their words are not searched until it is downloaded. \
-                Use it when sql does not find something that may stand in such an older message. It is slow, so search with sql first. \
+                Search with sql first. If older messages could change the answer, use this even when sql found some matches. \
                 It tells only how many texts were downloaded: look for them with sql afterwards."
             .into(),
         inputs: json!({
@@ -46,14 +46,28 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     let words: Vec<String> = words.iter().map(|word| tools.desk().mask.show(word)).collect();
     let searching = search(tools.line.state, &words, None, tools.notifier);
     let found = tools.line.stop.or(searching).await;
+    let mut desk = tools.desk();
+    let gap = match &found {
+        Ok(report) if !report.failed.is_empty() => Some("Some accounts or folders could not be searched."),
+        Ok(report) if report.left > 0 => Some("Some matching messages still need to be downloaded."),
+        Ok(_) => None,
+        Err(_) => Some("The mail server search failed."),
+    };
+    if let Some(why) = gap {
+        desk.incomplete.insert(words, why);
+    } else {
+        desk.incomplete.remove(&words);
+    }
     // An address or an error of a server can name somebody.
-    let mask = &mut tools.desk().mask;
     match found {
         Ok(mut found) => {
-            found.failed = found.failed.iter().map(|why| mask.hide(why)).collect();
+            if found.fetched > 0 {
+                desk.looked = false;
+            }
+            found.failed = found.failed.iter().map(|why| desk.mask.hide(why)).collect();
             Ok(told(found))
         }
-        Err(error) => Err(Error(mask.hide(&error.0))),
+        Err(error) => Err(Error(desk.mask.hide(&error.0))),
     }
 }
 

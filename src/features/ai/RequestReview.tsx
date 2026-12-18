@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { ScanReview } from "./ScanReview";
 import { useApp } from "../../state";
 import { Button } from "../../ui/Button";
 import { Dialog } from "../../ui/Dialog";
@@ -19,6 +20,7 @@ export function RequestReview() {
   const p = useApp((s) => s.sendPreview);
   const text = useRef<HTMLPreElement>(null);
   if (!p) return null;
+  if (p.scan) return <ScanReview scan={p.scan} host={p.host} text={p.text} answer={p.answer} />;
   const cancel = () => p.answer(null);
   const editable = p.kind !== "ask" && !p.allowRest;
   return (

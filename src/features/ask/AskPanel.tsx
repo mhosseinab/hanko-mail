@@ -35,7 +35,7 @@ export function AskPanel() {
   const size = narrow ? 44 : 28;
   const latest = useRef<HTMLDivElement>(null);
   const count = s.detail ? Math.max(1, s.thread.length) : 0;
-  const here = count > 0 && s.askScope === "conversation";
+  const here = s.askScope === "conversation";
   const ready = aiOn(s.settings, "ask");
   const last = s.chat.at(-1);
   useEffect(() => {
@@ -77,9 +77,9 @@ export function AskPanel() {
       <div className={`shrink-0 ${narrow ? "px-4 pb-2" : "px-6 pb-3 pt-1"}`}>
         <div className={`flex items-center gap-2 ${column}`}>
           <span className="flex min-w-0 flex-1">
-          {count > 0 ? (
+          {s.messageId !== null && s.senderGroup === null ? (
             <ScopeSwitch name="What to ask about" value={s.askScope} touch={narrow} onChange={s.setAskScope}
-              options={[{ value: "conversation", label: `This conversation · ${count}`, title: `This conversation, ${messages(count)}` }, { value: "all", label: "All allowed mail" }]} />
+              options={[{ value: "conversation", label: count ? `This conversation · ${count}` : "This conversation", title: count ? `This conversation, ${messages(count)}` : undefined }, { value: "all", label: "All allowed mail" }]} />
           ) : <Tag>All allowed mail</Tag>}
           </span>
           <AskProvider />

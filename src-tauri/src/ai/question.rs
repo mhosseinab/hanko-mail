@@ -23,8 +23,6 @@ use crate::sync::Notifier;
 const EARLIER: usize = 4;
 const CHARS_PER_EARLIER: usize = 300;
 
-const WITHOUT_LOOKING: &str = "The model answered without looking at your mail. If it does this every time, it cannot use tools: choose another model in Settings, AI.";
-
 /// An earlier question of the same chat, with the messages its answer came from.
 #[derive(Debug, Default, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiEarlier"))]
@@ -50,7 +48,10 @@ You have {STEPS} rounds at most, the last one for the answer. One round can hold
 Count and add up in SQL, never yourself. Before you count, look at examples of what matches, and narrow the query to what the question means: mail about the same thing may be a reminder, an offer, a copy or an answer. Then check what the query leaves out.
 For an amount from many messages, such as what was paid in a month, find them with sql, read the amounts with collect in one call, and add up in sql. Do not open them one by one for it: open a message only to show or check one.
 Every figure in your answer has to stand in a result of a tool. If the question leaves something open, such as the year, take the latest and say which one it is.
-A question about how things stand, such as what is open, due or awaited, is about now: answer it from the mail of the last three months. Say that these are the months you looked at, and leave out what is older: without an answer for that long, it is over.
+For open tasks and unanswered requests, start with the last three months and say which period you checked. Respect any period the user specifies.
+For an English financial report, income and expense breakdown, or tax summary over a period, call financial_report alone. For calendar quarters use Q1 Jan-Mar, Q2 Apr-Jun, Q3 Jul-Sep, Q4 Oct-Dec. If the year is missing use the latest such quarter that has started. Choose payment dates by default or invoice dates when requested. This report only summarizes amounts on documents. Never treat it as a tax return, decide deductibility or estimate tax owed.
+For an English question asking how much all current subscriptions cost each month, always call recurring_costs as your first and only tool. It searches all allowed mail, checks receipts, separates annual renewals and returns the final answer per currency itself.
+For other questions about subscription costs, look back at least a year for annual renewals. Search for receipts, invoices, payments, plan changes and cancellations as well as subscriptions, in the languages of the mail. Collect the service, plan, billing period, amount, currency and status. Join the collected messages to mail by id for account and date. Count each active plan once at its latest confirmed price. Check for duplicate receipts across accounts, separate paid plans, cancellations and free trials. Use SQL for a monthly total per currency. Show less frequent charges and their monthly equivalents separately, with sources. State what is uncertain or missing.
 Answer in the language of the question, in a few short sentences, and say what you counted. Write the whole answer as simple HTML, from the first <p> on: <p>, <strong>, <ul> with <li>, and a <table> for several things with the same details. No Markdown, no links, no pictures. After each fact, put the id of the message it comes from in square brackets, like [123].
 
 {ABOUT_THE_MAIL}",
@@ -76,6 +77,8 @@ fn worded(asked: &Question, within: Option<&[i64]>, mask: &mut Mask) -> String {
     }
     if let Some(within) = within {
         said += &format!("The question is about one conversation, which the person has open. Its messages are {}, and only these can be read.\n\n", ids(within));
+    } else {
+        said += "Search all allowed mail across all accounts and folders. Only narrow to one account, folder or conversation if the question asks for it. Earlier sources do not limit this search. For a search by body text, check for missing text (text IS NULL) in the relevant period. Use remote_search if it could change the answer, then search again with sql. Say what you could not check.\n\n";
     }
     let question = mask.hide(asked.question.trim());
     format!("{said}Question: {question}\n\nWrite the answer in the language of this question, even where the mail is in another one.")
@@ -111,7 +114,7 @@ pub(super) async fn answer(line: &Line<'_>, asked: Question, notifier: &dyn Noti
     let (subject, instruction) = (listed(&asked.question), instruction());
     let mut can = offered(files);
     // What the mail servers find is not in the conversation.
-    can.retain(|tool| within.is_none() || tool.name != "remote_search");
+    can.retain(|tool| within.is_none() || !matches!(tool.name, "remote_search" | super::tools::RECURRING | super::tools::FINANCIAL));
     let tools = Tools::new(line, &subject, Desk::new(mask, within), notifier, review);
     let hiding = || tools.hidden();
     let live = |round: usize, thought: &str, text: &str| {
@@ -122,15 +125,22 @@ pub(super) async fn answer(line: &Line<'_>, asked: Question, notifier: &dyn Noti
     // What the person says themselves needs no proof, nor does the day.
     let given = format!("{question}\n{}\n", chrono::Local::now().format("%Y-%m-%d"));
     let wrong = |said: &str| unproven(&words(said), &format!("{given}{}", tools.desk().said));
-    let said = work_checked(line, task, |said| objection(&wrong(said)), |name, inputs| tools.call(name, inputs)).await?;
+    let check = |said: &str| objection(&wrong(said), !tools.desk().uncollected.is_empty());
+    let said = work_checked(line, task, check, |name, inputs| tools.call(name, inputs)).await?;
     let unproven = wrong(&said.text);
     Ok(Answer { unproven, ..with_sources(line, &tools, &said).await? })
 }
 
-/// What the model is told of the figures it made up or worked out itself.
-fn objection(figures: &[String]) -> Option<String> {
-    let told = || format!("These figures of your answer stand in no result of a tool: {}. Look them up, or work them out in SQL. Leave out what you cannot find. Then give the whole answer again, without a word about this correction.", figures.join("; "));
-    (!figures.is_empty()).then(told)
+/// A single opportunity to repair incomplete totals and unsupported figures.
+fn objection(figures: &[String], partial: bool) -> Option<String> {
+    let mut why = String::new();
+    if partial {
+        why += "The collection was partial. Check what was missed, collect the missing facts and recalculate in SQL. If gaps remain, label the subtotal as partial and explain what is missing. ";
+    }
+    if !figures.is_empty() {
+        why += &format!("These figures of your answer stand in no result of a tool: {}. Look them up, or work them out in SQL. Leave out what you cannot find. ", figures.join("; "));
+    }
+    (!why.is_empty()).then(|| why + "Then give the whole answer again, without a word about this correction.")
 }
 
 /// An answer without its formatting.
@@ -141,10 +151,10 @@ fn words(said: &str) -> String {
 /// What the model said as the user reads it: with their details, and with numbers for the messages.
 async fn with_sources(line: &Line<'_>, tools: &Tools<'_>, said: &Worked) -> Result<Answer> {
     let Worked { text: said, cut } = said;
-    let (looked, left_out, read, opened) = {
+    let (incomplete, left_out, read, opened) = {
         let desk = tools.desk();
         let read: HashSet<i64> = desk.said.split(|c: char| !c.is_ascii_digit()).filter_map(|id| id.parse().ok()).collect();
-        (desk.looked(), desk.held.len() as i64, read, desk.opened.clone())
+        (desk.incomplete(), desk.held.len() as i64, read, desk.opened.clone())
     };
     // Only what came back from a tool can be a source, and only while it is there.
     let (_, named) = numbered(said, |id| read.contains(&id));
@@ -163,7 +173,7 @@ async fn with_sources(line: &Line<'_>, tools: &Tools<'_>, said: &Worked) -> Resu
         took_ms: Some(tally.took_ms),
         sources,
         left_out,
-        incomplete: (!looked).then(|| WITHOUT_LOOKING.into()),
+        incomplete,
         ..Answer::default()
     })
 }
@@ -192,6 +202,7 @@ mod tests {
 
     use super::super::answer::Told;
     use super::super::evaluation::{attach, mailbox};
+    use super::super::tools::WITHOUT_LOOKING;
     use super::super::fake_model::{line, model, Got, Says};
     use super::*;
     use crate::state::AppState;
@@ -203,6 +214,68 @@ mod tests {
 
     fn sent(got: &Got) -> String {
         got.bodies.lock().unwrap().iter().map(|body| body.to_string()).collect()
+    }
+
+    #[tokio::test]
+    async fn all_mail_includes_other_accounts_and_folders_but_keeps_the_exclusions() {
+        let conn = mailbox();
+        conn.execute_batch("INSERT INTO accounts (id, address, display_name, kind) VALUES (2, 'second@example.org', 'Katy Reid', 'pop3');
+            INSERT INTO folders (id, account_id, path, name, role) VALUES (20, 2, 'Archive', 'Archive', 'archive');
+            UPDATE messages SET account_id = 2 WHERE id = 3;
+            UPDATE message_folders SET folder_id = 20 WHERE message_id = 3;").unwrap();
+        let state = AppState::new(conn);
+        let (server, got) = model(|n, _| match n {
+            0 => Says::Calls("sql", json!({ "query": "SELECT id, account FROM mail WHERE id IN (1, 3, 9, 11, 12, 14) ORDER BY id" })),
+            _ => Says::Text("Both messages [1, 3].".into()),
+        }).await;
+        let result = answer(&line(&state, &server, "t"), asked("Which messages?"), &Silent).await.unwrap();
+        assert_eq!(result.sources.iter().map(|m| m.account_id).collect::<Vec<_>>(), [1, 2]);
+        let sent = sent(&got);
+        assert!(sent.contains("2 rows.") && !sent.contains("second@example.org"));
+        assert!(sent.contains("all allowed mail across all accounts and folders"));
+    }
+
+    #[tokio::test]
+    async fn all_mail_warns_even_when_the_model_ignores_an_unreachable_account() {
+        let state = AppState::new(mailbox());
+        let (server, _) = model(|n, _| match n {
+            0 => Says::Calls("sql", json!({ "query": "SELECT id FROM mail WHERE id = 1" })),
+            1 => Says::Calls("remote_search", json!({ "words": ["boat"] })),
+            _ => Says::Text("Only one [1].".into()),
+        }).await;
+        let result = answer(&line(&state, &server, "t"), asked("Which boats?"), &Silent).await.unwrap();
+        assert!(result.incomplete.is_some_and(|why| why.contains("folders") && !why.contains('@')));
+    }
+
+    #[tokio::test]
+    async fn all_mail_reports_pending_downloads_until_the_same_search_finishes() {
+        use crate::server_search::tests::{mailbox, server};
+
+        for repeat in [false, true] {
+            let state = mailbox(205).await;
+            state.write(|conn| db::set_setting(conn, "ai_preview", "off")).await.unwrap();
+            state.interactive.lock().await.insert(1, server(1..=205).await.0);
+            let searches = if repeat { 2 } else { 1 };
+            let (model, _) = model(move |n, _| match n {
+                n if n < searches => Says::Calls("remote_search", json!({ "words": ["nine"] })),
+                n if n == searches => Says::Calls("sql", json!({ "query": "SELECT count(*) FROM mail WHERE words MATCH 'nine'" })),
+                _ => Says::Text("Done.".into()),
+            }).await;
+            let result = answer(&line(&state, &model, "t"), asked("Which boats?"), &Silent).await.unwrap();
+            assert_eq!(result.incomplete.is_some(), !repeat);
+        }
+    }
+
+    #[tokio::test]
+    async fn all_mail_requires_a_successful_lookup_even_after_a_skill_or_failed_query() {
+        let state = AppState::new(mailbox());
+        let (server, _) = model(|n, _| match n {
+            0 => Says::Calls("skill", json!({ "name": "sum_over_messages" })),
+            1 => Says::Calls("sql", json!({ "query": "SELECT id FROM nonexistent" })),
+            _ => Says::Text("Nothing due.".into()),
+        }).await;
+        let result = answer(&line(&state, &server, "t"), asked("What is due?"), &Silent).await.unwrap();
+        assert!(result.incomplete.is_some());
     }
 
     #[tokio::test]
@@ -426,5 +499,154 @@ mod tests {
         let (said, requests, shown) = reviewed(decide).await;
         assert_eq!(said.map(|_| ()).map_err(|Error(why)| why), Err("Stopped.".into()));
         assert_eq!((requests, shown.len()), (1, 2));
+    }
+}
+
+#[cfg(test)]
+mod recurring_tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::ai::evaluation::{add, empty, Mail, LENA};
+    use crate::ai::fake_model::{line, model, Says};
+    use crate::state::AppState;
+    use crate::sync::Silent;
+
+    async fn costs(rules: serde_json::Value) -> Answer {
+        let conn = empty();
+        let today = chrono::Local::now().date_naive();
+        for (id, age, body) in [
+            (1, 31, "Flute monthly subscription paid EUR 6."),
+            (2, 1, "Flute monthly subscription paid 8,30 €. Tax EUR 1.20."),
+            (3, 1, "Payment receipt for Flute EUR 8.30."),
+            (4, 2, "Books monthly subscription paid EUR 5.85."),
+            (5, 3, "Storage subscription paid USD 99.99 annually."),
+            (6, 9, "Movies subscription paid EUR 12 per month."),
+            (7, 0, "Movies subscription cancelled."),
+            (8, 0, "News subscription free trial, EUR 10 monthly afterwards."),
+            (9, 0, "Private monthly subscription EUR 500."),
+            (10, 0, "Payment receipt for Chess EUR 4.99."),
+        ] {
+            let day = (today - chrono::Days::new(age)).to_string();
+            add(&conn, Mail { id, thread: "bills", day: &day, from: LENA, to: "Katy Reid", subject: "Receipt", body, folder: if id == 9 { 12 } else { 10 } });
+        }
+        conn.execute_batch("INSERT INTO accounts (id, address, display_name, kind) VALUES (2, 'work@example.org', 'Katy Reid', 'imap');
+            INSERT INTO folders (id, account_id, path, name, role) VALUES (20, 2, 'Archive', 'Archive', 'archive');
+            UPDATE messages SET account_id = 2 WHERE id IN (3,4);
+            UPDATE message_folders SET folder_id = 20 WHERE message_id IN (3,4);").unwrap();
+        let state = AppState::new(conn);
+        let (server, got) = model(move |n, _| match n {
+            0 => Says::Calls("recurring_costs", json!({"terms":["flute"]})),
+            1 => Says::Text(rules.to_string()),
+            _ => Says::Text("I guessed EUR 500.".into()),
+        }).await;
+        let asked = Question { question: "HOW MUSH I PAY FOR MY SUBSCRIPTIONS EVERY MONTH".into(), ..Question::default() };
+        let result = answer(&line(&state, &server, "t"), asked, &Silent).await.unwrap();
+        let sent = got.texts().join(" ");
+        assert!(sent.contains("Books") && !sent.contains("Private monthly") && !sent.contains("@example.org") && !sent.contains("Katy"));
+        result
+    }
+
+    #[tokio::test]
+    async fn executes_price_selections_and_plan_groups_locally_across_mailboxes() {
+        let result = costs(json!({"rules":[
+            {"plan":"Flute","ids":[1,2],"kind":"monthly","price":1},
+            {"plan":"Flute","ids":[3],"kind":"copy"},
+            {"plan":"Books","ids":[4],"kind":"monthly","price":1},
+            {"plan":"Storage","ids":[5],"kind":"annual","price":1},
+            {"plan":"Movies","ids":[6],"kind":"monthly","price":1},
+            {"plan":"Movies","ids":[7],"kind":"cancelled"},
+            {"plan":"News","ids":[8],"kind":"trial"},
+            {"plan":"Chess","ids":[10],"kind":"possible","price":1}
+        ]})).await;
+        assert!(result.text.contains("EUR 14.15") && result.text.contains("USD 8.33") && result.text.contains("EUR 4.99"), "{}", result.text);
+        assert!(result.sources.iter().any(|m| m.account_id == 2 && m.id == 4));
+        assert!(result.sources.iter().any(|m| m.account_id == 1 && m.id == 2));
+        assert!(result.incomplete.is_none() && result.unproven.is_empty());
+        assert_eq!(result.requests, 2);
+    }
+
+    #[tokio::test]
+    async fn invalid_selections_and_missing_rules_cannot_become_a_total() {
+        let result = costs(json!({"rules":[
+            {"plan":"Flute","ids":[2,9],"kind":"monthly","price":500},
+            {"plan":"Chess","ids":[10],"kind":"monthly","price":1}
+        ]})).await;
+        assert!(result.incomplete.is_some());
+        assert!(!result.text.contains("500") && !result.text.contains("Confirmed monthly"));
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::ai::evaluation::{add, empty, Mail, LENA};
+    use crate::ai::fake_model::{line, model, Says};
+    use crate::state::AppState;
+    use crate::sync::Silent;
+
+    #[tokio::test]
+    async fn rechecks_an_ignored_recurring_receipt_even_after_a_long_header() {
+        let conn = empty();
+        let body = format!("{}Music monthly plan paid EUR 6.99, renews next month.", "header ".repeat(200));
+        let day = chrono::Local::now().date_naive().to_string();
+        add(&conn, Mail { id: 1, thread: "bills", day: &day, from: LENA, to: "Katy Reid", subject: "Receipt", body: &body, folder: 10 });
+        let state = AppState::new(conn);
+        let (server, got) = model(|n, _| match n {
+            0 => Says::Calls("recurring_costs", json!({"terms":[]})),
+            1 => Says::Text(json!({"rules":[], "ignore":[1]}).to_string()),
+            _ => Says::Text(json!({"rules":[{"plan":"Music","ids":[1],"kind":"monthly","price":1}]}).to_string()),
+        }).await;
+        let asked = Question { question: "Monthly subscription costs?".into(), ..Question::default() };
+        let result = answer(&line(&state, &server, "t"), asked, &Silent).await.unwrap();
+        assert_eq!(result.requests, 3);
+        assert!(got.texts()[2].contains("Music monthly"));
+        assert!(result.text.contains("EUR 6.99") && result.incomplete.is_none());
+    }
+}
+
+#[cfg(test)]
+mod plan_tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::ai::evaluation::{add, empty, Mail, LENA};
+    use crate::ai::fake_model::{line, model, Says};
+    use crate::state::AppState;
+    use crate::sync::Silent;
+
+    #[tokio::test]
+    async fn separate_paid_accounts_and_an_old_cancellation_of_an_annual_plan() {
+        let conn = empty();
+        for (id, age, body) in [
+            (1, 21, "Flute monthly subscription paid EUR 4."),
+            (2, 1, "Flute monthly subscription paid EUR 8."),
+            (3, 170, "Books annual subscription paid EUR 120."),
+            (4, 90, "Books subscription cancelled."),
+            (5, 5, "Music monthly subscription paid EUR 15."),
+            (6, 5, "Music receipt EUR 15."),
+        ] {
+            let day = (chrono::Local::now().date_naive() - chrono::Days::new(age)).to_string();
+            add(&conn, Mail { id, thread: "bills", day: &day, from: LENA, to: "Katy Reid", subject: "Receipt", body, folder: 10 });
+        }
+        conn.execute_batch("INSERT INTO accounts (id, address, display_name, kind) VALUES (2, 'work@example.org', 'Katy Reid', 'imap');
+            INSERT INTO folders (id, account_id, path, name, role) VALUES (20, 2, 'Archive', 'Archive', 'archive');
+            UPDATE messages SET account_id = 2 WHERE id IN (2,6);
+            UPDATE message_folders SET folder_id = 20 WHERE message_id IN (2,6);").unwrap();
+        let state = AppState::new(conn);
+        let (server, _) = model(|n, _| match n {
+            0 => Says::Calls("recurring_costs", json!({"terms":[]})),
+            _ => Says::Text(json!({"rules":[
+                {"plan":"Flute","ids":[1,2],"kind":"monthly","price":1},
+                {"plan":"Books","ids":[3],"kind":"annual","price":1},
+                {"plan":"Books","ids":[4],"kind":"cancelled"},
+                {"plan":"Music","ids":[5,6],"kind":"monthly","price":1}
+            ]}).to_string()),
+        }).await;
+        let asked = Question { question: "Monthly subscription costs?".into(), ..Question::default() };
+        let result = answer(&line(&state, &server, "t"), asked, &Silent).await.unwrap();
+        assert!(result.text.contains("EUR 27.00") && !result.text.contains("Books") && result.text.matches("Music").count() == 1, "{}", result.text);
     }
 }

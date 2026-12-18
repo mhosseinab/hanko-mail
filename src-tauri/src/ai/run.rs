@@ -30,7 +30,7 @@ pub(super) struct Line<'a> {
     sent: Mutex<Tally>,
     /// How many requests the user was to look at.
     reviews: AtomicI64,
-    tell: &'a (dyn Fn(Told) + Sync),
+    tell: Option<&'a (dyn Fn(Told) + Sync)>,
     /// The model thinks only at the first request of a question.
     pub(super) only_to_plan: bool,
 }
@@ -46,12 +46,12 @@ pub(super) struct Tally {
 
 impl<'a> Line<'a> {
     pub(super) fn new(state: &'a AppState, stop: Stop<'a>, config: Config, key: Option<String>) -> Self {
-        Line { state, stop, config, key, sent: Mutex::default(), reviews: AtomicI64::new(0), tell: &|_| (), only_to_plan: false }
+        Line { state, stop, config, key, sent: Mutex::default(), reviews: AtomicI64::new(0), tell: None, only_to_plan: false }
     }
 
     /// The same line, whose steps and requests are told to `tell`.
     pub(super) fn telling(self, tell: &'a (dyn Fn(Told) + Sync)) -> Line<'a> {
-        Line { tell, ..self }
+        Line { tell: Some(tell), ..self }
     }
 
     /// The same line, on which the model thinks only at the first request of a question.
@@ -60,7 +60,7 @@ impl<'a> Line<'a> {
     }
 
     pub(super) fn tell(&self, told: Told) {
-        (self.tell)(told);
+        if let Some(tell) = self.tell { tell(told) }
     }
 
     /// Shows a request to the user, and waits until they let it go.
@@ -70,6 +70,7 @@ impl<'a> Line<'a> {
             return Ok(());
         }
         self.tell(Told::Review(Review {
+            scan: None,
             token: self.stop.token.clone(),
             number,
             host: self.config.host(),
@@ -78,6 +79,18 @@ impl<'a> Line<'a> {
             hidden,
         }));
         self.stop.allowed(number).await
+    }
+
+    pub(super) async fn scan_review(&self, stage: &str, text: &str, pictures: &[String]) -> Result<bool> {
+        if self.tell.is_none() { return Ok(false) }
+        let number = self.reviews.fetch_add(1, Ordering::Relaxed) + 1;
+        self.stop.scan(number, || self.tell(Told::Review(Review {
+            token: self.stop.token.clone(), number, host: self.config.host(),
+            instruction: String::new(), text: text.into(), hidden: Vec::new(),
+            scan: Some(super::answer::Scan {
+                stage: stage.into(), model: self.config.listed_model(), pictures: pictures.to_vec(),
+            }),
+        }))).await
     }
 
     pub(super) async fn open(state: &'a AppState, stop: Stop<'a>) -> Result<Line<'a>> {

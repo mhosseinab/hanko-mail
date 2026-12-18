@@ -207,3 +207,67 @@ fn asks_to_wait(answer: &str) -> bool {
         .iter()
         .any(|word| answer.contains(word))
 }
+
+fn requested(conn: &Connection, id: i64) -> Result<Option<(i64, Remote)>> {
+    if !settings::ai_files_on(conn)? { return Ok(None) }
+    let Some(range) = range(wanted(conn)?) else { return Ok(None) };
+    let Some((account, message)) = db::pending_pdf(conn, id, range)? else { return Ok(None) };
+    if !db::spend(conn, account, &today(), message.size, DAILY_BYTES)? || !db::count_try(conn, id)? {
+        return Ok(None);
+    }
+    Ok(Some((account, message)))
+}
+
+/// Give a requested document priority over the rest of the background queue.
+/// Use the same limits, server refusal handling and isolated reader as sync.
+pub async fn for_report(state: &crate::state::AppState, id: i64) -> Result<bool> {
+    if state.files.held().contains(&id) {
+        state.files.quiet().await;
+        return Ok(true);
+    }
+    let Some((account, message)) = state.write(move |conn| requested(conn, id)).await? else { return Ok(false) };
+    let mut session = crate::sessions::take_session(state, account).await?;
+    let result = fetch(&mut session, &message, &mut String::new()).await?;
+    crate::sessions::return_session(state, account, session).await;
+    match result {
+        Fetched::Message(raw) => {
+            state.files.offer(&state.db, id, &raw)?;
+            state.files.quiet().await;
+            Ok(true)
+        }
+        Fetched::Refused(answer) => {
+            state.write(move |conn| refused(conn, account, id, &answer)).await?;
+            Ok(false)
+        }
+        Fetched::Gone => Ok(false),
+    }
+}
+
+#[cfg(test)]
+mod requested_tests {
+    use super::*;
+
+    #[test]
+    fn report_downloads_require_both_permissions_an_in_range_pdf_and_available_budget() {
+        let c = crate::store::open_in_memory().unwrap();
+        c.execute_batch("INSERT INTO accounts (id,address,display_name,kind) VALUES (1,'a@example.org','A','imap');
+            INSERT INTO folders (id,account_id,path,name,role) VALUES (10,1,'INBOX','Inbox','inbox');
+            INSERT INTO messages (id,account_id,date,size) VALUES (1,1,1785542400,5000);
+            INSERT INTO message_folders (message_id,folder_id,uid) VALUES (1,10,101);
+            INSERT INTO attachments (message_id,name,text_status) VALUES (1,'invoice.pdf','waiting');").unwrap();
+        assert!(requested(&c, 1).unwrap().is_none());
+        db::set_setting(&c, "ai_files", "on").unwrap();
+        assert!(requested(&c, 1).unwrap().is_none());
+        db::set_setting(&c, "files_older", "on").unwrap();
+        db::set_setting(&c, "files_older_from", "2026-10-01").unwrap();
+        assert!(requested(&c, 1).unwrap().is_none());
+        db::set_setting(&c, "files_older_from", "2026-07-01").unwrap();
+        db::set_setting(&c, "ai_files", "off").unwrap();
+        assert!(requested(&c, 1).unwrap().is_none());
+        db::set_setting(&c, "ai_files", "on").unwrap();
+        assert_eq!(requested(&c, 1).unwrap().unwrap().1.uid, 101);
+        assert_eq!(db::file_budget(&c, 1, &today()).unwrap().0, 5000);
+        db::stop_for_day(&c, 1, &today(), db::LIMIT_REACHED).unwrap();
+        assert!(requested(&c, 1).unwrap().is_none());
+    }
+}

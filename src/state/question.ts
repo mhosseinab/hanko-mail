@@ -46,7 +46,14 @@ const QUESTION = { kind: "ask", scope: "Your question" } as const;
 export const REPLY = { kind: "reply", scope: "Your reply" } as const;
 
 /** Shows a request that waits. The user lets it go, lets all that follow go too, or ends the run. */
-export async function review(get: () => AppState, run: Run, { number, host, instruction, text, hidden }: AiReview, of: typeof QUESTION | typeof REPLY = QUESTION): Promise<void> {
+export async function review(get: () => AppState, run: Run, { number, host, instruction, text, hidden, scan }: AiReview, of: typeof QUESTION | typeof REPLY = QUESTION): Promise<void> {
+  if (scan) {
+    const choice = await get().showPreview({ host, instruction, text, hidden, scan, held: null, ...of }, run);
+    if (!run.stopped) {
+      await backend.aiScanDecide(run.token, number, choice === "approve").catch(() => stopRun(get, run));
+    }
+    return;
+  }
   let rest = false;
   const allowRest = () => {
     rest = true;

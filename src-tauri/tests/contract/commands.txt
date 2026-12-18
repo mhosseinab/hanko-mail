@@ -9,6 +9,7 @@ ai_provider_has_key
 ai_request
 ai_requests
 ai_run
+ai_scan_decide
 ai_set_key
 ai_set_provider_key
 ai_status

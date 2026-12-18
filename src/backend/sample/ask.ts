@@ -9,7 +9,7 @@ import { sourceOf } from "./files";
 import { STOPPED, host, log, stop, think } from "./history";
 import { settings } from "./state";
 
-type AskApi = Pick<Backend, "aiAsk" | "aiAllow" | "aiStop">;
+type AskApi = Pick<Backend, "aiAsk" | "aiAllow" | "aiScanDecide" | "aiStop">;
 
 const INSTRUCTION = "Find the answer in the user's mail with the tools, and name the message each fact comes from.";
 
@@ -101,6 +101,8 @@ export const ask: AskApi = {
     return { ...plainAnswer("", requestId), ...said(question, messageId, read), requests: 2, leftOut };
   },
 
+  // The sample model has no image input and never requests scan approval.
+  aiScanDecide: async () => {},
   aiAllow: async (token, upTo = Infinity) => {
     allowed.set(token, upTo);
     const next = waiting.get(token);
