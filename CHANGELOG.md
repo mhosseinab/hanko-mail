@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0
+
+- Not junk: in Junk, the More menu can move a message back to the Inbox. Its sender is unblocked, and Outlook is told the message is not junk.
+- In-app updates: HankoMail shows when an update is available and saves your drafts before restarting.
+- Ask Hanko keeps its progress across restarts and shows each stage of long questions.
+- Sync is more reliable: deleted, moved and sent mail no longer comes back or doubles, drafts and queued sends survive interruptions, and failed sign-ins retry.
+- Fixes: focused mail stays visible in All inboxes, snoozed pins stay hidden, and locally saved drafts open offline.
+
 ## 0.11.0
 
 - Today plans your day: it fits work sessions into the free time between meetings, picks up drafts you left, tracks replies you are waiting for and tasks that are blocked, and keeps meeting notes with their event. It works without AI; with AI on, it can suggest priorities that cite their mail, and an optional daily briefing. Today now shows at once and loads mail and meetings in the background.
