@@ -102,10 +102,16 @@ fn discard(conn: &Connection, id: i64) -> Result<Option<i64>> {
         FROM draft_files WHERE draft_id=?2", params![account_id,id])?;
     conn.execute("DELETE FROM drafts WHERE id = ?1", [id])?;
     conn.execute("DELETE FROM pending_ops WHERE kind = 'draft-upload' AND json_extract(payload, '$.draftId') = ?1", [id])?;
-    let (Some(owner), Some(message_id), Some((folder_id, path))) =
-        (owner, message_id, folder_by_role(conn, account_id, "drafts")?)
+    let (Some(message_id), Some((folder_id, path))) =
+        (message_id, folder_by_role(conn, account_id, "drafts")?)
     else {
         return Ok(None);
+    };
+    let Some(owner) = owner else {
+        // Saved before copies were marked: only a single unmarked copy can be told apart.
+        enqueue_op(conn, account_id, "draft-delete",
+            &serde_json::json!({ "dstPath": path, "messageIdHeader": message_id, "legacy": 1 }), 0)?;
+        return Ok(Some(account_id));
     };
     // The synced copy would otherwise reappear in Drafts until the server has removed it.
     conn.execute(

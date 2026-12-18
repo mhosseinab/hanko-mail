@@ -315,8 +315,9 @@ async fn download_selected(
                 let mut conn = db::lock(db);
                 if let Some(owner) = &owner { owner.check_message(&conn, id)?; }
                 let Some(loc) = db::location(&conn,id)? else { continue };
+                // Moved since the batch was planned: retry it alone, keep the rest.
                 if loc.uid != uid || loc.folder_path != path || loc.validity != validity {
-                    return Err("The mailbox changed during download. Refresh and retry.".into());
+                    missing.push(id); continue;
                 }
                 if db::has_body(&conn, id)? { continue }
                 db::save_body(&mut conn, id, &body)?;

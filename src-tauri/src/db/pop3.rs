@@ -197,6 +197,14 @@ pub fn leave_on_server(conn: &Connection, account_id: i64, uid: &str) -> Result<
     Ok(())
 }
 
+/// An interrupted deletion of mail whose original is gone here: never asked for again,
+/// and never deleted on the server unchecked.
+pub(crate) fn keep_unverified(conn: &Connection, account: i64, uid: &str) -> Result<()> {
+    conn.execute("UPDATE pop3_messages SET on_server=1, keep_on_server=1 WHERE account_id=?1 AND uid=?2",
+        params![account,uid])?;
+    Ok(())
+}
+
 /// Whether a round has brought in the whole mailbox as it was at the start.
 pub fn first_round_done(conn: &Connection, account_id: i64) -> Result<bool> {
     let done: i64 = conn.query_row(

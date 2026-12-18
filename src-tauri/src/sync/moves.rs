@@ -11,7 +11,8 @@ fn single(set: &[UidSetMember]) -> Option<u32> {
     }
 }
 
-async fn transfer(session: &mut Session, uid: u32, dst: &str) -> Result<Option<(u32,u32)>> {
+/// The server's mapping, and whether the source still has to be removed (COPY).
+async fn transfer(session: &mut Session, uid: u32, dst: &str) -> Result<(Option<(u32,u32)>,bool)> {
     if dst.is_empty() || dst.contains(['\r','\n','\0']) {
         return Err("Invalid destination folder.".into());
     }
@@ -41,10 +42,7 @@ async fn transfer(session: &mut Session, uid: u32, dst: &str) -> Result<Option<(
                     mapping = single(to).map(|new| (*generation, new));
                 }
             }
-            if done {
-                if verb == "COPY" { remove_selected(session, uid).await?; }
-                return Ok(mapping);
-            }
+            if done { return Ok((mapping, verb == "COPY")); }
         }
     }
     Err("Could not move mail.".into())
@@ -53,8 +51,23 @@ async fn transfer(session: &mut Session, uid: u32, dst: &str) -> Result<Option<(
 pub(super) async fn replay(db: &Db, session: &mut Session, op: &db::Op, uid: u32) -> Result<()> {
     let dst = op.payload["dstPath"].as_str().unwrap_or_default().to_owned();
     let id = op.payload["messageId"].as_i64().unwrap_or_default();
-    if let Some((generation, new)) = transfer(session, uid, &dst).await? {
+    // A COPY already made is never sent again: a retry only removes the source.
+    let (mapping, copied) = match op.payload["copied"].as_i64() {
+        Some(1) => (copied_to(&op.payload), true),
+        _ => transfer(session, uid, &dst).await?,
+    };
+    if copied {
+        let op_id = op.id;
+        in_turns(db, move |db| db::mark_copied(&db::lock(db), op_id, mapping)).await?;
+    }
+    if let Some((generation, new)) = mapping {
         in_turns(db, move |db| db::bind_moved(&db::lock(db), id, &dst, generation, new)).await?;
     }
+    if copied { remove_selected(session, uid).await?; }
     Ok(())
+}
+
+fn copied_to(payload: &serde_json::Value) -> Option<(u32,u32)> {
+    let field = |key: &str| u32::try_from(payload[key].as_u64()?).ok();
+    Some((field("copyGeneration")?, field("copyUid")?))
 }

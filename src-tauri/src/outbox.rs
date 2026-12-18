@@ -150,6 +150,16 @@ async fn housekeeping(app: &AppHandle, state: &AppState) {
     }
 }
 
+/// Record how a claimed delivery ended. The claim stays until this write lands, so a briefly
+/// busy database is retried rather than leaving the message marked as sending.
+async fn settle(state: &AppState, id: i64, write: impl Fn(&mut rusqlite::Connection) -> Result<()> + Clone + Send + 'static) {
+    for attempt in 1..=8u64 {
+        if state.write(write.clone()).await.is_ok() { return; }
+        tokio::time::sleep(Duration::from_millis(100 * attempt)).await;
+    }
+    eprintln!("Could not record the outcome of outgoing message {id}");
+}
+
 /// Sends whatever is due in the outbox, retrying failures with a growing delay.
 pub async fn outbox_worker(app: AppHandle) {
     let state = app.state::<AppState>();
@@ -171,7 +181,8 @@ pub async fn outbox_worker(app: AppHandle) {
             match result {
                 Ok(copy_problem) => {
                     if let Some(error) = copy_problem {
-                        let _ = state.write(move |conn| db::awaiting_filing(conn,id,now()+300)).await;
+                        let retry = now()+300;
+                        settle(&state, id, move |conn| db::awaiting_filing(conn,id,retry)).await;
                         if filing { continue; }
                         eprintln!("Sent, but no copy was saved in Sent: {error}");
                         Events::new(&app).sent_copy_failed(SendFailed {
@@ -180,7 +191,7 @@ pub async fn outbox_worker(app: AppHandle) {
                             error,
                         });
                     } else {
-                        let _ = state.write(move |conn| db::remove_outgoing(conn, item.id)).await;
+                        settle(&state, id, move |conn| db::remove_outgoing(conn,id).map(|_| ())).await;
                     }
                     Events::new(&app).outbox_changed(item.id);
                     if let Some(wake) = state.wakers.lock().unwrap().get(&item.account_id) {
@@ -195,7 +206,7 @@ pub async fn outbox_worker(app: AppHandle) {
                     );
                     let retry_at = now() + 60 * (item.attempts + 1).min(30);
                     let error = e.0.clone();
-                    let _ = state.write(move |conn| db::fail_outgoing(conn, item.id, &error, retry_at)).await;
+                    settle(&state, id, move |conn| db::fail_outgoing(conn,id,&error,retry_at)).await;
                     Events::new(&app).send_failed(SendFailed {
                         id: item.id,
                         subject: item.subject.clone(),
@@ -282,4 +293,40 @@ async fn reliability_sent_copy_without_destination_needs_filing() {
     db::queue_outgoing(&state.conn(),1,b"sent","a@example.test",&[],"","",0).unwrap();
     let (owner, mut item) = due_deliveries(&state).await.unwrap().pop().unwrap();
     assert!(after_delivery_for(&state,&mut item,&Default::default(),&owner).await.unwrap().is_some());
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn delivery_sent_message_is_removed_after_a_brief_write_failure() {
+    let state = AppState::new(crate::store::open_in_memory().unwrap());
+    state.conn().execute("INSERT INTO accounts(id,address,kind) VALUES(1,'a@example.test','imap')", []).unwrap();
+    db::queue_outgoing(&state.conn(),1,b"sent","a@example.test",&[],"","",0).unwrap();
+    let id: i64 = state.conn().query_row("SELECT id FROM outbox", [], |r| r.get(0)).unwrap();
+    assert_eq!(db::claim_outgoing(&state.conn(),id).unwrap(), Some(false));
+    state.conn().execute("ALTER TABLE outbox RENAME TO outbox_away", []).unwrap();
+    let back = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        state.conn().execute("ALTER TABLE outbox_away RENAME TO outbox", []).unwrap();
+    };
+    tokio::join!(settle(&state, id, move |conn| db::remove_outgoing(conn,id).map(|_| ())), back);
+    let left: i64 = state.conn().query_row("SELECT count(*) FROM outbox", [], |r| r.get(0)).unwrap();
+    assert_eq!(left, 0, "a sent message stayed marked as sending");
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn delivery_failed_send_is_released_after_a_brief_write_failure() {
+    let state = AppState::new(crate::store::open_in_memory().unwrap());
+    state.conn().execute("INSERT INTO accounts(id,address,kind) VALUES(1,'a@example.test','imap')", []).unwrap();
+    db::queue_outgoing(&state.conn(),1,b"sent","a@example.test",&[],"","",0).unwrap();
+    let id: i64 = state.conn().query_row("SELECT id FROM outbox", [], |r| r.get(0)).unwrap();
+    db::claim_outgoing(&state.conn(),id).unwrap();
+    state.conn().execute("ALTER TABLE outbox RENAME TO outbox_away", []).unwrap();
+    let back = async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        state.conn().execute("ALTER TABLE outbox_away RENAME TO outbox", []).unwrap();
+    };
+    tokio::join!(settle(&state, id, move |conn| db::fail_outgoing(conn,id,"refused",0)), back);
+    let delivery: String = state.conn().query_row("SELECT delivery FROM outbox", [], |r| r.get(0)).unwrap();
+    assert_eq!(delivery, "queued", "a failed send stayed marked as sending");
 }

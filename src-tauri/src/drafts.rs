@@ -100,9 +100,9 @@ pub(crate) async fn upload_queued(db: &Db, session: &mut Session, draft_id: i64,
     session
         .append(&path, Some("(\\Draft \\Seen)"), None, &raw)
         .await?;
-    // Only retire versions known to predate this append.
-    let Some(boundary) = before.uid_validity.zip(before.uid_next) else { return Ok(()); };
-    remove_copies(session, &path, &message_id, Some((&owner,Some(boundary)))).await
+    // Only retire versions known to predate this append. Without UIDNEXT the newest copy is this one.
+    let Some(validity) = before.uid_validity else { return Ok(()); };
+    remove_copies(session, &path, &message_id, Some((&owner,Some((validity,before.uid_next))))).await
 }
 
 /// Remove the copies of a draft from the server; protect new arrivals when replacing a draft.
@@ -110,7 +110,7 @@ pub async fn remove_copies(
     session: &mut Session,
     path: &str,
     message_id: &str,
-    verified: Option<(&str, Option<(u32, u32)>)>,
+    verified: Option<(&str, Option<(u32, Option<u32>)>)>,
 ) -> Result<()> {
     let Some((owner, appended)) = verified else { return Ok(()); };
     let selected = session.select(path).await?;
@@ -130,6 +130,7 @@ pub async fn remove_copies(
     uids.retain(|uid| headers.iter().any(|f| f.uid == Some(*uid) &&
         f.header().filter(|h| marker(h).as_deref() == Some(owner)).and_then(|h| crate::parse::parse_header(h).message_id).as_deref() == Some(message_id)));
     if let Some((_, first_new)) = appended {
+        let Some(first_new) = first_new.or_else(|| uids.iter().max().copied()) else { return Ok(()); };
         if !uids.iter().any(|uid| *uid >= first_new) { return Ok(()); }
         uids.retain(|uid| *uid < first_new);
     }
@@ -137,6 +138,25 @@ pub async fn remove_copies(
         crate::sync::remove_selected(session, uid).await?;
     }
     Ok(())
+}
+
+/// Remove the server copy of a draft saved before copies were marked, if exactly one unmarked copy matches.
+pub(crate) async fn remove_legacy_copy(session: &mut Session, path: &str, message_id: &str) -> Result<()> {
+    session.select(path).await?;
+    let id = message_id.replace(['"', '\\', '\r', '\n'], "");
+    if id.is_empty() || id != message_id { return Err("Invalid draft identifier.".into()); }
+    let uids: Vec<u32> = session.uid_search(format!("HEADER Message-ID \"{id}\"")).await?.into_iter().collect();
+    if uids.is_empty() { return Ok(()); }
+    let headers = crate::imap::fetch(session, &crate::imap::uid_set(&uids), "(UID BODY.PEEK[HEADER])").await?;
+    if uids.iter().any(|uid| !headers.iter().any(|f| f.uid == Some(*uid) && f.header().is_some())) {
+        return Err("Could not verify the draft copies.".into());
+    }
+    let unmarked: Vec<u32> = uids.into_iter().filter(|uid| headers.iter().any(|f| f.uid == Some(*uid) &&
+        f.header().filter(|h| marker(h).is_none()).and_then(|h| crate::parse::parse_header(h).message_id).as_deref() == Some(message_id))).collect();
+    match unmarked[..] {
+        [uid] => crate::sync::remove_selected(session, uid).await,
+        _ => Ok(()),
+    }
 }
 
 #[cfg(test)]

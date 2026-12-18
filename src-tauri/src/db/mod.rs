@@ -95,7 +95,7 @@ pub use messages::{
     set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
     ALL_DRAFTS, ALL_FLAGGED, ALL_DUE, ALL_FOLLOW_UP, ALL_SCREENER, ALL_INBOXES, ALL_NEWSLETTERS, ALL_NOTICES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
-pub(crate) use ops::restore_move;
+pub(crate) use ops::{mark_copied, restore_move};
 pub use ops::{
     GRAPH_NOT_JUNK,
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
@@ -110,7 +110,7 @@ pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
-pub(crate) use pop3::{active_uids, uncertain_deletions, set_quitting, store_sent_copy_if_current};
+pub(crate) use pop3::{active_uids, keep_unverified, uncertain_deletions, set_quitting, store_sent_copy_if_current};
 pub use pop3::{
     add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,

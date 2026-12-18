@@ -81,6 +81,15 @@ pub fn remove_op(conn: &Connection, id: i64) -> Result<bool> {
     Ok(conn.execute("DELETE FROM pending_ops WHERE id = ?1", [id])? > 0)
 }
 
+/// The COPY of a move went through: a retry only removes the source.
+pub(crate) fn mark_copied(conn: &Connection, id: i64, mapping: Option<(u32, u32)>) -> Result<()> {
+    conn.execute(
+        "UPDATE pending_ops SET payload = json_set(payload, '$.copied', 1, '$.copyGeneration', ?2, '$.copyUid', ?3) WHERE id = ?1",
+        params![id, mapping.map(|m| m.0), mapping.map(|m| m.1)],
+    )?;
+    Ok(())
+}
+
 pub fn fail_op(conn: &Connection, id: i64, error: &str) -> Result<()> {
     conn.execute(
         "UPDATE pending_ops SET attempts = attempts + 1, last_error = ?2 WHERE id = ?1",
