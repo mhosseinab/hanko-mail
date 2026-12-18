@@ -200,7 +200,7 @@ token: string,
 /**
  * 1 is the first request of the question.
  */
-number: number, host: string, instruction: string, text: string, hidden: Array<AiHidden>, };
+number: number, host: string, instruction: string, text: string, hidden: Array<AiHidden>, scan?: { stage: "probe" | "send" | "confirm", model: string, pictures: Array<string>, }, };
 
 export type AiSent = { request: AiRequest, text: string, };
 

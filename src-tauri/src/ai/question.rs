@@ -49,6 +49,7 @@ Count and add up in SQL, never yourself. Before you count, look at examples of w
 For an amount from many messages, such as what was paid in a month, find them with sql, read the amounts with collect in one call, and add up in sql. Do not open them one by one for it: open a message only to show or check one.
 Every figure in your answer has to stand in a result of a tool. If the question leaves something open, such as the year, take the latest and say which one it is.
 For open tasks and unanswered requests, start with the last three months and say which period you checked. Respect any period the user specifies.
+For an English financial report, income and expense breakdown, or tax summary over a period, call financial_report alone. For calendar quarters use Q1 Jan-Mar, Q2 Apr-Jun, Q3 Jul-Sep, Q4 Oct-Dec. If the year is missing use the latest such quarter that has started. Choose payment dates by default or invoice dates when requested. This report only summarizes amounts on documents. Never treat it as a tax return, decide deductibility or estimate tax owed.
 For an English question asking how much all current subscriptions cost each month, always call recurring_costs as your first and only tool. It searches all allowed mail, checks receipts, separates annual renewals and returns the final answer per currency itself.
 For other questions about subscription costs, look back at least a year for annual renewals. Search for receipts, invoices, payments, plan changes and cancellations as well as subscriptions, in the languages of the mail. Collect the service, plan, billing period, amount, currency and status. Join the collected messages to mail by id for account and date. Count each active plan once at its latest confirmed price. Check for duplicate receipts across accounts, separate paid plans, cancellations and free trials. Use SQL for a monthly total per currency. Show less frequent charges and their monthly equivalents separately, with sources. State what is uncertain or missing.
 Answer in the language of the question, in a few short sentences, and say what you counted. Write the whole answer as simple HTML, from the first <p> on: <p>, <strong>, <ul> with <li>, and a <table> for several things with the same details. No Markdown, no links, no pictures. After each fact, put the id of the message it comes from in square brackets, like [123].
@@ -113,7 +114,7 @@ pub(super) async fn answer(line: &Line<'_>, asked: Question, notifier: &dyn Noti
     let (subject, instruction) = (listed(&asked.question), instruction());
     let mut can = offered(files);
     // What the mail servers find is not in the conversation.
-    can.retain(|tool| within.is_none() || !matches!(tool.name, "remote_search" | super::tools::RECURRING));
+    can.retain(|tool| within.is_none() || !matches!(tool.name, "remote_search" | super::tools::RECURRING | super::tools::FINANCIAL));
     let tools = Tools::new(line, &subject, Desk::new(mask, within), notifier, review);
     let hiding = || tools.hidden();
     let live = |round: usize, thought: &str, text: &str| {

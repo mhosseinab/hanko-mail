@@ -23,7 +23,7 @@ use crate::guard::Mask;
 /// The most messages one call reads.
 const CEILING: usize = 600;
 /// The most messages in one request.
-const BATCH: usize = 12;
+pub(super) const BATCH: usize = 12;
 /// The most letters of one message.
 const LONGEST: usize = 8_000;
 
@@ -81,15 +81,15 @@ enum Kind {
 }
 
 /// Some messages as they go to the model.
-struct Batch {
+pub(super) struct Batch {
     /// Text missing or cut short before extraction.
-    partial: Vec<i64>,
+    pub(super) partial: Vec<i64>,
     /// Each message with its subject and text, the details still hidden.
-    texts: Vec<(i64, String)>,
+    pub(super) texts: Vec<(i64, String)>,
     /// All of them, one JSON object for each, so that no mail can pass for another.
-    sent: String,
+    pub(super) sent: String,
     /// How many of the ids this took care of.
-    done: usize,
+    pub(super) done: usize,
 }
 
 /// What was found so far.
@@ -189,7 +189,7 @@ fn matching(window: &Window, mask: &mut Mask, query: &str) -> Result<Vec<i64>> {
 
 /// The next messages, as many as fit into one request; how many of them were shortened, and how
 /// many have no text.
-fn batch(window: &Window, mask: &mut Mask, files: bool, ids: &[i64]) -> Result<(Batch, usize, usize)> {
+pub(super) fn batch(window: &Window, mask: &mut Mask, files: bool, ids: &[i64]) -> Result<(Batch, usize, usize)> {
     let list = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(", ");
     let mail = find(window, mask, &format!("SELECT id, from_name, from_address, date, subject, text FROM mail WHERE id IN ({list})"), BATCH)?.rows;
     let parts = match files {

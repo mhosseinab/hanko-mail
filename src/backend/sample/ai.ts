@@ -13,7 +13,7 @@ import { sampleTranslation } from "./translate";
 
 type AiApi = Pick<
   Backend,
-  | "aiStatus" | "aiSetKey" | "aiProviderHasKey" | "aiSetProviderKey" | "aiSwitchKey" | "aiTest" | "aiAsk" | "aiAllow" | "aiStop" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
+  | "aiStatus" | "aiSetKey" | "aiProviderHasKey" | "aiSetProviderKey" | "aiSwitchKey" | "aiTest" | "aiAsk" | "aiAllow" | "aiScanDecide" | "aiStop" | "aiPreview" | "aiRun" | "aiSummary" | "aiRequests" | "aiRequest" | "setContactNotes" | "contactsWithNotes" | "aiPendingNotes" | "aiKeepNote" | "aiDismissNote" | "aiUndoMemory"
 >;
 
 const summaries = new Map<number, AiAnswer>();

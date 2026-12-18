@@ -122,6 +122,12 @@ pub fn ai_allow(state: State<'_, AppState>, token: String, up_to: Option<i64>) {
     state.ai_calls.allow(&token, up_to);
 }
 
+/// Answer just the visible scan prompt. Skipping continues the report.
+#[tauri::command]
+pub fn ai_scan_decide(state: State<'_, AppState>, token: String, number: i64, approve: bool) {
+    state.ai_calls.decide_scan(&token, number, approve);
+}
+
 /// End the request that was started with this token. One that has already ended is left alone.
 #[tauri::command]
 pub fn ai_stop(state: State<'_, AppState>, token: String) {

@@ -18,7 +18,7 @@ use rig_core::tool::{ToolErrorKind, ToolExecutionError, ToolOutput, ToolResult};
 use rig_reqwest::reqwest;
 use serde_json::Value;
 
-use super::answer::Hidden;
+pub(super) use super::task::{Task, Tool, Worked};
 use super::reasoning;
 use super::run::Line;
 use super::service::{endpoint, Config, Failed};
@@ -34,43 +34,6 @@ const SHORTENED: &str = "(Shortened: open it again to read all of it.)";
 /// How much of an older opened message goes along.
 const KEPT: usize = 1200;
 const UNREADABLE: &str = "The model server's answer could not be read.";
-
-/// Something a model can call while it works.
-pub(super) struct Tool {
-    pub(super) name: &'static str,
-    /// What it does and when to use it, for the model.
-    pub(super) about: String,
-    /// Its inputs, as a JSON schema.
-    pub(super) inputs: Value,
-}
-
-/// What a model is to do, and with which tools.
-pub(super) struct Task<'t> {
-    /// What the list of requests calls it.
-    pub(super) kind: &'t str,
-    pub(super) subject: &'t str,
-    pub(super) instruction: &'t str,
-    pub(super) question: &'t str,
-    pub(super) tools: Vec<Tool>,
-    /// Given when the user looks at every request before it leaves: what is hidden in it.
-    pub(super) review: Option<Hiding<'t>>,
-    /// Given when the answer is to be shown while it is written: told, with the number of the
-    /// request, its thought and its text so far.
-    pub(super) live: Option<Live<'t>>,
-}
-
-pub(super) type Live<'t> = &'t (dyn Fn(usize, &str, &str) + Sync);
-
-/// Tells what the placeholders of a question stand for so far.
-pub(super) type Hiding<'t> = &'t (dyn Fn() -> Vec<Hidden> + Sync);
-
-/// What a model answered.
-#[derive(Debug, PartialEq)]
-pub(super) struct Worked {
-    pub(super) text: String,
-    /// It had to answer, because it had no request left to look further.
-    pub(super) cut: bool,
-}
 
 /// Lets the model work until it answers. `call` runs a tool by its name; its error goes back to
 /// the model, which can correct itself.
@@ -138,7 +101,7 @@ impl Asking<'_, '_> {
                                 // A finished calculation is already the answer. Rewriting it can
                                 // lose a qualification or change the sum.
                                 let name = wanted.name().to_string();
-                                let final_answer = name == super::tools::RECURRING;
+                                let final_answer = matches!(name.as_str(), super::tools::RECURRING | super::tools::FINANCIAL);
                                 let result = call(name, wanted.arguments()).await;
                                 if final_answer {
                                     return Ok((result?, Vec::new()));
@@ -274,6 +237,26 @@ pub(super) async fn chat(config: &Config, key: Option<&str>, system: &str, user:
         "" => Err(Error(UNREADABLE.into())),
         text => Ok(text.to_string()),
     }
+}
+
+/// Only for the scan workflow after its dedicated preview. Images stay out of
+/// request history and never enter a tool loop, a follow-up or a retry.
+pub(super) async fn images(line: &Line<'_>, subject: &str, prompt: &str, pictures: &[String]) -> Result<String> {
+    use rig_core::message::{DocumentSourceKind, Image, ImageMediaType};
+    let mut content = vec![UserContent::text(prompt)];
+    content.extend(pictures.iter().map(|png| UserContent::Image(Image {
+        data: DocumentSourceKind::Base64(png.clone()),
+        media_type: Some(ImageMediaType::PNG),
+        ..Default::default()
+    })));
+    let request = CompletionRequest::new(Message::User { content });
+    let send = async {
+        let client = reqwest::Client::builder().timeout(Duration::from_secs(60));
+        let (model, request, _) = connected(client, &line.config, line.key.as_deref(), request)?;
+        model.call(request).await.map_err(failed)
+    };
+    let reply = line.send("ask", subject, prompt, send).await?;
+    Ok(reply.choice.iter().filter_map(AssistantContent::as_text).collect())
 }
 
 /// One request and its answer.

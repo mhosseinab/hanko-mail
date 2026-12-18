@@ -13,6 +13,8 @@ pub mod limit;
 mod markdown;
 mod out;
 mod pdf;
+#[cfg(test)]
+pub(crate) use pdf::draw::page as draw_test_page;
 pub mod reader;
 mod sheet;
 mod text;

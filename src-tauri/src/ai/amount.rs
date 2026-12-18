@@ -104,6 +104,11 @@ pub(super) fn amounts_in(text: &str) -> Vec<Decimal> {
 /// Positive prices beside a currency, in hundredths. Keep a bare dollar sign distinct
 /// from USD. A model selects one of these prices by position, never by supplying a number.
 pub(super) fn prices(text: &str) -> Vec<(&'static str, i64)> {
+    amounts_with_currency(text).into_iter().filter(|(_, cents)| *cents > 0).collect()
+}
+
+/// A stated zero (for instance VAT) is distinct from an absent amount.
+pub(super) fn amounts_with_currency(text: &str) -> Vec<(&'static str, i64)> {
     fn currency(word: &str) -> Option<&'static str> {
         let lower = word.to_lowercase();
         NAMES.iter().find(|(name, _)| *name == lower).map(|(_, code)| *code)
@@ -112,7 +117,7 @@ pub(super) fn prices(text: &str) -> Vec<(&'static str, i64)> {
     let text = evened(text);
     let mut found = Vec::new();
     for (start, end, amount) in amounts(&text) {
-        if amount.units <= 0 || amount.scale > 2 {
+        if amount.units < 0 || amount.scale > 2 {
             continue;
         }
         let Some(cents) = amount.at_scale(2).and_then(|n| i64::try_from(n).ok()) else { continue };

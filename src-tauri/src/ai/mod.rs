@@ -32,9 +32,11 @@ mod service;
 mod skeleton;
 mod stop;
 mod suggest;
+mod task;
 mod text;
 mod tools;
 mod translate;
+mod vision;
 #[cfg(test)]
 mod trial;
 mod write;

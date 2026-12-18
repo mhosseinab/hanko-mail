@@ -1,0 +1,325 @@
+//! A period report from permitted mail. The model classifies documents. The client
+//! verifies the evidence, selects the period, reconciles copies and does the arithmetic.
+
+mod documents;
+mod evidence;
+mod reconcile;
+mod scans;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use chrono::NaiveDate;
+use rusqlite::types;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use super::super::agent::{ask_once, Task, Tool};
+use super::super::prompts::ABOUT_THE_MAIL;
+use super::super::text::objects;
+use super::{collect, find, read, Tools, FINANCIAL};
+use crate::db::Window;
+use crate::error::{Error, Result};
+use crate::guard::Mask;
+
+pub(super) fn tool() -> Tool {
+    Tool {
+        name: FINANCIAL,
+        about: "Final English income, expenses and stated tax report for all allowed mail, grouped by currency and category. Use alone. Pass year and quarter for a calendar quarter, otherwise start and end for any date range. No tax liability or filing advice. Use sql instead for narrower searches.".into(),
+        inputs: json!({"type":"object","properties":{
+            "year":{"type":"integer","description":"Calendar year for a quarter"},
+            "quarter":{"type":"integer","minimum":1,"maximum":4},
+            "start":{"type":"string","description":"First day inclusive, YYYY-MM-DD"},
+            "end":{"type":"string","description":"Last day inclusive, YYYY-MM-DD"},
+            "basis":{"type":"string","enum":["payment","invoice"],"description":"Use payment unless invoice dates were requested."}
+        },"required":["basis"]}),
+    }
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Basis {
+    Payment,
+    Invoice,
+}
+
+impl Basis {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Payment => "Payment dates",
+            Self::Invoice => "Invoice dates",
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct Request {
+    start: Option<String>,
+    end: Option<String>,
+    year: Option<i32>,
+    quarter: Option<u32>,
+    basis: Basis,
+}
+
+#[derive(Clone, Copy)]
+struct Period {
+    start: NaiveDate,
+    end: NaiveDate,
+    basis: Basis,
+}
+
+fn period(inputs: Value) -> Result<Period> {
+    let Request { start, end, year, quarter, basis } = read(inputs)?;
+    let invalid = || Error("Give a year and quarter (1 to 4), or a start and end in YYYY-MM-DD format.".into());
+    let day = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| invalid());
+    let (start, end) = match (year, quarter, start, end) {
+        (Some(y @ 1..=9999), Some(q @ 1..=4), None, None) => {
+            let start = NaiveDate::from_ymd_opt(y, 3 * q - 2, 1).ok_or_else(invalid)?;
+            let end = start.checked_add_months(chrono::Months::new(3)).and_then(|d| d.pred_opt()).ok_or_else(invalid)?;
+            (start, end)
+        }
+        (None, None, Some(a), Some(b)) => (day(&a)?, day(&b)?),
+        _ => return Err(invalid()),
+    };
+    if end < start {
+        return Err(Error("The last day must be on or after the first.".into()));
+    }
+    Ok(Period { start, end, basis })
+}
+
+const WORDS: &str = "invoice* OR receipt* OR payment* OR paid OR refund* OR credit* OR VAT OR tax OR payout* OR rechnung* OR zahlung* OR bezahlt OR quittung* OR erstatt* OR gutschrift* OR mwst OR umsatzsteuer";
+const LIMIT: usize = 240;
+
+/// The envelope date only narrows discovery. A late invoice can still belong to the period.
+fn candidates(window: &Window, mask: &mut Mask, files: bool, p: Period) -> Result<(Vec<i64>, bool)> {
+    let range = format!("date >= date('{}','-45 days') AND date < date('{}','+46 days')", p.start, p.end);
+    let mut ids = format!("SELECT id FROM mail WHERE words MATCH '{WORDS}'");
+    if files {
+        ids += &format!(" UNION SELECT message FROM files WHERE words MATCH '{WORDS}' UNION SELECT id FROM mail WHERE {range} AND pdf_status IS NOT NULL");
+    }
+    let sql = format!("SELECT id FROM mail WHERE {range} AND id IN ({ids}) ORDER BY date, id");
+    let found = find(window, mask, &sql, LIMIT)?;
+    let missing = format!("SELECT id FROM mail WHERE {range} AND text IS NULL LIMIT 1");
+    let partial = found.total > LIMIT || find(window, mask, &missing, 1)?.total > 0;
+    let ids = found.rows.iter().filter_map(|row| match row[0] {
+        types::Value::Integer(id) => Some(id),
+        _ => None,
+    }).collect();
+    Ok((ids, partial))
+}
+
+const EXTRACT: &str = r#"Read one masked mail record per line. Return JSON only:
+{"rows":[{"message":1,"flow":"expense","category":"Software","date":"2026-07-02","gross":"EUR 120.00","tax":"EUR 20.00","reference":"AB-123"}],"review":[2],"ignore":[3]}.
+Cover every message exactly once. Use one of its eligible_dates for that line's basis. Treat each attachment independently. If the date is "local", return "local" for that date. Use the supplied labelled_totals and stated_tax whenever present. A $ amount followed by USD is USD. For invoices include all issued bills even if payment is not recorded. Use the date in eligible_dates, never the due date. Prefer labelled_totals for confirmed payments, including ticket purchases and ticket changes in any currency. These are document dates verified locally. Payment receipts from merchants and processors for money the user paid are expenses. A completed card debit on booking counts as a payment. A successful refund to the user is an expense_refund. For airline tickets use the total charged, never cancellation penalties or examples. Never classify airline fees as VAT. Choose the stated date as YYYY-MM-DD. For payments use completed transaction dates including refund dates. For invoices require an invoice or credit note date. Copy the gross total and stated tax as separate strings with one currency each, for example "EUR 12.30". Keep a bare dollar sign unless the document states the currency. Prefer the shared invoice or order number over a processor ID. Copy it verbatim only if unambiguous. For tables use the final gross including additional charges and stated VAT amount. For German invoices distinguish net, VAT (Umsatzsteuer) and gross. Never calculate. Omit tax or reference if absent. Never use the email date, order date, due date, tax rate, subtotal or a future charge.
+Flow from the mailbox owner's perspective: income for money received, expense for purchases, expense_refund for money returned to them, income_refund for money returned to their customer. Use short consistent alphabetical categories such as Sales, Software, Travel, Office or Other.
+Include copies with the same reference. Use review for missing or ambiguous evidence, multiple transactions or unclear direction. Ignore unrelated mail, offers, reminders and cancelled orders. For payment dates require a completed transaction. For invoice dates use issued invoices and credit notes."#;
+
+pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
+    let p = period(inputs)?;
+    let (ids, partial) = tools.look(move |window, mask, files| candidates(window, mask, files, p)).await?;
+    let mut ledger = Ledger::default();
+    let instruction = format!("{EXTRACT}\n{ABOUT_THE_MAIL}");
+    let hiding = || tools.hidden();
+    let mut at = 0;
+    while at < ids.len() {
+        tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
+        let next = ids[at..ids.len().min(at + collect::BATCH)].to_vec();
+        let mut docs = tools.look(move |w, m, files| documents::read(w, m, files, &next)).await?;
+        let mut refresh = false;
+        for id in docs.waiting() {
+            let fetch = crate::extract::backfill::for_report(tools.line.state, id);
+            // An offline mailbox leaves the missing-file warning in the report.
+            refresh |= tools.line.stop.or(async { Ok(fetch.await.unwrap_or(false)) }).await?;
+        }
+        if refresh {
+            let same = ids[at..at + docs.done].to_vec();
+            docs = tools.look(move |w, m, files| documents::read(w, m, files, &same)).await?;
+        }
+        at += docs.done;
+        for (reason, ids) in docs.issues {
+            ledger.issues.entry(reason).or_default().extend(ids);
+        }
+        for mut batch in docs.batches {
+            documents::select_dates(&mut batch, p, &mut ledger.issues, &tools.desk().mask);
+            if batch.texts.is_empty() { continue }
+            let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
+            let answer = ask_once(tools.line, task).await?;
+            ledger.add(p, &batch, &answer);
+        }
+        for (id, part) in docs.opened {
+            tools.desk().opened.entry(id).or_default().insert(part);
+        }
+    }
+    scans::read(tools, p, &mut ledger).await?;
+    ledger.reconcile();
+    tools.step(|step, _| step.read = at as i64);
+    if partial || !ledger.review.is_empty() || !ledger.issues.is_empty() {
+        tools.desk().incomplete.insert(Vec::new(), "Some documents were missing, exceeded the search limit or need review. Report totals are partial.");
+    }
+    Ok(ledger.report(p))
+}
+
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+enum Flow {
+    Income,
+    Expense,
+    IncomeRefund,
+    ExpenseRefund,
+}
+
+#[derive(Deserialize)]
+struct Row {
+    message: i64,
+    flow: Flow,
+    category: String,
+    date: String,
+    gross: String,
+    tax: Option<String>,
+    reference: Option<String>,
+}
+
+struct Transaction {
+    id: i64,
+    date: NaiveDate,
+    flow: Flow,
+    category: String,
+    currency: &'static str,
+    gross: i64,
+    tax: Option<i64>,
+    references: BTreeSet<String>,
+    sources: BTreeSet<i64>,
+    counterpart: Option<NaiveDate>,
+    conflict: bool,
+}
+
+#[derive(Default)]
+struct Ledger {
+    transactions: Vec<Transaction>,
+    review: BTreeSet<i64>,
+    copies: usize,
+    confirmed_scans: BTreeSet<i64>,
+    supporting: Vec<Transaction>,
+    issues: documents::Issues,
+}
+
+impl Ledger {
+    fn add(&mut self, p: Period, batch: &collect::Batch, answer: &str) {
+        let mut pending: BTreeSet<_> = batch.texts.iter().map(|(id, _)| *id).collect();
+        let reason = "Documents the model could not verify";
+        let Some(response) = objects(answer).into_iter().find(|o| o.get("rows").is_some_and(Value::is_array)) else {
+            self.issues.entry(reason).or_default().extend(pending);
+            return;
+        };
+        let ids = |key| response.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_i64).collect::<BTreeSet<_>>();
+        let (ignore, review) = (ids("ignore"), ids("review"));
+        let rows: Vec<Row> = response["rows"].as_array().unwrap().iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
+        for (id, text) in &batch.texts {
+            if batch.partial.contains(id) || review.contains(id) {
+                continue;
+            }
+            let mut matching = rows.iter().filter(|row| row.message == *id);
+            let Some(row) = matching.next() else { continue };
+            if matching.next().is_some() || ignore.contains(id) {
+                continue;
+            }
+            let basis = documents::basis(text, p.basis);
+            let Some(transaction) = evidence::verified(row, text, basis) else { continue };
+            pending.remove(id);
+            if basis != p.basis {
+                self.supporting.push(transaction);
+            } else if (p.start..=p.end).contains(&transaction.date) {
+                self.record(transaction);
+            }
+        }
+        if !pending.is_empty() {
+            self.issues.entry(reason).or_default().extend(pending);
+        }
+    }
+
+    fn report(self, p: Period) -> String {
+        let mut lines = vec![format!("{} from {} through {}", p.basis.title(), p.start, p.end)];
+        let mut groups = BTreeMap::<_, BTreeMap<_, Totals>>::new();
+        for t in self.transactions.iter().filter(|t| !t.conflict) {
+            if let Some(other) = t.counterpart {
+                let (invoice, payment) = match p.basis {
+                    Basis::Invoice => (t.date, other),
+                    Basis::Payment => (other, t.date),
+                };
+                lines.push(format!("Reconciled {} · invoice {invoice} · payment {payment} {}", money(t.currency, t.gross.into()), citations(&t.sources)));
+            }
+            let income = matches!(t.flow, Flow::Income | Flow::IncomeRefund);
+            let category = groups.entry(t.currency).or_default().entry((income, &t.category)).or_default();
+            category.add(t);
+        }
+        if groups.is_empty() {
+            lines.push("No verified transactions for this period.".into());
+        }
+        for (code, categories) in groups {
+            let (mut income, mut expenses) = (Totals::default(), Totals::default());
+            let mut details = Vec::new();
+            for ((incoming, category), total) in categories {
+                let (side, subtotal) = if incoming { ("Income", &mut income) } else { ("Expenses", &mut expenses) };
+                subtotal.gross += total.gross;
+                subtotal.tax += total.tax;
+                subtotal.missing |= total.missing;
+                let tax = total.stated(code);
+                details.push(format!("• {side} / {category}  {} · stated tax {tax} {}", money(code, total.gross), total.sources));
+            }
+            lines.push(format!("Income {} · Expenses {} · Balance {}\nTax on income {} · Tax on expenses {}\n{}",
+                money(code, income.gross), money(code, expenses.gross), money(code, income.gross - expenses.gross),
+                income.stated(code), expenses.stated(code), details.join("\n")));
+        }
+        let unmatched: BTreeSet<_> = self.transactions.iter().filter(|t| !t.conflict && t.counterpart.is_none())
+            .flat_map(|t| t.sources.iter().copied()).collect();
+        if !unmatched.is_empty() {
+            let other = if p.basis == Basis::Payment { "invoice" } else { "payment" };
+            lines.push(format!("Included by the selected date, without a separate matched {other} {}", citations(&unmatched)));
+        }
+        if !self.confirmed_scans.is_empty() {
+            lines.push(format!("AI-read scans you confirmed {}", citations(&self.confirmed_scans)));
+        }
+        for (reason, ids) in self.issues {
+            lines.push(format!("Review · {reason} {}", citations(&ids)));
+        }
+        if !self.review.is_empty() {
+            lines.push(format!("Review · conflicting or ambiguous matches {}", citations(&self.review)));
+        }
+        lines.push(format!("{} duplicate copies excluded. Gross amounts include stated tax. Refunds reduce their original category. Based on locally available mail sent within 45 days of the period or during it. Tax liability and deductibility are outside this report.", self.copies));
+        lines.join("\n\n")
+    }
+}
+
+#[derive(Default)]
+struct Totals {
+    gross: i128,
+    tax: i128,
+    missing: bool,
+    sources: String,
+}
+
+impl Totals {
+    fn stated(&self, code: &str) -> String {
+        match (self.tax, self.missing) {
+            (0, true) => "unknown".into(),
+            (n, true) => format!("{} plus unknown amounts", money(code, n)),
+            (n, false) => money(code, n),
+        }
+    }
+
+    fn add(&mut self, t: &Transaction) {
+        let sign = if matches!(t.flow, Flow::IncomeRefund | Flow::ExpenseRefund) { -1 } else { 1 };
+        self.gross += sign * i128::from(t.gross);
+        self.tax += sign * i128::from(t.tax.unwrap_or_default());
+        self.missing |= t.tax.is_none();
+        self.sources += &citations(&t.sources);
+    }
+}
+
+fn money(code: &str, cents: i128) -> String {
+    let sign = if cents < 0 { "-" } else { "" };
+    format!("{code} {sign}{}.{:02}", cents.abs() / 100, cents.abs() % 100)
+}
+
+fn citations(ids: &BTreeSet<i64>) -> String {
+    ids.iter().map(|id| format!("[{id}]")).collect()
+}

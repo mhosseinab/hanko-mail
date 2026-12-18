@@ -17,6 +17,8 @@ struct Said {
     stopped: bool,
     /// The requests up to this number may leave.
     allowed: i64,
+    // Independent of the permission to send masked text.
+    scan: Option<(i64, Option<bool>)>,
 }
 
 /// One request's side of it. It is taken off the list when it is dropped.
@@ -54,6 +56,16 @@ impl Calls {
         }
     }
 
+    pub(super) fn decide_scan(&self, token: &str, number: i64, approve: bool) {
+        if let Some(call) = self.open().get(token) {
+            call.send_modify(|said| {
+                if said.scan == Some((number, None)) {
+                    said.scan = Some((number, Some(approve)));
+                }
+            });
+        }
+    }
+
     /// Let the requests of this token leave, up to this number; without one, all of them.
     pub(super) fn allow(&self, token: &str, up_to: Option<i64>) {
         if let Some(call) = self.open().get(token) {
@@ -74,6 +86,20 @@ impl Stop<'_> {
             _ = said.wait_for(|said| said.stopped) => Err(Error("Stopped.".into())),
             done = work => done,
         }
+    }
+
+    /// Register the decision before showing it. Earlier approvals, including
+    /// "Allow the rest", cannot authorize a probe, a page or a proposed entry.
+    pub(super) async fn scan(&self, number: i64, show: impl FnOnce()) -> Result<bool> {
+        let Some(mut said) = self.said.clone() else { return Ok(false) };
+        if let Some(call) = self.calls.open().get(&self.token) {
+            call.send_modify(|state| state.scan = Some((number, None)));
+        }
+        show();
+        self.or(async {
+            let result = said.wait_for(|s| matches!(s.scan, Some((n, Some(_))) if n == number)).await?;
+            Ok(result.scan == Some((number, Some(true))))
+        }).await
     }
 
     /// Whether this request may leave already.
@@ -162,5 +188,27 @@ mod tests {
         assert_eq!(waited.unwrap_err().0, "Stopped.");
         // Nobody could allow or stop this one, so it does not wait for ever.
         assert!(calls.start(None).allowed(1).await.is_err());
+    }
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_a_fresh_image_decision_can_release_the_current_page() {
+        let calls = Calls::default();
+        let stop = calls.start(Some("scan".into()));
+        calls.allow("scan", None);
+        calls.decide_scan("scan", 2, true);
+        let decide = async {
+            tokio::task::yield_now().await;
+            calls.decide_scan("scan", 1, true);
+            calls.decide_scan("scan", 2, false);
+        };
+        let (choice, _) = tokio::join!(stop.scan(2, || {}), decide);
+        assert!(!choice.unwrap());
+        assert!(stop.scan(3, || calls.decide_scan("scan", 3, true)).await.unwrap());
+        assert!(stop.scan(4, || calls.stop("scan")).await.is_err());
     }
 }
