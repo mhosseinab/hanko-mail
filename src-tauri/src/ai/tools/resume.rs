@@ -13,6 +13,20 @@ pub(super) enum Pending {
 }
 
 impl Desk {
+    /// Saved text was masked before the latest contacts were known. Keep
+    /// existing placeholders and dates intact and hide newly known names.
+    pub(in crate::ai) fn refresh_names(&mut self, names: Vec<String>) {
+        self.mask.add_names(names);
+        self.said = self.mask.hide_names(&self.said);
+        self.last_sql = self.mask.hide_names(&self.last_sql);
+        match &mut self.pending {
+            Some(Pending::Receipts(work)) => work.refresh_names(&mut self.mask),
+            Some(Pending::Report(work)) => work.refresh_names(&mut self.mask),
+            Some(Pending::Collection(work)) => work.refresh_names(&mut self.mask),
+            None => {}
+        }
+    }
+
     pub(in crate::ai) fn has_work(&self) -> bool {
         self.pending.is_some() || !self.said.is_empty()
     }
@@ -68,16 +82,20 @@ impl Tools<'_> {
         Error(format!("{INTERRUPTED}{}", error.0))
     }
 
-    /// A message may have disappeared or moved into a restricted folder.
+    /// Also reject a replacement message that inherited a deleted row's ID.
     pub(in crate::ai) async fn recheck(&self) -> Result<()> {
-        let ids = self.desk().allowed.iter().copied().collect::<Vec<_>>();
+        let allowed = self.desk().allowed.clone();
         self.look(move |window, _, _| {
+            let ids = allowed.iter().map(|(id, _)| *id).collect::<Vec<_>>();
             for group in ids.chunks(500) {
                 let list = group.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
                 let sql = format!("SELECT id FROM mail WHERE id IN ({list})");
                 if window.select(&sql, group.len())?.total != group.len() {
                     return Err(Error(CHANGED.into()));
                 }
+            }
+            if !allowed.is_subset(&window.met().allowed) {
+                return Err(Error(CHANGED.into()));
             }
             Ok(())
         }).await

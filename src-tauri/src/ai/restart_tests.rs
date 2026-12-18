@@ -173,3 +173,109 @@ async fn resuming_a_failed_request_reduces_the_batch_instead_of_repeating_it() {
     assert!(prompts[3].len() < prompts[2].len());
     assert!(result.text.contains("EUR 128.00"));
 }
+
+fn one_receipt() -> AppState {
+    let conn = super::evaluation::empty();
+    let today = chrono::Local::now().date_naive().to_string();
+    let body = format!("Rowena monthly subscription paid on {today}. Total EUR 4.00.");
+    add(&conn, Mail { id: 1, thread: "bills", day: &today, from: LENA, to: "Katy Reid", subject: "Subscription", body: &body, folder: 10 });
+    AppState::new(conn)
+}
+
+fn bills() -> Question {
+    Question { question: "Which bills?".into(), ..Question::default() }
+}
+
+#[tokio::test]
+async fn resume_safety_a_queued_save_cannot_recreate_work_after_deletion() {
+    let state = one_receipt();
+    let line = line(&state, "http://localhost", "queued").persisting(true);
+    line.stop.begin_question().unwrap();
+    let scope = super::resume::Scope {
+        asked: bills(), within: None, never: Vec::new(), files: false,
+        server: line.config.server.clone(), model: line.config.model.clone(),
+    };
+    let mut desk = super::tools::Desk::default();
+    desk.said = "Earlier result".into();
+    let tools = super::tools::Tools::new(&line, "Bills", desk, &Silent, false).saving(&scope);
+    let mut save = Box::pin(tools.save_step());
+    {
+        let conn = state.conn();
+        assert!(futures::poll!(&mut save).is_pending());
+        let _removing = state.ai_calls.removing_account();
+        crate::db::delete_account(&conn, 1).unwrap();
+    }
+    assert_eq!(save.await.unwrap_err().0, "Stopped.");
+    assert!(crate::db::checkpoints::list(&mut state.conn()).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn resume_safety_rejects_reused_message_ids_even_without_a_message_id_header() {
+    let state = one_receipt();
+    let (server, got) = model(|n, _| match n {
+        0 => Says::Calls("open", json!({"message":1})),
+        1 => Says::Fails("busy"),
+        _ => Says::Text("Done [1].".into()),
+    }).await;
+    let run = |token| line(&state, &server, token).persisting(true);
+    assert!(ask(&run("old"), bills(), &Silent, None).await.is_err());
+    assert!(state.ai_calls.paused.contains("old"));
+    crate::db::delete_message(&state.conn(), 1).unwrap();
+    add(&state.conn(), Mail { id: 1, thread: "bills", day: &chrono::Local::now().date_naive().to_string(),
+        from: LENA, to: "Katy Reid", subject: "Subscription", body: "A different bill.", folder: 10 });
+    let result = ask(&run("new"), bills(), &Silent, Some("old".into())).await;
+    assert!(matches!(result, Err(e) if e.0 == super::resume::CHANGED));
+    assert_eq!(got.texts().len(), 2);
+    assert!(super::resume::list(&state).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn resume_safety_masks_new_contacts_in_memory_receipts_and_financial_batches() {
+    let today = chrono::Local::now().date_naive().to_string();
+    for (tool, args) in [
+        ("open", json!({"message":1})),
+        ("recurring_costs", json!({"terms":[]})),
+        ("financial_report", json!({"start":today,"end":today,"basis":"payment"})),
+    ] {
+        let state = one_receipt();
+        let (server, got) = model(move |n, _| match n {
+            0 => Says::Calls(tool, args.clone()),
+            1 => Says::Fails("busy"),
+            _ => Says::Text(json!({"ignore":[1]}).to_string()),
+        }).await;
+        let run = |token| line(&state, &server, token).persisting(true);
+        assert!(ask(&run("old"), bills(), &Silent, None).await.is_err());
+        assert!(state.ai_calls.paused.contains("old"), "{tool}");
+        state.conn().execute("INSERT INTO contacts(address,name) VALUES ('new@example.test','Rowena')", []).unwrap();
+        let _ = ask(&run("new"), bills(), &Silent, Some("old".into())).await;
+        let prompts = got.texts();
+        assert!(prompts.len() >= 3, "{tool}");
+        assert!(prompts[2].contains("[NAME_"), "{tool}");
+        assert!(prompts[2..].iter().all(|text| !text.contains("Rowena")), "{tool}");
+    }
+}
+
+#[tokio::test]
+async fn resume_safety_account_removal_stops_active_readers_and_forgets_paused_work() {
+    let state = one_receipt();
+    let (server, got) = model(|n, _| match n {
+        0 | 2 => Says::Calls("recurring_costs", json!({"terms":[]})),
+        1 => Says::Fails("busy"),
+        _ => Says::Nothing,
+    }).await;
+    assert!(ask(&line(&state, &server, "paused"), bills(), &Silent, None).await.is_err());
+    assert!(state.ai_calls.paused.contains("paused"));
+    let active = line(&state, &server, "active").persisting(true);
+    let remove = async {
+        got.until(|g| g.texts().len() == 4).await;
+        let _removing = state.ai_calls.removing_account();
+        crate::db::delete_account(&state.conn(), 1).unwrap();
+    };
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(8), async {
+        tokio::join!(ask(&active, bills(), &Silent, None), remove)
+    }).await;
+    assert!(matches!(stopped, Ok((Err(e), ())) if e.0 == "Stopped."));
+    assert!(!state.ai_calls.paused.contains("paused") && !state.ai_calls.paused.contains("active"));
+    assert!(crate::db::checkpoints::list(&mut state.conn()).unwrap().is_empty());
+    assert_eq!(got.texts().len(), 4);
+}

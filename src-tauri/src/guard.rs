@@ -349,7 +349,7 @@ impl Mask {
     }
 
     /// `text` with the known names hidden, as whole words and with their capitals.
-    fn hide_names(&mut self, text: &str) -> String {
+    pub(crate) fn hide_names(&mut self, text: &str) -> String {
         if self.names.is_empty() {
             return text.to_string();
         }

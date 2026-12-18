@@ -133,6 +133,12 @@ pub(super) struct Progress {
 }
 
 impl Progress {
+    pub(super) fn refresh_names(&mut self, mask: &mut Mask) {
+        for batch in &mut self.batches {
+            batch.sent = mask.hide_names(&batch.sent);
+        }
+    }
+
     async fn load(&mut self, tools: &Tools<'_>) -> Result<()> {
         let next = self.ids[self.at..self.ids.len().min(self.at + collect::BATCH)].to_vec();
         let mut docs = tools.look(move |w, m, files| documents::read(w, m, files, &next)).await?;

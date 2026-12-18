@@ -105,6 +105,7 @@ pub(super) async fn answer(line: &Line<'_>, asked: Question, notifier: &dyn Noti
 
 /// Each attempt has a fresh line and review decisions, even for an existing question.
 pub(super) async fn ask(line: &Line<'_>, asked: Question, notifier: &dyn Notifier, resume: Option<String>) -> Result<Answer> {
+    line.stop.begin_question()?;
     let result = run(line, asked, notifier, resume).await;
     if line.persist && !line.state.ai_calls.paused.contains(&line.stop.token) {
         super::resume::discard(line.state, line.stop.token.clone()).await?;
@@ -129,7 +130,7 @@ async fn run(line: &Line<'_>, asked: Question, notifier: &dyn Notifier, resume: 
         Some(token) => {
             let names = line.look_for_model(|db| db.turn(db::known_names)).await?;
             let mut desk = Desk::recover(line, token, &scope).await?;
-            desk.mask.add_names(names);
+            desk.refresh_names(names);
             desk
         }
         None => Desk::new(line.look_for_model(known).await?, scope.within.clone()),

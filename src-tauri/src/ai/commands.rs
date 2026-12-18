@@ -112,6 +112,7 @@ pub async fn ai_ask(
     resume: Option<String>,
     persist: Option<bool>,
 ) -> std::result::Result<Answer, serde_json::Value> {
+    if token.is_empty() { return Err(serde_json::Value::String("A question needs a request ID.".into())) }
     let events = Events::new(&app);
     let tell = telling(&events);
     let stop = state.ai_calls.start(Some(token.clone()));

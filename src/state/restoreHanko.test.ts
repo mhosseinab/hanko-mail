@@ -10,6 +10,37 @@ const task: AiPaused = {
 };
 afterEach(() => vi.restoreAllMocks());
 
+it("discards the original checkpoint if Resume fails before the engine claims it", async () => {
+  const store = createAppStore();
+  let saved = [task];
+  vi.spyOn(backend, "aiPaused").mockImplementation(async () => saved);
+  vi.spyOn(backend, "aiStop").mockImplementation(async token => { saved = saved.filter(t => t.token !== token); });
+  vi.spyOn(backend, "aiAsk").mockRejectedValue("This conversation is no longer there.");
+  await store.getState().restoreHanko();
+  await store.getState().resumeHanko(store.getState().chat[0].id);
+  expect(store.getState().chat[0].failed).toBe("This conversation is no longer there.");
+  store.getState().clearChat();
+  const reopened = createAppStore();
+  await reopened.getState().restoreHanko();
+  expect(reopened.getState().chat).toEqual([]);
+});
+
+for (const cancel of ["stopHanko", "clearChat"] as const) {
+  it(`${cancel} releases both tokens while a restored question is being claimed`, async () => {
+    const store = createAppStore();
+    vi.spyOn(backend, "aiPaused").mockResolvedValue([task]);
+    const stop = vi.spyOn(backend, "aiStop").mockResolvedValue(undefined);
+    const ask = vi.spyOn(backend, "aiAsk").mockRejectedValue("Stopped.");
+    await store.getState().restoreHanko();
+    const resuming = store.getState().resumeHanko(store.getState().chat[0].id);
+    store.getState()[cancel]();
+    expect(stop).toHaveBeenCalledWith(task.token);
+    expect(stop).toHaveBeenCalledWith(ask.mock.lastCall![3]);
+    await resuming;
+    expect(store.getState().chat).toEqual([]);
+  });
+}
+
 it("restores progress once without sending any mail and resumes only the chosen question", async () => {
   const store = createAppStore();
   vi.spyOn(backend, "aiPaused").mockResolvedValue([task, { ...task, token: "other", question: "What changed?" }]);

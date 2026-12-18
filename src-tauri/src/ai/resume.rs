@@ -41,6 +41,10 @@ impl Shelf {
         self.open().retain(|(key, _)| key != token);
     }
 
+    pub(super) fn clear(&self) {
+        self.open().clear();
+    }
+
     pub(super) fn contains(&self, token: &str) -> bool {
         self.open().iter().any(|(key, _)| key == token)
     }
@@ -49,6 +53,8 @@ impl Shelf {
         let token = &line.stop.token;
         if token.is_empty() || !desk.has_work() { return }
         let mut saved = self.open();
+        let stopped = line.stop.stop_check();
+        if stopped() { return }
         saved.retain(|(key, _)| key != token);
         // Durable checkpoints already have one authoritative copy. A marker
         // tells the command it should offer Resume without retaining mail twice.

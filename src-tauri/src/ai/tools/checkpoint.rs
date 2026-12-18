@@ -13,7 +13,7 @@ pub(super) enum Cursor<'a> {
     Report(&'a financial::Progress),
 }
 
-const FORMAT: u8 = 1;
+const FORMAT: u8 = 2;
 const LOST: &str = "This progress is no longer available. Please start over.";
 const SAVE_FAILED: &str = "Couldn’t save progress on this computer. Check free space and try again.";
 
@@ -67,8 +67,11 @@ impl<'a> Tools<'a> {
             let work = serde_json::to_vec(&(FORMAT, scope, &*desk, self.line.tally(), cursor)).map_err(|_| Error(SAVE_FAILED.into()))?;
             (work, serde_json::to_vec(&preview)?)
         };
-        self.line.stop.or(std::future::ready(Ok(()))).await?;
-        self.line.state.write(move |conn| checkpoints::save(conn, &token, &preview, &work)).await.map_err(|_| Error(SAVE_FAILED.into()))?;
+        let stopped = self.line.stop.stop_check();
+        self.line.state.write(move |conn| {
+            if stopped() { return Err(Error("Stopped.".into())) }
+            checkpoints::save(conn, &token, &preview, &work).map_err(|_| Error(SAVE_FAILED.into()))
+        }).await?;
         self.step(|step, _| step.saved = Some(read));
         Ok(())
     }

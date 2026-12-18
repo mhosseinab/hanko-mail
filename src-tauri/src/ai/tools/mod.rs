@@ -71,7 +71,7 @@ pub(super) struct Desk {
     pub(super) can_pause: bool,
     pending: Option<resume::Pending>,
     plan: plan::Plan,
-    allowed: HashSet<i64>,
+    allowed: HashSet<(i64, [u8; 32])>,
     /// What the model does now.
     step: Step,
 }

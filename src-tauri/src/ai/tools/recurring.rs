@@ -163,6 +163,14 @@ pub(super) struct Progress {
 }
 
 impl Progress {
+    pub(super) fn refresh_names(&mut self, mask: &mut Mask) {
+        // Each receipt is a single JSON line. Search the names once for the whole set.
+        let lines = self.receipts.iter().map(|r| r.sent.as_str()).collect::<Vec<_>>().join("\n");
+        for (receipt, sent) in self.receipts.iter_mut().zip(mask.hide_names(&lines).lines()) {
+            receipt.sent = sent.to_string();
+        }
+    }
+
     fn new(receipts: Vec<Receipt>, partial: bool) -> Self {
         // Keep the original search limit even when a small model needs more requests.
         let mut order = (0..receipts.len()).collect::<Vec<_>>();

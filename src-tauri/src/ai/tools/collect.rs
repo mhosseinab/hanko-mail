@@ -136,6 +136,13 @@ pub(super) struct Progress {
 }
 
 impl Progress {
+    pub(super) fn refresh_names(&mut self, mask: &mut Mask) {
+        // The batch itself is read afresh, but its instructions are saved.
+        for field in &mut self.fields {
+            field.about = mask.hide_names(&field.about);
+        }
+    }
+
     async fn read(&mut self, tools: &Tools<'_>) -> Result<()> {
         let instruction = instruction(&self.fields);
         let hiding = || tools.hidden();

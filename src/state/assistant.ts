@@ -61,16 +61,14 @@ type Attempt = "restart" | "continue" | "resume";
 let turnSeq = 0;
 
 const selectTurn = (id: number) => (s: AssistantSlice) => s.chat.find((t) => t.id === id);
-const discard = ({ checkpoint }: Turn) => {
-  if (checkpoint) void backend.aiStop(checkpoint.token).catch(() => undefined);
-};
+const discard = ({ checkpoint }: Pick<Turn, "checkpoint">) => checkpoint && backend.aiStop(checkpoint.token).catch(() => undefined);
 
 /** The chat with one turn changed; unchanged when that turn is gone. */
 const withTurn = (id: number, patch: Partial<Turn>) => (s: AssistantSlice) => ({ chat: s.chat.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
 
 export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
   /** The questions on their way. One asked again has an earlier state to go back to. */
-  const runs = new Map<number, { run: Run; before?: Turn }>();
+  const runs = new Map<number, { run: Run; before?: Turn; checkpoint?: Turn["checkpoint"] }>();
   let allChosen = false;
   let cleared = 0;
   const notify = (text: string) => {
@@ -86,7 +84,10 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
 
   /** Takes a turn out of its run: gone, or as it was before it was asked again. */
   const drop = (id: number) => {
-    const before = runs.get(id)?.before;
+    const active = runs.get(id);
+    if (!active) return;
+    void discard(active);
+    const { before } = active;
     runs.delete(id);
     set((s) => ({ chat: before ? s.chat.map((t) => (t.id === id ? before : t)) : s.chat.filter((t) => t.id !== id) }));
   };
@@ -100,9 +101,9 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
     const run = newRun();
     const { id, question, messageId } = turn;
     const saved = attempt === "resume" ? turn.checkpoint : undefined;
-    // Both restarting and resuming consume the old checkpoint, even if stopped later.
+    // A resume can stop or fail before the engine moves the checkpoint to the new token.
     const before = turn.checkpoint ? { ...turn, checkpoint: undefined, steps: [] } : turn;
-    runs.set(id, { run, before: attempt && (before.result || before.failed) ? before : undefined });
+    runs.set(id, { run, checkpoint: saved, before: attempt && (before.result || before.failed) ? before : undefined });
     const current = () => runs.get(id)?.run === run;
     const { chat } = get();
     const end = chat.findIndex((t) => t.id === id) + Number(attempt === "continue");
@@ -115,11 +116,12 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
     runs.delete(id);
     const completed = selectTurn(id)(get());
     notify(completed?.checkpoint ? "Ask Hanko paused." : completed?.failed ? "Ask Hanko couldn’t finish." : "Your answer is ready.");
+    if (saved && completed && completed.failed !== null && !completed.checkpoint) await discard(turn);
   };
   const again = async (id: number, attempt: Attempt) => {
     const before = selectTurn(id)(get());
     if (!before || runs.size || before.busy || (attempt === "resume" && !before.checkpoint)) return;
-    if (attempt !== "resume") discard(before);
+    if (attempt !== "resume") void discard(before);
     const begin = withTurn(id, { busy: true, startedAt: performance.now(), steps: attempt === "resume" ? before.steps : [], live: null, failed: null, checkpoint: undefined });
     set(s => ({ ...begin(s), lastAsked: id }));
     await start(before, attempt);
