@@ -12,7 +12,7 @@ import { deadlineChoices } from "../../lib/deadline";
 import { SendToMenu } from "../sendto/SendToMenu";
 import { SendToPlaces } from "../settings/SendToPlaces";
 
-// The reading pane's message actions: not junk (in Junk), archive, delete, snooze, move and more. The pickers
+// The reading pane's message actions: archive, delete, snooze, move and more. The pickers
 // open from these buttons or from a row's context menu (the store's `picker`).
 
 /** `narrow`: archive, delete and more at 44; snooze and move are in More. */
@@ -36,7 +36,6 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
   const mine = s.accounts.some((a) => a.address.toLowerCase() === m.fromAddress.toLowerCase());
   return (
     <>
-      {junk && <IconButton icon="inbox" label="Not junk" size={size} onClick={() => void s.moveAsking(ids, { role: "inbox" })} />}
       <IconButton icon="archive" label="Archive" size={size} onClick={() => void s.moveAsking(ids, { role: "archive" })} />
       <IconButton icon="trash" label="Delete" size={size} onClick={() => void s.deleteAsking(ids)} />
       {!narrow && (
@@ -64,6 +63,7 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
       {s.picker === "move" && <MovePicker anchor={narrow ? dots : folder} open onClose={close} messages={messages} moving={ids} />}
       {s.picker === "label" && <LabelPicker anchor={dots} open onClose={close} messages={messages} />}
       <Menu anchor={dots} open={s.picker === "more" || s.picker === "sendto"} onClose={close} label="More actions" width={280}>
+        {junk && <MenuItem icon="inbox" label="Not junk" onSelect={run(() => void s.moveAsking(ids, { role: "inbox" }))} />}
         <MenuItem icon="mail" label={m.unread ? "Mark as read" : "Mark as unread"} onSelect={run(() => void s.markMany(ids, !m.unread))} />
         <MenuItem icon="flag" label={m.flagged ? "Remove flag" : "Flag"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { flagged: !m.flagged })))} />
         <MenuItem icon="star" label={m.pinned ? "Unpin" : "Pin to the top"} onSelect={run(() => ids.forEach((id) => void s.setFlags(id, { pinned: !m.pinned })))} />

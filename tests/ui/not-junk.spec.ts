@@ -1,4 +1,4 @@
-// A message in Junk has a visible Not junk button that moves it back to the Inbox.
+// A message in Junk has Not junk in its More menu that moves it back to the Inbox.
 import { test, expect, type Page } from "@playwright/test";
 
 type Win = { hankomail: { backend: Record<string, (...a: unknown[]) => Promise<unknown>> }; calls: unknown[][] };
@@ -10,7 +10,9 @@ test("not junk: only mail in Junk shows it, and it moves the message to the Inbo
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto("/?screen=inbox&theme=light");
   await expect(pane(page).getByRole("heading", { name: SUBJECT })).toBeVisible();
-  await expect(pane(page).getByRole("button", { name: "Not junk", exact: true })).toHaveCount(0);
+  await pane(page).getByRole("button", { name: "More", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Not junk" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   const account = await page.evaluate(async () => {
     const w = window as unknown as Win;
     await w.hankomail.backend.moveMessages([1], { role: "junk" });
@@ -26,7 +28,9 @@ test("not junk: only mail in Junk shows it, and it moves the message to the Inbo
     const row = page.getByRole("list", { name: "Message list" }).getByText(SUBJECT);
     if (await row.count()) { await row.first().click(); break; }
   }
-  await pane(page).getByRole("button", { name: "Not junk", exact: true }).click();
+  await expect(pane(page).getByRole("button", { name: "Not junk", exact: true })).toHaveCount(0);
+  await pane(page).getByRole("button", { name: "More", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Not junk" }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Win).calls)).toEqual([[[1], { role: "inbox" }]]);
   await expect(page.getByRole("button", { name: "Undo" })).toBeVisible();
 });
