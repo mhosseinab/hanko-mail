@@ -69,7 +69,7 @@ pub fn changes(server: &[String], wanted: &[String]) -> (Vec<String>, Vec<String
 
 /// Give the message at a UID the labels it carries here.
 pub async fn push(db: &Db, session: &mut Session, folder: &str, uid: u32, id: i64) -> Result<()> {
-    let wanted = db::categories_of(&db::lock(db), id)?;
+    let wanted = crate::sync::in_turns(db, move |db| db::categories_of(&db::lock(db), id)).await?;
     session.select(folder).await?;
     let fetched = imap::fetch(session, &uid.to_string(), "(UID X-GM-LABELS)").await?;
     let Some(fetch) = fetched.iter().find(|f| f.uid == Some(uid)) else {

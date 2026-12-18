@@ -138,6 +138,10 @@ pub fn remove_old_opened(opened: Result<std::path::PathBuf>) {
         return;
     }
     LAST.store(now(), std::sync::atomic::Ordering::Relaxed);
+    tokio::task::spawn_blocking(move || clean_opened(opened));
+}
+
+fn clean_opened(opened: Result<std::path::PathBuf>) {
     let Ok(entries) = opened.and_then(|dir| Ok(std::fs::read_dir(dir)?)) else {
         return;
     };
@@ -161,7 +165,32 @@ pub async fn read_attachment(state: &AppState, id: i64, index: usize) -> Result<
         return Ok(bytes);
     }
     let raw = fetch_raw(state, id).await?;
-    parse::attachment_bytes(&raw, index).map(Arc::new).ok_or(Error("That attachment could not be read.".into()))
+    tokio::task::spawn_blocking(move || parse::attachment_bytes(&raw, index)).await?
+        .map(Arc::new).ok_or(Error("That attachment could not be read.".into()))
+}
+
+type Opening = Arc<tokio::sync::Mutex<()>>;
+
+fn opening(state: &AppState, id: i64, index: usize) -> Opening {
+    state.opening.lock().unwrap().entry((id, index)).or_default().clone()
+}
+
+/// An earlier download must not put bytes back after a close or reopen.
+fn keep(state: &AppState, key: (i64, usize), loading: &Opening, bytes: Arc<Vec<u8>>) -> Result<()> {
+    let active = state.opening.lock().unwrap();
+    if !active.get(&key).is_some_and(|current| Arc::ptr_eq(current, loading)) {
+        return Err(Error("The attachment was closed.".into()));
+    }
+    state.viewing.lock().unwrap().insert(key, bytes);
+    Ok(())
+}
+
+async fn page_bytes(state: &AppState, id: i64, index: usize) -> Result<Arc<Vec<u8>>> {
+    let loading = opening(state, id, index);
+    let _turn = loading.lock().await;
+    let bytes = read_attachment(state, id, index).await?;
+    keep(state, (id, index), &loading, bytes.clone())?;
+    Ok(bytes)
 }
 
 /// A page of an attached PDF, for the viewer.
@@ -177,8 +206,7 @@ pub struct AttachmentPage {
 /// Draws one page (counted from 1), about `width` pixels wide. Nothing of it is written to disk.
 pub async fn page(state: &AppState, id: i64, index: usize, page: u32, width: u32) -> Result<AttachmentPage> {
     use base64::Engine;
-    let bytes = read_attachment(state, id, index).await?;
-    state.viewing.lock().unwrap().insert((id, index), bytes.clone());
+    let bytes = page_bytes(state, id, index).await?;
     let drawn = state.files.draw(bytes, page, width).await?.map_err(|status| {
         Error(match status {
             Status::Locked => "This PDF needs a password. Open it in the default app to enter it.".into(),
@@ -186,11 +214,15 @@ pub async fn page(state: &AppState, id: i64, index: usize, page: u32, width: u32
             _ => "This PDF could not be shown. Open it in the default app, or save it.".to_string(),
         })
     })?;
-    Ok(AttachmentPage { pages: drawn.pages, picture: base64::engine::general_purpose::STANDARD.encode(drawn.png) })
+    tokio::task::spawn_blocking(move || AttachmentPage {
+        pages: drawn.pages, picture: base64::engine::general_purpose::STANDARD.encode(drawn.png),
+    }).await.map_err(Into::into)
 }
 
 /// The viewer of this attachment was closed.
 pub fn close(state: &AppState, id: i64, index: usize) {
+    let mut active = state.opening.lock().unwrap();
+    active.remove(&(id, index));
     state.viewing.lock().unwrap().remove(&(id, index));
 }
 
@@ -211,15 +243,17 @@ pub struct AttachmentText {
 /// Reads a web page, a Word file or a sheet. Nothing of it is written to disk. A file that could be
 /// read is kept until the viewer closes, for opening and saving it.
 pub async fn text(state: &AppState, id: i64, index: usize) -> Result<AttachmentText> {
+    let loading = opening(state, id, index);
     let raw = fetch_raw(state, id).await?;
-    let (name, mime, bytes) =
-        parse::attachment_part(&raw, index).ok_or(Error("That attachment could not be read.".into()))?;
+    let (name, mime, bytes) = tokio::task::spawn_blocking(move || parse::attachment_part(&raw, index)).await?
+        .ok_or(Error("That attachment could not be read.".into()))?;
+    let bytes = Arc::new(bytes);
     let read = state.files.show(name.clone(), mime.clone(), bytes.clone()).await;
     let read = read.map_err(|_| Error("Attached files cannot be read on this computer at the moment.".into()))?;
     if matches!(read.status, Status::Read | Status::Partial) {
-        state.viewing.lock().unwrap().insert((id, index), Arc::new(bytes));
+        keep(state, (id, index), &loading, bytes)?;
     }
-    Ok(shown(&name, &mime, read))
+    Ok(tokio::task::spawn_blocking(move || shown(&name, &mime, read)).await?)
 }
 
 fn shown(name: &str, mime: &str, read: FileText) -> AttachmentText {
@@ -536,6 +570,16 @@ Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain
         state.files = std::sync::Arc::new(crate::extract::reader::Reader::new("/no/such/program".into(), &[]));
         let error = super::text(&state, id, 1).await.err().unwrap();
         assert_eq!(error.0, "Attached files cannot be read on this computer at the moment.");
+        assert!(state.viewing.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn responsiveness_closing_while_the_first_page_loads_releases_the_file() {
+        let (state, id) = two_files();
+        let mut loading = std::pin::pin!(super::page(&state, id, 1, 1, 600));
+        assert!(futures::poll!(&mut loading).is_pending());
+        super::close(&state, id, 1);
+        let _ = loading.await;
         assert!(state.viewing.lock().unwrap().is_empty());
     }
 }

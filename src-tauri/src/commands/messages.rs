@@ -40,7 +40,7 @@ pub async fn open_picked_file(app: AppHandle, state: State<'_, AppState>, path: 
     if !state.read(move |conn| db::was_picked(conn, &chosen)).await? {
         return Err(Error("Only files you attached can be opened.".into()));
     }
-    if !std::path::Path::new(&path).is_file() {
+    if !tokio::fs::metadata(&path).await.is_ok_and(|m| m.is_file()) {
         return Err(Error(
             "That file is no longer where it was when you attached it.".into(),
         ));

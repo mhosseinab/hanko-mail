@@ -3,6 +3,7 @@
 use rusqlite::Connection;
 
 use super::agent::chat;
+#[cfg(test)]
 use crate::db;
 use crate::error::{Error, Result};
 use crate::state::AppState;
@@ -170,7 +171,7 @@ pub(super) async fn keep_secret(entry: &str, value: String) -> Result<()> {
 
 /// Send one short question that holds no mail, to check the server, the key and the model.
 pub(super) async fn ping(state: &AppState) -> Result<String> {
-    let config = Config::load(&db::lock(&state.reader))?;
+    let config = state.read(Config::load).await?;
     if let Some(missing) = config.missing() {
         return Err(Error(missing.into()));
     }
@@ -209,5 +210,14 @@ mod tests {
             db::set_setting(&conn, settings::AI_THINKING, chosen).unwrap();
             assert_eq!(thinks_only_to_plan(&conn).unwrap(), only_to_plan, "{chosen}");
         }
+    }
+
+    #[tokio::test]
+    async fn responsiveness_model_check_yields_before_reading_settings() {
+        let state = AppState::new(crate::store::open_in_memory().unwrap());
+        // Missing configuration requires a DB read but no network or keyring.
+        let verify = crate::state::AppState::check_background_sql(&state.db);
+        assert!(ping(&state).await.is_err());
+        verify();
     }
 }

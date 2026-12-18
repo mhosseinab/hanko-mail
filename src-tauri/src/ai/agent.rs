@@ -3,7 +3,7 @@
 //! which lists it and can stop it.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use rig_agent::run::{AgentRun, AgentRunStep, InvalidToolCallAction, ModelTurn, ModelTurnOutcome, PendingToolCall, PromptError, TurnPolicy};
@@ -251,8 +251,7 @@ pub(super) async fn images(line: &Line<'_>, subject: &str, prompt: &str, picture
     })));
     let request = CompletionRequest::new(Message::User { content });
     let send = async {
-        let client = reqwest::Client::builder().timeout(Duration::from_secs(60));
-        let (model, request, _) = connected(client, &line.config, line.key.as_deref(), request)?;
+        let (model, request, _) = connected(Duration::from_secs(60), false, &line.config, line.key.as_deref(), request)?;
         model.call(request).await.map_err(failed)
     };
     let reply = line.send("ask", subject, prompt, send).await?;
@@ -266,7 +265,7 @@ async fn complete(config: &Config, key: Option<&str>, request: CompletionRequest
 
 async fn complete_within(time: Duration, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<CompletionResponse, Failed> {
     loop {
-        let (model, sent, way) = connected(reqwest::Client::builder().timeout(time), config, key, request.clone())?;
+        let (model, sent, way) = connected(time, false, config, key, request.clone())?;
         match model.call(sent).await {
             Err(error) if refused(config, way, &error) => continue,
             done => return done.map_err(failed),
@@ -283,7 +282,7 @@ async fn streamed(config: &Config, key: Option<&str>, request: CompletionRequest
 async fn streamed_within(silence: Duration, config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
     loop {
         // A stream is cut off only when it goes silent: a long answer keeps coming for longer than that.
-        let (model, sent, way) = connected(reqwest::Client::builder().read_timeout(silence), config, key, request.clone())?;
+        let (model, sent, way) = connected(silence, true, config, key, request.clone())?;
         match stream_once(model, sent, &live).await {
             Err(error) if refused(config, way, &error) => continue,
             done => return done.map_err(failed),
@@ -318,15 +317,27 @@ fn refused(config: &Config, way: usize, error: &ProviderError) -> bool {
     reasoning::refused(&config.server, &config.model, way, status, error.provider_response_body().unwrap_or_default())
 }
 
+/// Keep transport connections between rounds. Keys and model choices are
+/// supplied separately on every request. Streams only time out on silence.
+fn http_client(time: Duration, stream: bool) -> reqwest::Result<reqwest::Client> {
+    static STREAM: OnceLock<reqwest::Client> = OnceLock::new();
+    static REQUEST: OnceLock<reqwest::Client> = OnceLock::new();
+    let pool = if stream { &STREAM } else { &REQUEST };
+    let standard = time == Duration::from_secs(120);
+    if let Some(client) = pool.get().filter(|_| standard) {
+        return Ok(client.clone());
+    }
+    let builder = reqwest::Client::builder().user_agent("HankoMail").redirect(reqwest::redirect::Policy::none());
+    let client = if stream { builder.read_timeout(time) } else { builder.timeout(time) }.build()?;
+    if standard { let _ = pool.set(client.clone()); }
+    Ok(client)
+}
+
 /// The model server, the request as it is to go there, and the way it asks about thinking.
-fn connected(client: reqwest::ClientBuilder, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<(DynModel<Completion>, CompletionRequest, usize), Failed> {
+fn connected(time: Duration, stream: bool, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<(DynModel<Completion>, CompletionRequest, usize), Failed> {
     let unsent = |error| Failed { error, left: false };
     endpoint(&config.server).map_err(unsent)?;
-    let client = client
-        .user_agent("HankoMail")
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|error| unsent(error.into()))?;
+    let client = http_client(time, stream).map_err(|error| unsent(error.into()))?;
     let mut quirks = Quirks::openai();
     quirks.auth = Auth::OptionalBearer;
     // Sends the instruction as one text: not every server takes it in parts.
@@ -783,5 +794,32 @@ mod tests {
         let failed = complete(&at(&server), None, request()).await.err().unwrap();
         assert!(failed.error.0.ends_with("It said: The model `small` does not exist."), "{}", failed.error.0);
         assert_eq!(got.bodies.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn responsiveness_successive_model_requests_reuse_the_connection() {
+        use tokio::io::AsyncWriteExt;
+        let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let config = at(&format!("http://{}/v1", listener.local_addr().unwrap()));
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let body = r#"{"choices":[{"message":{"content":"yes"},"finish_reason":"stop"}]}"#;
+            let response = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len());
+            let mut opened = 1;
+            for _ in 0..2 {
+                if socket.peek(&mut [0]).await.unwrap() == 0 {
+                    socket = listener.accept().await.unwrap().0;
+                    opened += 1;
+                }
+                crate::ai::fake_model::read(&mut socket).await;
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+            opened
+        });
+        for _ in 0..2 {
+            assert_eq!(complete(&config, None, request()).await.ok().unwrap().text(), "yes");
+        }
+        assert_eq!(server.await.unwrap(), 1);
     }
 }

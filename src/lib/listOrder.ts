@@ -46,21 +46,32 @@ const GROUP_SHOWN = 6;
 /** The messages an open group shows, unless `all` ("Show all" was chosen). */
 export const shownMail = (mail: MessageSummary[], all: boolean) => (all || mail.length <= GROUP_SHOWN ? mail : mail.filter((m, i) => i < GROUP_SHOWN - 1 || m.unread));
 
-/** Newsletters, then Notifications, then the rest. A sender's mail of a kind is one group, unread
- * mail inside it, unless `bySender` is off; a sender in `open` shows theirs. Mail of no known kind
- * goes with the rest. */
+/** One pass in display order. A sender's first message keeps its place when later mail joins it. */
+function senderRows(items: MessageSummary[], bySender: boolean, open: Set<string>) {
+  const rows: SenderRow[] = [];
+  const senders = new Map<string, SenderRow>();
+  for (const message of items) {
+    const key = bySender ? message.fromAddress.toLowerCase() : "";
+    const found = bySender && senders.get(key);
+    if (found) {
+      found.key = key;
+      found.open = open.has(key);
+      found.mail.push(message);
+      found.ids.push(message.id);
+    } else {
+      const row = { message, ids: [message.id], open: false, mail: [message] };
+      rows.push(row);
+      if (bySender) senders.set(key, row);
+    }
+  }
+  return rows;
+}
+
+/** Newsletters, then Notifications, then the rest. A closed kind keeps only its heading and ids. */
 export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, closed: Set<Kind> = new Set()) {
   return KIND_ORDER.map((kind) => {
     const these = items.filter((m) => (kinds[m.id] ?? "person") === kind);
-    const rows: SenderRow[] = [];
-    const seen = new Set<string>();
-    for (const m of closed.has(kind) ? [] : these) {
-      const key = m.fromAddress.toLowerCase();
-      if (seen.has(key)) continue;
-      const same = bySender ? these.filter((x) => x.fromAddress.toLowerCase() === key) : [m];
-      if (bySender) seen.add(key);
-      rows.push(same.length > 1 ? { message: m, ids: same.map((x) => x.id), key, open: open.has(key), mail: same } : { message: m, ids: [m.id], open: false, mail: [m] });
-    }
+    const rows = closed.has(kind) ? [] : senderRows(these, bySender, open);
     return { kind, ids: these.map((m) => m.id), rows, closed: closed.has(kind) };
   }).filter((g) => g.ids.length);
 }
@@ -86,8 +97,12 @@ const period = (m: MessageSummary, now: Date) => {
 /** A view of one kind of mail (frame 7, Newsletters or Notifications): its rows as on the Other
  * tab, under a heading per period of each row's date; a sender's group stays whole under its newest. */
 export function viewGroups(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, now: Date) {
-  const [group] = kindGroups(items, Object.fromEntries(items.map((m) => [m.id, kind])), bySender, open);
   const periods = new Map<string, SenderRow[]>();
-  for (const r of group?.rows ?? []) periods.set(period(r.message, now), [...(periods.get(period(r.message, now)) ?? []), r]);
+  for (const row of senderRows(items, bySender, open)) {
+    const label = period(row.message, now);
+    const rows = periods.get(label);
+    if (rows) rows.push(row);
+    else periods.set(label, [row]);
+  }
   return [...periods].map(([label, rows]) => ({ kind, label, rows, ids: rows.flatMap((r) => r.ids) }));
 }

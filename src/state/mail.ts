@@ -5,14 +5,14 @@ import type { ListOnly, ListSort, ListSortBy } from "../backend";
 import { answeredBy } from "./ai";
 import { currentFolder } from "./accounts";
 import { drawnRows } from "./listOrder";
-import { load, opened, prefetch } from "./cache";
+import { load, opened, prefetch, PREFETCH_LIMIT } from "./cache";
 import { noFilters } from "./search";
 import type { Only, Slice, Tab } from "./types";
 
 /** Messages per page of a list. */
 export const PAGE = 50;
-/** How many messages at the top of a list are made ready in advance. */
-const PREFETCH_TOP = 12;
+/** list_messages caps one response at 500, even when refreshing a longer list. */
+const MAX_PAGE = 500;
 
 // Only the latest request of each kind may write its result.
 let listRequest = 0;
@@ -89,9 +89,27 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     const split = s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox";
     return [split ? s.tab === "focused" : null, s.only === "all" ? null : s.only];
   };
-  const page = (folderId: number, limit: number, offset: number) => {
+  const page = async (folderId: number, limit: number, offset: number) => {
     const [focused, only] = narrowed();
-    return backend.listMessages(folderId, focused, limit, offset, only, get().sort, get().sortBy);
+    const { sort, sortBy } = get();
+    const request = listRequest;
+    const rows: MessageSummary[] = [];
+    while (rows.length < limit && request === listRequest) {
+      const size = Math.min(MAX_PAGE, limit - rows.length);
+      const batch = await backend.listMessages(folderId, focused, size, offset + rows.length, only, sort, sortBy);
+      rows.push(...batch);
+      if (batch.length < size) break;
+    }
+    return rows;
+  };
+  // Labels filter after paging. Track how many backend rows we consumed, including hidden rows.
+  let labelOffset = 0;
+  const loadedCount = () => get().label ? labelOffset : get().items.length;
+  const labelled = (messages: MessageSummary[], label: string | null) => label ? messages.filter((m) => m.categories.includes(label)) : messages;
+  const openFolder = (folderId: number, label: string | null) => {
+    detailRequest++;
+    set({ folderId, outboxOpen: null, label, only: "all", messageId: null, selected: [], detail: null, detailError: null, thread: [], query: "", filters: noFilters, draft: null, items: [], pinned: [] });
+    void get().reloadList(false);
   };
 
   return {
@@ -111,6 +129,11 @@ export const createMail: Slice<MailSlice> = (set, get) => {
 
     reloadList: async (keepLength) => {
       const request = ++listRequest;
+      // The old folder's pagination must not race the new first page and discard its pins.
+      if (!keepLength) {
+        prefetch([]);
+        if (get().hasMore) set({ hasMore: false });
+      }
       const { query, filters, answer } = get();
       // An answered question lists the messages the answer came from.
       const answered = answer?.question === query.trim() ? answeredBy(answer) : null;
@@ -126,73 +149,59 @@ export const createMail: Slice<MailSlice> = (set, get) => {
         return;
       }
       const [focused] = narrowed();
-      const limit = keepLength ? Math.max(PAGE, get().items.length) : PAGE;
+      const { label } = get();
+      const limit = keepLength ? Math.max(PAGE, loadedCount()) : PAGE;
       const [loaded, pinned] = await Promise.all([page(folder.id, limit, 0), backend.listPinned(folder.id, focused)]);
       if (request !== listRequest) return;
-      // A label narrows the loaded page; the engine has no label query yet [Inferred: enough for the design's labels].
-      const { label } = get();
-      const fresh = label ? loaded.filter((m) => m.categories.includes(label)) : loaded;
-      const items = keepOpen(get().items, fresh, get().messageId);
-      set({ items, pinned: label ? pinned.filter((m) => m.categories.includes(label)) : pinned, hasMore: loaded.length === limit });
-      prefetch([...pinned, ...items].slice(0, PREFETCH_TOP).map((m) => m.id));
+      labelOffset = loaded.length;
+      const items = keepOpen(get().items, labelled(loaded, label), get().messageId);
+      set({ items, pinned: labelled(pinned, label), hasMore: loaded.length === limit });
+      prefetch([...get().pinned.slice(0, PREFETCH_LIMIT), ...items.slice(0, PREFETCH_LIMIT)].map((m) => m.id));
     },
 
-    selectLabel: (label) => {
-      get().selectFolder(-1);
-      set({ label });
-      void get().reloadList(false);
-    },
-
-    selectFolder: (folderId) => {
-      detailRequest++;
-      set({ folderId, outboxOpen: null, label: null, only: "all", messageId: null, selected: [], detail: null, detailError: null, thread: [], query: "", filters: noFilters, draft: null, items: [], pinned: [] });
-      void get().reloadList(false);
-    },
-
+    selectLabel: (label) => openFolder(-1, label),
+    selectFolder: (folderId) => openFolder(folderId, null),
     setOnly: (only) => {
       set({ only, items: [], selected: [] });
       void get().reloadList(false);
     },
-
     setSort: (sort) => {
       set({ sort, items: [], selected: [] });
       void get().reloadList(false);
     },
-
     setSortBy: (sortBy) => {
       set({ sortBy, items: [], selected: [] });
       void get().reloadList(false);
     },
-
     jumpTo: async (pick) => {
       for (;;) {
         const id = pick(get().items);
         if (id !== null) return (set({ jump: { id, n: (get().jump?.n ?? 0) + 1 } }), true);
         if (!get().hasMore) return false;
-        const before = get().items.length;
+        const before = loadedCount();
         await get().loadMore();
-        if (get().items.length === before) return false;
+        if (loadedCount() === before) return false;
       }
     },
-
     setTab: (tab) => {
       set({ tab, items: [], pinned: [], selected: [] });
       void get().reloadList(false);
     },
-
     loadMore: async () => {
-      const { items, hasMore, query } = get();
+      const { hasMore, query, label } = get();
       const folder = currentFolder(get());
       if (!folder || !hasMore || query.trim()) return;
       const request = ++listRequest;
-      const more = await page(folder.id, PAGE, items.length);
-      if (request === listRequest) set({ items: [...items, ...more], hasMore: more.length === PAGE });
+      const more = await page(folder.id, PAGE, loadedCount());
+      if (request !== listRequest) return;
+      labelOffset += more.length;
+      set({ items: [...get().items, ...labelled(more, label)], hasMore: more.length === PAGE });
     },
-
     prefetch: (id) => prefetch([id]),
 
     openDetail: async (id, row, order) => {
       const request = ++detailRequest;
+      prefetch([]);
       if (kept !== null && kept !== id) {
         const gone = kept;
         kept = null;
@@ -207,10 +216,9 @@ export const createMail: Slice<MailSlice> = (set, get) => {
         const { detail, thread } = await load(id);
         if (request !== detailRequest) return;
         set({ detail, thread });
-        // The reader usually moves on within the conversation or to a neighbour in the list.
+        // Earlier messages need only their summaries until the reader expands them.
         const at = order.findIndex((m) => m.id === id);
-        const neighbours = [order[at + 1], order[at + 2], order[at - 1]].filter(Boolean).map((m) => m.id);
-        prefetch([...thread.map((t) => t.id).filter((other) => other !== id), ...neighbours]);
+        if (at >= 0) prefetch([order[at + 1], order[at + 2], order[at - 1]].filter(Boolean).map((m) => m.id));
         await get().markOpened(detail, () => get().detail?.id === id);
       } catch (e) {
         if (request === detailRequest) set({ detailError: errorText(e) });
@@ -227,6 +235,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
 
     clearDetail: () => {
       detailRequest++;
+      prefetch([]);
       set({ detail: null, detailError: null, thread: [] });
     },
 

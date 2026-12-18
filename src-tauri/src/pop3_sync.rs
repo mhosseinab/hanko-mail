@@ -6,13 +6,13 @@ use std::collections::HashMap;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 
-use crate::arrivals::{finish_new_headers, inbox_filters, NewHeaders};
+use crate::arrivals::{inbox_filters, NewHeaders};
 use crate::db::{self, Db};
 use crate::error::{Error, Result};
 use crate::imap::IoStream;
 use crate::model::{Security, ServerSettings};
 use crate::pop3::{Fetched, Pop3};
-use crate::sync::Notifier;
+use crate::sync::{in_turns, Notifier};
 
 const CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -54,18 +54,18 @@ pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
     delete_from_server: bool,
     notifier: &dyn Notifier,
 ) -> Result<()> {
-    let (inbox, known, first_done) = {
+    let (inbox, known, first_done, filters) = in_turns(db, move |db| {
+        let filters = inbox_filters(db, true)?;
         let conn = db::lock(db);
         let inbox = db::folder_by_role(&conn, account_id, "inbox")?
             .ok_or("This account has no Inbox.")?
             .0;
-        (inbox, db::known_pop3_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?)
-    };
-    let filters = inbox_filters(db, true)?;
+        Ok((inbox, db::known_pop3_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?, filters))
+    }).await?;
     // Until one round brings in the whole mailbox, nothing is announced or filtered.
     let mut run = NewHeaders::new((account_id, inbox), true, first_done, &filters);
     let exchanged = exchange(db, pop, &known, &mut run, delete_from_server, notifier).await;
-    finish_new_headers(db, &filters.rules, &run, notifier)?;
+    run.finish(db, filters.rules, notifier).await?;
     exchanged
 }
 
@@ -78,12 +78,12 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     delete_from_server: bool,
     notifier: &dyn Notifier,
 ) -> Result<()> {
-    let (account_id, inbox) = (run.account_id, run.folder_id);
+    let account_id = run.account_id;
     let listed = pop.list().await?;
     let on_server: HashMap<&str, u32> = listed.iter().map(|l| (l.uid.as_str(), l.number)).collect();
     // Mail removed from the server some other way: never asked about again.
     let gone: Vec<String> = known.iter().filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
-    db::mark_off_server(&db::lock(db), account_id, &gone)?;
+    in_turns(db, move |db| db::mark_off_server(&db::lock(db), account_id, &gone)).await?;
 
     let (mut problems, mut refused) = (Vec::new(), false);
     for l in listed.iter().filter(|l| !known.contains(&l.uid)) {
@@ -97,26 +97,23 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
                 continue;
             }
             Fetched::TooLarge => {
-                db::leave_on_server(&db::lock(db), account_id, &l.uid)?;
+                let uid = l.uid.clone();
+                in_turns(db, move |db| db::leave_on_server(&db::lock(db), account_id, &uid)).await?;
                 problems.push("A message is too large to download; it stays on the server.".into());
                 continue;
             }
         };
-        let header = run.with_focus_override(crate::parse::parse_header(&raw));
-        let received = chrono::Utc::now().timestamp();
-        let id = db::store_pop3_download(db, account_id, inbox, &l.uid, &raw, &header, received)?;
-        run.note_stored(&db::lock(db), id, header, true)?;
-        notifier.downloaded(id, &raw);
+        store_download(db, run, l.uid.clone(), raw, notifier).await?;
         notifier.changed(account_id);
     }
     if !refused {
-        db::mark_first_round_done(&db::lock(db), account_id)?;
+        in_turns(db, move |db| db::mark_first_round_done(&db::lock(db), account_id)).await?;
     }
 
     let mut deleted = Vec::new();
     if delete_from_server {
         // Read first: the database is never held across a wait on the network.
-        let wanted = db::server_deletions(&db::lock(db), account_id)?;
+        let wanted = in_turns(db, move |db| db::server_deletions(&db::lock(db), account_id)).await?;
         for uid in wanted {
             if let Some(&number) = on_server.get(uid.as_str()) {
                 // A refusal is asked again next round.
@@ -127,11 +124,29 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         }
     }
     pop.quit().await?;
-    db::mark_off_server(&db::lock(db), account_id, &deleted)?;
+    in_turns(db, move |db| db::mark_off_server(&db::lock(db), account_id, &deleted)).await?;
     match problems.is_empty() {
         true => Ok(()),
         false => Err(Error(problems.join(" "))),
     }
+}
+
+/// Parse and store the whole message away from the session's runtime thread.
+async fn store_download(db: &Db, run: &mut NewHeaders, uid: String, raw: Vec<u8>, notifier: &dyn Notifier) -> Result<()> {
+    let (account_id, inbox) = (run.account_id, run.folder_id);
+    let (header, raw) = tokio::task::spawn_blocking(move || (crate::parse::parse_header(&raw), raw)).await?;
+    let header = run.with_focus_override(header);
+    let files = notifier.file_reader();
+    let (id, header) = in_turns(db, move |db| {
+        let received = chrono::Utc::now().timestamp();
+        let id = db::store_pop3_download(db, account_id, inbox, &uid, &raw, &header, received)?;
+        if let Some(reader) = files { let _ = reader.offer(db, id, &raw); }
+        Ok((id, header))
+    }).await?;
+    if run.note(id, header, true) {
+        in_turns(db, move |db| db::set_screened(&db::lock(db), &[id])).await?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -363,5 +378,18 @@ mod tests {
         sync_round(&db, pop, 1, true, &Silent).await.unwrap();
         let pop = signed_in(vec![("UIDL", "+OK\r\n1 a\r\n2 b\r\n.\r\n"), ("DELE 2", "+OK\r\n"), ("QUIT", "+OK\r\n")]).await;
         sync_round(&db, pop, 1, true, &Silent).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn responsiveness_pop3_round_keeps_database_work_in_the_background() {
+        let db = account();
+        let pop = signed_in(vec![
+            ("UIDL", "+OK\r\n1 a\r\n.\r\n"),
+            ("RETR 1", MAIL_A),
+            ("QUIT", "+OK\r\n"),
+        ]).await;
+        let verify = crate::state::AppState::check_background_sql(&db);
+        sync_round(&db, pop, 1, true, &Silent).await.unwrap();
+        verify();
     }
 }

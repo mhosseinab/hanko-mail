@@ -137,27 +137,24 @@ impl sync::Notifier for Events {
     fn changed(&self, account_id: i64) {
         self.mail_changed(account_id);
     }
-    fn downloaded(&self, message_id: i64, raw: &[u8]) {
-        let state = self.0.state::<AppState>();
-        // Files that could not be handed over stay unread; the mail itself is stored.
-        let _ = state.files.offer(&state.db, message_id, raw);
+    fn file_reader(&self) -> Option<std::sync::Arc<crate::extract::reader::Reader>> {
+        Some(self.0.state::<AppState>().files.clone())
     }
     fn files(&self, progress: FilesProgress) {
         self.files_progress(progress);
     }
     fn new_mail_opening(&self, account_id: i64, mail: &[(String, String)], open: i64) {
-        let state = self.0.state::<AppState>();
-        // Two or three rows of the connection that reads, which is never held for long.
-        let conn = db::lock(&state.reader);
-        let name = db::list_accounts(&conn)
-            .ok()
-            .and_then(|list| list.into_iter().find(|a| a.id == account_id))
-            .map(|a| a.name)
-            .unwrap_or_default();
-        let Ok(Some((title, body))) = db::announcement(&conn, account_id, &name, mail) else {
-            return;
-        };
-        drop(conn);
-        self.announce(title, body, open);
+        let app = self.0.clone();
+        let mail = mail.to_vec();
+        tauri::async_runtime::spawn(async move {
+            let notice = app.state::<AppState>().read(move |conn| {
+                let name = db::list_accounts(conn)?.into_iter().find(|a| a.id == account_id)
+                    .map(|a| a.name).unwrap_or_default();
+                db::announcement(conn, account_id, &name, &mail)
+            }).await;
+            if let Ok(Some((title, body))) = notice {
+                Events::new(&app).announce(title, body, open);
+            }
+        });
     }
 }

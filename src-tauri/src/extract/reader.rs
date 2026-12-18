@@ -83,6 +83,12 @@ impl Reader {
         Ok(())
     }
 
+    /// Decode the MIME parts and consult the index away from the async executor.
+    pub(super) async fn offer_download(self: &Arc<Self>, db: &Db, id: i64, raw: Vec<u8>) -> Result<()> {
+        let (reader, db) = (self.clone(), db.clone());
+        tokio::task::spawn_blocking(move || reader.offer(&db, id, &raw)).await?
+    }
+
     /// Reads what is put into the queue, for as long as the app runs.
     pub async fn run(&self, db: Db) {
         let Some(mut jobs) = self.jobs.lock().unwrap().take() else {
@@ -124,7 +130,8 @@ impl Reader {
 
     /// What a file says, for the viewer: the HTML of a web page, the text of any other file. Like
     /// `draw`, it does not wait for the queue.
-    pub async fn show(&self, name: String, mime: String, bytes: Vec<u8>) -> Result<FileText> {
+    pub async fn show(&self, name: String, mime: String, bytes: impl Into<Arc<Vec<u8>>>) -> Result<FileText> {
+        let bytes = bytes.into();
         let (program, args) = (self.program.clone(), self.args);
         let show = move || match is_web_page(&name, &mime) {
             true => child::clean_in_child(&program, args, &bytes, &Limits::default()),
@@ -136,6 +143,11 @@ impl Reader {
     /// The messages whose files are in the queue or being read.
     pub fn held(&self) -> Vec<i64> {
         self.held.borrow().clone()
+    }
+
+    /// A report only needs the pages of the message it requested.
+    pub(super) async fn wait_for_message(&self, id: i64) {
+        let _ = self.held.subscribe().wait_for(|held| !held.contains(&id)).await;
     }
 
     /// Waits until the queue is empty.
@@ -155,7 +167,7 @@ impl Reader {
     }
 
     /// Reads the files of mail whose original is kept here, newest first.
-    pub async fn read_kept(&self, db: &Db, account_id: i64) -> Result<()> {
+    pub async fn read_kept(self: &Arc<Self>, db: &Db, account_id: i64) -> Result<()> {
         if self.failed() && !self.starts().await {
             return Ok(());
         }
@@ -173,16 +185,22 @@ impl Reader {
             let Some(id) = next.pop() else {
                 return Ok(());
             };
-            let Some(raw) = db::pop3_original(db, id)? else {
-                continue;
-            };
-            self.offer(db, id, &raw)?;
+            let (db, reader) = (db.clone(), self.clone());
+            tokio::task::spawn_blocking(move || -> Result<()> {
+                if let Some(raw) = db::pop3_original(&db, id)? {
+                    reader.offer(&db, id, &raw)?;
+                }
+                Ok(())
+            }).await??;
         }
     }
 
     /// Says what is known of the files stored by an earlier version.
     pub async fn classify(&self, db: &Db) -> Result<()> {
-        while db::classify_files(&mut db::lock(db), CLASSIFIED)? > 0 {
+        loop {
+            let writer = db.clone();
+            let count = tokio::task::spawn_blocking(move || db::classify_files(&mut db::lock(&writer), CLASSIFIED)).await??;
+            if count == 0 { break }
             tokio::time::sleep(PAUSE).await;
         }
         Ok(())
@@ -209,5 +227,17 @@ mod tests {
         assert!(others >= 20, "{others}");
         let left: i64 = db::lock(&db).query_row("SELECT count(*) FROM attachments WHERE text_status IS NULL", [], |r| r.get(0)).unwrap();
         assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
+    async fn responsiveness_report_does_not_wait_for_unrelated_files() {
+        let state = crate::state::AppState::new(crate::store::open_in_memory().unwrap());
+        state.files.held.send_replace(vec![7, 7, 8]);
+        let mut report = std::pin::pin!(crate::extract::backfill::for_report(&state, 7));
+        assert!(futures::poll!(&mut report).is_pending());
+        state.files.held.send_replace(vec![7, 8]);
+        assert!(futures::poll!(&mut report).is_pending());
+        state.files.held.send_replace(vec![8]);
+        assert!(matches!(futures::poll!(&mut report), std::task::Poll::Ready(Ok(true))));
     }
 }

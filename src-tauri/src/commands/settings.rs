@@ -34,12 +34,10 @@ pub async fn set_setting(
         autostart::apply(&app, value != "off");
     }
     if key.starts_with("files_older") {
-        let (files, events) = (state.files.clone(), Events::new(&app));
-        let telling = state.read_in_turns(move |db| {
-            backfill::tell(db, &files, &events);
-            Ok(())
-        });
-        telling.await?;
+        let files = state.files.clone();
+        if let Ok(progress) = state.read_in_turns(move |db| backfill::progress(db, &files)).await {
+            Events::new(&app).files_progress(progress);
+        }
         state.wakers.lock().unwrap().values().for_each(|wake| wake.notify_one());
     }
     Ok(())

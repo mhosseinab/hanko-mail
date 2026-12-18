@@ -29,9 +29,9 @@ pub struct AppInfo {
 
 #[tauri::command]
 pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInfo> {
+    let (system_font, system_font_light) = tokio::task::spawn_blocking(app::desktop_font).await?;
+    let data_dir = app.path().app_data_dir().map(|d| d.display().to_string());
     let reading = state.read(move |conn| {
-        let (system_font, system_font_light) = app::desktop_font();
-        let data_dir = app.path().app_data_dir().map(|d| d.display().to_string());
         Ok(AppInfo {
             version: app.package_info().version.to_string(),
             schema_version: store::schema_version(conn)?,

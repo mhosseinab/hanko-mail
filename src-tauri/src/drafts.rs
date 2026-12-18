@@ -69,7 +69,7 @@ fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, Vec<u8>)>> {
 
 /// Put the current version of a draft in the server's Drafts folder and remove older copies.
 pub async fn upload(db: &Db, session: &mut Session, draft_id: i64) -> Result<()> {
-    let Some((path, message_id, raw)) = build(db, draft_id)? else {
+    let Some((path, message_id, raw)) = crate::sync::in_turns(db, move |db| build(db, draft_id)).await? else {
         return Ok(());
     };
     session
@@ -100,4 +100,17 @@ pub async fn remove_copies(
         crate::sync::remove_on_server(session, path, uid).await?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[tokio::test]
+    async fn responsiveness_draft_preparation_yields_before_reading_the_database() {
+        let state = crate::server_search::tests::mailbox(1).await;
+        let mut session = crate::server_search::tests::silent_server().await;
+        // A discarded draft needs a lookup but no network request.
+        let verify = crate::state::AppState::check_background_sql(&state.db);
+        super::upload(&state.db, &mut session, 42).await.unwrap();
+        verify();
+    }
 }

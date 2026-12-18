@@ -165,7 +165,7 @@ fn in_responses_form(said: Says, number: usize, streamed: bool) -> (&'static str
     ("200 OK", events.iter().map(|event| format!("data: {event}\n\n")).collect())
 }
 
-async fn read(stream: &mut tokio::net::TcpStream) -> (String, serde_json::Value) {
+pub(super) async fn read(stream: &mut tokio::net::TcpStream) -> (String, serde_json::Value) {
     let (mut request, mut chunk) = (Vec::new(), [0u8; 4096]);
     loop {
         let n = stream.read(&mut chunk).await.unwrap();

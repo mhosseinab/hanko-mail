@@ -1,9 +1,10 @@
+import { useShallow } from "zustand/react/shallow";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { EmptyState } from "../../patterns/EmptyState";
 import { GroupLabel } from "../../patterns/GroupLabel";
 import { card, STATES } from "../states/states";
 import { ListHeader } from "../../patterns/ListHeader";
-import { currentFolder, drawnRows, kindsShown, kindView, otherTab, OUTBOX, useApp } from "../../state";
+import { currentFolder, kindsShown, kindView, otherTab, OUTBOX, useApp, type AppState } from "../../state";
 import { OutboxList } from "../outbox/OutboxList";
 import { MailRow, ROW_HEIGHT, type Density } from "../../ui/MailRow";
 import { HeaderTools } from "./HeaderTools";
@@ -27,8 +28,24 @@ export function MessageList({ hoverId }: { hoverId?: number }) {
   return outbox ? <OutboxList /> : <Mail hoverId={hoverId} />;
 }
 
+// Only changes that affect the list should regroup messages. In particular, sync progress,
+// typing a draft or streaming an answer can change the store many times in one second.
+function listState({
+  settings, folders, folderId, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
+  selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, hasMore, jump,
+  selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteMessages, snooze, setFlags,
+  setOnly, setTab, selectAllRows, selectFolder, loadMore, showAll, checkGroup, dragIds, toggleSender, groupAsking, groupDeleteAsking,
+}: AppState) {
+  return {
+    settings, folders, folderId, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
+    selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, hasMore, jump,
+    selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteMessages, snooze, setFlags,
+    setOnly, setTab, selectAllRows, selectFolder, loadMore, showAll, checkGroup, dragIds, toggleSender, groupAsking, groupDeleteAsking,
+  };
+}
+
 function Mail({ hoverId }: { hoverId?: number }) {
-  const s = useApp();
+  const s = useApp(useShallow(listState));
   const [rowMenu, setRowMenu] = useState<{ m: MessageSummary; ids: number[]; group?: string; x: number; y: number } | null>(null);
   const folder = currentFolder(s);
   const density = (s.settings.list_density as Density | undefined) ?? "cozy";
@@ -51,8 +68,12 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const [open, all] = [new Set(s.openSenders), new Set(s.allSenders)];
   const list = view ? viewEntries(s.items, view, bySender, open, now, s.pinned, pinnedTop, all) : kindsShown(s) ? otherEntries(s.items, s.kinds, bySender, open, s.pinned, pinnedTop, all, closedKinds(s.settings)) : entries(s.items, s.pinned, now, searching, pinnedTop);
   // Every message the rows on screen stand for, a sender group's loaded mail included.
-  const visible = drawnRows(s).flatMap((r) => r.ids);
   const bulk = s.checking || s.selected.length > 1;
+  const selected = new Set(s.selected);
+  const allChecked = bulk && list.every((e) => {
+    if (e.kind === "sender") return e.ids.every((id) => selected.has(id));
+    return e.kind !== "row" || selected.has(e.message.id);
+  });
   const split = s.settings.focused_inbox === "on" && folder?.role === "inbox";
   const tabs = split ? [{ value: "focused" as const, label: "Focused" }, { value: "other" as const, label: "Other" }] : [];
   // The narrow window keeps its All / Unread row.
@@ -72,7 +93,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   // A row drags, prefetches and opens its menu on the messages it stands for, or on all ticked ones;
   // pointing at a sender group's row reads all of its mail, for a drag.
   const wrap = (m: MessageSummary, ids: () => number[], menuIds: () => Promise<number[]>, row: ReactNode, group?: string) => (
-    <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.length > 1 && s.selected.includes(m.id) ? s.selected : ids()))} onMouseEnter={() => (s.prefetch(m.id), group && void s.groupIds(group))} onContextMenu={(ev) => (ev.preventDefault(), void menuIds().then((x) => setRowMenu({ m, ids: x, group, x: ev.clientX, y: ev.clientY })))}>
+    <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.length > 1 && selected.has(m.id) ? s.selected : ids()))} onMouseEnter={() => (s.prefetch(m.id), group && void s.groupIds(group))} onContextMenu={(ev) => (ev.preventDefault(), void menuIds().then((x) => setRowMenu({ m, ids: x, group, x: ev.clientX, y: ev.clientY })))}>
       {row}
     </div>
   );
@@ -81,7 +102,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   const items: VirtualItem[] = shown.filter((e) => !(s.narrow && e.kind === "group")).map((e, i) => {
     if (e.kind === "group" && screener) return { key: "g-screener", height: 32, render: () => <GroupLabel tall label="Waiting for you" note={people(s.screenedCount)} /> };
     if (e.kind === "group") return { key: `g-${e.firstId}`, height: e.ids ? 32 : 28, render: () => <GroupLabel tall={!!e.ids} label={e.label} icon={e.icon} note={view ? e.note : e.ids && groupNote(groupIds(e))} action={e.ids && { label: "Mark all read", onClick: () => void s.markMany(unreadOf(groupIds(e)), false) }} fold={e.group && e.group !== "person" && !view ? { open: !e.closed, onToggle: () => void s.toggleKindSection(e.group!) } : undefined} /> };
-    const grouped = groupItem(e, { s, now, density, bulk, hoverId, afterHeader: shown[i - 1]?.kind === "sender", wrap });
+    const grouped = groupItem(e, { s, now, density, bulk, selected, hoverId, afterHeader: shown[i - 1]?.kind === "sender", wrap });
     if (grouped || e.kind !== "row") return grouped!;
     const m = e.message;
     return {
@@ -102,8 +123,8 @@ function Mail({ hoverId }: { hoverId?: number }) {
             priority={matchesSender(priority, m.fromAddress)}
             due={s.deadlines[m.id] ? dueLabel(s.deadlines[m.id], now) : undefined}
             state={m.unread ? "unread" : "read"}
-            selected={bulk ? s.messageId === m.id : s.selected.includes(m.id) || s.messageId === m.id}
-            checked={bulk && s.selected.includes(m.id)}
+            selected={bulk ? s.messageId === m.id : selected.has(m.id) || s.messageId === m.id}
+            checked={bulk && selected.has(m.id)}
             hover={hoverId === m.id}
             density={density}
             onClick={(ev) => select(m.id, ev)}
@@ -132,14 +153,14 @@ function Mail({ hoverId }: { hoverId?: number }) {
           filters={tabs}
           filter={s.tab}
           onFilter={(t) => s.setTab(t)}
-          selectAll={{ checked: bulk && s.selected.length >= visible.length && visible.every((id) => s.selected.includes(id)), mixed: bulk, onChange: (on) => (on ? void s.selectAllRows() : useApp.setState({ selected: [] })) }}
+          selectAll={{ checked: allChecked, mixed: bulk, onChange: (on) => (on ? void s.selectAllRows() : useApp.setState({ selected: [] })) }}
         >
           <HeaderTools />
         </ListHeader>
       )}
       {folder?.role === "inbox" && !searching && <ScreenerBar />}
       {rowMenu && <RowMenu m={rowMenu.m} ids={rowMenu.ids} group={rowMenu.group} at={rowMenu} onClose={() => setRowMenu(null)} />}
-      {s.ready && list.length === 0 && !searching ? (
+      {s.ready && !s.hasMore && list.length === 0 && !searching ? (
         <div className="flex p-4">
           <div className="h-[340px] w-full max-w-[389px]">
             <EmptyState {...card(STATES.inboxClear(), s.only !== "all" ? () => s.setOnly("all") : s.folderId !== -1 && folder?.role === "inbox" ? () => s.selectFolder(-1) : undefined)} />

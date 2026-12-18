@@ -53,6 +53,8 @@ pub struct AppState {
     pub(crate) ai_calls: crate::ai::Calls,
     /// Reads the attached files of mail.
     pub(crate) files: Arc<Reader>,
+    /// Concurrent page requests share one download. Closing the viewer invalidates it.
+    pub(crate) opening: Mutex<HashMap<(i64, usize), Arc<tokio::sync::Mutex<()>>>>,
     /// The attached files in the viewer, by their message and their place there. They are only
     /// ever in memory, so that each page does not download the file again.
     pub(crate) viewing: Mutex<HashMap<(i64, usize), Arc<Vec<u8>>>>,
@@ -91,6 +93,7 @@ impl AppState {
             ai_calls: Default::default(),
             // Without a path every start fails, and the files stay unread.
             files: Arc::new(Reader::new(std::env::current_exe().unwrap_or_default(), &[ARGUMENT])),
+            opening: Default::default(),
             viewing: Default::default(),
         }
     }
@@ -116,6 +119,26 @@ impl AppState {
     pub(crate) async fn write_in_turns<T: Send + 'static>(&self, work: impl FnOnce(&Db) -> Result<T> + Send + 'static) -> Result<T> {
         let db = self.db.clone();
         tokio::task::spawn_blocking(move || work(&db)).await?
+    }
+
+    /// Watch an in-memory test connection shared by reads and writes. Verify
+    /// that SQL ran, and that none ran on the calling async runtime thread.
+    #[cfg(test)]
+    pub(crate) fn check_background_sql(db: &Db) -> impl FnOnce() {
+        let caller = std::thread::current().id();
+        let ran = Arc::new(AtomicBool::new(false));
+        let blocked = Arc::new(AtomicBool::new(false));
+        let (seen, here) = (ran.clone(), blocked.clone());
+        use std::sync::atomic::Ordering::Relaxed;
+        db::lock(db).progress_handler(1, Some(move || {
+            seen.store(true, Relaxed);
+            if std::thread::current().id() == caller { here.store(true, Relaxed); }
+            false
+        }));
+        move || {
+            assert!(ran.load(Relaxed), "no SQL observed");
+            assert!(!blocked.load(Relaxed), "SQL ran on the async worker");
+        }
     }
 
     /// The connection that writes, locked on the calling thread. Only for tests: the app goes

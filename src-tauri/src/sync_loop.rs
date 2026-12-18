@@ -207,7 +207,7 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
             };
             if let Err(e) = ended {
                 let state = app.state::<AppState>();
-                backfill::fetching(&state.db, &state.files, &Events::new(&app), account_id, false);
+                backfill::fetching(&state.db, &state.files, &Events::new(&app), account_id, false).await;
                 // The network changed under this connection: connect again at once.
                 if network::generation() != opened {
                     failures = 0;
