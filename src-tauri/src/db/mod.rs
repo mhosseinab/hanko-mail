@@ -87,6 +87,7 @@ pub use messages::{
     ALL_DRAFTS, ALL_FLAGGED, ALL_DUE, ALL_FOLLOW_UP, ALL_SCREENER, ALL_INBOXES, ALL_NEWSLETTERS, ALL_NOTICES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
 pub use ops::{
+    GRAPH_NOT_JUNK,
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
     save_rule, Op,
 };

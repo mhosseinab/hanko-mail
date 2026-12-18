@@ -12,7 +12,7 @@ import { deadlineChoices } from "../../lib/deadline";
 import { SendToMenu } from "../sendto/SendToMenu";
 import { SendToPlaces } from "../settings/SendToPlaces";
 
-// The reading pane's message actions: archive, delete, snooze, move and more. The pickers
+// The reading pane's message actions: not junk (in Junk), archive, delete, snooze, move and more. The pickers
 // open from these buttons or from a row's context menu (the store's `picker`).
 
 /** `narrow`: archive, delete and more at 44; snooze and move are in More. */
@@ -32,9 +32,11 @@ export function MessageActions({ m, narrow }: { m: MessageSummary; narrow?: bool
   const messages = ids.map((id) => (id === m.id ? m : shown.find((x) => x.id === id))).filter((x): x is MessageSummary => !!x);
   const run = (f: () => void) => () => (close(), f());
   const size = narrow ? 44 : 32;
+  const junk = s.folders.find((f) => f.id === m.folderId)?.role === "junk";
   const mine = s.accounts.some((a) => a.address.toLowerCase() === m.fromAddress.toLowerCase());
   return (
     <>
+      {junk && <IconButton icon="inbox" label="Not junk" size={size} onClick={() => void s.moveAsking(ids, { role: "inbox" })} />}
       <IconButton icon="archive" label="Archive" size={size} onClick={() => void s.moveAsking(ids, { role: "archive" })} />
       <IconButton icon="trash" label="Delete" size={size} onClick={() => void s.deleteAsking(ids)} />
       {!narrow && (

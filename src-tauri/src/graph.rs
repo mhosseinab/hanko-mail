@@ -1,4 +1,5 @@
-//! Outlook's categories over Microsoft Graph, since Outlook's IMAP does not carry them.
+//! Outlook's categories over Microsoft Graph, since Outlook's IMAP does not carry them, and
+//! the reports that tell Outlook's junk filter a message is not junk.
 //! Messages are matched by their Message-ID header (internetMessageId in Graph).
 //! A failure here never stops the account's mail: the caller reports it and syncs on.
 
@@ -162,14 +163,65 @@ async fn push(
     Ok(())
 }
 
+/// The queued operations that this module sends to Outlook, and IMAP replay leaves alone.
+pub(crate) fn over_graph(kind: &str) -> bool {
+    kind == db::GRAPH_CATEGORIES || kind == db::GRAPH_NOT_JUNK
+}
+
+/// What tells Outlook a message is not junk. The IMAP move takes it to the Inbox, so Graph
+/// is not asked to move it as well.
+fn not_junk_report() -> Value {
+    serde_json::json!({ "IsMessageMoveRequested": false, "ReportAction": "notJunk" })
+}
+
+/// Report every copy of a message as not junk, which teaches Outlook's filter.
+async fn report_not_junk(client: &reqwest::Client, token: &str, header: &str) -> Result<()> {
+    let filter = format!("internetMessageId eq {}", literal(&format!("<{header}>")));
+    let url = reqwest::Url::parse_with_params(
+        &format!("{ME}/messages"),
+        [("$filter", filter.as_str()), ("$select", "id")],
+    )
+    .map_err(|e| Error(e.to_string()))?;
+    let found = get(client, token, url.as_str()).await?;
+    for item in found["value"].as_array().into_iter().flatten() {
+        let Some(id) = item["id"].as_str() else {
+            continue;
+        };
+        let response = client
+            .post(format!("{ME}/messages/{id}/reportMessage"))
+            .bearer_auth(token)
+            .json(&not_junk_report())
+            .send()
+            .await?;
+        if !response.status().is_success() {
+            return Err(Error(format!("Outlook refused the report ({}).", response.status())));
+        }
+    }
+    Ok(())
+}
+
 /// Send the account's queued category changes, then take Outlook's categories in.
 /// Returns whether any message changed here.
 pub(crate) async fn sync_account(state: &AppState, account_id: i64) -> Result<bool> {
     let token = graph_secret(state, account_id).await?;
     let client = http()?;
     let ops = state.read(move |conn| db::due_ops(conn, account_id, crate::now())).await?;
-    for op in ops.into_iter().filter(|op| op.kind == db::GRAPH_CATEGORIES) {
+    for op in ops.into_iter().filter(|op| over_graph(&op.kind)) {
         let id = op.payload["id"].as_i64().unwrap_or(0);
+        if op.kind == db::GRAPH_NOT_JUNK {
+            let header = state.read(move |conn| db::message_header(conn, id)).await.ok().flatten();
+            let result = match header {
+                Some(header) => report_not_junk(&client, &token, &header).await,
+                None => Ok(()),
+            };
+            state
+                .write(move |conn| match result {
+                    Err(e) if op.attempts < 5 => db::fail_op(conn, op.id, &e.0),
+                    _ => db::remove_op(conn, op.id).map(|_| ()),
+                })
+                .await?;
+            continue;
+        }
         let (header, categories) = state
             .read(move |conn| {
                 let header = db::message_header(conn, id).ok().flatten();
@@ -230,5 +282,20 @@ mod tests {
         assert_eq!(got.len(), 2);
         assert_eq!(got["a@x"], ["Red", "Blue"]);
         assert!(got["b@x"].is_empty());
+    }
+
+    #[test]
+    fn not_junk_is_reported_without_moving_the_message_which_imap_moves() {
+        assert_eq!(
+            not_junk_report(),
+            serde_json::json!({ "IsMessageMoveRequested": false, "ReportAction": "notJunk" })
+        );
+    }
+
+    #[test]
+    fn imap_replay_leaves_what_graph_sends() {
+        assert!(over_graph(db::GRAPH_CATEGORIES));
+        assert!(over_graph(db::GRAPH_NOT_JUNK));
+        assert!(!over_graph("move"));
     }
 }

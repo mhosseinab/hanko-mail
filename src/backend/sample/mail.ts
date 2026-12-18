@@ -88,10 +88,10 @@ let nextOp = 0;
 function moveTo(id: number, target: number): number[] {
   const m = find(id);
   if (!m || m.folderId === target) return [];
-  nextOp += 1;
-  undoable.set(nextOp, { id, folderId: m.folderId });
-  m.folderId = target;
-  m.pinned = false;
+  const notJunk = roleOf(m) === "junk" && folders.find((f) => f.id === target)?.role === "inbox";
+  if (notJunk) settings.set("blocked_senders", JSON.stringify((JSON.parse(settings.get("blocked_senders") ?? "[]") as string[]).filter((e) => e !== m.fromAddress.toLowerCase())));
+  undoable.set(++nextOp, { id, folderId: m.folderId });
+  (m.folderId = target), (m.pinned = false);
   return [nextOp];
 }
 
