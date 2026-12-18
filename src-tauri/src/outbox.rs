@@ -10,15 +10,15 @@ use crate::commands::messages::remove_old_opened_attachments;
 use crate::db;
 use crate::error::{Error, Result};
 use crate::events::{Events, SendFailed};
-use crate::sessions::{account_secret, connect_account, return_session};
+use crate::sessions::{account_guard, account_secret, open_session, return_session, take_kept};
 use crate::state::AppState;
 use crate::{commands, now, smtp};
 
 /// Put a copy of a sent message into the Sent folder. The connection kept from earlier
 /// may have been closed by the server while idle, so a failure is tried once more on a new one.
 async fn save_sent_copy(state: &AppState, account_id: i64, path: &str, raw: &[u8]) -> Result<()> {
-    let kept = state.interactive.lock().await.remove(&account_id);
-    if let Some(mut session) = kept {
+    let check_account = account_guard(state, account_id);
+    if let Some(mut session) = take_kept(state, account_id).await? {
         if session
             .append(path, Some("(\\Seen)"), None, raw)
             .await
@@ -28,7 +28,8 @@ async fn save_sent_copy(state: &AppState, account_id: i64, path: &str, raw: &[u8
             return Ok(());
         }
     }
-    let mut session = connect_account(state, account_id).await?;
+    check_account()?;
+    let mut session = open_session(state, account_id).await?;
     session.append(path, Some("(\\Seen)"), None, raw).await?;
     return_session(state, account_id, session).await;
     Ok(())

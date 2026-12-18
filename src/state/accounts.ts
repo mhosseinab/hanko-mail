@@ -157,11 +157,19 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
     }
   },
   reconnectAccount: async (id) => {
-    const a = get().accounts.find((x) => x.id === id);
-    if (!a) return;
+    const account = get().accounts.find((a) => a.id === id);
+    if (!account || get().removing.includes(id)) return;
+    // The account may have been removed or replaced while the browser was open.
+    const sameMailbox = (other: Account) => other.id === id && other.kind === account.kind && other.oauth === account.oauth
+      && other.address?.toLowerCase() === account.address?.toLowerCase()
+      && other.imap?.username.toLowerCase() === account.imap?.username.toLowerCase();
+    const stillPresent = () => !get().removing.includes(id) && get().accounts.some(sameMailbox);
     const previous = get().progress[id];
     try {
-      const { signInGeneration } = await backend.oauthSignIn(a.kind === "gmail" ? "google" : "microsoft", a.address, a.displayName, `reconnect-${id}-${Date.now()}`);
+      const provider = account.kind === "gmail" ? "google" : "microsoft";
+      const signedIn = await backend.oauthSignIn(provider, account.address, account.displayName, `reconnect-${id}-${Date.now()}`, id);
+      if (!stillPresent() || !sameMailbox(signedIn)) return;
+      const { signInGeneration } = signedIn;
       // Sync may have already reported progress or a new error before the command returned.
       const current = get().progress[id];
       const superseded = signInGeneration !== undefined
@@ -173,7 +181,7 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
       }
       await get().refresh();
     } catch (e) {
-      get().showToast(errorText(e));
+      if (stillPresent()) get().showToast(errorText(e));
     }
   },
   setProgress: (p) => set((s) => {

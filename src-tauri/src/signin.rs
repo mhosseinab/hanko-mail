@@ -96,17 +96,10 @@ pub(crate) fn sign_in_target(
     typed: bool,
     user: &str,
 ) -> Result<Option<i64>> {
-    let Some(account) = accounts
-        .iter()
-        .find(|a| a.address.eq_ignore_ascii_case(address))
-    else {
+    let Some(account) = accounts.iter().find(|a| a.address.eq_ignore_ascii_case(address)) else {
         return Ok(None);
     };
-    let login = account
-        .imap
-        .as_ref()
-        .map(|s| s.username.as_str())
-        .unwrap_or("");
+    let login = account.imap.as_ref().map_or("", |s| s.username.as_str());
     if !typed || !account.oauth {
         return Err(Error("That account is already added.".into()));
     }
@@ -116,6 +109,16 @@ pub(crate) fn sign_in_target(
         )));
     }
     Ok(Some(account.id))
+}
+
+fn target_before_save(
+    accounts: &[Account], address: &str, typed: bool, user: &str, reconnect_id: Option<i64>,
+) -> Result<Option<i64>> {
+    let target = sign_in_target(accounts, address, typed, user)?;
+    if reconnect_id.is_some() && target != reconnect_id {
+        return Err(Error("This account was removed. Nothing was changed.".into()));
+    }
+    Ok(target)
 }
 
 /// The incoming and outgoing servers a provider's accounts use, logged in as `user`.
@@ -196,7 +199,7 @@ pub(crate) async fn save_oauth_account(
 /// access tokens of the added account it reconnects. True when it reconnected.
 pub(crate) async fn save_signed_in(
     state: &AppState,
-    typed: bool,
+    (typed, reconnect_id): (bool, Option<i64>),
     address: String,
     display_name: Option<String>,
     tokens: crate::oauth::Tokens,
@@ -206,7 +209,7 @@ pub(crate) async fn save_signed_in(
     // Looked up only now: the account may have been added or removed during the browser wait.
     let accounts = state.read(db::list_accounts).await?;
     let user = settings.imap.as_ref().map_or("", |s| s.username.as_str());
-    let target = sign_in_target(&accounts, &address, typed, user)?;
+    let target = target_before_save(&accounts, &address, typed, user, reconnect_id)?;
     let (account, reconnect) = match accounts.into_iter().find(|a| Some(a.id) == target) {
         Some(mut account) => {
             save_password(account.address.clone(), refresh).await?;
@@ -692,6 +695,16 @@ mod tests {
             imap: Some(imap),
             smtp: Some(smtp),
         }
+    }
+
+    #[test]
+    fn late_browser_reconnect_cannot_create_or_retarget_an_account() {
+        let address = "katy@outlook.com";
+        let target = |accounts: &[Account]| target_before_save(accounts, address, true, address, Some(7));
+        assert_eq!(target(&[added(7, address, address, true)]).unwrap(), Some(7));
+        assert!(target(&[]).is_err(), "a reconnect would recreate a removed account");
+        assert!(target(&[added(8, address, address, true)]).is_err());
+        assert_eq!(target_before_save(&[], address, true, address, None).unwrap(), None);
     }
 
     #[test]

@@ -313,6 +313,14 @@ async fn calendar_unchanged(state: &AppState, account_id: i64, address: &str) ->
     Ok(())
 }
 
+/// Retire the identity and evict any connection returned during deletion together.
+/// Called under the credentials lock, before a new account can claim this ID.
+pub(crate) async fn retire_account(state: &AppState, runtime: &crate::calendar::Runtime, id: i64) {
+    let mut sessions = state.interactive.lock().await;
+    forget_tokens(state, runtime, id);
+    sessions.remove(&id);
+}
+
 /// The account's tokens kept in memory go: mail, Graph and calendar, with its renewal lock and the
 /// calendar's event details shown last. Called on removal, under the credentials lock; its calendar
 /// task is woken, to find the account gone.
@@ -375,28 +383,8 @@ pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result
     }
 }
 
-/// How long a kept connection may take to show that it still works.
-const STILL_THERE: std::time::Duration = std::time::Duration::from_secs(3);
-
-/// Borrow the account's interactive connection, opening one if needed. One that the server or a
-/// router on the way gave up while it was idle is replaced: waiting for it would take minutes.
-pub(crate) async fn take_session(state: &AppState, account_id: i64) -> Result<Session> {
-    let check_account = account_guard(state, account_id);
-    let mut sessions = state.interactive.lock().await;
-    check_account()?;
-    let kept = sessions.remove(&account_id);
-    drop(sessions);
-    if let Some(mut session) = kept {
-        let alive = tokio::time::timeout(STILL_THERE, session.noop()).await;
-        check_account()?;
-        if matches!(alive, Ok(Ok(_))) { return Ok(session); }
-    }
-    connect_account(state, account_id).await
-}
-
-pub(crate) async fn return_session(state: &AppState, account_id: i64, session: Session) {
-    state.interactive.lock().await.insert(account_id, session);
-}
+mod interactive;
+pub(crate) use interactive::{open_session, return_session, take_kept, take_session};
 
 #[cfg(test)]
 mod tests {

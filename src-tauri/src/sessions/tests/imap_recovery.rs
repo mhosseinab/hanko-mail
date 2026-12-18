@@ -198,3 +198,33 @@ async fn plain_credential_refusals_reject_the_token_unless_the_server_is_unavail
         ), "{reply}");
     }
 }
+
+#[tokio::test]
+async fn late_session_return_cannot_overwrite_a_replacement_mailbox() {
+    let state = mailbox(1).await;
+    let (old, heard_old) = server(1..=1).await;
+    state.interactive.lock().await.insert(1, old);
+    let borrowed = take_session(&state, 1).await.unwrap();
+    remove_account(&state, 1).await;
+    add_account(&state, 1, "other@example.test").await;
+    let (replacement, heard_new) = server(2..=2).await;
+    state.interactive.lock().await.insert(1, replacement);
+
+    return_session(&state, 1, borrowed).await;
+    take_session(&state, 1).await.unwrap().select("INBOX").await.unwrap();
+    assert!(heard_new.lock().unwrap().iter().any(|cmd| cmd.starts_with("SELECT")));
+    assert!(!heard_old.lock().unwrap().iter().any(|cmd| cmd.starts_with("SELECT")));
+}
+
+#[tokio::test]
+async fn late_session_return_cannot_repopulate_a_removed_mailbox() {
+    let state = mailbox(1).await;
+    state.interactive.lock().await.insert(1, server(1..=1).await.0);
+    let borrowed = take_session(&state, 1).await.unwrap();
+    state.interactive.lock().await.insert(1, server(2..=2).await.0);
+    let _removing = state.credentials.lock().await;
+    db::delete_account(&state.conn(), 1).unwrap();
+    retire_account(&state, &Runtime::default(), 1).await;
+    return_session(&state, 1, borrowed).await;
+    assert!(!state.interactive.lock().await.contains_key(&1));
+}
