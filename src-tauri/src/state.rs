@@ -41,6 +41,8 @@ pub struct AppState {
     pub(crate) tokens: Mutex<HashMap<i64, (String, i64)>>,
     /// Microsoft Graph access tokens per Outlook account, for its categories.
     pub(crate) graph_tokens: Mutex<HashMap<i64, (String, i64)>>,
+    /// Which browser sign-in a renewal or a sync attempt started under.
+    pub(crate) sign_in_generations: Mutex<HashMap<i64, u64>>,
     /// The browser sign-in currently owned by an account dialog.
     pub(crate) sign_ins: signin::SignIns,
     /// One renewal at a time per account, so a rotated refresh token is never used twice.
@@ -87,6 +89,7 @@ impl AppState {
             update: Default::default(),
             tokens: Default::default(),
             graph_tokens: Default::default(),
+            sign_in_generations: Default::default(),
             sign_ins: Default::default(),
             renewals: Default::default(),
             credentials: Default::default(),
@@ -96,6 +99,17 @@ impl AppState {
             opening: Default::default(),
             viewing: Default::default(),
         }
+    }
+
+    pub(crate) fn sign_in_generation(&self, id: i64) -> u64 {
+        self.sign_in_generations.lock().unwrap().get(&id).copied().unwrap_or_default()
+    }
+
+    /// Called under the credentials lock immediately after saving the browser's refresh token.
+    pub(crate) fn cache_browser_sign_in(&self, id: i64, tokens: crate::oauth::Tokens) {
+        let expires = crate::now() + tokens.expires_in;
+        self.tokens.lock().unwrap().insert(id, (tokens.access_token, expires));
+        *self.sign_in_generations.lock().unwrap().entry(id).or_default() += 1;
     }
 
     /// Reads for the interface, on a thread made for waiting: neither the window nor the threads

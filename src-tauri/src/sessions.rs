@@ -207,35 +207,38 @@ async fn renewed_token(
     // the cache after waiting: the caller before may have renewed it already.
     let renewal = renewal_of(state, account_id);
     let _renewing = renewal.lock().await;
+    // Read the generation and refresh token together, but never block sign-in on the network.
+    let reading = state.credentials.lock().await;
     if let Some(token) = cached(cache, account_id) {
         return Ok(token);
     }
+    let generation = state.sign_in_generation(account_id);
     let stored = load_password(address.to_string()).await?;
-    // For these accounts the keyring holds the refresh token.
+    drop(reading);
     let config = oauth_config(state, provider).await?;
-    renew(state, (account_id, &renewal), address, &config, &stored, cache, grant).await
+    renew(state, (account_id, &renewal, generation), address, &config, &stored, cache, grant).await
 }
 
 /// Trade the stored refresh token for an access token, keep a rotated refresh token and cache
 /// the access token. Called under the account's renewal lock, `renewal`.
 async fn renew(
     state: &AppState,
-    (account_id, renewal): (i64, &Renewal),
+    (account_id, renewal, generation): (i64, &Renewal, u64),
     address: &str,
     config: &oauth::Config,
     stored: &str,
     cache: &TokenCache,
     grant: Grant,
 ) -> Result<String> {
-    let tokens = match grant {
+    let response = match grant {
         Grant::Mail => oauth::refresh(config, stored).await.map_err(|e| {
             if e.0 == oauth::lost_sign_in(config.provider) {
                 Error(format!("{} no longer accepts the saved sign-in. Sign in again to sync mail.", config.provider.name()))
             } else {
                 e
             }
-        })?,
-        Grant::Graph => oauth::graph_token(config, stored).await?,
+        }),
+        Grant::Graph => oauth::graph_token(config, stored).await,
         Grant::Calendar => oauth::calendar_token(config, stored)
             .await
             .map_err(|e| {
@@ -244,14 +247,30 @@ async fn renew(
                 } else {
                     e
                 }
-            })?,
+            }),
     };
+    let _saving = state.credentials.lock().await;
+    // A reconnect supersedes both a rotated token and a refusal of the old grant.
+    if state.sign_in_generation(account_id) != generation {
+        if matches!(grant, Grant::Mail) && same_renewal(state, account_id, renewal) {
+            if let Some(token) = cached(cache, account_id) {
+                return Ok(token);
+            }
+        }
+        return Err(Error("The account changed during renewal. Try again.".into()));
+    }
+    let tokens = response?;
     keep_renewed(state, account_id, renewal, address, stored, &tokens, (cache, grant)).await?;
     Ok(tokens.access_token)
 }
 
-/// Keep what a renewal brought: the rotated refresh token in the keyring, the access token in
-/// the cache.
+// Account IDs can be reused after removal. Never return another account's credentials.
+fn same_renewal(state: &AppState, id: i64, renewal: &Renewal) -> bool {
+    state.renewals.lock().unwrap().get(&id)
+        .is_some_and(|now| std::sync::Arc::ptr_eq(now, renewal))
+}
+
+/// Keep the rotated refresh token and access token under the credentials lock.
 async fn keep_renewed(
     state: &AppState,
     account_id: i64,
@@ -261,18 +280,7 @@ async fn keep_renewed(
     tokens: &oauth::Tokens,
     (cache, grant): (&TokenCache, Grant),
 ) -> Result<()> {
-    // The account may have been removed while the provider was answering. Its token
-    // must not come back into the keyring then: removal waits for this lock too.
-    let _saving = state.credentials.lock().await;
-    // Removal also drops the account's renewal lock, and ids are reused: when the lock this
-    // renewal holds is no longer the account's, another account may have its id now.
-    let same = state
-        .renewals
-        .lock()
-        .unwrap()
-        .get(&account_id)
-        .is_some_and(|now| std::sync::Arc::ptr_eq(now, renewal));
-    if !same || !state.read(move |conn| db::account_exists(conn, account_id)).await? {
+    if !same_renewal(state, account_id, renewal) || !state.read(move |conn| db::account_exists(conn, account_id)).await? {
         return Err(Error("This account was removed.".into()));
     }
     // Calendar may be switched off, or the account replaced, while the provider answers.
@@ -372,6 +380,37 @@ pub(crate) async fn return_session(state: &AppState, account_id: i64, session: S
 
 #[cfg(test)]
 mod tests {
+    mod imap_recovery;
+
+    async fn renewal_during_reconnect(status: &'static str, reply: serde_json::Value) {
+        let state = state_with(Provider::Microsoft);
+        let (url, request) = endpoint(status, reply).await;
+        let config = microsoft(url);
+        // Hold the save lock so the old response cannot land before reconnect finishes.
+        let saving = state.credentials.lock().await;
+        let renewing = renew(&state, 1, "sam@example.com", &config, "old-refresh", &state.tokens, Grant::Mail);
+        tokio::pin!(renewing);
+        tokio::select! {
+            result = &mut renewing => panic!("a renewal finished during reconnect: {}", result.is_ok()),
+            sent = request => { sent.unwrap(); }
+        }
+        state.cache_browser_sign_in(1, renewed("browser", "new-refresh"));
+        drop(saving);
+        assert!(renewing.await.is_ok_and(|token| token == "browser"));
+        assert!(token_in(&state.tokens).as_deref() == Some("browser"));
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_late_renewal_cannot_replace_the_browser_token() {
+        let scope = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send";
+        renewal_during_reconnect("200 OK", granted("late", "old-refresh", scope)).await;
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_late_revocation_cannot_undo_a_reconnect() {
+        renewal_during_reconnect("400 Bad Request", serde_json::json!({"error":"invalid_grant"})).await;
+    }
+
     use super::*;
     use crate::calendar::Runtime;
     use crate::server_search::tests::{mailbox, server};
@@ -626,7 +665,8 @@ mod tests {
     ) -> Result<String> {
         let renewal = renewal_of(state, account_id);
         let _renewing = renewal.lock().await;
-        super::renew(state, (account_id, &renewal), address, config, stored, cache, grant).await
+        let generation = state.sign_in_generation(account_id);
+        super::renew(state, (account_id, &renewal, generation), address, config, stored, cache, grant).await
     }
 
     /// A stand-in token endpoint: answers once with `status` and `body`, and hands back the

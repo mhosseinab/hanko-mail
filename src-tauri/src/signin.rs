@@ -217,6 +217,7 @@ pub(crate) async fn save_signed_in(
                 .or_else(|| tokens.signed_in_name())
                 .unwrap_or_default();
             let id = account.id;
+            state.cache_browser_sign_in(id, tokens);
             if state.write(move |conn| db::fill_sender_name(conn, id, &name)).await? {
                 account = state
                     .read(db::list_accounts)
@@ -233,6 +234,7 @@ pub(crate) async fn save_signed_in(
                 .filter(|n| !n.is_empty());
             let name = name.or_else(|| tokens.signed_in_name()).unwrap_or_default();
             let id = save_oauth_account(state, &address, &name, &settings, refresh).await?;
+            state.cache_browser_sign_in(id, tokens);
             let account = Account {
                 id,
                 name: db::default_account_name(settings.kind(), &address, &name),
@@ -247,12 +249,6 @@ pub(crate) async fn save_signed_in(
             (account, false)
         }
     };
-    let expires = crate::now() + tokens.expires_in;
-    state
-        .tokens
-        .lock()
-        .unwrap()
-        .insert(account.id, (tokens.access_token, expires));
     Ok((account, reconnect))
 }
 

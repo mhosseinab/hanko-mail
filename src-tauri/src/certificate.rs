@@ -117,14 +117,13 @@ async fn handshake<S>(
     host: &str,
     tcp: S,
     verifier: Arc<Checked>,
-) -> Result<tokio_rustls::client::TlsStream<S>>
+) -> std::io::Result<tokio_rustls::client::TlsStream<S>>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    let name = ServerName::try_from(host.trim().to_string())?;
-    Ok(tokio_rustls::TlsConnector::from(Arc::new(config(verifier)?))
-        .connect(name, tcp)
-        .await?)
+    let name = ServerName::try_from(host.trim().to_string()).map_err(std::io::Error::other)?;
+    let config = config(verifier).map_err(|e| std::io::Error::other(e.0))?;
+    tokio_rustls::TlsConnector::from(Arc::new(config)).connect(name, tcp).await
 }
 
 /// TLS over `tcp`: a certificate from the public roots for `host`, or exactly the one the
@@ -133,11 +132,13 @@ pub(crate) async fn tls<S>(
     host: &str,
     tcp: S,
     trusted: Option<&str>,
-) -> Result<tokio_rustls::client::TlsStream<S>>
+) -> std::io::Result<tokio_rustls::client::TlsStream<S>>
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    handshake(host, tcp, checked(trusted)?).await
+    // Keep the I/O error kind so callers can distinguish connection loss from certificate rejection.
+    let verifier = checked(trusted).map_err(|e| std::io::Error::other(e.0))?;
+    handshake(host, tcp, verifier).await
 }
 
 /// TLS settings for an HTTPS client (CalDAV): the same check as `tls`, the public roots or
@@ -285,6 +286,18 @@ mod tests {
         let mut b = [0u8; 1];
         tls.read_exact(&mut b).await?;
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_does_not_retry_a_rejected_certificate() {
+        let (port, _) = self_signed_server(&["mail.own.test"]).await;
+        let settings = crate::model::ImapSettings {
+            host: "127.0.0.1".into(), port, security: crate::model::Security::Tls,
+            username: "sam@example.test".into(), trusted_certificate: None,
+        };
+        let secret = crate::model::Secret::OAuthToken("example".into());
+        let result = crate::imap::connect_once(&settings, &secret).await;
+        assert!(matches!(result, Err(crate::imap::LoginFailure::Other(e)) if e.0.to_lowercase().contains("certificate")));
     }
 
     #[tokio::test]

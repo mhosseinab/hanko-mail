@@ -85,3 +85,26 @@ it("keeps a sync update that arrives before the browser sign-in returns", async 
   await reconnect;
   expect(store.getState().progress[2]).toEqual(sync(2, "headers", 3, 10));
 });
+
+it("clears a repeated sign-in warning from retries while the browser was open", async () => {
+  const store = createAppStore();
+  const warning = { ...sync(2, "error"), message: "Sign in again." };
+  store.setState({ accounts, progress: { 2: warning }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(accounts[1]);
+  const reconnect = store.getState().reconnectAccount(2);
+  store.getState().setProgress({ ...warning });
+  await reconnect;
+  expect(store.getState().progress[2]).toEqual(sync(2, "folders"));
+});
+
+it("preserves a different sync failure received during reconnect", async () => {
+  const store = createAppStore();
+  const warning = { ...sync(2, "error"), message: "Sign in again." };
+  store.setState({ accounts, progress: { 2: warning }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(accounts[1]);
+  const reconnect = store.getState().reconnectAccount(2);
+  const failure = { ...warning, message: "The server closed the connection." };
+  store.getState().setProgress(failure);
+  await reconnect;
+  expect(store.getState().progress[2]).toBe(failure);
+});

@@ -1,6 +1,7 @@
 // Accounts, their folders and sync progress.
 import { backend, errorText } from "../backend";
 import type { Account, AccountUpdate, Draft, Folder, Label, Pop3Settings, Progress, StoredDraft } from "../types";
+import { needsSignIn } from "../lib/signIn";
 import type { Slice } from "./types";
 
 /** Folder id that stands for the inboxes of every account together. */
@@ -161,8 +162,11 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
     const previous = get().progress[id];
     try {
       await backend.oauthSignIn(a.kind === "gmail" ? "google" : "microsoft", a.address, a.displayName, `reconnect-${id}-${Date.now()}`);
-      // The engine wakes sync before returning, so it may already have reported newer progress.
-      if (previous?.phase === "error" && get().progress[id] === previous) {
+      // Background retries can repeat the old warning while the browser is open.
+      // Keep any different failure or progress already reported by the new sync.
+      const current = get().progress[id];
+      if (previous?.phase === "error" && current?.phase === "error"
+        && (current === previous || (current.message === previous.message && needsSignIn(current.message)))) {
         get().setProgress({ accountId: id, phase: "folders", done: 0, total: 0, message: "" });
       }
       await get().refresh();

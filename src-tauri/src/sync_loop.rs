@@ -196,6 +196,7 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
                 return; // the account was removed
             }
             let opened = network::generation();
+            let sign_in = state.sign_in_generation(account_id);
             let pop3 = state
                 .read(move |conn| db::account_settings(conn, account_id))
                 .await
@@ -208,8 +209,9 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
             if let Err(e) = ended {
                 let state = app.state::<AppState>();
                 backfill::fetching(&state.db, &state.files, &Events::new(&app), account_id, false).await;
-                // The network changed under this connection: connect again at once.
-                if network::generation() != opened {
+                // Discard failures from a superseded connection, even if they arrived
+                // while the browser was saving new credentials.
+                if network::generation() != opened || state.sign_in_generation(account_id) != sign_in {
                     failures = 0;
                     continue;
                 }
