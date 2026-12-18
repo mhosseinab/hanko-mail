@@ -93,7 +93,7 @@ fn candidates(window: &Window, mask: &mut Mask, files: bool, p: Period) -> Resul
     let range = format!("date >= date('{}','-45 days') AND date < date('{}','+46 days')", p.start, p.end);
     let mut ids = format!("SELECT id FROM mail WHERE words MATCH '{WORDS}'");
     if files {
-        ids += &format!(" UNION SELECT message FROM files WHERE words MATCH '{WORDS}' UNION SELECT id FROM mail WHERE {range} AND attachments LIKE '%.pdf%'");
+        ids += &format!(" UNION SELECT message FROM files WHERE words MATCH '{WORDS}' UNION SELECT id FROM mail WHERE {range} AND pdf_status IS NOT NULL");
     }
     let sql = format!("SELECT id FROM mail WHERE {range} AND id IN ({ids}) ORDER BY date, id");
     let found = find(window, mask, &sql, LIMIT)?;
@@ -124,7 +124,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
         let next = ids[at..ids.len().min(at + collect::BATCH)].to_vec();
         let mut docs = tools.look(move |w, m, files| documents::read(w, m, files, &next)).await?;
         let mut refresh = false;
-        for &id in &docs.missing {
+        for id in docs.waiting() {
             let fetch = crate::extract::backfill::for_report(tools.line.state, id);
             // An offline mailbox leaves the missing-file warning in the report.
             refresh |= tools.line.stop.or(async { Ok(fetch.await.unwrap_or(false)) }).await?;
@@ -133,11 +133,12 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
             let same = ids[at..at + docs.done].to_vec();
             docs = tools.look(move |w, m, files| documents::read(w, m, files, &same)).await?;
         }
-        ledger.review.extend(&ids[at..at + docs.done]);
         at += docs.done;
-        ledger.missing.extend(docs.missing);
+        for (reason, ids) in docs.issues {
+            ledger.issues.entry(reason).or_default().extend(ids);
+        }
         for mut batch in docs.batches {
-            documents::select_dates(&mut batch, p, &mut ledger.review, &tools.desk().mask);
+            documents::select_dates(&mut batch, p, &mut ledger.issues, &tools.desk().mask);
             if batch.texts.is_empty() { continue }
             let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
             let answer = ask_once(tools.line, task).await?;
@@ -149,7 +150,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     }
     ledger.reconcile();
     tools.step(|step, _| step.read = at as i64);
-    if partial || !ledger.review.is_empty() || !ledger.missing.is_empty() {
+    if partial || !ledger.review.is_empty() || !ledger.issues.is_empty() {
         tools.desk().incomplete.insert(Vec::new(), "Some documents were missing, exceeded the search limit or need review. Report totals are partial.");
     }
     Ok(ledger.report(p))
@@ -195,14 +196,17 @@ struct Ledger {
     review: BTreeSet<i64>,
     copies: usize,
     supporting: Vec<Transaction>,
-    missing: BTreeSet<i64>,
-    failed: BTreeSet<i64>,
+    issues: documents::Issues,
 }
 
 impl Ledger {
     fn add(&mut self, p: Period, batch: &collect::Batch, answer: &str) {
         let mut pending: BTreeSet<_> = batch.texts.iter().map(|(id, _)| *id).collect();
-        let Some(response) = objects(answer).into_iter().find(|o| o.get("rows").is_some_and(Value::is_array)) else { self.failed.extend(pending); return };
+        let reason = "Documents the model could not verify";
+        let Some(response) = objects(answer).into_iter().find(|o| o.get("rows").is_some_and(Value::is_array)) else {
+            self.issues.entry(reason).or_default().extend(pending);
+            return;
+        };
         let ids = |key| response.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_i64).collect::<BTreeSet<_>>();
         let (ignore, review) = (ids("ignore"), ids("review"));
         let rows: Vec<Row> = response["rows"].as_array().unwrap().iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect();
@@ -218,14 +222,15 @@ impl Ledger {
             let basis = documents::basis(text, p.basis);
             let Some(transaction) = evidence::verified(row, text, basis) else { continue };
             pending.remove(id);
-            self.review.remove(id);
             if basis != p.basis {
                 self.supporting.push(transaction);
             } else if (p.start..=p.end).contains(&transaction.date) {
                 self.record(transaction);
             }
         }
-        self.failed.extend(pending);
+        if !pending.is_empty() {
+            self.issues.entry(reason).or_default().extend(pending);
+        }
     }
 
     fn report(self, p: Period) -> String {
@@ -267,12 +272,11 @@ impl Ledger {
             let other = if p.basis == Basis::Payment { "invoice" } else { "payment" };
             lines.push(format!("Included by the selected date, without a separate matched {other} {}", citations(&unmatched)));
         }
-        if !self.missing.is_empty() {
-            lines.push(format!("Pending, unreadable or incomplete attachments excluded. Check file indexing and retry {}", citations(&self.missing)));
+        for (reason, ids) in self.issues {
+            lines.push(format!("Review · {reason} {}", citations(&ids)));
         }
         if !self.review.is_empty() {
-            let refs = citations(&self.review);
-            lines.push(format!("Review these documents for missing or conflicting evidence {refs}"));
+            lines.push(format!("Review · conflicting or ambiguous matches {}", citations(&self.review)));
         }
         lines.push(format!("{} duplicate copies excluded. Gross amounts include stated tax. Refunds reduce their original category. Based on locally available mail sent within 45 days of the period or during it. Tax liability and deductibility are outside this report.", self.copies));
         lines.join("\n\n")

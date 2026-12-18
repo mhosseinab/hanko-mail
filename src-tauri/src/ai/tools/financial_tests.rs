@@ -386,3 +386,6 @@ async fn verifies_the_final_invoice_amount_after_a_taxable_subtotal_and_an_extra
     assert!(got.texts().join(" ").contains("EUR 53.00"));
     assert!(a.text.contains("Expenses EUR 53.00") && a.text.contains("Tax on expenses EUR 8.00"), "{}", a.text);
 }
+
+#[path = "financial/review_tests.rs"]
+mod review_tests;

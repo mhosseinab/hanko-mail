@@ -62,26 +62,50 @@ impl Ledger {
     }
 
     pub(super) fn reconcile(&mut self) {
-        let unique: Vec<_> = self.supporting.iter().map(|other| {
-            self.transactions.iter().filter(|t| t.order_match(other)).count() == 1
-        }).collect();
-        for t in &mut self.transactions {
-            for (other, &unique) in self.supporting.iter().zip(&unique) {
-                if t.same_reference(other) || (unique && t.order_match(other)) {
-                    if t.consistent(other) && t.counterpart.is_none_or(|date| date == other.date) {
-                        t.counterpart = Some(other.date);
-                        t.link(other);
-                    } else {
-                        t.conflict = true;
-                        self.review.insert(other.id);
+        // Decide both directions before copying any references or amounts.
+        // Otherwise a link made early can change which later payments qualify.
+        let mut matches = vec![Vec::new(); self.transactions.len()];
+        for other in &self.supporting {
+            let mut candidates = Vec::new();
+            for (i, t) in self.transactions.iter().enumerate() {
+                if t.same_reference(other) || t.order_match(other) {
+                    candidates.push(i);
+                }
+            }
+            match candidates.as_slice() {
+                [] => {}
+                [index] => matches[*index].push(other),
+                _ => {
+                    self.review.insert(other.id);
+                    for i in candidates {
+                        self.review.extend(&self.transactions[i].sources);
                     }
+                }
+            }
+        }
+        for (t, documents) in self.transactions.iter_mut().zip(matches) {
+            // Several copies of a single counterpart must share a verified ID.
+            if let Some(first) = documents.first() {
+                let shared = first.references.iter().any(|r| documents.iter().all(|d| d.references.contains(r)));
+                if !shared {
+                    self.review.extend(&t.sources);
+                    self.review.extend(documents.iter().map(|d| d.id));
+                    continue;
+                }
+            }
+            for other in documents {
+                if t.consistent(other) && t.counterpart.is_none_or(|date| date == other.date) {
+                    t.counterpart = Some(other.date);
+                    t.link(other);
+                } else {
+                    t.conflict = true;
+                    self.review.insert(other.id);
                 }
             }
             if t.conflict {
                 self.review.extend(&t.sources);
             }
         }
-        self.review.extend(&self.failed);
     }
 }
 
@@ -104,5 +128,43 @@ mod tests {
         ledger.reconcile();
         assert_eq!(ledger.transactions[0].tax, Some(200));
         assert_eq!(ledger.transactions[0].sources.len(), 2);
+    }
+}
+
+#[cfg(test)]
+mod ambiguous_tests {
+    use super::super::{evidence::verified, Basis, Flow, Ledger, Row, Transaction};
+
+    fn document(id: i64, text: &str, basis: Basis) -> Transaction {
+        let row = Row { message: id, date: "2026-07-14".into(), category: "Books".into(), flow: Flow::Expense,
+            gross: "EUR 12.00".into(), tax: None, reference: None };
+        verified(&row, text, basis).unwrap()
+    }
+
+    #[test]
+    fn one_invoice_cannot_supply_tax_to_two_distinct_payments() {
+        let mut ledger = Ledger::default();
+        for (id, code) in [(1,"AB-001"),(2,"CD-002")] {
+            ledger.record(document(id, &format!("Paid 2026-07-14. Order {code}. Total EUR 12.00."), Basis::Payment));
+        }
+        let bill = "Invoice date 2026-07-14. Order AB-001 and Order CD-002. Total EUR 12.00. VAT EUR 2.00.";
+        ledger.supporting.push(document(3, bill, Basis::Invoice));
+        ledger.reconcile();
+        assert!(ledger.transactions.iter().all(|t| t.tax.is_none() && t.counterpart.is_none() && !t.conflict));
+        assert_eq!(ledger.review, [1,2,3].into());
+    }
+
+    #[test]
+    fn a_shortened_processor_code_cannot_choose_between_two_different_orders() {
+        let mut ledger = Ledger::default();
+        let payment = "Paid 2026-07-14. Invoice ID AB3CD456XY9A10. Total EUR 12.00.";
+        ledger.record(document(1, payment, Basis::Payment));
+        for (id, order) in [(2,"AB3CD456XY"),(3,"AB3CD456XY9A")] {
+            let text = format!("Invoice date 2026-07-14. Order ID {order}. Total EUR 12.00. VAT EUR 2.00.");
+            ledger.supporting.push(document(id, &text, Basis::Invoice));
+        }
+        ledger.reconcile();
+        assert!(ledger.transactions[0].counterpart.is_none());
+        assert_eq!(ledger.review, [1,2,3].into());
     }
 }
