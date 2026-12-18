@@ -1,3 +1,5 @@
+import { Button } from "../../ui/Button";
+import { groupScope } from "../../lib/listOrder";
 import { useShallow } from "zustand/react/shallow";
 import { useEffect, useState, type MouseEvent, type ReactNode } from "react";
 import { EmptyState } from "../../patterns/EmptyState";
@@ -32,14 +34,14 @@ export function MessageList({ hoverId }: { hoverId?: number }) {
 // Only changes that affect the list should regroup messages. In particular, sync progress,
 // typing a draft or streaming an answer can change the store many times in one second.
 function listState({
-  settings, folders, folderId, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
-  selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, listStatus, reloadList, hasMore, jump,
+  settings, folders, folderId, label, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
+  selected, checking, messageId, senderKey, otherGroups, deadlines, narrow, only, screenedCount, ready, listStatus, reloadList, hasMore, jump,
   selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteAsking, snooze, setFlags,
   setOnly, setTab, selectAllRows, selectFolder, loadMore, showAll, checkGroup, dragIds, toggleSender, groupAsking, groupDeleteAsking,
 }: AppState) {
   return {
-    settings, folders, folderId, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
-    selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, listStatus, reloadList, hasMore, jump,
+    settings, folders, folderId, label, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
+    selected, checking, messageId, senderKey, otherGroups, deadlines, narrow, only, screenedCount, ready, listStatus, reloadList, hasMore, jump,
     selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteAsking, snooze, setFlags,
     setOnly, setTab, selectAllRows, selectFolder, loadMore, showAll, checkGroup, dragIds, toggleSender, groupAsking, groupDeleteAsking,
   };
@@ -68,7 +70,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
   // Until the kinds are read (or when they cannot be), the Other tab is listed by date.
   const bySender = s.settings.group_by_sender !== "off";
   const [open, all] = [new Set(s.openSenders), new Set(s.allSenders)];
-  const list = view ? viewEntries(s.items, view, bySender, open, now, s.pinned, pinnedTop, all) : kindsShown(s) ? otherEntries(s.items, s.kinds, bySender, open, s.pinned, pinnedTop, all, closedKinds(s.settings)) : entries(s.items, s.pinned, now, searching, pinnedTop);
+  const list = view ? viewEntries(s.items, view, bySender, open, now, s.pinned, pinnedTop, all, groupScope(s)) : kindsShown(s) ? otherEntries(s.items, s.kinds, bySender, open, s.pinned, pinnedTop, all, closedKinds(s.settings), groupScope(s)) : entries(s.items, s.pinned, now, searching, pinnedTop);
   // Every message the rows on screen stand for, a sender group's loaded mail included.
   const bulk = s.checking || s.selected.length > 1;
   const selected = new Set(s.selected);
@@ -163,6 +165,9 @@ function Mail({ hoverId }: { hoverId?: number }) {
       )}
       {folder?.role === "inbox" && !searching && <ScreenerBar />}
       {rowMenu && <RowMenu m={rowMenu.m} ids={rowMenu.ids} group={rowMenu.group} at={rowMenu} onClose={() => setRowMenu(null)} />}
+      {s.listStatus === "pageFailed" && !searching && (
+        <Button onClick={() => void s.loadMore()}>Couldn’t load more mail. Try again</Button>
+      )}
       {s.listStatus === "failed" && !rows.length && !searching ? (
         <EmptyState {...card({ tag:"Mail", icon:"inbox", tone:"warning", title:"Couldn’t load mail", text:"Your messages may still be available.", action:"Try again" }, () => void s.reloadList(false))} />
       ) : s.ready && s.listStatus === "ready" && !s.hasMore && rows.length === 0 && !searching ? (
@@ -172,7 +177,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
           </div>
         </div>
       ) : (
-        <VirtualRows items={rows} label="Message list" onNearEnd={s.hasMore && folder && !searching ? () => s.loadMore() : undefined} scrollTo={s.jump && { key: s.jump.id, n: s.jump.n }} />
+        <VirtualRows items={rows} label="Message list" onNearEnd={s.listStatus !== "pageFailed" && s.hasMore && folder && !searching ? () => s.loadMore() : undefined} scrollTo={s.jump && { key: s.jump.id, n: s.jump.n }} />
       )}
     </div>
   );

@@ -54,6 +54,25 @@ pub fn hide_folder(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
+/// One successful LIST may still be truncated. Keep the cache until a second
+/// successful listing confirms the omission. Any sighting resets the grace period.
+pub(crate) fn confirm_omissions(conn: &Connection, account: i64, mut kept: Vec<i64>) -> Result<Vec<i64>> {
+    let tx = conn.unchecked_transaction()?;
+    let mut stmt = tx.prepare("SELECT id,missing_from_list FROM folders WHERE account_id=?1")?;
+    let rows = stmt.query_map([account],|r| Ok((r.get::<_,i64>(0)?,r.get::<_,bool>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    drop(stmt);
+    for (id,previous) in rows {
+        let missing = !kept.contains(&id);
+        if missing != previous {
+            tx.execute("UPDATE folders SET missing_from_list=?2 WHERE id=?1",params![id,missing])?;
+            if missing { kept.push(id); }
+        }
+    }
+    tx.commit()?;
+    Ok(kept)
+}
+
 /// Drop local folders that no longer exist on the server.
 pub fn keep_only_folders<'a>(db: impl Into<Turns<'a>>, account_id: i64, keep: &[i64]) -> Result<()> {
     let db = db.into();
@@ -102,12 +121,19 @@ pub fn mark_folder_read(conn: &Connection, folder_id: i64) -> Result<Vec<i64>> {
     let tx = conn.unchecked_transaction()?;
     let ids = super::list_ids(&tx, folder_id, None, Some("unread"), crate::now())?;
     let mut accounts = std::collections::BTreeSet::new();
+    let mut groups = std::collections::BTreeMap::new();
     for id in ids {
         super::set_local_flags(&tx, id, Some(false), None, None)?;
         if let Some(loc) = super::location(&tx, id)? {
-            let payload = serde_json::json!({"srcPath":loc.folder_path,"uid":loc.uid,"flag":"\\Seen","on":true});
-            enqueue_op(&tx, loc.account_id, "flag", &payload, 0)?;
-            accounts.insert(loc.account_id);
+            groups.entry((loc.account_id,loc.folder_path,loc.validity)).or_insert_with(Vec::new).push(loc.uid);
+        }
+    }
+    for ((account,path,validity),uids) in groups {
+        accounts.insert(account);
+        for batch in uids.chunks(250) {
+            let payload = serde_json::json!({"srcPath":path,"uidValidity":validity,
+                "uid":batch[0],"uids":batch,"flag":"\\Seen","on":true});
+            enqueue_op(&tx,account,"flag",&payload,0)?;
         }
     }
     tx.commit()?;

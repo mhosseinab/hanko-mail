@@ -68,7 +68,10 @@ export const createConfirm: Slice<ConfirmSlice> = (set, get) => {
     },
     deleteAsking: ids => prepare(ids),
     sweepAsking: id => prepare([id],id),
-    groupDeleteAsking: async key => prepare(await get().groupIds(key), undefined, true),
+    groupDeleteAsking: async key => {
+      const ids = await get().groupIds(key);
+      if (ids.length) await prepare(ids, undefined, true);
+    },
     moveAsking: async (ids, target) => {
       const run = () => void get().moveMessages(ids, target);
       if (ids.length < 2) return run();
@@ -79,6 +82,7 @@ export const createConfirm: Slice<ConfirmSlice> = (set, get) => {
     },
     groupAsking: async (key, action) => {
       const ids = await get().groupIds(key, action === "read" ? "unread" : undefined);
+      if (!ids.length) return;
       const n = plural(ids.length, "message");
       const run = () => void (action === "archive" ? get().moveMessages(ids, { role: "archive" }) : get().markMany(ids, false));
       if (action === "archive") set({ confirming: { title: `Archive ${n} from this sender?`, detail: back, action: `Archive ${n}`, run } });

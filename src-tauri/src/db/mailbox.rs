@@ -201,7 +201,7 @@ pub fn missing_bodies<'a>(
             let mut stmt = conn.prepare_cached(&format!(
                 "WITH page AS ({PAGE}) SELECT p.id, f.path, mf.uid FROM page p
                    JOIN message_folders mf ON mf.message_id = p.id JOIN folders f ON f.id = mf.folder_id
-                  WHERE mf.uid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = p.id)
+                  WHERE f.missing_from_list=0 AND mf.uid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = p.id)
                   ORDER BY p.date DESC, p.id"
             ))?;
             for row in stmt.query_map(page, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {

@@ -302,6 +302,11 @@ pub async fn write_opened(
     name: String,
     opened: Result<std::path::PathBuf>,
 ) -> Result<(std::path::PathBuf, String)> {
+    let data = read_attachment(state, id, index).await?;
+    write_opened_bytes(name,data,opened?.join(format!("{id}-{index}"))).await
+}
+
+pub(crate) async fn write_opened_bytes(name: String, data: Arc<Vec<u8>>, dir: std::path::PathBuf) -> Result<(std::path::PathBuf,String)> {
     // Only the file name itself: a name from a message must never choose the folder.
     let name = std::path::Path::new(&name)
         .file_name()
@@ -311,8 +316,6 @@ pub async fn write_opened(
     if !openable(&name) {
         return Err(Error(format!("For your safety HankoMail does not open this kind of file from mail. Save {name} first if you trust the sender.")));
     }
-    let data = read_attachment(state, id, index).await?;
-    let dir = opened?.join(format!("{id}-{index}"));
     let path = dir.join(&name);
     let target = path.clone();
     tokio::task::spawn_blocking(move || write_private(&dir, &target, &data))

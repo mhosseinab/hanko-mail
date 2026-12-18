@@ -23,7 +23,7 @@ export interface MailSlice {
   items: MessageSummary[];
   pinned: MessageSummary[];
   hasMore: boolean;
-  listStatus: "loading" | "ready" | "failed";
+  listStatus: "loading" | "ready" | "failed" | "pageFailed";
   detail: MessageDetail | null;
   detailError: string | null;
   /** Other messages in the open message's conversation, oldest first. */

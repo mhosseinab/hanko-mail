@@ -1,3 +1,4 @@
+import { backend } from "../backend";
 import type { MessageSummary } from "../types";
 import type { MailSlice } from "./mail";
 
@@ -43,4 +44,23 @@ export function mailPages() {
       return gone;
     },
   };
+}
+
+// Start at zero so a deletion before an offset cannot hide an older hit.
+export async function searchPages(query: string, filters: Parameters<typeof backend.search>[1], depth: number, current: () => boolean) {
+  const items: MessageSummary[] = [];
+  let revision: number | undefined;
+  let next: number | undefined;
+  let hasMore = true;
+  while (hasMore && items.length < Math.max(300, depth) && current()) {
+    const hits = await backend.search(query, filters, items.length);
+    if (items.length && (revision !== hits.revision || next !== hits[0]?.id)) {
+      throw new Error("Search results changed. Please retry.");
+    }
+    revision = hits.revision;
+    next = hits[300]?.id;
+    hasMore = next !== undefined;
+    items.push(...hits.slice(0, 300));
+  }
+  return { items, hasMore };
 }

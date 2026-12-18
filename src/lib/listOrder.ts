@@ -68,17 +68,20 @@ function senderRows(items: MessageSummary[], bySender: boolean, open: Set<string
   return rows;
 }
 
+export const groupScope = (s: { folderId: number | null; label?: string | null; only?: string; tab: string }) =>
+  JSON.stringify([s.folderId, s.label, s.only, s.tab]);
+
+const groupKey = (scope: string, kind: Kind, sender: string) => JSON.stringify([scope, kind, sender]);
+
 /** Newsletters, then Notifications, then the rest. A closed kind keeps only its heading and ids. */
-export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, closed: Set<Kind> = new Set()) {
-  const used = new Set<string>();
+export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, closed: Set<Kind> = new Set(), scope = "") {
   return KIND_ORDER.map((kind) => {
     const these = items.filter((m) => (kinds[m.id] ?? "person") === kind);
     const rows = senderRows(these, bySender, open);
     for (const row of rows) {
       if (!row.key) continue;
-      if (used.has(row.key)) row.key = JSON.stringify([kind, row.key]);
-      used.add(row.key);
-      row.open = open.has(row.key);
+      row.key = groupKey(scope, kind, row.key);
+      row.open ||= open.has(row.key);
     }
     return { kind, ids: these.map((m) => m.id), rows: closed.has(kind) ? [] : rows, closed: closed.has(kind) };
   }).filter((g) => g.ids.length);
@@ -91,7 +94,7 @@ export function otherRows(groups: { rows: SenderRow[] }[], all: Set<string>): Dr
     g.rows.flatMap((r): DrawnRow[] => {
       if (!r.key) return [{ message: r.message, ids: r.ids }];
       const key = r.key;
-      return [{ message: r.message, ids: r.ids, group: key }, ...(r.open ? shownMail(r.mail, all.has(key)).map((m) => ({ message: m, ids: [m.id], child: key })) : [])];
+      return [{ message: r.message, ids: r.ids, group: key }, ...(r.open ? shownMail(r.mail, all.has(key) || all.has(r.message.fromAddress.toLowerCase())).map((m) => ({ message: m, ids: [m.id], child: key })) : [])];
     }),
   );
 }
@@ -104,9 +107,13 @@ const period = (m: MessageSummary, now: Date) => {
 
 /** A view of one kind of mail (frame 7, Newsletters or Notifications): its rows as on the Other
  * tab, under a heading per period of each row's date; a sender's group stays whole under its newest. */
-export function viewGroups(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, now: Date) {
+export function viewGroups(items: MessageSummary[], kind: Kind, bySender: boolean, open: Set<string>, now: Date, scope = "") {
   const periods = new Map<string, SenderRow[]>();
   for (const row of senderRows(items, bySender, open)) {
+    if (row.key) {
+      row.key = groupKey(scope, kind, row.key);
+      row.open ||= open.has(row.key);
+    }
     const label = period(row.message, now);
     const rows = periods.get(label);
     if (rows) rows.push(row);

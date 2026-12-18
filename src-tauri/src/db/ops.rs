@@ -25,7 +25,7 @@ pub fn enqueue_op(
     not_before: i64,
 ) -> Result<i64> {
     let mut payload = payload.clone();
-    if let Some(path) = payload["srcPath"].as_str() {
+    if let Some(path) = payload["srcPath"].as_str().filter(|_| payload.get("uidValidity").is_none()) {
         let validity: Option<u32> = conn.query_row(
             "SELECT uid_validity FROM folders WHERE account_id=?1 AND path=?2",
             params![account_id,path], |r| r.get(0),

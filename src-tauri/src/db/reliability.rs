@@ -154,3 +154,102 @@ fn edit_or_cancel_cannot_lose_the_only_copy() {
     save_draft(&c,Some(copy),1,"{}","edited@example.test",1).unwrap();
     assert_eq!(draft(&c,copy).unwrap().unwrap().2.as_deref(),Some("edited@example.test"));
 }
+
+#[test]
+fn same_message_id_does_not_hide_inbox_or_delete_unowned_drafts() {
+    let c = setup();
+    c.execute_batch("UPDATE folders SET role='drafts' WHERE id=3;
+        UPDATE messages SET message_id='one' WHERE id=3;").unwrap();
+    let id = save_draft(&c, None, 1, "{}", "one", 0).unwrap();
+    assert!(list_ids(&c, 1,None,None,100).unwrap().contains(&1));
+    assert!(list_ids(&c, 3,None,None,100).unwrap().contains(&3));
+    delete_draft(&c, id).unwrap();
+    assert!(placement(&c,3).unwrap().is_some());
+}
+
+#[test]
+fn undo_recovers_picked_and_forwarded_parts_without_the_originals() {
+    let c = setup();
+    let built = crate::smtp::build(&crate::smtp::Outgoing {
+        from_address:"a@example.test".into(), to:"b@example.test".into(),
+        files: ["picked","forwarded"].map(|s| crate::smtp::FilePart {
+            name: format!("{s}.txt"), mime_type:"text/plain".into(), data:s.as_bytes().to_vec()
+        }).into(), ..Default::default()
+    }).unwrap();
+    let source = r#"{"attachments":["/gone/picked.txt"],"forwarded":{"messageId":999,"items":[{"index":1}]}}"#;
+    let (id,copy) = queue_editable(&c,1,&built,"","",10,None,source).unwrap();
+    assert!(restore_outgoing(&c,id,copy).unwrap());
+    let json: serde_json::Value = serde_json::from_str(&draft(&c,copy).unwrap().unwrap().1).unwrap();
+    assert_eq!(json["attachments"].as_array().unwrap().len(),2);
+    assert!(json["forwarded"].is_null());
+    for (i,expected) in ["picked","forwarded"].iter().enumerate() {
+        let file = draft_file(&c,json["attachments"][i].as_str().unwrap()).unwrap();
+        assert_eq!(file.data,expected.as_bytes());
+    }
+}
+
+#[test]
+fn corrupt_mime_keeps_the_last_copy_in_outbox() {
+    let c = setup();
+    let built = crate::smtp::Built { raw: vec![], mail_from:String::new(), recipients:vec![] };
+    let (id,copy) = queue_editable(&c,1,&built,"","",10,None,r#"{"attachments":["gone"]}"#).unwrap();
+    assert!(restore_outgoing(&c,id,copy).is_err());
+    assert_eq!(list_outbox(&c).unwrap()[0].id,id);
+}
+
+#[test]
+fn bulk_read_batches_only_target_uids() {
+    let c = setup();
+    c.execute_batch("WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i+1 FROM n WHERE i<1010)
+        INSERT INTO messages(id,account_id,date,unread) SELECT i,1,i,1 FROM n;
+        INSERT INTO message_folders(message_id,folder_id,date,uid) SELECT id,1,date,id FROM messages WHERE id>=10;").unwrap();
+    mark_folder_read(&c,1).unwrap();
+    let ops = due_ops(&c,1,100).unwrap();
+    assert!(ops.len() <= 6);
+    let uids: Vec<_> = ops.iter().flat_map(|op| op.payload["uids"].as_array().unwrap()).collect();
+    assert_eq!(uids.len(),1002);
+    assert!(!uids.iter().any(|uid| **uid == 8));
+}
+
+#[test]
+fn offline_retry_keeps_original_generation() {
+    let c = setup();
+    set_folder_uid_validity(&c,1,Some(99)).unwrap();
+    enqueue_op(&c,1,"flag",&serde_json::json!({"srcPath":"INBOX","uid":7,"uidValidity":42}),0).unwrap();
+    assert_eq!(due_ops(&c,1,1).unwrap()[0].payload["uidValidity"],42);
+}
+
+#[test]
+fn filing_retry_is_visible_and_cannot_submit_again() {
+    let c = setup();
+    let id = queue(&c);
+    assert!(!retry_filing(&c,id,0).unwrap());
+    awaiting_filing(&c,id,300).unwrap();
+    let rows = outbox_with_filing(&c).unwrap();
+    assert_eq!(rows[0].filing,Some(true));
+    assert!(retry_filing(&c,id,0).unwrap());
+    assert_eq!(due_outgoing(&c,0).unwrap()[0].id,id);
+    assert_eq!(claim_outgoing(&c,id).unwrap(),Some(true));
+}
+
+#[test]
+fn replaced_account_cannot_inherit_mail_being_prepared() {
+    let state = crate::state::AppState::new(setup());
+    let owner = crate::sessions::AccountOwner::new(&state.renewals,1);
+    state.renewals.lock().unwrap().remove(&1);
+    let c = lock(&state.db);
+    let built = crate::smtp::Built { raw: vec![], mail_from:String::new(), recipients:vec![] };
+    assert!(queue_for_owner(&c,&owner,&built,"","",10,None,"{}").is_err());
+    assert!(list_outbox(&c).unwrap().is_empty());
+    assert!(list_drafts(&c).unwrap().is_empty());
+}
+
+#[test]
+fn label_undo_merges_against_current_storage() {
+    let db = std::sync::Arc::new(std::sync::Mutex::new(setup()));
+    let patch = |add| crate::actions::patch_label(&db,1,"Work",add).unwrap().1;
+    assert_eq!(patch(true),Some(vec!["Work".to_string()]));
+    assert_eq!(patch(true),None);
+    set_categories(&lock(&db),1,&["Work".into(),"Private".into()]).unwrap();
+    assert_eq!(patch(false),Some(vec!["Private".to_string()]));
+}

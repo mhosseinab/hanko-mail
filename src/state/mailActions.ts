@@ -1,3 +1,4 @@
+import { patchLabel } from "./labelChanges";
 // Acting on mail: flags, moves with undo, labels, snooze, senders. Optimistic: the list
 // changes at once, and a refresh puts it back when the engine refuses.
 import { isSetAside } from "../lib/snooze";
@@ -157,14 +158,12 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
     messageSource: (id) => backend.messageSource(id),
 
     addLabel: async (ids, label) => {
-      const shown = new Map([...get().items, ...get().pinned].map(m => [m.id, m.categories]));
-      const missing = ids.filter(id => !shown.has(id));
-      if (missing.length) for (const [id,,,cats] of await backend.messageMetadata(missing)) shown.set(id,cats);
-      const before = ids.filter(id => shown.has(id)).map(id => [id,shown.get(id)!] as const);
-      for (const [id, cats] of before) if (!cats.includes(label)) await get().setCategories(id, [...cats, label]);
+      const changed: number[] = [];
+      const patch = (id: number, add: boolean) => patchLabel(get, id, label, add);
+      for (const id of ids) if (await patch(id, true)) changed.push(id);
       get().showToast(`Labelled ${plural(ids.length, "message")} ${label}`, {
         label: "Undo",
-        run: () => void Promise.all(before.map(([id, cats]) => get().setCategories(id, [...cats]))),
+        run: () => void Promise.all(changed.map(id => patch(id, false))).catch(e => get().showToast(errorText(e))),
       });
     },
     setCategories: async (id, categories) => {

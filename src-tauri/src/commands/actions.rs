@@ -92,13 +92,18 @@ pub async fn set_flags(
     if unread.is_none() && flagged.is_none() {
         return Ok(()); // pinning is local only
     }
-    send_flags(&state, location.account_id, location.folder_path, location.uid, unread, flagged).await
+    send_flags_at(&state, location.account_id, location.folder_path, location.uid, location.validity, unread, flagged).await
 }
 
 /// A failed login can mean the account was removed while connecting. Only queue
 /// offline changes for the original account.
-async fn send_flags(
-    state: &AppState, account_id: i64, path: String, uid: u32, unread: Option<bool>, flagged: Option<bool>,
+#[cfg(test)]
+async fn send_flags(state: &AppState, account_id: i64, path: String, uid: u32, unread: Option<bool>, flagged: Option<bool>) -> Result<()> {
+    send_flags_at(state,account_id,path,uid,None,unread,flagged).await
+}
+
+async fn send_flags_at(
+    state: &AppState, account_id: i64, path: String, uid: u32, validity: Option<u32>, unread: Option<bool>, flagged: Option<bool>,
 ) -> Result<()> {
     let check_account = account_guard(state, account_id);
     let mut changes = Vec::new();
@@ -112,7 +117,7 @@ async fn send_flags(
     check_account()?;
     for (flag, on) in changes {
         let sent = match session.as_mut() {
-            Some(s) => sync::store_flag(s, &path, uid, flag, on)
+            Some(s) => sync::store_flag_checked(s, &path, uid, validity, flag, on)
                 .await
                 .is_ok(),
             None => false,
@@ -121,7 +126,7 @@ async fn send_flags(
             session = None;
             let _saving = state.credentials.lock().await;
             check_account()?;
-            let payload = serde_json::json!({ "srcPath": path, "uid": uid, "flag": flag, "on": on });
+            let payload = serde_json::json!({ "srcPath": path, "uid": uid, "uidValidity": validity, "flag": flag, "on": on });
             state.write(move |conn| db::enqueue_op(conn, account_id, "flag", &payload, 0)).await?;
         }
     }
@@ -241,12 +246,15 @@ pub async fn set_categories(
     state: State<'_, AppState>,
     id: i64,
     categories: Vec<String>,
-) -> Result<()> {
-    if let Some(account_id) = state.write_in_turns(move |db| actions::set_categories(db, id, &categories)).await? {
-        wake_account(&state, account_id);
-    }
+    patch: Option<(String,bool)>,
+) -> Result<Option<Vec<String>>> {
+    let (account,changed) = state.write_in_turns(move |db| match patch {
+        Some((label,add)) => actions::patch_label(db,id,&label,add),
+        None => Ok((actions::set_categories(db,id,&categories)?,None)),
+    }).await?;
+    if let Some(account_id) = account { wake_account(&state, account_id); }
     Events::new(&app).mail_changed(0);
-    Ok(())
+    Ok(changed)
 }
 
 #[tauri::command]

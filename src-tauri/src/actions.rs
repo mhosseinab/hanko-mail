@@ -117,7 +117,7 @@ pub fn undo(db: &Db, op_id: i64) -> Result<bool> {
     let Some(op) = db::get_op(&conn, op_id)? else {
         return Ok(false);
     };
-    if op.kind != "move" || !db::remove_op(&conn, op_id)? {
+    if op.kind != "move" || op.payload["claimed"] == 1 || !db::remove_op(&conn, op_id)? {
         return Ok(false);
     }
     conn.execute(
@@ -141,6 +141,20 @@ pub fn set_categories(db: &Db, id: i64, categories: &[String]) -> Result<Option<
     let conn = db::lock(db);
     db::set_categories(&conn, id, categories)?;
     queue_categories(&conn, id)
+}
+
+/// Only the label changed by this action belongs to its Undo.
+pub fn patch_label(db: &Db, id: i64, label: &str, add: bool) -> Result<(Option<i64>,Option<Vec<String>>)> {
+    let mut conn = db::lock(db);
+    let tx = conn.transaction()?;
+    let mut labels = db::categories_of(&tx,id)?;
+    let matches = |s: &String| s.eq_ignore_ascii_case(label);
+    if labels.iter().any(matches) == add { return Ok((None,None)); }
+    if add { labels.push(label.to_owned()); } else { labels.retain(|s| !matches(s)); }
+    db::set_categories(&tx,id,&labels)?;
+    let wake = queue_categories(&tx,id)?;
+    tx.commit()?;
+    Ok((wake,Some(labels)))
 }
 
 /// Rename a label, here and on the servers of the messages that carry it. Returns the

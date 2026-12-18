@@ -26,7 +26,7 @@ export function SenderGroup({ mail }: { mail: MessageSummary[] }) {
   const at = order.findIndex((m) => m.id === s.messageId);
   const unread = mail.filter((m) => m.unread).map((m) => m.id);
   const name = newest.fromName || newest.fromAddress;
-  const key = s.senderGroup ?? newest.fromAddress.toLowerCase();
+  const key = s.senderKey ?? "";
   const now = new Date();
   // In Newsletters or Notifications (frame 7) the view says the kind, and the line counts unread mail.
   const view = kindView(s);

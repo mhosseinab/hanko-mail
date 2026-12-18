@@ -52,12 +52,12 @@ export interface MailApi {
   setFavorite(folderId: number, favorite: boolean): Promise<void>;
   /** Marks every message of a folder as read; -1 means the inboxes of all accounts. */
   markFolderRead(folderId: number): Promise<void>;
-  /** One page of a folder, newest first. `focused` is null outside the inbox. */
-  listMessages(folderId: number, focused: boolean | null, limit: number, offset: number, only: ListOnly | null, sort?: ListSort, by?: ListSortBy, peek?: boolean): Promise<MessageSummary[]>;
+  patchLabel?(id: number, label: string, add: boolean): Promise<string[] | null>;
+  listMessages(folderId: number, focused: boolean | null, limit: number, offset: number, only: ListOnly | null, sort?: ListSort, by?: ListSortBy, peek?: boolean): Promise<MessageSummary[] & { revision?: number }>;
   /** Every message id of a folder under a filter, beyond the loaded page ("Select all"). */
   listMessageIds(folderId: number, focused: boolean | null, only: ListOnly | null): Promise<number[]>;
   listPinned(folderId: number, focused: boolean | null, only?: ListOnly | null): Promise<MessageSummary[]>;
-  search(query: string, filters: SearchFilters, offset?: number): Promise<MessageSummary[]>;
+  search(query: string, filters: SearchFilters, offset?: number): Promise<MessageSummary[] & { revision?: number }>;
   /** Searches message text on the mail servers and downloads matches. Returns how many were fetched. */
   searchServer(query: string, accountId: number | null): Promise<number>;
   /** Fetches the body from the server the first time. */
@@ -142,11 +142,11 @@ export interface ComposeApi {
   /** Queues a message; returns its outbox id. */
   sendMessage(message: Outgoing & { editable?: string }, followUpAt?: number | null): Promise<number | [number, number]>;
   /** Takes a queued message back. False when it has already been sent. */
-  cancelSend(id: number, draftId?: number): Promise<boolean>;
+  cancelSend(id: number, draftId?: number): Promise<boolean | string>;
   /** What waits in the outbox: queued, sending, or failed with the reason. */
   listOutbox(): Promise<OutboxItem[]>;
   /** Send a queued or failed message now. False when it has already left. */
-  sendNow(id: number): Promise<boolean>;
+  sendNow(id: number, filing?: boolean): Promise<boolean>;
   /** Saves a draft on this computer; `id` is null for a new one. Returns its id. */
   saveDraft(id: number | null, accountId: number, content: string, messageId: string | null): Promise<number>;
   listDrafts(): Promise<LocalDraft[]>;

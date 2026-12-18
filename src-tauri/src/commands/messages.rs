@@ -37,6 +37,14 @@ async fn ask_save_path(app: &AppHandle, suggested: &str) -> Result<Option<std::p
 pub async fn open_picked_file(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
     let chosen = path.clone();
+    if let Some(token) = chosen.strip_prefix(db::STORED_FILE) {
+        let key = token.split('/').next().unwrap_or_default();
+        if key.len()!=32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) { return Err("Invalid attachment.".into()); }
+        let dir = opened_attachments_dir(&app)?.join(key);
+        let file = state.read(move |conn| db::draft_file(conn,&chosen)).await?;
+        let (file,_) = attachments::write_opened_bytes(file.name,file.data.into(),dir).await?;
+        return app.opener().open_path(file.to_string_lossy(),None::<&str>).map_err(|e| Error(e.to_string()));
+    }
     if !state.read(move |conn| db::was_picked(conn, &chosen)).await? {
         return Err(Error("Only files you attached can be opened.".into()));
     }
@@ -193,8 +201,8 @@ pub async fn list_messages(
     sort: Option<db::Sort>,
     by: Option<db::SortBy>,
     peek: Option<bool>,
-) -> Result<Vec<MessageSummary>> {
-    state.read(move |conn| db::list_ordered(conn,
+) -> Result<(i64,Vec<MessageSummary>)> {
+    state.read(move |conn| snapshot(conn, |conn| db::list_ordered(conn,
         folder_id,
         focused,
         only.as_deref(),
@@ -203,7 +211,18 @@ pub async fn list_messages(
         limit.min(500) + u32::from(peek.unwrap_or_default()),
         offset,
         now(),
-    )).await
+    ))).await
+}
+
+// The interface always uses this same reader. Its data_version changes when the
+// writer commits, including reorderings that leave the boundary UID unchanged.
+fn snapshot(conn: &rusqlite::Connection, read: impl FnOnce(&rusqlite::Connection) -> Result<Vec<MessageSummary>>)
+    -> Result<(i64,Vec<MessageSummary>)> {
+    let tx = conn.unchecked_transaction()?;
+    let revision = tx.query_row("PRAGMA data_version",[],|row| row.get(0))?;
+    let rows = read(&tx)?;
+    tx.commit()?;
+    Ok((revision,rows))
 }
 
 /// Every message id of a folder under a filter, for "Select all" beyond the loaded page; with
@@ -238,8 +257,8 @@ pub async fn search_messages(
     query: String,
     filters: SearchFilters,
     offset: Option<u32>,
-) -> Result<Vec<MessageSummary>> {
-    state.read(move |conn| db::search_page(conn, &query, &filters, offset.unwrap_or_default())).await
+) -> Result<(i64,Vec<MessageSummary>)> {
+    state.read(move |conn| snapshot(conn, |conn| db::search_page(conn, &query, &filters, offset.unwrap_or_default()))).await
 }
 
 /// A message with its body. Fetches the body from the server the first time.

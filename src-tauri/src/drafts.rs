@@ -3,7 +3,7 @@
 //! A draft is saved locally first (see `db::save_draft`). A few seconds after
 //! the last change it is appended to the account's Drafts folder, and the copy
 //! of the previous version is removed. All versions carry the same Message-ID,
-//! which is how the copies are found.
+//! but cleanup also requires the private marker from this local draft.
 
 use crate::db::{self, Db};
 use crate::error::Result;
@@ -13,8 +13,8 @@ use crate::smtp;
 
 /// The draft as a complete message, with the Drafts folder it belongs in.
 /// None when the draft is gone or the account has no Drafts folder.
-fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, Vec<u8>)>> {
-    let (account_id, content, message_id, path, address, name) = {
+fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, String, Vec<u8>)>> {
+    let (owner, content, message_id, path, address, name) = {
         let conn = db::lock(db);
         let Some((account_id, content, Some(message_id))) = db::draft(&conn, draft_id)? else {
             return Ok(None);
@@ -23,17 +23,17 @@ fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, Vec<u8>)>> {
             return Ok(None);
         };
         let (address, name, _) = db::account_identity(&conn, account_id)?;
-        (account_id, content, message_id, path, address, name)
+        (db::draft_owner(&conn,draft_id)?.ok_or(crate::error::Error("Unverified draft.".into()))?, content, message_id, path, address, name)
     };
-    let _ = account_id;
     let draft: DraftContent = serde_json::from_str(&content)?;
     // A replacement may retire the only remote copy of a missing attachment.
     let files: Vec<_> = draft
         .attachments
         .iter()
         // Only files the user chose in the file dialog are ever read.
-        .filter(|path| db::was_picked(&db::lock(db), path).unwrap_or(false))
+        .filter(|path| path.starts_with(db::STORED_FILE) || db::was_picked(&db::lock(db), path).unwrap_or(false))
         .filter_map(|path| {
+            if path.starts_with(db::STORED_FILE) { return db::draft_file(&db::lock(db),path).ok(); }
             let name = std::path::Path::new(path)
                 .file_name()?
                 .to_str()?
@@ -67,12 +67,14 @@ fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, Vec<u8>)>> {
         draft: true,
         ..Default::default()
     })?;
-    Ok(Some((path, message_id, built.raw)))
+    let mut raw = format!("X-HankoMail-Draft: {owner}\r\n").into_bytes();
+    raw.extend_from_slice(&built.raw);
+    Ok(Some((path, message_id, owner, raw)))
 }
 
 /// Put the current version of a draft in the server's Drafts folder and remove older copies.
 pub async fn upload(db: &Db, session: &mut Session, draft_id: i64) -> Result<()> {
-    let Some((path, message_id, raw)) = crate::sync::in_turns(db, move |db| build(db, draft_id)).await? else {
+    let Some((path, message_id, owner, raw)) = crate::sync::in_turns(db, move |db| build(db, draft_id)).await? else {
         return Ok(());
     };
     let before = session.select(&path).await?;
@@ -81,7 +83,7 @@ pub async fn upload(db: &Db, session: &mut Session, draft_id: i64) -> Result<()>
         .await?;
     // Only retire versions known to predate this append.
     let Some(boundary) = before.uid_validity.zip(before.uid_next) else { return Ok(()); };
-    remove_copies(session, &path, &message_id, Some(boundary)).await
+    remove_copies(session, &path, &message_id, Some((&owner,Some(boundary)))).await
 }
 
 /// Remove the copies of a draft from the server; protect new arrivals when replacing a draft.
@@ -89,8 +91,9 @@ pub async fn remove_copies(
     session: &mut Session,
     path: &str,
     message_id: &str,
-    appended: Option<(u32, u32)>,
+    verified: Option<(&str, Option<(u32, u32)>)>,
 ) -> Result<()> {
+    let Some((owner, appended)) = verified else { return Ok(()); };
     let selected = session.select(path).await?;
     if appended.is_some_and(|(validity, _)| Some(validity) != selected.uid_validity) { return Ok(()); }
     let id = message_id.replace(['"', '\\', '\r', '\n'], "");
@@ -106,7 +109,7 @@ pub async fn remove_copies(
         return Err("Could not verify the draft copies.".into());
     }
     uids.retain(|uid| headers.iter().any(|f| f.uid == Some(*uid) &&
-        f.header().and_then(|h| crate::parse::parse_header(h).message_id).as_deref() == Some(message_id)));
+        f.header().filter(|h| marker(h).as_deref() == Some(owner)).and_then(|h| crate::parse::parse_header(h).message_id).as_deref() == Some(message_id)));
     if let Some((_, first_new)) = appended {
         if !uids.iter().any(|uid| *uid >= first_new) { return Ok(()); }
         uids.retain(|uid| *uid < first_new);
@@ -139,4 +142,10 @@ fn reliability_missing_files_preserve_previous_draft() {
     let content = r#"{"to":"b@example.test","html":"hello","attachments":["missing.txt"]}"#;
     let id = db::save_draft(&c, None, 1, content, "one@example.test", 1).unwrap();
     assert!(build(&std::sync::Arc::new(std::sync::Mutex::new(c)), id).is_err());
+}
+
+pub(crate) fn marker(raw: &[u8]) -> Option<String> {
+    let msg = mail_parser::MessageParser::default().parse_headers(raw)?;
+    let value = msg.header("X-HankoMail-Draft")?.as_text()?.trim();
+    (value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit())).then(|| value.to_owned())
 }

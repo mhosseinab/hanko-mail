@@ -83,7 +83,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     const s = useApp.getState();
     if (s.narrow === compact) return;
     useApp.setState({ narrow: compact });
-    if (s.settings.focused_inbox === "on") void s.reloadList(false);
+    if (s.settings.focused_inbox === "on" || (compact && s.only !== "all" && s.only !== "unread")) void s.reloadList(false);
   }, [compact]);
   const [foldersOpen, setFoldersOpen] = useState(false);
   const folderId = useApp((s) => s.folderId);

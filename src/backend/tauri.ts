@@ -2,7 +2,7 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { AiAnswer } from "../types";
+import type { AiAnswer, MessageSummary } from "../types";
 import type { AiHear, Backend, Unsubscribe } from "./api";
 import { changeQueue } from "./changes";
 
@@ -15,6 +15,11 @@ function subscribe<T>(event: string, listener: (payload: T) => void): Unsubscrib
 }
 
 const queue = changeQueue();
+
+async function snapshot(command: string, args: Record<string, unknown>) {
+  const [revision, rows] = await invoke<[number, MessageSummary[]]>(command, args);
+  return Object.assign(rows, { revision });
+}
 
 /** A command that changes what is stored. */
 const change = <T>(command: string, args?: Record<string, unknown>): Promise<T> => queue.change(() => invoke<T>(command, args));
@@ -73,10 +78,10 @@ export const tauriBackend: Backend = {
   onCalendarChanged: (listener) => subscribe("calendar-changed", listener),
   onCalendarStatus: (listener) => subscribe("calendar-status", listener),
   markFolderRead: (folderId) => change("mark_folder_read", { folderId }),
-  listMessages: (folderId, focused, limit, offset, only, sort, by, peek = false) => invoke("list_messages", { folderId, focused, limit, offset, only, sort: sort ?? null, by: by ?? null, peek }),
+  listMessages: (folderId, focused, limit, offset, only, sort, by, peek = false) => snapshot("list_messages", { folderId, focused, limit, offset, only, sort: sort ?? null, by: by ?? null, peek }),
   listMessageIds: (folderId, focused, only) => invoke("list_message_ids", { folderId, focused, only, sender: null }),
   listPinned: (folderId, focused, only) => invoke("list_pinned", { folderId, focused, only }),
-  search: (query, filters, offset) => invoke("search_messages", { query, filters, offset }),
+  search: (query, filters, offset) => snapshot("search_messages", { query, filters, offset }),
   searchServer: (query, accountId) => invoke("search_server", { query, accountId }),
   getMessage: (id) => invoke("get_message", { id }),
   threadMessages: (id) => invoke("thread_messages", { id }),
@@ -89,6 +94,7 @@ export const tauriBackend: Backend = {
   deleteMessages: (_ids, targets) => change("delete_messages", { targets }),
   undoMoves: (ops) => change("undo_moves", { ops }),
   sweep: (id) => invoke("sweep", { id }),
+  patchLabel: (id, label, add) => change("set_categories", { id, categories: [], patch: [label, add] }),
   setCategories: (id, categories) => change("set_categories", { id, categories }),
   listLabels: () => invoke("list_labels"),
   createLabel: (name, colour) => change("create_label", { name, colour }),
@@ -101,7 +107,7 @@ export const tauriBackend: Backend = {
   sendMessage: ({ editable, ...draft }, followUpAt) => invoke("send_message", { draft, editable, followUp: followUpAt ?? null }),
   cancelSend: (id, draftId) => invoke("cancel_send", { id, draftId }),
   listOutbox: () => invoke("list_outbox"),
-  sendNow: (id) => invoke("send_now", { id }),
+  sendNow: (id, filing) => invoke("send_now", { id, filing }),
   saveDraft: (id, accountId, content, messageId) => change("save_draft", { id, accountId, content, messageId }),
   unsubscribe: (id) => invoke("unsubscribe", { id }),
   listDrafts: () => invoke("list_drafts"),

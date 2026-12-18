@@ -59,8 +59,8 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
     if (!missing.length) return;
     try {
       const found = await backend.messageKinds(missing);
-      // A message the engine has no kind for goes with the rest, and is not asked about again.
-      const known: Record<number, Kind> = Object.fromEntries(missing.map((id) => [id, "person"]));
+      // An absent row may have moved. Never infer membership for a destructive action.
+      const known: Record<number, Kind> = {};
       for (const k of found) known[k.id] = k.kind;
       set((s) => ({ kinds: { ...s.kinds, ...known }, kindsFailed: false }));
     } catch (e) {

@@ -59,7 +59,8 @@ export const compose: ComposeApi = {
   },
   // An item with a timer leaves now; one without (the sample's failed message) fails again, as its
   // account still needs signing in.
-  sendNow: async (id) => {
+  sendNow: async (id, filing) => {
+    if (filing) return false;
     const item = outbox.find((o) => o.id === id);
     if (!item) return false;
     const deliver = delivery.get(id);

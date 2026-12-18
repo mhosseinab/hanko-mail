@@ -5,7 +5,7 @@ import type { ListOnly } from "../backend";
 import { answeredBy } from "./ai";
 import { currentFolder } from "./accounts";
 import { drawnRows } from "./listOrder";
-import { labelled, mailPages } from "./mailPages";
+import { labelled, mailPages, searchPages } from "./mailPages";
 import { load, opened, prefetch, PREFETCH_LIMIT } from "./cache";
 import { noFilters } from "./search";
 import type { Slice } from "./types";
@@ -38,7 +38,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
   const narrowed = (): [boolean | null, ListOnly | null] => {
     const s = get();
     const split = !s.narrow && s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox";
-    return [split ? s.tab === "focused" : null, s.only === "all" ? null : s.only];
+    return [split ? s.tab === "focused" : null, s.only === "all" || (s.narrow && s.only !== "unread") ? null : s.only];
   };
   const page = async (folderId: number, limit: number, offset: number) => {
     const [focused, only] = narrowed();
@@ -46,24 +46,25 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     const request = listRequest;
     const rows: MessageSummary[] = [];
     let next: number | undefined;
+    let revision: number | undefined;
     while (rows.length < limit && request === listRequest) {
       const size = Math.min(MAX_PAGE, limit - rows.length);
       // Remember the next raw row even when this page has no label matches.
       const batch = await backend.listMessages(folderId, focused, size, offset + rows.length, only, sort, sortBy, true);
-      if (next !== undefined && next !== batch[0]?.id) throw new Error("Mail changed while refreshing. Please retry.");
+      if ((revision !== undefined && revision !== batch.revision) || (next !== undefined && next !== batch[0]?.id)) throw new Error("Mail changed while refreshing. Please retry.");
+      revision = batch.revision;
       next = batch[size]?.id;
       rows.push(...batch.slice(0, size));
       if (batch.length < size) break;
     }
-    return { rows, next };
+    return { rows, next, revision };
   };
   let expectedNext: number | undefined;
-  const search = async (request: number, offset: number) => {
-    const {query, filters, items} = get();
-    const hits = await backend.search(query, filters, offset);
-    if (request !== listRequest) return;
-    const all = [...(offset ? items : []), ...hits.slice(0,300)];
-    set({ items: all, pinned: [], hasMore: hits.length > 300, listStatus: "ready" });
+  let revision: number | undefined;
+  const search = async (request: number, depth: number) => {
+    const { query, filters } = get();
+    const result = await searchPages(query, filters, depth, () => request === listRequest);
+    if (request === listRequest) set({ ...result, pinned: [], listStatus: "ready" });
   };
   const openFolder = (folderId: number, label: string | null) => {
     detailRequest++;
@@ -89,6 +90,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     reloadList: async (keepLength) => {
       const request = ++listRequest;
       const { query, answer, hasMore } = get();
+      if (get().narrow && get().only !== "unread" && get().only !== "all") set({ only: "all", selected: [] });
       if (!keepLength) prefetch([]);
       // Paging from the old rows would cancel the reload and discard new mail and pins.
       const folder = currentFolder(get());
@@ -99,7 +101,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       const answered = answer?.question === query.trim() ? answeredBy(answer) : null;
       if (answered) return set({ listStatus: "ready", items: answered, pinned: [], hasMore: false });
       if (query.trim()) {
-        await search(request, 0).catch(e => {
+        await search(request, keepLength ? get().items.length : 0).catch(e => {
           if (request === listRequest) { set({ listStatus: "failed" }); get().showToast(errorText(e)); }
         });
         return;
@@ -115,9 +117,10 @@ export const createMail: Slice<MailSlice> = (set, get) => {
           if (request === listRequest) get().showToast("Pinned mail is shown by date until the next refresh.");
           return [];
         });
-        const [{ rows: loaded, next }, pinned] = await Promise.all([page(folder.id, limit, 0), pins]);
+        const [{ rows: loaded, next, revision: version }, pinned] = await Promise.all([page(folder.id, limit, 0), pins]);
         if (request !== listRequest) return;
         const items = pages.replace(get(), loaded, get().messageId);
+        revision = version;
         expectedNext = next;
         set({ listStatus: "ready", items, pinned: labelled(pinned, get().label), hasMore: loaded.length === limit });
         prefetch([...get().pinned.slice(0, PREFETCH_LIMIT), ...items.slice(0, PREFETCH_LIMIT)].map((m) => m.id));
@@ -170,20 +173,25 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       const folder = currentFolder(get());
       if (!hasMore) return;
       const request = ++listRequest;
-      if (query.trim()) return search(request, get().items.length);
-      if (!folder) return;
-      const offset = pages.count(get());
-      const { rows: more, next } = await page(folder.id, PAGE, offset);
-      if (request !== listRequest) return;
-      if (expectedNext !== undefined && expectedNext !== more[0]?.id) {
-        const { rows, next: boundary } = await page(folder.id, offset + PAGE, 0);
+      try {
+        if (query.trim()) return await search(request, get().items.length + 300);
+        if (!folder) return;
+        const offset = pages.count(get());
+        const more = await page(folder.id, PAGE, offset);
         if (request !== listRequest) return;
-        expectedNext = boundary;
-        set({ items: pages.replace(get(), rows, get().messageId), hasMore: rows.length === offset + PAGE });
-        return;
+        // A deletion and a reorder can cancel at the boundary. Without a database
+        // revision (sample mail), rebuild the prefix on lookahead pages.
+        const restart = more.revision !== revision || (expectedNext !== undefined &&
+          (revision === undefined || expectedNext !== more.rows[0]?.id));
+        const batch = restart ? await page(folder.id, offset + PAGE, 0) : more;
+        if (request !== listRequest) return;
+        revision = batch.revision;
+        expectedNext = batch.next;
+        const items = restart ? pages.replace(get(), batch.rows, get().messageId) : pages.append(get(), batch.rows);
+        set({ items, listStatus: "ready", hasMore: batch.rows.length === (restart ? offset + PAGE : PAGE) });
+      } catch {
+        if (request === listRequest) set({ listStatus: "pageFailed" });
       }
-      expectedNext = next;
-      set({ items: pages.append(get(), more), hasMore: more.length === PAGE });
     },
     prefetch: (id) => prefetch([id]),
 

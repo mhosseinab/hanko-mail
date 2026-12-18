@@ -66,6 +66,7 @@ pub use categories::{
 };
 pub use contacts::{remember_contact, suggest_contacts};
 pub use file_search::{file_page, FilePage};
+pub(crate) use drafts::{draft_owner,draft_file,STORED_FILE};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
 pub(crate) use files::{message_account, save_file_text_if_current};
 pub use files::{
@@ -73,6 +74,7 @@ pub use files::{
     pending_pdf, save_file_text, scanned_files, spend, stop_for_day, stopped_on, waiting_files, AttachedFile, FileRange, Remote, LIMIT_REACHED,
     LONGEST_MESSAGE, SERVER_REFUSED,
 };
+pub(crate) use folders::confirm_omissions;
 pub use folders::{
     account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
     folder_imported, folder_path, folder_uid_validity, hide_folder, keep_only_folders, save_folders, list_folders, list_labels,
@@ -97,7 +99,9 @@ pub use ops::{
 };
 #[cfg(test)]
 pub(crate) use outbox::queue;
-pub(crate) use outbox::{queue_editable, claim_outgoing, awaiting_filing, restore_outgoing};
+#[cfg(test)]
+pub(crate) use outbox::queue_editable;
+pub(crate) use outbox::{queue_for_owner, outbox_with_filing, retry_filing, claim_outgoing, awaiting_filing, restore_outgoing};
 pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,

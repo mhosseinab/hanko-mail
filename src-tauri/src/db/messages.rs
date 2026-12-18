@@ -245,7 +245,7 @@ pub(super) fn listing_where(conn: &Connection, folder_id: i64, only: Option<&str
     };
     let condition = format!(
         "WHERE {}{priority} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2) AND {snoozed} AND (m.screened = 0 OR f.role != 'inbox' OR ?1 = -12)
-            AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.account_id = m.account_id AND d.message_id = m.message_id)
+            AND NOT EXISTS (SELECT 1 FROM drafts d WHERE f.role = 'drafts' AND d.account_id = m.account_id AND d.owner = m.draft_owner AND d.message_id = m.message_id)
             AND (?6 IS NULL OR (?6 = 'unread' AND m.unread = 1) OR (?6 = 'flagged' AND m.flagged = 1)
                  OR (?6 = 'files' AND m.has_attachment = 1)
                  OR (?6 = 'priority' AND {FROM_PRIORITY}){yours}

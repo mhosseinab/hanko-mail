@@ -33,7 +33,8 @@ export const createOutbox: Slice<OutboxSlice> = (set, get) => ({
 
   sendNow: async (id) => {
     try {
-      if (!(await backend.sendNow(id))) get().showToast("It has already been sent.");
+      const filing = get().outbox.find(o => o.id === id)?.filing;
+      if (!(await backend.sendNow(id, filing))) get().showToast("It has already been sent.");
     } catch (e) {
       get().showToast(errorText(e));
     }
@@ -47,12 +48,17 @@ export const createOutbox: Slice<OutboxSlice> = (set, get) => ({
       get().showToast("No editable copy is available. Check Outbox and Sent.");
       return;
     }
-    if (!(await backend.cancelSend(id, draftId))) {
+    const restored = await backend.cancelSend(id, draftId).catch(e => {
+      get().showToast(errorText(e));
+      return null;
+    });
+    if (restored === null) return;
+    if (!restored) {
       get().showToast("Too late: the message has already been sent.");
       return;
     }
     if (kept) set(s => ({ sending: s.sending.filter(d => d !== kept) }));
-    const again = { ...draft, id: draftId };
+    const again = { ...(typeof restored === "string" ? JSON.parse(restored) as Draft : draft), id: draftId };
     const saved = await get().saveDraft(again);
     linkPlanDraft(get(), id, saved, true);
     set(s => ({ draft: { ...again, id: saved }, composeSeq: s.composeSeq + 1, draftSaved: true }));
@@ -64,12 +70,17 @@ export const createOutbox: Slice<OutboxSlice> = (set, get) => ({
       get().showToast("No editable copy is available. The message remains in Outbox.");
       return;
     }
-    if (!(await backend.cancelSend(id, copy.id))) {
+    const restored = await backend.cancelSend(id, copy.id).catch(e => {
+      get().showToast(errorText(e));
+      return null;
+    });
+    if (restored === null) return;
+    if (!restored) {
       get().showToast("This message could not be taken back. Check Outbox and Sent.");
       return;
     }
     set((s) => ({ sending: s.sending.filter((d) => d.outboxId !== id), outbox: s.outbox.filter((o) => o.id !== id), outboxOpen: null }));
-    const { outboxId: _, ...draft } = copy;
+    const { outboxId: _, ...draft } = typeof restored === "string" ? JSON.parse(restored) as Draft : copy;
     // The same stored draft, now an ordinary one again.
     const saved = await get().saveDraft({ ...draft, id: copy.id });
     linkPlanDraft(get(), id, saved, true);

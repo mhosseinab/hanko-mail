@@ -52,6 +52,15 @@ pub(crate) fn queue(conn: &Connection, account: i64, built: &crate::smtp::Built,
     Ok(id)
 }
 
+pub(crate) fn queue_for_owner(
+    conn: &Connection, owner: &crate::sessions::AccountOwner, built: &crate::smtp::Built,
+    to: &str, subject: &str, send_at: i64, follow_up: Option<i64>, editable: &str,
+) -> Result<(i64,i64)> {
+    // The writer lock also serializes removal and reuse of the numeric account ID.
+    owner.check()?;
+    queue_editable(conn,owner.id,built,to,subject,send_at,follow_up,editable)
+}
+
 /// Queue the envelope, editable source and reminder in one durable transaction.
 /// Hidden copies never sync to the server's Drafts folder.
 pub(crate) fn queue_editable(
@@ -105,7 +114,7 @@ pub(crate) fn claim_outgoing(conn: &Connection, id: i64) -> Result<Option<bool>>
 
 pub(crate) fn awaiting_filing(conn: &Connection, id: i64, retry: i64) -> Result<()> {
     durable(conn, |conn| {
-        conn.execute("UPDATE outbox SET delivery='filing',send_after=?2 WHERE id=?1", params![id,retry])?;
+        conn.execute("UPDATE outbox SET delivery='filing',last_error=NULL,send_after=?2 WHERE id=?1", params![id,retry])?;
         Ok(())
     })
 }
@@ -117,7 +126,9 @@ pub(crate) fn restore_outgoing(conn: &Connection, id: i64, draft: i64) -> Result
         let restored = tx.execute("UPDATE drafts SET content=json_remove(content,'$.outboxId')
             WHERE id=?1 AND json_extract(content,'$.outboxId')=?2 AND account_id=(
                 SELECT account_id FROM outbox WHERE id=?2 AND delivery='queued')", params![draft,id])?;
-        if restored != 1 || !take_back(&tx,id)? { return Ok(false); }
+        if restored != 1 { return Ok(false); }
+        super::drafts::restore_files(&tx,id,draft)?;
+        if !take_back(&tx,id)? { return Ok(false); }
         tx.commit()?;
         Ok(true)
     })
@@ -164,7 +175,15 @@ pub fn fail_outgoing(conn: &Connection, id: i64, error: &str, retry_at: i64) -> 
 }
 
 pub fn list_outbox(conn: &Connection) -> Result<Vec<OutboxItem>> {
-    let mut stmt = conn.prepare("SELECT id, account_id, to_list, subject, send_after, attempts, last_error FROM outbox WHERE delivery!='filing' ORDER BY send_after, id")?;
+    Ok(outbox_with_filing(conn)?.into_iter().filter(|o| o.filing.is_none()).collect())
+}
+
+pub(crate) fn retry_filing(conn: &Connection, id: i64, now: i64) -> Result<bool> {
+    Ok(conn.execute("UPDATE outbox SET send_after=?2 WHERE id=?1 AND delivery='filing'",params![id,now])? == 1)
+}
+
+pub(crate) fn outbox_with_filing(conn: &Connection) -> Result<Vec<OutboxItem>> {
+    let mut stmt = conn.prepare("SELECT id, account_id, to_list, subject, send_after, attempts, last_error, delivery='filing' FROM outbox ORDER BY send_after, id")?;
     let rows = stmt.query_map([], |r| {
         Ok(OutboxItem {
             id: r.get(0)?,
@@ -174,6 +193,7 @@ pub fn list_outbox(conn: &Connection) -> Result<Vec<OutboxItem>> {
             send_at: r.get(4)?,
             attempts: r.get(5)?,
             last_error: r.get(6)?,
+            filing: r.get::<_,bool>(7)?.then_some(true),
         })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)

@@ -98,6 +98,7 @@ pub(crate) fn decode_image(data_url: &str) -> Result<(String, Vec<u8>)> {
 #[tauri::command]
 pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, follow_up: Option<i64>, editable: String) -> Result<(i64,i64)> {
     let account_id = draft.account_id;
+    let owner = crate::sessions::AccountOwner::new(&state.renewals,account_id);
     let (address, display_name, _) = state.read(move |conn| db::account_identity(conn, account_id)).await?;
     let files = picked_files(&state, &draft.attachments).await?;
     let original = match &draft.forwarded {
@@ -106,7 +107,8 @@ pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, foll
     };
     let (to, subject, send_at) = (draft.to.clone(), draft.subject.clone(), draft.send_at);
     let built = tokio::task::spawn_blocking(move || build(draft, address, display_name, files, original)).await??;
-    let id = state.write(move |conn| db::queue_editable(conn, account_id, &built, &to, &subject, send_at, follow_up, &editable)).await?;
+    let _saving = state.credentials.lock().await;
+    let id = state.write(move |conn| db::queue_for_owner(conn, &owner, &built, &to, &subject, send_at, follow_up, &editable)).await?;
     state.outbox_wake.notify_one();
     Ok(id)
 }
@@ -115,6 +117,10 @@ async fn picked_files(state: &AppState, paths: &[String]) -> Result<Vec<smtp::Fi
     let mut files = Vec::new();
     for path in paths {
         let chosen = path.clone();
+        if chosen.starts_with(db::STORED_FILE) {
+            files.push(state.read(move |conn| db::draft_file(conn,&chosen)).await?);
+            continue;
+        }
         if !state.read(move |conn| db::was_picked(conn, &chosen)).await? {
             return Err(Error(format!(
                 "{path} was not chosen with \"Attach\". Remove it and attach it again."
@@ -174,17 +180,24 @@ fn build(draft: OutgoingDraft, address: String, display_name: String, mut files:
 
 /// Take a message back out of the outbox, with its reminder. False when it has already been sent.
 #[tauri::command]
-pub async fn cancel_send(state: State<'_, AppState>, id: i64, draft_id: Option<i64>) -> Result<bool> {
+pub async fn cancel_send(state: State<'_, AppState>, id: i64, draft_id: Option<i64>) -> Result<serde_json::Value> {
     state.write(move |conn| match draft_id {
-        Some(draft) => db::restore_outgoing(conn,id,draft),
-        None => db::take_back_outgoing(conn,id),
+        Some(draft) if db::restore_outgoing(conn,id,draft)? => {
+            let (_,content,_) = db::draft(conn,draft)?.ok_or(Error("Missing restored draft.".into()))?;
+            Ok(content.into())
+        }
+        Some(_) => Ok(false.into()),
+        None => Ok(db::take_back_outgoing(conn,id)?.into()),
     }).await
 }
 
 /// Send a queued or failed message now (E9). False when it has already left.
 #[tauri::command]
-pub async fn send_now(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<bool> {
-    let queued = state.write(move |conn| db::send_outgoing_now(conn, id, now())).await?;
+pub async fn send_now(app: AppHandle, state: State<'_, AppState>, id: i64, filing: Option<bool>) -> Result<bool> {
+    let queued = state.write(move |conn| {
+        if filing == Some(true) { db::retry_filing(conn,id,now()) }
+        else { db::send_outgoing_now(conn,id,now()) }
+    }).await?;
     if queued {
         state.outbox_wake.notify_one();
         Events::new(&app).outbox_changed(id);
@@ -194,7 +207,7 @@ pub async fn send_now(app: AppHandle, state: State<'_, AppState>, id: i64) -> Re
 
 #[tauri::command]
 pub async fn list_outbox(state: State<'_, AppState>) -> Result<Vec<OutboxItem>> {
-    state.read(db::list_outbox).await
+    state.read(db::outbox_with_filing).await
 }
 
 #[cfg(test)]
