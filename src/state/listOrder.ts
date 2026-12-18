@@ -6,11 +6,11 @@ import type { MessageSummary } from "../types";
 import { currentFolder } from "./accounts";
 import type { AppState } from "./types";
 
-type ListState = Pick<AppState, "settings" | "folders" | "folderId" | "tab" | "query" | "sortBy" | "items" | "pinned" | "kinds" | "kindsFailed" | "openSenders" | "allSenders">;
+type ListState = Partial<Pick<AppState, "narrow">> & Pick<AppState, "settings" | "folders" | "folderId" | "tab" | "query" | "sortBy" | "items" | "pinned" | "kinds" | "kindsFailed" | "openSenders" | "allSenders">;
 
 /** The Inbox's Other tab, drawn in groups by kind once the kinds are read. */
 export const otherTab = (s: ListState) =>
-  s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox" && s.tab === "other" && !s.query.trim() && s.sortBy === "date";
+  !s.narrow && s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox" && s.tab === "other" && !s.query.trim() && s.sortBy === "date";
 export const kindsShown = (s: ListState) => otherTab(s) && s.settings.other_kinds !== "off" && !s.kindsFailed && s.items.some((m) => m.id in s.kinds);
 
 /** The views of one kind of mail (frame 7), by their folder ids. */

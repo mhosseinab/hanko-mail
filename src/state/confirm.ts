@@ -1,4 +1,5 @@
 // Asking before acting on many messages at once: how many, and what happens to them.
+import { backend, errorText } from "../backend";
 import { currentFolder } from "./accounts";
 import type { MoveTarget } from "../types";
 import { plural, type Slice } from "./types";
@@ -28,9 +29,34 @@ export interface ConfirmSlice {
 }
 
 export const createConfirm: Slice<ConfirmSlice> = (set, get) => {
-  const where = () => (currentFolder(get())?.role === "trash" ? "They are deleted for good: this cannot be undone." : "They go to Trash, and Undo brings them back right after.");
-  const ask = (n: number, title: string, run: () => void) =>
-    set({ confirming: { title, detail: where(), action: `Delete ${plural(n, "message")}`, run } });
+  const prepare = async (ids: number[], sender?: number, group = false) => {
+    const s = get();
+    const rows = [...s.items, ...s.pinned, ...(s.detail ? [s.detail] : [])];
+    const m = rows.find(x => x.id === sender);
+    try {
+      // The desktop resolves the complete physical folder, even beyond the loaded page.
+      const targets: [number,number,boolean][] = backend.real
+        ? (await backend.messageMetadata(ids, sender)).map(([id,f,p]) => [id,f,p])
+        : (m ? [...new Set(rows.filter(x => x.folderId === m.folderId && x.fromAddress === m.fromAddress).map(x => x.id))] : ids)
+          .map(id => {
+            const folder = rows.find(x => x.id === id)?.folderId ?? s.folderId!;
+            return [id, folder, s.folders.some(f => f.id === folder && f.role === "trash") || (!s.query && currentFolder(s)?.role === "trash")];
+          });
+      const n = targets.length;
+      if (!n) return;
+      const permanent = targets.filter(t => t[2]).length;
+      const confirmed = targets.map(t => t[0]);
+      const run = () => !backend.real && !permanent && !sender
+        ? void get().deleteMessages(confirmed)
+        : void get().deleteMessages(confirmed, targets, sender);
+      if (n === 1 && !permanent && !sender && !group) return run();
+      const count = plural(n, "message");
+      const from = m ? " from " + (m.fromName || m.fromAddress) : group ? " from this sender" : "";
+      const detail = permanent ? `${plural(permanent,"message")} will be deleted for good. This cannot be undone.` +
+        (n > permanent ? ` The other ${n-permanent} will go to Trash.` : "") : "They go to Trash.";
+      set({ confirming: { title: `Delete ${count}${from}?`, detail, action: "Delete " + count, run } });
+    } catch (e) { get().showToast(errorText(e)); }
+  };
   const back = "Undo brings them back right after.";
   const folderName = (target: MoveTarget) => ("folderId" in target ? get().folders.find((f) => f.id === target.folderId)?.name : undefined);
   return {
@@ -40,20 +66,9 @@ export const createConfirm: Slice<ConfirmSlice> = (set, get) => {
       set({ confirming: null });
       if (yes) c?.run();
     },
-    deleteAsking: async (ids) => {
-      const run = () => void get().deleteMessages(ids);
-      if (ids.length > 1) ask(ids.length, `Delete ${plural(ids.length, "message")}?`, run);
-      else run();
-    },
-    sweepAsking: async (id) => {
-      const m = get().visibleMessages().find((x) => x.id === id) ?? get().detail;
-      const n = m ? get().visibleMessages().filter((x) => x.fromAddress === m.fromAddress).length : 0;
-      ask(Math.max(1, n), `Delete ${plural(Math.max(1, n), "message")} from ${m?.fromName || m?.fromAddress || "this sender"}?`, () => void get().sweep(id));
-    },
-    groupDeleteAsking: async (key) => {
-      const ids = await get().groupIds(key);
-      ask(ids.length, `Delete ${plural(ids.length, "message")} from this sender?`, () => void get().deleteMessages(ids));
-    },
+    deleteAsking: ids => prepare(ids),
+    sweepAsking: id => prepare([id],id),
+    groupDeleteAsking: async key => prepare(await get().groupIds(key), undefined, true),
     moveAsking: async (ids, target) => {
       const run = () => void get().moveMessages(ids, target);
       if (ids.length < 2) return run();
@@ -65,7 +80,7 @@ export const createConfirm: Slice<ConfirmSlice> = (set, get) => {
     groupAsking: async (key, action) => {
       const ids = await get().groupIds(key, action === "read" ? "unread" : undefined);
       const n = plural(ids.length, "message");
-      const run = () => void get().actOnGroup(key, action);
+      const run = () => void (action === "archive" ? get().moveMessages(ids, { role: "archive" }) : get().markMany(ids, false));
       if (action === "archive") set({ confirming: { title: `Archive ${n} from this sender?`, detail: back, action: `Archive ${n}`, run } });
       else set({ confirming: { title: `Mark ${n} from this sender as read?`, detail: "You can mark them unread again later.", action: `Mark ${ids.length} as read`, run } });
     },

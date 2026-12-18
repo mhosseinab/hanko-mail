@@ -1,66 +1,22 @@
 // The open folder, its filter and pages of messages, and the open message with its conversation.
 import { backend, errorText } from "../backend";
-import type { MessageDetail, MessageSummary } from "../types";
-import type { ListOnly, ListSort, ListSortBy } from "../backend";
+import type { MessageSummary } from "../types";
+import type { ListOnly } from "../backend";
 import { answeredBy } from "./ai";
 import { currentFolder } from "./accounts";
 import { drawnRows } from "./listOrder";
 import { labelled, mailPages } from "./mailPages";
 import { load, opened, prefetch, PREFETCH_LIMIT } from "./cache";
 import { noFilters } from "./search";
-import type { Only, Slice, Tab } from "./types";
+import type { Slice } from "./types";
 
 /** Messages per page of a list. */
 export const PAGE = 50;
 /** list_messages caps one response at 500, even when refreshing a longer list. */
 const MAX_PAGE = 500;
 
-export interface MailSlice {
-  folderId: number | null;
-  /** A label (colour category) chosen in the navigation: the inboxes, narrowed to it. */
-  label: string | null;
-  selectLabel: (label: string) => void;
-  tab: Tab;
-  only: Only;
-  /** The order of the list. */
-  sort: ListSort;
-  setSort: (sort: ListSort) => void;
-  /** What the list is sorted by. */
-  sortBy: ListSortBy;
-  setSortBy: (by: ListSortBy) => void;
-  /** The message "Jump to" found; `n` changes on every jump so the list scrolls again. */
-  jump: { id: number; n: number } | null;
-  /** Load pages until a message matching `pick` is loaded, then scroll to it. False when none. */
-  jumpTo: (pick: (items: MessageSummary[]) => number | null) => Promise<boolean>;
-  /** The current list: a folder page or search results. */
-  items: MessageSummary[];
-  pinned: MessageSummary[];
-  hasMore: boolean;
-  detail: MessageDetail | null;
-  detailError: string | null;
-  /** Other messages in the open message's conversation, oldest first. */
-  thread: MessageSummary[];
-
-  selectFolder: (id: number) => void;
-  setTab: (tab: Tab) => void;
-  setOnly: (only: Only) => void;
-  loadMore: () => Promise<void>;
-  /** Get a message ready (download its text if needed) so it opens at once when clicked. */
-  prefetch: (id: number) => void;
-  /** Load the list for the current folder, filter and search. `keepLength` keeps as many rows as are shown. */
-  reloadList: (keepLength: boolean) => Promise<void>;
-  /** Show a message and its conversation; `row` carries the flags the list has now. */
-  openDetail: (id: number, row: MessageSummary | undefined, order: MessageSummary[]) => Promise<void>;
-  clearDetail: () => void;
-  /** Apply a change to one message everywhere it is shown. */
-  patchMessage: (id: number, change: Partial<MessageSummary>) => void;
-  /** Tick every message of the folder and filter, not only the loaded page. */
-  selectWholeFolder: () => Promise<void>;
-  /** Every message id of the folder and filter. */
-  folderIds: () => Promise<number[]>;
-  /** Messages in the order they appear on screen. */
-  visibleMessages: () => MessageSummary[];
-}
+import type { MailSlice } from "./mailTypes";
+export type { MailSlice } from "./mailTypes";
 
 export const selectItems = (s: MailSlice) => s.items;
 export const selectPinned = (s: MailSlice) => s.pinned;
@@ -81,7 +37,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
   /** What the list asks for: the Focused / Other tab of an inbox (when that is on), and the filter. */
   const narrowed = (): [boolean | null, ListOnly | null] => {
     const s = get();
-    const split = s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox";
+    const split = !s.narrow && s.settings.focused_inbox === "on" && currentFolder(s)?.role === "inbox";
     return [split ? s.tab === "focused" : null, s.only === "all" ? null : s.only];
   };
   const page = async (folderId: number, limit: number, offset: number) => {
@@ -89,13 +45,25 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     const { sort, sortBy } = get();
     const request = listRequest;
     const rows: MessageSummary[] = [];
+    let next: number | undefined;
     while (rows.length < limit && request === listRequest) {
       const size = Math.min(MAX_PAGE, limit - rows.length);
-      const batch = await backend.listMessages(folderId, focused, size, offset + rows.length, only, sort, sortBy);
-      rows.push(...batch);
+      // Remember the next raw row even when this page has no label matches.
+      const batch = await backend.listMessages(folderId, focused, size, offset + rows.length, only, sort, sortBy, true);
+      if (next !== undefined && next !== batch[0]?.id) throw new Error("Mail changed while refreshing. Please retry.");
+      next = batch[size]?.id;
+      rows.push(...batch.slice(0, size));
       if (batch.length < size) break;
     }
-    return rows;
+    return { rows, next };
+  };
+  let expectedNext: number | undefined;
+  const search = async (request: number, offset: number) => {
+    const {query, filters, items} = get();
+    const hits = await backend.search(query, filters, offset);
+    if (request !== listRequest) return;
+    const all = [...(offset ? items : []), ...hits.slice(0,300)];
+    set({ items: all, pinned: [], hasMore: hits.length > 300, listStatus: "ready" });
   };
   const openFolder = (folderId: number, label: string | null) => {
     detailRequest++;
@@ -114,41 +82,48 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     items: [],
     pinned: [],
     hasMore: false,
+    listStatus: "ready",
     detail: null,
     detailError: null,
     thread: [],
     reloadList: async (keepLength) => {
       const request = ++listRequest;
-      const { query, filters, answer, hasMore } = get();
+      const { query, answer, hasMore } = get();
       if (!keepLength) prefetch([]);
       // Paging from the old rows would cancel the reload and discard new mail and pins.
       const folder = currentFolder(get());
       pagingPaused = keepLength && !!folder && folder.id !== -13 && !query.trim() && (hasMore || pagingPaused);
       if (!pagingPaused) resumeJump(false);
-      if (hasMore) set({ hasMore: false });
+      set({ hasMore: false, listStatus: "loading", groupMail: {} });
       // An answered question lists the messages the answer came from.
       const answered = answer?.question === query.trim() ? answeredBy(answer) : null;
-      if (answered) return set({ items: answered, pinned: [], hasMore: false });
+      if (answered) return set({ listStatus: "ready", items: answered, pinned: [], hasMore: false });
       if (query.trim()) {
-        const items = await backend.search(query, filters);
-        if (request === listRequest) set({ items, pinned: [], hasMore: false });
+        await search(request, 0).catch(e => {
+          if (request === listRequest) { set({ listStatus: "failed" }); get().showToast(errorText(e)); }
+        });
         return;
       }
       if (!folder || folder.id === -13) {
-        set({ items: [], pinned: [], hasMore: false });
+        set({ items: [], pinned: [], hasMore: false, listStatus: "ready" });
         return;
       }
-      const [focused] = narrowed();
+      const [focused, only] = narrowed();
       const limit = keepLength ? Math.max(PAGE, pages.count(get())) : PAGE;
       try {
-        const [loaded, pinned] = await Promise.all([page(folder.id, limit, 0), backend.listPinned(folder.id, focused)]);
+        const pins = backend.listPinned(folder.id, focused, only).catch(() => {
+          if (request === listRequest) get().showToast("Pinned mail is shown by date until the next refresh.");
+          return [];
+        });
+        const [{ rows: loaded, next }, pinned] = await Promise.all([page(folder.id, limit, 0), pins]);
         if (request !== listRequest) return;
         const items = pages.replace(get(), loaded, get().messageId);
-        set({ items, pinned: labelled(pinned, get().label), hasMore: loaded.length === limit });
+        expectedNext = next;
+        set({ listStatus: "ready", items, pinned: labelled(pinned, get().label), hasMore: loaded.length === limit });
         prefetch([...get().pinned.slice(0, PREFETCH_LIMIT), ...items.slice(0, PREFETCH_LIMIT)].map((m) => m.id));
       } catch (error) {
-        if (pagingPaused && request === listRequest) set({ hasMore: true });
-        throw error;
+        if (request === listRequest) set({ hasMore: pagingPaused, listStatus: "failed" });
+        if (keepLength) throw error;
       } finally {
         if (request === listRequest) {
           pagingPaused = false;
@@ -193,10 +168,21 @@ export const createMail: Slice<MailSlice> = (set, get) => {
     loadMore: async () => {
       const { hasMore, query } = get();
       const folder = currentFolder(get());
-      if (!folder || !hasMore || query.trim()) return;
+      if (!hasMore) return;
       const request = ++listRequest;
-      const more = await page(folder.id, PAGE, pages.count(get()));
+      if (query.trim()) return search(request, get().items.length);
+      if (!folder) return;
+      const offset = pages.count(get());
+      const { rows: more, next } = await page(folder.id, PAGE, offset);
       if (request !== listRequest) return;
+      if (expectedNext !== undefined && expectedNext !== more[0]?.id) {
+        const { rows, next: boundary } = await page(folder.id, offset + PAGE, 0);
+        if (request !== listRequest) return;
+        expectedNext = boundary;
+        set({ items: pages.replace(get(), rows, get().messageId), hasMore: rows.length === offset + PAGE });
+        return;
+      }
+      expectedNext = next;
       set({ items: pages.append(get(), more), hasMore: more.length === PAGE });
     },
     prefetch: (id) => prefetch([id]),
@@ -228,7 +214,9 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       const folder = currentFolder(get());
       if (!folder) return [];
       const [focused, only] = narrowed();
-      return backend.listMessageIds(folder.id, focused, only);
+      const label = get().label;
+      const ids = await backend.listMessageIds(folder.id, focused, only);
+      return label ? (await backend.messageMetadata(ids)).filter(r => r[3].includes(label)).map(r => r[0]) : ids;
     },
     selectWholeFolder: async () => set({ selected: await get().folderIds() }),
 

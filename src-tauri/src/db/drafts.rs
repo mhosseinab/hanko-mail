@@ -18,15 +18,16 @@ pub fn save_draft(
 ) -> Result<i64> {
     if let Some(id) = id {
         let updated = conn.execute(
-            "UPDATE drafts SET account_id = ?2, content = ?3, updated_at = ?4 WHERE id = ?1",
-            params![id, account_id, content, now],
+            "UPDATE drafts SET account_id = ?2, content = ?3, updated_at = ?4,
+                message_id = coalesce(message_id, ?5) WHERE id = ?1",
+            params![id, account_id, content, now, message_id],
         )?;
         if updated > 0 {
             return Ok(id);
         }
     }
     conn.execute(
-        "INSERT INTO drafts (account_id, content, updated_at, message_id) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO drafts (id, account_id, content, updated_at, message_id) VALUES ((SELECT last_id+1 FROM mail_sequences WHERE name = 'drafts'), ?1, ?2, ?3, ?4)",
         params![account_id, content, now, message_id],
     )?;
     Ok(conn.last_insert_rowid())

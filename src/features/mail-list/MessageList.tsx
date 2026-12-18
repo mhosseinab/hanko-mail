@@ -33,14 +33,14 @@ export function MessageList({ hoverId }: { hoverId?: number }) {
 // typing a draft or streaming an answer can change the store many times in one second.
 function listState({
   settings, folders, folderId, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
-  selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, hasMore, jump,
-  selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteMessages, snooze, setFlags,
+  selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, listStatus, reloadList, hasMore, jump,
+  selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteAsking, snooze, setFlags,
   setOnly, setTab, selectAllRows, selectFolder, loadMore, showAll, checkGroup, dragIds, toggleSender, groupAsking, groupDeleteAsking,
 }: AppState) {
   return {
     settings, folders, folderId, kindCounts, tab, query, sortBy, items, pinned, kinds, kindsFailed, openSenders, allSenders,
-    selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, hasMore, jump,
-    selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteMessages, snooze, setFlags,
+    selected, checking, messageId, senderGroup, otherGroups, deadlines, narrow, only, screenedCount, ready, listStatus, reloadList, hasMore, jump,
+    selectMessage, checkMessage, prefetch, groupIds, markMany, toggleKindSection, moveMessages, deleteAsking, snooze, setFlags,
     setOnly, setTab, selectAllRows, selectFolder, loadMore, showAll, checkGroup, dragIds, toggleSender, groupAsking, groupDeleteAsking,
   };
 }
@@ -133,7 +133,7 @@ function Mail({ hoverId }: { hoverId?: number }) {
             onCheck={() => s.checkMessage(m.id)}
             quick={screener ? undefined : {
               archive: () => void s.moveMessages([m.id], { role: "archive" }),
-              remove: () => void s.deleteMessages([m.id]),
+              remove: () => void s.deleteAsking([m.id]),
               snooze: () => void s.snooze([m.id], Math.floor(now.getTime() / 1000) + 86400),
               flag: () => void s.setFlags(m.id, { flagged: !m.flagged }),
             }}
@@ -163,7 +163,9 @@ function Mail({ hoverId }: { hoverId?: number }) {
       )}
       {folder?.role === "inbox" && !searching && <ScreenerBar />}
       {rowMenu && <RowMenu m={rowMenu.m} ids={rowMenu.ids} group={rowMenu.group} at={rowMenu} onClose={() => setRowMenu(null)} />}
-      {s.ready && !s.hasMore && rows.length === 0 && !searching ? (
+      {s.listStatus === "failed" && !rows.length && !searching ? (
+        <EmptyState {...card({ tag:"Mail", icon:"inbox", tone:"warning", title:"Couldn’t load mail", text:"Your messages may still be available.", action:"Try again" }, () => void s.reloadList(false))} />
+      ) : s.ready && s.listStatus === "ready" && !s.hasMore && rows.length === 0 && !searching ? (
         <div className="flex p-4">
           <div className="h-[340px] w-full max-w-[389px]">
             <EmptyState {...card(STATES.inboxClear(), s.only !== "all" ? () => s.setOnly("all") : s.folderId !== -1 && folder?.role === "inbox" ? () => s.selectFolder(-1) : undefined)} />

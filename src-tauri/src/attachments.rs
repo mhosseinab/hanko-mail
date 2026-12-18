@@ -26,9 +26,10 @@ pub(crate) async fn fetch_raw(state: &AppState, id: i64) -> Result<Vec<u8>> {
         "This message is still being moved. Try again in a moment.".into(),
     ))?;
     let mut session = take_session(state, location.account_id).await?;
-    session.select(&location.folder_path).await?;
+    let selected = session.select(&location.folder_path).await?;
+    if selected.uid_validity != location.validity { return Err("The mailbox changed. Sync again.".into()); }
     let fetched = imap::fetch(&mut session, &location.uid.to_string(), "(UID BODY.PEEK[])").await?;
-    let raw = fetched.first().and_then(|f| f.body()).map(<[u8]>::to_vec);
+    let raw = fetched.iter().find(|f| f.uid == Some(location.uid)).and_then(|f| f.body()).map(<[u8]>::to_vec);
     return_session(state, location.account_id, session).await;
     raw.ok_or(Error("This message is no longer on the server.".into()))
 }

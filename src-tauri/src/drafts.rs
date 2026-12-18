@@ -27,8 +27,8 @@ fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, Vec<u8>)>> {
     };
     let _ = account_id;
     let draft: DraftContent = serde_json::from_str(&content)?;
-    // Attachments that have been moved or deleted since are left out.
-    let files = draft
+    // A replacement may retire the only remote copy of a missing attachment.
+    let files: Vec<_> = draft
         .attachments
         .iter()
         // Only files the user chose in the file dialog are ever read.
@@ -45,6 +45,9 @@ fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, Vec<u8>)>> {
             })
         })
         .collect();
+    if files.len() != draft.attachments.len() {
+        return Err("A draft attachment is unavailable. The previous server copy was kept.".into());
+    }
     let built = smtp::build(&smtp::Outgoing {
         from_name: name,
         from_address: address,
@@ -72,32 +75,44 @@ pub async fn upload(db: &Db, session: &mut Session, draft_id: i64) -> Result<()>
     let Some((path, message_id, raw)) = crate::sync::in_turns(db, move |db| build(db, draft_id)).await? else {
         return Ok(());
     };
+    let before = session.select(&path).await?;
     session
         .append(&path, Some("(\\Draft \\Seen)"), None, &raw)
         .await?;
-    remove_copies(session, &path, &message_id, true).await
+    // Only retire versions known to predate this append.
+    let Some(boundary) = before.uid_validity.zip(before.uid_next) else { return Ok(()); };
+    remove_copies(session, &path, &message_id, Some(boundary)).await
 }
 
-/// Remove the copies of a draft from the server; `keep_newest` leaves the one just uploaded.
+/// Remove the copies of a draft from the server; protect new arrivals when replacing a draft.
 pub async fn remove_copies(
     session: &mut Session,
     path: &str,
     message_id: &str,
-    keep_newest: bool,
+    appended: Option<(u32, u32)>,
 ) -> Result<()> {
-    session.select(path).await?;
+    let selected = session.select(path).await?;
+    if appended.is_some_and(|(validity, _)| Some(validity) != selected.uid_validity) { return Ok(()); }
     let id = message_id.replace(['"', '\\', '\r', '\n'], "");
+    if id.is_empty() || id != message_id { return Err("Invalid draft identifier.".into()); }
     let mut uids: Vec<u32> = session
         .uid_search(format!("HEADER Message-ID \"{id}\""))
         .await?
         .into_iter()
         .collect();
-    uids.sort_unstable();
-    if keep_newest {
-        uids.pop();
+    if uids.is_empty() { return Ok(()); }
+    let headers = crate::imap::fetch(session, &crate::imap::uid_set(&uids), "(UID BODY.PEEK[HEADER])").await?;
+    if uids.iter().any(|uid| !headers.iter().any(|f| f.uid == Some(*uid) && f.header().is_some())) {
+        return Err("Could not verify the draft copies.".into());
+    }
+    uids.retain(|uid| headers.iter().any(|f| f.uid == Some(*uid) &&
+        f.header().and_then(|h| crate::parse::parse_header(h).message_id).as_deref() == Some(message_id)));
+    if let Some((_, first_new)) = appended {
+        if !uids.iter().any(|uid| *uid >= first_new) { return Ok(()); }
+        uids.retain(|uid| *uid < first_new);
     }
     for uid in uids {
-        crate::sync::remove_on_server(session, path, uid).await?;
+        crate::sync::remove_selected(session, uid).await?;
     }
     Ok(())
 }
@@ -113,4 +128,15 @@ mod tests {
         super::upload(&state.db, &mut session, 42).await.unwrap();
         verify();
     }
+}
+
+#[cfg(test)]
+#[test]
+fn reliability_missing_files_preserve_previous_draft() {
+    let c = crate::store::open_in_memory().unwrap();
+    c.execute_batch("INSERT INTO accounts(id,address,kind) VALUES(1,'a@example.test','imap');
+      INSERT INTO folders(id,account_id,path,name,role) VALUES(1,1,'Drafts','Drafts','drafts');").unwrap();
+    let content = r#"{"to":"b@example.test","html":"hello","attachments":["missing.txt"]}"#;
+    let id = db::save_draft(&c, None, 1, content, "one@example.test", 1).unwrap();
+    assert!(build(&std::sync::Arc::new(std::sync::Mutex::new(c)), id).is_err());
 }

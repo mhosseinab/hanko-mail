@@ -12,7 +12,10 @@ pub const UNDO_WINDOW: i64 = 6;
 /// Move a message to another folder of its account. Returns the queued
 /// operation's id when there is something to replay (and undo).
 pub fn move_to_folder(db: &Db, id: i64, target_folder_id: i64, now: i64) -> Result<Option<i64>> {
-    let conn = db::lock(db);
+    move_locked(&db::lock(db), id, target_folder_id, now)
+}
+
+fn move_locked(conn: &rusqlite::Connection, id: i64, target_folder_id: i64, now: i64) -> Result<Option<i64>> {
     let (account_id, folder_id, src_path, _, uid) =
         db::placement(&conn, id)?.ok_or(Error("This message no longer exists.".into()))?;
     if folder_id == target_folder_id {
@@ -81,22 +84,29 @@ pub fn move_to_role(db: &Db, id: i64, role: &str, now: i64) -> Result<Option<i64
 
 /// Delete: to Deleted items, or for good when the message is already there.
 pub fn delete(db: &Db, id: i64, now: i64) -> Result<Option<i64>> {
-    let placement =
-        db::placement(&db::lock(db), id)?.ok_or(Error("This message no longer exists.".into()))?;
-    let (account_id, _, src_path, role, uid) = placement;
-    if role != "trash" {
-        return move_to_role(db, id, "trash", now);
-    }
     let conn = db::lock(db);
-    db::delete_message(&conn, id)?;
+    let Some((_,folder,_,role,_)) = db::placement(&conn,id)? else { return Err("This message no longer exists.".into()) };
+    delete_checked(&conn,id,folder,role=="trash",now)
+}
+
+/// Validate and mutate under one writer transaction. A second delete must not
+/// turn a previously reversible action into an expunge.
+pub(crate) fn delete_checked(conn: &rusqlite::Connection, id: i64, folder: i64, permanent: bool, now: i64) -> Result<Option<i64>> {
+    let (account_id, current, src_path, role, uid) =
+        db::placement(conn, id)?.ok_or(Error("This message no longer exists.".into()))?;
+    if current != folder || permanent != (role == "trash") {
+        return Err("The message moved. Review the selection again.".into());
+    }
+    if !permanent {
+        let target = db::folder_by_role(conn,account_id,"trash")?.ok_or(Error("This account has no Trash folder.".into()))?;
+        return move_locked(conn,id,target.0,now);
+    }
+    if uid.is_none() && db::account_settings(conn,account_id)?.1.pop3.is_none() {
+        return Err("Wait for the move to finish before deleting permanently.".into());
+    }
+    db::delete_message(conn,id)?;
     if let Some(uid) = uid {
-        db::enqueue_op(
-            &conn,
-            account_id,
-            "expunge",
-            &json!({ "srcPath": src_path, "uid": uid }),
-            now,
-        )?;
+        db::enqueue_op(conn,account_id,"expunge",&json!({"srcPath":src_path,"uid":uid}),now)?;
     }
     Ok(None)
 }

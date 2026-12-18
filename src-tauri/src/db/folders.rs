@@ -99,27 +99,19 @@ pub fn list_folders(conn: &Connection) -> Result<Vec<Folder>> {
 /// Mark every message in a folder (or in all inboxes) as read here, and queue the
 /// same for the server. Returns the accounts to wake.
 pub fn mark_folder_read(conn: &Connection, folder_id: i64) -> Result<Vec<i64>> {
-    let mut stmt = conn.prepare(
-        "SELECT id, account_id, path FROM folders WHERE (?1 < 0 AND role = 'inbox') OR id = ?1",
-    )?;
-    let folders: Vec<(i64, i64, String)> = stmt
-        .query_map([folder_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    let mut accounts = Vec::new();
-    for (id, account_id, path) in folders {
-        let changed = conn.execute("UPDATE messages SET unread = 0 WHERE unread = 1 AND id IN (SELECT message_id FROM message_folders WHERE folder_id = ?1)", [id])?;
-        if changed > 0 {
-            enqueue_op(
-                conn,
-                account_id,
-                "mark-read",
-                &serde_json::json!({ "srcPath": path }),
-                0,
-            )?;
-            accounts.push(account_id);
+    let tx = conn.unchecked_transaction()?;
+    let ids = super::list_ids(&tx, folder_id, None, Some("unread"), crate::now())?;
+    let mut accounts = std::collections::BTreeSet::new();
+    for id in ids {
+        super::set_local_flags(&tx, id, Some(false), None, None)?;
+        if let Some(loc) = super::location(&tx, id)? {
+            let payload = serde_json::json!({"srcPath":loc.folder_path,"uid":loc.uid,"flag":"\\Seen","on":true});
+            enqueue_op(&tx, loc.account_id, "flag", &payload, 0)?;
+            accounts.insert(loc.account_id);
         }
     }
-    Ok(accounts)
+    tx.commit()?;
+    Ok(accounts.into_iter().collect())
 }
 
 pub fn set_favorite(conn: &Connection, folder_id: i64, favorite: bool) -> Result<()> {

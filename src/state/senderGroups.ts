@@ -38,7 +38,7 @@ export const createSenderGroups: Slice<SenderGroupsSlice> = (set, get) => {
       const mine = only ? row.ids.filter((id) => s.items.find((m) => m.id === id)?.unread) : row.ids;
       const folder = currentFolder(s);
       if (!folder) return mine;
-      const focused = s.settings.focused_inbox === "on" && folder.role === "inbox" ? s.tab === "focused" : null;
+      const focused = !s.narrow && s.settings.focused_inbox === "on" && folder.role === "inbox" ? s.tab === "focused" : null;
       const ask = (o: ListOnly | null) => backend.listSenderIds(folder.id, focused, o, row.message.fromAddress);
       try {
         let ids = await ask(s.only === "all" ? null : s.only);
@@ -52,8 +52,13 @@ export const createSenderGroups: Slice<SenderGroupsSlice> = (set, get) => {
           const kinds = get().kinds;
           ids = ids.filter((id) => (kinds[id] ?? "person") === (kinds[row.message.id] ?? "person"));
         }
+        if (s.label) {
+          const labelled = await backend.messageMetadata(ids);
+          ids = labelled.filter(r => r[3].includes(s.label!)).map(r => r[0]);
+        }
+        if (get().folderId !== s.folderId || get().label !== s.label || get().tab !== s.tab || get().only !== s.only || get().items !== s.items) return [];
         const pinned = new Set(s.settings.pinned_top !== "off" ? s.pinned.map((m) => m.id) : []);
-        const all = [...new Set([...mine, ...ids])].filter((id) => !pinned.has(id));
+        const all = [...new Set(s.label ? ids : [...mine, ...ids])].filter((id) => !pinned.has(id));
         if (!only) set((x) => ({ groupMail: { ...x.groupMail, [key]: all } }));
         return all;
       } catch (e) {

@@ -65,7 +65,11 @@ async fn deliver(state: &AppState, item: &mut db::Queued, owner: &AccountOwner) 
     )
     .await?;
 
-    // From here on the message is sent; problems below must not cause a second send.
+    // After acceptance, even a crash during filing must not resubmit to SMTP.
+    let id = item.id;
+    if let Err(e) = state.write(move |conn| db::awaiting_filing(conn,id,now()+60)).await {
+        return Ok(Some(e.0));
+    }
     after_delivery_for(state, item, &settings, owner).await
 }
 
@@ -87,6 +91,9 @@ async fn after_delivery_for(
         Ok(folder) => folder,
         Err(e) => return Ok(Some(e.0)),
     };
+    if sent.is_none() && !settings.files_sent_mail() {
+        return Ok(Some("No Sent folder is available yet.".into()));
+    }
     // POP3 has no server folders: the copy is kept here.
     if let (Some((folder, _)), true) = (&sent, settings.pop3.is_some()) {
         let (folder, raw) = (*folder, std::mem::take(&mut item.raw));
@@ -119,41 +126,62 @@ async fn announce(app: &AppHandle, state: &AppState, fired: Vec<(i64, String)>, 
     }
 }
 
+async fn file_delivered(state: &AppState, item: &mut db::Queued, owner: &AccountOwner) -> Result<Option<String>> {
+    let account = item.account_id;
+    match state.read(move |conn| db::account_settings(conn,account)).await {
+        Ok((_,settings)) => after_delivery_for(state,item,&settings,owner).await,
+        Err(e) => Ok(Some(e.0)),
+    }
+}
+
+async fn housekeeping(app: &AppHandle, state: &AppState) {
+    remove_old_opened_attachments(app);
+    commands::system::look_for_update(app, false).await;
+    if let Ok(accounts) = state.write(|conn| db::wake_snoozed(conn, now())).await {
+        for account in accounts {
+            Events::new(app).mail_changed(account);
+        }
+    }
+    if let Ok(fired) = state.write(|conn| db::fire_due_follow_ups(conn, now())).await {
+        announce(app, state, fired, "No reply yet", "A message you sent is waiting for a reply").await;
+    }
+    if let Ok(due) = state.write(|conn| db::announce_deadlines(conn, now(), db::notice_time)).await {
+        announce(app, state, due, "Deadline", "A message with a deadline is due").await;
+    }
+}
+
 /// Sends whatever is due in the outbox, retrying failures with a growing delay.
 pub async fn outbox_worker(app: AppHandle) {
     let state = app.state::<AppState>();
     loop {
         tokio::select! { _ = tokio::time::sleep(Duration::from_secs(1)) => {}, _ = state.outbox_wake.notified() => {} }
-        remove_old_opened_attachments(&app);
-        commands::system::look_for_update(&app, false).await;
-        if let Ok(accounts) = state.write(|conn| db::wake_snoozed(conn, now())).await {
-            for account in accounts {
-                Events::new(&app).mail_changed(account);
-            }
-        }
-        if let Ok(fired) = state.write(|conn| db::fire_due_follow_ups(conn, now())).await {
-            announce(&app, &state, fired, "No reply yet", "A message you sent is waiting for a reply").await;
-        }
-        if let Ok(due) = state.write(|conn| db::announce_deadlines(conn, now(), db::notice_time)).await {
-            announce(&app, &state, due, "Deadline", "A message with a deadline is due").await;
-        }
+        housekeeping(&app, &state).await;
         let Ok(due) = due_deliveries(&state).await else { continue };
         for (owner, mut item) in due {
-            let result = deliver(&state, &mut item, &owner).await;
+            let id = item.id;
+            let Ok(Some(filing)) = state.write(move |conn| db::claim_outgoing(conn,id)).await else { continue };
+            let result = if filing {
+                file_delivered(&state, &mut item, &owner).await
+            } else {
+                deliver(&state, &mut item, &owner).await
+            };
             // Keep the outbox row and its notifications together with the original account.
             let _finishing = state.credentials.lock().await;
             if owner.check().is_err() { continue; }
             match result {
                 Ok(copy_problem) => {
                     if let Some(error) = copy_problem {
+                        let _ = state.write(move |conn| db::awaiting_filing(conn,id,now()+300)).await;
+                        if filing { continue; }
                         eprintln!("Sent, but no copy was saved in Sent: {error}");
                         Events::new(&app).sent_copy_failed(SendFailed {
                             id: item.id,
                             subject: item.subject.clone(),
                             error,
                         });
+                    } else {
+                        let _ = state.write(move |conn| db::remove_outgoing(conn, item.id)).await;
                     }
-                    let _ = state.write(move |conn| db::remove_outgoing(conn, item.id)).await;
                     Events::new(&app).outbox_changed(item.id);
                     if let Some(wake) = state.wakers.lock().unwrap().get(&item.account_id) {
                         wake.notify_one(); // pick up the copy in Sent
@@ -244,4 +272,14 @@ mod tests {
         assert!(result.is_err());
         assert!(state.interactive.lock().await.contains_key(&owner.id));
     }
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn reliability_sent_copy_without_destination_needs_filing() {
+    let state = AppState::new(crate::store::open_in_memory().unwrap());
+    state.conn().execute("INSERT INTO accounts(id,address,kind) VALUES(1,'a@example.test','imap')", []).unwrap();
+    db::queue_outgoing(&state.conn(),1,b"sent","a@example.test",&[],"","",0).unwrap();
+    let (owner, mut item) = due_deliveries(&state).await.unwrap().pop().unwrap();
+    assert!(after_delivery_for(&state,&mut item,&Default::default(),&owner).await.unwrap().is_some());
 }

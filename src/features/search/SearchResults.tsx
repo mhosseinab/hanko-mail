@@ -154,6 +154,7 @@ export function SearchResults({ reading }: { reading: ReactNode }) {
         <MenuItem label="Oldest first" selected={order === "oldest"} onSelect={pick(() => setOrder("oldest"))} />
       </Menu>
 
+      {s.hasMore && <Button variant="subtle" size={32} onClick={() => void s.loadMore()}>Load more matches</Button>}
       {rows.length > 0 && <div className="mt-6 flex h-9 shrink-0 items-center gap-2">
         <span className="flex items-center gap-1">
           <Icon name="search" size={20} />

@@ -191,7 +191,8 @@ export const createCompose: Slice<ComposeSlice> = (set, get, api) => ({
     // Pictures put in the text travel inside the message, each under its own content id.
     const { html: text, images } = inlinePictures(own);
     const html = [text, signed && `<br><div>${signed}</div>`, tail, quote].filter(Boolean).join("");
-    const id = await backend.sendMessage({
+    const queued = await backend.sendMessage({
+      editable: JSON.stringify({ ...draft, id: undefined, messageId: undefined }),
       accountId: draft.accountId,
       to: draft.to,
       cc: draft.cc,
@@ -205,19 +206,20 @@ export const createCompose: Slice<ComposeSlice> = (set, get, api) => ({
       inlineImages: [...images, ...(picture ? [{ cid: SIGNATURE_CID, dataUrl: signature.image }] : [])],
       sendAt: at,
     }, followUpAt);
+    const [id, saved] = typeof queued === "number" ? [queued] : queued;
     get().forgetPending(seq);
     if (get().composeSeq === seq) set({ draft: null });
     linkPlanDraft(get(), id, draft.id);
     if (draft.id !== undefined) await get().deleteDraft(draft.id);
     // Keep the text until the message has left, so Edit in the Outbox can bring it back unchanged.
     const copy: Draft = { ...draft, id: undefined, outboxId: id };
-    void get()
-      .saveDraft(copy)
-      .then((saved) => set((s) => ({ drafts: s.drafts.filter((d) => d.id !== saved), sending: [...s.sending, { ...copy, id: saved, updatedAt: nowSeconds() }] })));
+    const copyId = saved ?? await get().saveDraft(copy);
+    set(s => ({ drafts: s.drafts.filter(d => d.id !== copyId),
+      sending: [...s.sending.filter(d => d.outboxId !== id), { ...copy, id: copyId, updatedAt: nowSeconds() }] }));
     void get().loadOutbox();
     const undo = {
       label: sendAt ? "Cancel" : "Undo",
-      run: () => void get().undoSend(id, draft),
+      run: () => void get().undoSend(id, draft, copyId),
     };
     get().showToast(sendAt ? `Scheduled for ${longTime(new Date(sendAt * 1000), new Date())}. HankoMail must be running then.` : delay > 0 ? `Sending in ${delay} seconds` : "Sending…", undo, sendAt || delay <= 0 ? undefined : at * 1000);
     return id;

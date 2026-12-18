@@ -9,6 +9,12 @@ use crate::error::Result;
 use crate::model::*;
 use crate::search::Parsed;
 
+/// A page and one extra hit to tell the reader when there are more.
+pub fn search_page(conn: &Connection, query: &str, filters: &SearchFilters, offset: u32) -> Result<Vec<MessageSummary>> {
+    let hits = search(conn, query, filters, chrono::Utc::now(), offset.saturating_add(301))?;
+    Ok(hits.into_iter().skip(offset as usize).collect())
+}
+
 /// Search everything stored locally, the text of attached files included, newest first. The query
 /// may use operators (see search.rs). `now` is passed in so the date filters can be tested.
 pub fn search(
@@ -34,12 +40,13 @@ pub fn search(
     let mut list = Vec::new();
     for (join, found, value) in places {
         let (wheres, values) = conditions(&parsed, filters, now, value);
-        let sql = format!("{SUMMARY}{join} WHERE {} ORDER BY m.date DESC LIMIT {limit}", [vec![found.into()], wheres].concat().join(" AND "));
+        let sql = format!("{SUMMARY}{join} WHERE {} ORDER BY m.date DESC, m.id DESC LIMIT {limit}", [vec![found.into()], wheres].concat().join(" AND "));
         for row in conn.prepare(&sql)?.query_map(rusqlite::params_from_iter(values), summary)? {
             list.push(row?);
         }
     }
-    list.sort_by_key(|m| std::cmp::Reverse(m.date));
+    list.sort_by_key(|m| std::cmp::Reverse((m.date,m.id)));
+    list.dedup_by_key(|m| m.id);
     list.truncate(limit as usize);
     let ids: Vec<i64> = list.iter().map(|m| m.id).collect();
     let files = matched_files(conn, &ids, &parsed.terms)?;

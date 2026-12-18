@@ -192,6 +192,7 @@ pub async fn list_messages(
     only: Option<String>,
     sort: Option<db::Sort>,
     by: Option<db::SortBy>,
+    peek: Option<bool>,
 ) -> Result<Vec<MessageSummary>> {
     state.read(move |conn| db::list_ordered(conn,
         folder_id,
@@ -199,7 +200,7 @@ pub async fn list_messages(
         only.as_deref(),
         sort.unwrap_or_default(),
         by.unwrap_or_default(),
-        limit.min(500),
+        limit.min(500) + u32::from(peek.unwrap_or_default()),
         offset,
         now(),
     )).await
@@ -226,8 +227,9 @@ pub async fn list_pinned(
     state: State<'_, AppState>,
     folder_id: i64,
     focused: Option<bool>,
+    only: Option<String>,
 ) -> Result<Vec<MessageSummary>> {
-    state.read(move |conn| db::list_pinned(conn, folder_id, focused)).await
+    state.read(move |conn| db::filtered_pins(conn, folder_id, focused, only.as_deref())).await
 }
 
 #[tauri::command]
@@ -235,8 +237,9 @@ pub async fn search_messages(
     state: State<'_, AppState>,
     query: String,
     filters: SearchFilters,
+    offset: Option<u32>,
 ) -> Result<Vec<MessageSummary>> {
-    state.read(move |conn| db::search(conn, &query, &filters, chrono::Utc::now(), 300)).await
+    state.read(move |conn| db::search_page(conn, &query, &filters, offset.unwrap_or_default())).await
 }
 
 /// A message with its body. Fetches the body from the server the first time.

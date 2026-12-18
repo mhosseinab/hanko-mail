@@ -56,7 +56,7 @@ export const createSelection: Slice<SelectionSlice> = (set, get) => ({
     }
     const order = get().visibleMessages();
     const group = mode === "single" && !get().narrow ? senderMail(get(), id) : null;
-    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false, senderGroup: group ? group[0].fromAddress.toLowerCase() : null });
+    set({ messageId: id, selected: [id], checking: false, draft: null, askMax: false, senderGroup: group ? drawnRows(get()).find(r => r.message.id === id)?.group ?? null : null });
     if (group) return get().clearDetail();
     await get().openDetail(id, order.find((m) => m.id === id), order);
   },

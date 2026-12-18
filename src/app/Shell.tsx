@@ -79,7 +79,12 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const compact = layoutFor(useWindowWidth()) === "one";
   // Set on the first render too, before the panes' effects: a calendar shown at once lists the narrow range.
   useState(() => useApp.setState({ narrow: compact }));
-  useEffect(() => useApp.setState({ narrow: compact }), [compact]);
+  useEffect(() => {
+    const s = useApp.getState();
+    if (s.narrow === compact) return;
+    useApp.setState({ narrow: compact });
+    if (s.settings.focused_inbox === "on") void s.reloadList(false);
+  }, [compact]);
   const [foldersOpen, setFoldersOpen] = useState(false);
   const folderId = useApp((s) => s.folderId);
   useEffect(() => setFoldersOpen(false), [folderId, compact]);

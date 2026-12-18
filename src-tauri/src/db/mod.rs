@@ -80,9 +80,10 @@ pub use folders::{
     upsert_folder,
 };
 pub use mailbox::{
-    adopt_placeholder, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
+    bind_moved, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, uids_with_message_ids, without_body, NewMessage,
 };
+pub(crate) use messages::filtered_pins;
 pub use messages::{
     delete_message, forget_in_all_mail, list_filtered, list_ids, list_messages, list_ordered, list_pinned, list_sorted,
     message_detail, move_local, placement, same_sender_in_folder, set_categories, set_local_flags,
@@ -94,16 +95,19 @@ pub use ops::{
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
     save_rule, Op,
 };
+#[cfg(test)]
+pub(crate) use outbox::queue;
+pub(crate) use outbox::{queue_editable, claim_outgoing, awaiting_filing, restore_outgoing};
 pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
-pub(crate) use pop3::store_sent_copy_if_current;
+pub(crate) use pop3::{active_uids, store_sent_copy_if_current};
 pub use pop3::{
     add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,
 };
-pub use search::search;
+pub use search::{search, search_page};
 pub use settings::{
     announcement, forget_old_picks, get_setting, remember_picked, set_setting, setting_allowed,
     was_picked,
@@ -530,3 +534,6 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod reliability;

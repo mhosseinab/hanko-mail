@@ -7,6 +7,8 @@ use tauri::{AppHandle, State};
 
 use crate::attachments::fetch_raw;
 use crate::db;
+#[cfg(test)]
+use crate::db::queue;
 use crate::error::{Error, Result};
 use crate::events::Events;
 use crate::model::*;
@@ -94,7 +96,7 @@ pub(crate) fn decode_image(data_url: &str) -> Result<(String, Vec<u8>)> {
 /// Build the message and put it in the outbox. It leaves at `send_at`,
 /// which is a few seconds ahead for "undo send" or later for "send later".
 #[tauri::command]
-pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, follow_up: Option<i64>) -> Result<i64> {
+pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, follow_up: Option<i64>, editable: String) -> Result<(i64,i64)> {
     let account_id = draft.account_id;
     let (address, display_name, _) = state.read(move |conn| db::account_identity(conn, account_id)).await?;
     let files = picked_files(&state, &draft.attachments).await?;
@@ -104,7 +106,7 @@ pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, foll
     };
     let (to, subject, send_at) = (draft.to.clone(), draft.subject.clone(), draft.send_at);
     let built = tokio::task::spawn_blocking(move || build(draft, address, display_name, files, original)).await??;
-    let id = state.write(move |conn| queue(conn, account_id, &built, &to, &subject, send_at, follow_up)).await?;
+    let id = state.write(move |conn| db::queue_editable(conn, account_id, &built, &to, &subject, send_at, follow_up, &editable)).await?;
     state.outbox_wake.notify_one();
     Ok(id)
 }
@@ -170,20 +172,13 @@ fn build(draft: OutgoingDraft, address: String, display_name: String, mut files:
     })
 }
 
-/// Queue a message and, in the same write, the "remind me if no reply" set on it: the worker may
-/// send it the moment it is queued.
-fn queue(conn: &mut rusqlite::Connection, account: i64, built: &smtp::Built, to: &str, subject: &str, send_at: i64, follow_up: Option<i64>) -> Result<i64> {
-    let id = db::queue_outgoing(conn, account, &built.raw, &built.mail_from, &built.recipients, to, subject, send_at)?;
-    if let Some((at, message_id)) = follow_up.and_then(|at| parse::parse_header(&built.raw).message_id.map(|id| (at, id))) {
-        db::set_follow_up(conn, account, &message_id, subject, Some(at))?;
-    }
-    Ok(id)
-}
-
 /// Take a message back out of the outbox, with its reminder. False when it has already been sent.
 #[tauri::command]
-pub async fn cancel_send(state: State<'_, AppState>, id: i64) -> Result<bool> {
-    state.write(move |conn| db::take_back_outgoing(conn, id)).await
+pub async fn cancel_send(state: State<'_, AppState>, id: i64, draft_id: Option<i64>) -> Result<bool> {
+    state.write(move |conn| match draft_id {
+        Some(draft) => db::restore_outgoing(conn,id,draft),
+        None => db::take_back_outgoing(conn,id),
+    }).await
 }
 
 /// Send a queued or failed message now (E9). False when it has already left.

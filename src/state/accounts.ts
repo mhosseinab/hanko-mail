@@ -83,35 +83,35 @@ export const selectAccounts = (s: AccountsSlice) => s.accounts;
 export const selectFolders = (s: AccountsSlice) => s.folders;
 export const selectProgress = (s: AccountsSlice) => s.progress;
 
-export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
-  accounts: [],
-  folders: [],
-  labels: [],
-  progress: {},
-  snoozedCount: 0,
-  checkedAt: null,
-
-  refresh: async () => {
+function refreshAccounts(set: Parameters<Slice<AccountsSlice>>[0], get: Parameters<Slice<AccountsSlice>>[1]) {
+  let latest = 0;
+  return async () => {
+    const request = ++latest;
     const [accounts, folders, saved, snoozed] = await Promise.all([backend.listAccounts(), backend.listFolders(), backend.listDrafts(), backend.listMessageIds(-3, null, null).catch(() => [])]);
     const labels = await backend.listLabels().catch(() => get().labels);
+    const outbox = await backend.listOutbox().catch(() => get().outbox);
+    if (request !== latest) return;
     const current = get().folderId;
     const kept = current !== null && current < 0 ? accounts.length > 0 : folders.some((f) => f.id === current);
     const folderId = kept ? current : accounts.length > 0 ? ALL_INBOXES : null;
     const drafts = saved.flatMap((d): StoredDraft[] => {
       try {
         return [{ ...(JSON.parse(d.content) as Draft), id: d.id, accountId: d.accountId, updatedAt: d.updatedAt }];
-      } catch {
-        return []; // unreadable draft: leave it out instead of breaking the list
-      }
+      } catch { return []; } // An unreadable draft must not break the list.
     });
-    const outbox = await backend.listOutbox().catch(() => get().outbox);
-    // Copies kept for messages in the outbox are not drafts; a copy whose message has left goes.
     const sending = drafts.filter((d) => d.outboxId !== undefined);
-    for (const gone of sending.filter((d) => !outbox.some((o) => o.id === d.outboxId))) void backend.deleteDraft(gone.id);
+    if (!backend.real) for (const gone of sending.filter((d) => !outbox.some((o) => o.id === d.outboxId))) void backend.deleteDraft(gone.id);
     set({ accounts, folders, folderId, drafts: drafts.filter((d) => d.outboxId === undefined), sending: sending.filter((d) => outbox.some((o) => o.id === d.outboxId)), outbox, labels, snoozedCount: snoozed.length });
     await get().reloadList(true);
-  },
+  };
+}
 
+export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
+  accounts: [], folders: [], labels: [],
+  progress: {},
+  snoozedCount: 0,
+  checkedAt: null,
+  refresh: refreshAccounts(set, get),
   createLabel: async (name, messageIds) => {
     // A new label takes the next colour of the design's five, in turn.
     const colours = ["brand", "success", "warning", "ai", "danger"] as const;

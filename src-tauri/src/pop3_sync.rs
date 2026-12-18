@@ -60,7 +60,7 @@ pub async fn sync_round<S: AsyncRead + AsyncWrite + Unpin>(
         let inbox = db::folder_by_role(&conn, account_id, "inbox")?
             .ok_or("This account has no Inbox.")?
             .0;
-        Ok((inbox, db::known_pop3_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?, filters))
+        Ok((inbox, db::active_uids(&conn, account_id)?, db::first_round_done(&conn, account_id)?, filters))
     }).await?;
     // Until one round brings in the whole mailbox, nothing is announced or filtered.
     let mut run = NewHeaders::new((account_id, inbox), true, first_done, &filters);
@@ -116,6 +116,7 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         let wanted = in_turns(db, move |db| db::server_deletions(&db::lock(db), account_id)).await?;
         for uid in wanted {
             if let Some(&number) = on_server.get(uid.as_str()) {
+                verify_deletions(db, account_id, std::slice::from_ref(&uid)).await?;
                 // A refusal is asked again next round.
                 if pop.try_delete(number).await? {
                     deleted.push(uid);
@@ -123,12 +124,23 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
             }
         }
     }
+    if !deleted.is_empty() {
+        verify_deletions(db, account_id, &deleted).await?;
+    }
     pop.quit().await?;
     in_turns(db, move |db| db::mark_off_server(&db::lock(db), account_id, &deleted)).await?;
     match problems.is_empty() {
         true => Ok(()),
         false => Err(Error(problems.join(" "))),
     }
+}
+
+async fn verify_deletions(db: &Db, account: i64, deleted: &[String]) -> Result<()> {
+    let wanted = in_turns(db, move |db| db::server_deletions(&db::lock(db), account)).await?;
+    if deleted.iter().any(|uid| !wanted.contains(uid)) {
+        return Err("The POP3 deletion request changed. Checking again.".into());
+    }
+    Ok(())
 }
 
 /// Parse and store the whole message away from the session's runtime thread.

@@ -11,7 +11,7 @@ import { initialsOf, timeOf } from "./rows";
 import type { VirtualItem } from "./VirtualRows";
 
 type Store = Pick<AppState,
-  "messageId" | "senderGroup" | "showAll" | "selectMessage" | "moveMessages" | "deleteMessages" | "snooze" |
+  "messageId" | "senderGroup" | "showAll" | "selectMessage" | "moveMessages" | "deleteAsking" | "snooze" |
   "checkGroup" | "toggleSender" | "groupAsking" | "groupDeleteAsking" | "dragIds" | "groupIds"
 >;
 type Entry =
@@ -53,7 +53,7 @@ export function groupItem(e: Entry, c: GroupContext): VirtualItem | null {
             subject={m.subject || "(no subject)"} snippet={m.preview} time={timeOf(m, now)} unread={m.unread} first={first} last={child.last}
             selected={c.bulk ? c.selected.has(m.id) : s.messageId === m.id && s.senderGroup !== child.key} hover={c.hoverId === m.id}
             onClick={select}
-            actions={{ archive: () => void s.moveMessages([m.id], { role: "archive" }), remove: () => void s.deleteMessages([m.id]), snooze: () => void s.snooze([m.id], Math.floor(now.getTime() / 1000) + 86400) }}
+            actions={{ archive: () => void s.moveMessages([m.id], { role: "archive" }), remove: () => void s.deleteAsking([m.id]), snooze: () => void s.snooze([m.id], Math.floor(now.getTime() / 1000) + 86400) }}
           />
         );
         return c.wrap(m, () => [m.id], async () => [m.id], row);

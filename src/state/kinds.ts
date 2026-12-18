@@ -71,15 +71,16 @@ export const createKinds: Slice<KindsSlice> = (set, get) => ({
   loadOtherGroups: async () => {
     const folder = currentFolder(get());
     if (!folder) return;
-    const { only } = get();
+    const { only, label } = get();
     const request = ++groupsRequest;
-    const key = `${folder.id}:${only}`;
+    const key = JSON.stringify([folder.id, only, label]);
     if (key !== groupsKey) set({ otherGroups: null });
     groupsKey = key;
     const current = () => request === groupsRequest;
     try {
-      const [all, unread] = await Promise.all([backend.listMessageIds(folder.id, false, only === "all" ? null : only), backend.listMessageIds(folder.id, false, "unread")]);
+      const [matches, unread] = await Promise.all([backend.listMessageIds(folder.id, false, only === "all" ? null : only), backend.listMessageIds(folder.id, false, "unread")]);
       if (!current()) return;
+      const all = label ? (await backend.messageMetadata(matches)).filter(r => r[3].includes(label)).map(r => r[0]) : matches;
       await get().loadKinds(all);
       if (!current()) return;
       if (get().kindsFailed) return set({ otherGroups: null });

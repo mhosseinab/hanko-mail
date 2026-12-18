@@ -9,7 +9,8 @@ import type { MessageSummary } from "../types";
  * by date. Search results stay in the order they came. */
 export function sections(items: MessageSummary[], pinned: MessageSummary[], searching: boolean, pinnedTop: boolean) {
   if (searching) return { pinned: [], aside: [], rest: items };
-  const kept = pinnedTop ? items.filter((m) => !m.pinned) : items;
+  const atTop = new Set(pinned.map(m => m.id));
+  const kept = pinnedTop ? items.filter(m => !atTop.has(m.id)) : items;
   return { pinned: pinnedTop ? pinned : [], aside: kept.filter((m) => isSetAside(m.snoozedUntil)), rest: kept.filter((m) => !isSetAside(m.snoozedUntil)) };
 }
 
@@ -69,10 +70,17 @@ function senderRows(items: MessageSummary[], bySender: boolean, open: Set<string
 
 /** Newsletters, then Notifications, then the rest. A closed kind keeps only its heading and ids. */
 export function kindGroups(items: MessageSummary[], kinds: Partial<Record<number, Kind>>, bySender: boolean, open: Set<string>, closed: Set<Kind> = new Set()) {
+  const used = new Set<string>();
   return KIND_ORDER.map((kind) => {
     const these = items.filter((m) => (kinds[m.id] ?? "person") === kind);
-    const rows = closed.has(kind) ? [] : senderRows(these, bySender, open);
-    return { kind, ids: these.map((m) => m.id), rows, closed: closed.has(kind) };
+    const rows = senderRows(these, bySender, open);
+    for (const row of rows) {
+      if (!row.key) continue;
+      if (used.has(row.key)) row.key = JSON.stringify([kind, row.key]);
+      used.add(row.key);
+      row.open = open.has(row.key);
+    }
+    return { kind, ids: these.map((m) => m.id), rows: closed.has(kind) ? [] : rows, closed: closed.has(kind) };
   }).filter((g) => g.ids.length);
 }
 

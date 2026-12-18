@@ -387,34 +387,20 @@ pub fn list_pinned(
     folder_id: i64,
     focused: Option<bool>,
 ) -> Result<Vec<MessageSummary>> {
-    // The unified views other than the inbox and its kinds have no pinned group.
-    if folder_id < ALL_INBOXES && folder_id != ALL_NEWSLETTERS && folder_id != ALL_NOTICES {
+    filtered_pins(conn, folder_id, focused, None)
+}
+
+/// Use the same eligibility rules for pins as pages and bulk actions.
+pub(crate) fn filtered_pins(conn: &Connection, folder: i64, focus: Option<bool>, only: Option<&str>) -> Result<Vec<MessageSummary>> {
+    if folder < ALL_INBOXES && folder != ALL_NEWSLETTERS && folder != ALL_NOTICES {
         return Ok(Vec::new());
     }
-    // Pinned mail is a handful of messages: start from those (a small index) and
-    // keep the ones in this folder, instead of walking the whole folder.
-    let mut pinned = conn.prepare_cached(
-        "SELECT id FROM messages INDEXED BY messages_pinned
-         WHERE pinned = 1 AND (snoozed_until IS NULL OR snoozed_until <= ?1)",
-    )?;
-    let ids: Vec<i64> = pinned
-        .query_map([crate::now()], |r| r.get(0))?
-        .collect::<rusqlite::Result<_>>()?;
-    let sql = format!(
-        "{SUMMARY} WHERE m.id = ?3 AND {}{} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2)",
-        in_folder(folder_id),
-        kind_condition(conn, folder_id)?
-    );
+    let (prefix, condition) = listing_where(conn, folder, only)?;
+    let sql = format!("{prefix} {SUMMARY} {condition} AND m.pinned=1
+        AND ?3 IS NULL AND ?4 IS NULL ORDER BY m.date DESC,m.id DESC");
     let mut stmt = conn.prepare_cached(&sql)?;
-    let mut out = Vec::new();
-    for id in ids {
-        out.extend(
-            stmt.query_map(params![folder_id, focused, id], summary)?
-                .collect::<rusqlite::Result<Vec<_>>>()?,
-        );
-    }
-    out.sort_by(|a, b| b.date.cmp(&a.date));
-    Ok(out)
+    let rows = stmt.query_map(params![folder, focus, None::<i64>, None::<i64>, crate::now(), only], summary)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn message_detail(conn: &Connection, id: i64) -> Result<MessageDetail> {

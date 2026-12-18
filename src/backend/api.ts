@@ -53,11 +53,11 @@ export interface MailApi {
   /** Marks every message of a folder as read; -1 means the inboxes of all accounts. */
   markFolderRead(folderId: number): Promise<void>;
   /** One page of a folder, newest first. `focused` is null outside the inbox. */
-  listMessages(folderId: number, focused: boolean | null, limit: number, offset: number, only: ListOnly | null, sort?: ListSort, by?: ListSortBy): Promise<MessageSummary[]>;
+  listMessages(folderId: number, focused: boolean | null, limit: number, offset: number, only: ListOnly | null, sort?: ListSort, by?: ListSortBy, peek?: boolean): Promise<MessageSummary[]>;
   /** Every message id of a folder under a filter, beyond the loaded page ("Select all"). */
   listMessageIds(folderId: number, focused: boolean | null, only: ListOnly | null): Promise<number[]>;
-  listPinned(folderId: number, focused: boolean | null): Promise<MessageSummary[]>;
-  search(query: string, filters: SearchFilters): Promise<MessageSummary[]>;
+  listPinned(folderId: number, focused: boolean | null, only?: ListOnly | null): Promise<MessageSummary[]>;
+  search(query: string, filters: SearchFilters, offset?: number): Promise<MessageSummary[]>;
   /** Searches message text on the mail servers and downloads matches. Returns how many were fetched. */
   searchServer(query: string, accountId: number | null): Promise<number>;
   /** Fetches the body from the server the first time. */
@@ -70,10 +70,10 @@ export interface MailApi {
   setFlagsMany(ids: number[], flags: Omit<Flags, "pinned">): Promise<void>;
   /** Returns ids that `undoMoves` accepts for a few seconds. */
   moveMessages(ids: number[], target: MoveTarget): Promise<number[]>;
-  /** To Deleted items, or permanently when already there. Returns undo ids. */
-  deleteMessages(ids: number[]): Promise<number[]>;
+  messageMetadata(ids: number[], sender?: number): Promise<[number,number,boolean,string[]][]>;
+  deleteMessages(ids: number[], targets?: [number,number,boolean][]): Promise<number[]>;
   undoMoves(ops: number[]): Promise<number>;
-  /** Deletes all mail from this message's sender in its folder. Returns undo ids. */
+  /** Current IDs for a sender in the same folder, without changing mail. */
   sweep(id: number): Promise<number[]>;
   setCategories(id: number, categories: string[]): Promise<void>;
   /** Labels: those created, then any a message carries. */
@@ -140,9 +140,9 @@ export interface AccountApi {
 export interface ComposeApi {
 
   /** Queues a message; returns its outbox id. */
-  sendMessage(message: Outgoing, followUpAt?: number | null): Promise<number>;
+  sendMessage(message: Outgoing & { editable?: string }, followUpAt?: number | null): Promise<number | [number, number]>;
   /** Takes a queued message back. False when it has already been sent. */
-  cancelSend(id: number): Promise<boolean>;
+  cancelSend(id: number, draftId?: number): Promise<boolean>;
   /** What waits in the outbox: queued, sending, or failed with the reason. */
   listOutbox(): Promise<OutboxItem[]>;
   /** Send a queued or failed message now. False when it has already left. */

@@ -20,10 +20,9 @@ export interface MailActions {
   /** Save an attached file where the reader chooses. */
   saveAttachment: (id: number, index: number, name: string) => Promise<void>;
   moveMessages: (ids: number[], target: MoveTarget) => Promise<void>;
-  deleteMessages: (ids: number[]) => Promise<void>;
+  deleteMessages: (ids: number[], targets?: [number,number,boolean][], sender?: number) => Promise<void>;
   /** Mark many messages unread (or read) in one call, with Undo. */
   markMany: (ids: number[], unread: boolean) => Promise<void>;
-  sweep: (id: number) => Promise<void>;
   /** The message as it arrived, from the server. */
   messageSource: (id: number) => Promise<string>;
   setCategories: (id: number, categories: string[]) => Promise<void>;
@@ -126,7 +125,13 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
     },
 
     moveMessages: (ids, target) => moved(ids, "role" in target && target.role === "archive" ? "archived" : "moved", () => backend.moveMessages(ids, target)),
-    deleteMessages: (ids) => moved(ids, "deleted", () => backend.deleteMessages(ids)),
+    deleteMessages: (ids, targets, sender) => backend.real && !targets ? get().deleteAsking(ids) : moved(ids, "deleted", async () => {
+      if (sender !== undefined) {
+        const current = new Set(await backend.sweep(sender));
+        if (ids.some(id => !current.has(id))) throw new Error("The selection changed. Review it again.");
+      }
+      return backend.real || targets?.some(t => t[2]) ? backend.deleteMessages(ids,targets) : backend.deleteMessages(ids);
+    }),
     markMany: async (ids, unread) => {
       if (ids.length === 0) return;
       const shown = [...get().items, ...get().pinned];
@@ -151,15 +156,11 @@ export const createMailActions: Slice<MailActions> = (set, get) => {
 
     messageSource: (id) => backend.messageSource(id),
 
-    sweep: async (id) => {
-      const sender = get().items.find((m) => m.id === id)?.fromAddress ?? get().detail?.fromAddress;
-      const ids = get().visibleMessages().filter((m) => m.fromAddress === sender).map((m) => m.id);
-      await moved(ids.length ? ids : [id], "deleted", () => backend.sweep(id));
-    },
-
     addLabel: async (ids, label) => {
-      const shown = [...get().items, ...get().pinned];
-      const before = ids.map((id) => [id, shown.find((m) => m.id === id)?.categories ?? (get().detail?.id === id ? get().detail!.categories : [])] as const);
+      const shown = new Map([...get().items, ...get().pinned].map(m => [m.id, m.categories]));
+      const missing = ids.filter(id => !shown.has(id));
+      if (missing.length) for (const [id,,,cats] of await backend.messageMetadata(missing)) shown.set(id,cats);
+      const before = ids.filter(id => shown.has(id)).map(id => [id,shown.get(id)!] as const);
       for (const [id, cats] of before) if (!cats.includes(label)) await get().setCategories(id, [...cats, label]);
       get().showToast(`Labelled ${plural(ids.length, "message")} ${label}`, {
         label: "Undo",

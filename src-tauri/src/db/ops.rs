@@ -24,8 +24,16 @@ pub fn enqueue_op(
     payload: &serde_json::Value,
     not_before: i64,
 ) -> Result<i64> {
+    let mut payload = payload.clone();
+    if let Some(path) = payload["srcPath"].as_str() {
+        let validity: Option<u32> = conn.query_row(
+            "SELECT uid_validity FROM folders WHERE account_id=?1 AND path=?2",
+            params![account_id,path], |r| r.get(0),
+        ).optional()?.flatten();
+        if let Some(value) = validity { payload["uidValidity"] = value.into(); }
+    }
     conn.execute(
-        "INSERT INTO pending_ops (account_id, kind, payload, not_before) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO pending_ops (id, account_id, kind, payload, not_before) VALUES ((SELECT last_id+1 FROM mail_sequences WHERE name = 'pending_ops'), ?1, ?2, ?3, ?4)",
         params![account_id, kind, payload.to_string(), not_before],
     )?;
     Ok(conn.last_insert_rowid())
@@ -68,7 +76,8 @@ pub fn pending_move_uids(
 ) -> Result<HashSet<u32>> {
     let mut stmt = conn.prepare(
         "SELECT json_extract(payload, '$.uid') FROM pending_ops
-          WHERE account_id = ?1 AND kind IN ('move', 'expunge') AND json_extract(payload, '$.srcPath') = ?2",
+          WHERE account_id = ?1 AND kind IN ('move', 'expunge') AND json_extract(payload, '$.srcPath') = ?2
+          AND json_extract(payload,'$.uidValidity') IS (SELECT uid_validity FROM folders WHERE account_id=?1 AND path=?2)",
     )?;
     let rows = stmt.query_map(params![account_id, folder_path], |r| r.get(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
