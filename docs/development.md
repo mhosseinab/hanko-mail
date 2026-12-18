@@ -119,6 +119,7 @@ src/                 UI (React, TypeScript); layers import strictly downward
   lib/               pure helpers, import nothing
 src-tauri/src/       Rust core
   commands/          commands the UI calls, one file per domain
+  ai/                Ask Hanko, model requests, read-only mail tools and saved questions
   sync.rs imap.rs    server sync
   pop3.rs pop3_sync.rs  POP3 download
   db/                all SQL, one file per concern
@@ -128,3 +129,20 @@ src-tauri/src/       Rust core
 ```
 
 Stack: Rust, Tauri 2 (system WebView), SQLite + SQLCipher + FTS5, tokio, async-imap, lettre, mail-parser, ammonia, rustls, keyring; React 19, TypeScript, Vite, Tailwind 4, zustand, TipTap.
+
+## Checking Ask Hanko
+
+The [architecture map](ARCHITECTURE.md#ask-hanko) follows a question through the engine.
+The [public walkthrough](how-ai-works.html#ask) explains what the person asking sees.
+Run these checks from the repository root with synthetic mail and a local test model.
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --lib ai::restart_tests
+cargo test --manifest-path src-tauri/Cargo.toml --lib ai::tools::recurring::coverage_tests
+npx playwright test tests/ui/ask-progress.spec.ts tests/ui/ask-resume.spec.ts
+```
+
+For a recovery regression, compare the last **saved** count with the first resumed batch.
+An interrupted request may repeat. Completed batches should stay complete. For a partial
+subscription report, check search coverage and unresolved price choices separately.
+The regression tests include a cancellation notice without a price.

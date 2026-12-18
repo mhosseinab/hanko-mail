@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How the AI works — HankoMail</title>
-<meta name="description" content="How HankoMail's AI answers questions from your mail: what runs on your computer, what is hidden, and what reaches the model you chose.">
+<meta name="description" content="Follow Ask Hanko from masked search to cited answers. See how it saves progress, works within your model’s limits and checks subscription costs.">
 <link rel="icon" href="assets/hankomail-logo.png">
 <link rel="canonical" href="https://mhosseinab.github.io/hanko-mail/how-ai-works.html">
 <meta name="robots" content="index, follow">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="HankoMail">
 <meta property="og:title" content="How the AI works — HankoMail">
-<meta property="og:description" content="How HankoMail's AI answers questions from your mail: what runs on your computer, what is hidden, and what reaches the model you chose.">
+<meta property="og:description" content="Follow Ask Hanko from masked search to cited answers. See how it saves progress, works within your model’s limits and checks subscription costs.">
 <meta property="og:url" content="https://mhosseinab.github.io/hanko-mail/how-ai-works.html">
 <meta property="og:image" content="https://mhosseinab.github.io/hanko-mail/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:image:alt" content="HankoMail: email with an AI you choose, shown beside the app inbox">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="How the AI works — HankoMail">
-<meta name="twitter:description" content="How HankoMail's AI answers questions from your mail: what runs on your computer, what is hidden, and what reaches the model you chose.">
+<meta name="twitter:description" content="Follow Ask Hanko from masked search to cited answers. See how it saves progress, works within your model’s limits and checks subscription costs.">
 <meta name="twitter:image" content="https://mhosseinab.github.io/hanko-mail/assets/og.png">
 <link rel="apple-touch-icon" href="assets/hankomail-logo.png">
 <style>
@@ -55,7 +55,17 @@ th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid va
 th{color:var(--paper);font:500 11px var(--mono);letter-spacing:.08em;text-transform:uppercase}
 .intro{font-size:19px;line-height:1.5}
 .intro,section>p{max-width:42rem}
-section{padding-top:72px}
+section{padding-top:72px;scroll-margin-top:16px}
+.topics{display:flex;flex-wrap:wrap;gap:8px 24px;font-size:15px;margin-top:24px}
+.topics a{text-decoration:none}.topics a:hover{text-decoration:underline}
+figcaption a{display:none}figcaption{font-size:15px;color:#b5b1a9;margin-top:12px;max-width:48rem}
+.report{max-width:48rem}
+.report td:first-child{color:var(--paper);font-weight:600}
+@media (max-width:760px){
+  .illustrated .scroll{display:none}
+  .illustrated figcaption{color:var(--text);font-size:16px}
+  .illustrated figcaption a{display:block;margin-top:8px}
+}
 figure{margin:28px 0 0}
 .scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .scroll:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
@@ -90,44 +100,91 @@ footer a{text-decoration:none;color:inherit}footer a:hover{color:var(--paper)}
 <main class="wrap">
 <span class="eyebrow">AI</span>
 <h1>How the AI works</h1>
-<p class="intro">HankoMail has no AI of its own. You connect a model, on your computer or at a provider you choose, and HankoMail decides what that model may see. It is off until you switch it on.</p>
+<p class="intro">You choose a model on your computer or at a provider. HankoMail runs the mail tools locally and controls what the model can see. AI is off until you turn it on.</p>
 
-<section id="ask">
-<h2>Ask Hanko looks for the answer</h2>
-<p>The model never gets your mailbox. It gets your question and a few tools, and asks HankoMail to run them. HankoMail runs them on your computer and sends back only what they found. The model looks again until it can answer.</p>
+<nav class="topics" aria-label="On this page">
+  <a href="#ask">Ask Hanko</a><a href="#resume">Saved progress</a><a href="#count">Counting</a><a href="#reports">Financial reports</a><a href="#hidden">Privacy</a><a href="#search">Search</a><a href="#write">Writing</a><a href="#server">Model server</a>
+</nav>
+
+<section id="ask" class="illustrated">
+<h2>Under the hood of Ask Hanko</h2>
+<p>Choose <strong>This conversation</strong> to stay in the open thread. For “How much do I pay for subscriptions each month?”, choose <strong>All allowed mail</strong>. HankoMail can then look for receipts in all your allowed accounts.</p>
+<p>Your model asks for a search or a calculation. HankoMail runs the tool on your computer and sends back masked results. With request previews on, you can review the text before sending it. The model can ask for more evidence. For subscription and period reports, HankoMail calculates and writes the final answer locally.</p>
 <figure>
-  <div class="scroll" tabindex="0" role="group" aria-label="Diagram: a question goes from you, through masking, to your model, which uses tools on your computer until it can answer"><img src="assets/ask-hanko.svg" width="1064" height="792" alt="Diagram: a question goes from you, through masking, to your model, which uses tools on your computer until it can answer"></div>
+  <div class="scroll" tabindex="0" role="group" aria-label="How a subscription question runs"><img src="assets/ask-hanko.svg" width="1064" height="546" alt="HankoMail searches allowed mail and checks receipts locally. The model receives masked excerpts and returns plan and price selections."></div>
+  <figcaption>In this example, 48 of 160 messages are saved. If the app closes now, the next batch can start at message 49. <a href="assets/ask-hanko.svg">View the full question diagram</a></figcaption>
 </figure>
 <details>
-  <summary>The same in words</summary>
+  <summary>What happens at each stage?</summary>
   <ol>
-    <li>You ask in your own words.</li>
-    <li>The names of people who write to you, email addresses and numbers such as phone numbers become placeholders.</li>
-    <li>The request is listed in the app with its exact text, then sent. A question takes at most 12 rounds; when Collect reads many messages, each batch is one more request.</li>
-    <li>The model answers, or asks for a tool.</li>
-    <li>A tool runs on your computer. SQL finds, counts and adds up. Open reads a message or part of a file. Collect makes a table from every match. Remote asks your mail server for mail whose text is not on your computer yet.</li>
-    <li>Every tool looks through the same window, which shows only mail that may be sent and can change nothing.</li>
-    <li>The results are masked and go back to the model, which looks further or answers.</li>
-    <li>HankoMail puts the real details back, and you read the answer with the messages it comes from.</li>
+    <li><strong>Find.</strong> The model can ask HankoMail to search by word, date or sender. A read-only view limits the results to allowed mail. The tools cannot send, move or delete messages.</li>
+    <li><strong>Read.</strong> HankoMail sends masked excerpts in batches. For subscriptions, your model groups plans and picks from the prices HankoMail found.</li>
+    <li><strong>Check.</strong> HankoMail compares the selections with the receipts and checks for cancellations. It can go back to read a message again if something is missing.</li>
+    <li><strong>Answer.</strong> HankoMail calculates the subtotals on your computer. Open a numbered source to check a charge.</li>
   </ol>
 </details>
-<div class="cards">
-  <div class="card"><h3>It writes its own searches</h3><p>When a search finds nothing or fails, the model tries other words, as a person would.</p></div>
-  <div class="card"><h3>It reads the document</h3><p>For a figure in a report, it opens the attached file at the right page, if you allow the AI to read files.</p></div>
-  <div class="card"><h3>It can only look</h3><p>No tool can send, delete, move or change mail.</p></div>
-</div>
 </section>
-
+<section id="resume">
+<h2>Pick up where you left off</h2>
+<p>The panel shows the current stage, elapsed time and the last saved message. <strong>Run in background</strong> closes the panel while HankoMail keeps working. Watch the Ask Hanko button in the header to follow progress.</p>
+<div class="cards">
+  <div class="card"><h3>Resume</h3><p>After an interruption or restart, open Ask Hanko and choose Resume. The app checks access again. The app can retry an unfinished batch with fewer messages.</p></div>
+  <div class="card"><h3>Start over</h3><p>Run a fresh search when you want to include new mail. A changed conversation, sharing rule or model can also require a fresh start.</p></div>
+  <div class="card"><h3>Stop or discard</h3><p>Stop ends the run and deletes its saved progress. Use the trash button on a paused question to discard it. Clearing the chat or removing an account clears saved questions.</p></div>
+</div>
+<h3>What stays on your computer?</h3>
+<p>HankoMail saves the question, its scope, masking details, excerpts needed for unfinished work, collected facts and the reading position in your encrypted mail database. It keeps up to four unfinished questions. Each expires seven days after the last save. Finishing a question removes its checkpoint.</p>
+<p>After a restart, the question waits for you to choose Resume. A short masked summary can go to the same model. If request review is on, you review requests again. Checkpoints exclude approvals, credentials and page images. <a href="privacy.html#the-optional-ai-features">Request history</a> is separate.</p>
+</section>
+<section id="count" class="illustrated">
+<h2>How a long question fits</h2>
+<p>A model can read only so much at once. HankoMail uses size hints in the model name or a conservative estimate. It reserves room for the answer and shortens older results. If the server reports a smaller limit, HankoMail adjusts the budget. It keeps the goal, recent findings and gaps in a short working summary. The underlying rows stay available on your computer for calculations.</p>
+<p>For a question such as “How many orders did I place in June?”, the model can ask <strong>Collect</strong> to read order numbers and dates into a table. HankoMail checks numeric fields against the messages. SQL can then count distinct orders, even if an order has several emails.</p>
+<figure>
+  <div class="scroll" tabindex="0" role="group" aria-label="How Collect counts orders"><img src="assets/ai-collect.svg" width="1064" height="396" alt="The model reads masked batches. HankoMail checks amounts, saves the rows and counts distinct order numbers with SQL."></div>
+  <figcaption>Collect can reuse a finished table when the same question asks for the same fields from the same messages. <a href="assets/ai-collect.svg">View the full counting diagram</a></figcaption>
+</figure>
+<details>
+  <summary>How many requests can one question make?</summary>
+  <ol>
+    <li>HankoMail uses Rig to run up to 12 planning rounds per attempt. A round can call several tools. Batches, verification and retries can add more requests.</li>
+    <li>Collect accepts up to 600 matching messages at a time, in batches of up to 12. The dedicated reports have their own limits.</li>
+    <li>If a request is too large, HankoMail can shorten the history or split the batch. Some temporary connection or server failures get up to two automatic retries.</li>
+    <li>If a document still cannot fit, or mail is missing, check the warning before relying on the subtotal.</li>
+  </ol>
+</details>
+</section>
+<section id="reports" class="illustrated">
+<h2>Which subscriptions count?</h2>
+<p>For the dedicated reports, select <strong>All allowed mail</strong> and ask in English. A question about current monthly subscription costs searches 13 months of locally available mail for receipts and status changes. A confirmed monthly payment must be from the last 45 days. Annual plans appear separately with their monthly equivalents.</p>
+<figure>
+  <div class="scroll" tabindex="0" role="group" aria-label="Example subscription calculation"><img src="assets/ai-subscriptions.svg" width="1064" height="472" alt="An €8 monthly plan counts. A €60 annual plan is shown separately. A cancelled plan and an unresolved item stay out of the subtotal."></div>
+  <figcaption>Example with four plans. Music contributes €8 a month. Storage costs €60 a year, shown separately as €5 a month. Video was cancelled and the Books receipt needs review. <a href="assets/ai-subscriptions.svg">View the full subscription diagram</a></figcaption>
+</figure>
+<p>HankoMail checks each selected price against its own message. A notice without a price can end a plan but cannot add a charge. Skipped or invalid selections get one more check. An unresolved receipt stays out of the subtotal and links back to the message. Each currency stays separate.</p>
+<h3>What changes in a quarterly report?</h3>
+<p>Try “Show my Q3 2026 income, expenses and stated tax by payment date.” HankoMail checks document dates and amounts, looks for matching invoices and receipts, and groups the results by currency and category. It counts matched copies once and flags conflicts for review.</p>
+<table class="report">
+  <thead><tr><th scope="col">Date basis</th><th scope="col">Example with an invoice issued on 28 September and paid on 3 October</th></tr></thead>
+  <tbody>
+    <tr><td>Payment date</td><td>The payment falls in Q4. It stays out of Q3.</td></tr>
+    <tr><td>Invoice date</td><td>The invoice falls in Q3, even though payment came later.</td></tr>
+  </tbody>
+</table>
+<p>Reports show tax stated on the documents. They cannot establish tax owed or whether an expense is deductible. Missing mail, unreadable files and search limits can leave gaps.</p>
+<h3>When an invoice is a scan</h3>
+<p>With attachment access enabled, a financial report can use extracted document text. For an image-only PDF, you can test your model with an image of random digits. If it passes, you can inspect and approve up to five documents separately. <strong>Page images are unmasked.</strong> Confirm the figures before they count. Skipping a scan or using a model that cannot read images leaves the document for manual review.</p>
+</section>
 <section id="hidden">
 <h2>What the model sees, and what it never sees</h2>
-<p>Every request passes the same gate, whichever feature makes it. The details are put back on your computer, so the answer you read has the real ones.</p>
+<p>These protections apply to text. Scanned pages require separate approval because they can show the original details. The details are put back on your computer, so the answer you read has the real ones.</p>
 <figure>
   <div class="scroll" tabindex="0" role="group" aria-label="Diagram: a message is checked, cut and masked before the model reads it, and the details are put back in the answer"><img src="assets/ai-masking.svg" width="1064" height="452" alt="Diagram: a message is checked, cut and masked before the model reads it, and the details are put back in the answer"></div>
 </figure>
 <details>
   <summary>The same in words</summary>
   <ol>
-    <li>Mail from your never-send list, mail with sign-in codes or password resets, and encrypted mail stay on your computer. So does mail with a warning, unless you choose “Use AI anyway” for that message.</li>
+    <li>Ask Hanko excludes mail on your never-send list, sign-in codes, password resets, encrypted mail and messages that failed sender checks. Calendar data stays out of AI requests.</li>
     <li>From the rest, quoted older text, signatures and tracking codes in links are cut.</li>
     <li>The names of people who write to you, email addresses, phone, bank and card numbers become placeholders such as [NAME_1].</li>
     <li>The model reads and answers with the placeholders.</li>
@@ -135,12 +192,11 @@ footer a{text-decoration:none;color:inherit}footer a:hover{color:var(--paper)}
   </ol>
 </details>
 <div class="cards">
-  <div class="card"><h3>No AI does the hiding</h3><p>Patterns and the names of people who write to you decide what is hidden, on your computer.</p></div>
-  <div class="card"><h3>It has a limit</h3><p>HankoMail knows the names of people who write to you. Anyone else's name, in a subject or in the text, stays readable. Subjects, amounts and dates stay readable too, because the answer needs them.</p></div>
-  <div class="card"><h3>You can check</h3><p>Every request of the last 30 days is listed in the app with the exact text that was sent.</p></div>
+  <div class="card"><h3>Local masking</h3><p>Patterns and the names of people who write to you decide what is hidden, on your computer.</p></div>
+  <div class="card"><h3>What stays visible</h3><p>HankoMail knows the names of people who write to you. Anyone else's name, in a subject or in the text, stays readable. Subjects, amounts and dates stay readable too, because the answer needs them.</p></div>
+  <div class="card"><h3>Request history</h3><p>Every request of the last 30 days is listed in the app with the exact text that was sent.</p></div>
 </div>
 </section>
-
 <section id="search">
 <h2>Where it searches</h2>
 <p>Searching happens on your computer, in the same encrypted database that holds your mail.</p>
@@ -158,26 +214,6 @@ footer a{text-decoration:none;color:inherit}footer a:hover{color:var(--paper)}
   </ol>
 </details>
 </section>
-
-<section id="count">
-<h2>How it counts hundreds of messages</h2>
-<p>Models are poor at counting, and a long list does not fit in one request. So the model reads, and your computer counts.</p>
-<figure>
-  <div class="scroll" tabindex="0" role="group" aria-label="Diagram: every matching message is read in batches into one table, and SQL counts the rows"><img src="assets/ai-collect.svg" width="1064" height="396" alt="Diagram: every matching message is read in batches into one table, and SQL counts the rows"></div>
-</figure>
-<details>
-  <summary>The same in words</summary>
-  <ol>
-    <li>SQL lists every message that matches, for example 300.</li>
-    <li>They go to the model masked, in batches, until all are read.</li>
-    <li>For each message the model fills in the fields the question needs, such as company, number, amount and date.</li>
-    <li>A number that does not stand in its message is dropped.</li>
-    <li>The rows make one table, which is gone when the question ends.</li>
-    <li>SQL counts and adds up the rows.</li>
-  </ol>
-</details>
-</section>
-
 <section id="write">
 <h2>Write, Rewrite and Summarise</h2>
 <p>These need no searching. You point at the text, and one request does the job. Only a reply can do more, if you switch that on.</p>
@@ -196,10 +232,9 @@ footer a{text-decoration:none;color:inherit}footer a:hover{color:var(--paper)}
   </ol>
 </details>
 </section>
-
 <section id="server">
 <h2>Where requests go</h2>
-<p>Only to the address you enter. With Ollama, LM Studio or another server on your own computer, nothing leaves it. With a hosted provider, that provider receives the masked text and its own terms apply. Your API key is kept in your system's password store. Every connection the app makes is listed in the <a href="privacy.html">Privacy Policy</a>.</p>
+<p>Only to the address you enter. With Ollama, LM Studio or another server on your own computer, nothing leaves it. A hosted provider receives the masked text and any unmasked scan images you separately approve. Its own terms apply. Your API key is kept in your system's password store. Every connection the app makes is listed in the <a href="privacy.html">Privacy Policy</a>.</p>
 </section>
 </main>
 <footer>

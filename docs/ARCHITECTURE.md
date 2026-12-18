@@ -15,6 +15,7 @@ the code disagree, the code is right and this file is a bug.
 | `src/app` | shell, panes, keymap, `?screen=` test renders | — | `src/app/Shell.tsx`, `src/app/screens.ts` |
 | `src-tauri/src/commands` | commands the interface calls, one file per domain (body ≤ 25 lines) | the database except through `state.rs` | `lib.rs` handler list |
 | `src-tauri/src/db` | all SQL, one file per concern, re-exported by `db/mod.rs` | `tauri` | `db/mod.rs` |
+| `src-tauri/src/ai` | Ask Hanko, model requests, mail tools and recovery | `tauri` outside `ai/commands.rs` | `ai/question.rs`, `ai/agent.rs`, `ai/tools/mod.rs` |
 | `src-tauri/src/oauth` | Google and Microsoft sign-in, tokens, scopes; the separate calendar consent (`oauth/calendar.rs`) | — | `oauth/config.rs`, `oauth/tokens.rs` |
 | `src-tauri/src/sync_loop.rs`, `sync.rs`, `imap.rs`, `pop3_sync.rs` | one mail task per account | — | `sync_loop.rs:spawn_account` |
 | `src-tauri/src/graph.rs` | Outlook categories over Microsoft Graph | — | `graph.rs` |
@@ -35,6 +36,59 @@ the code disagree, the code is right and this file is a bug.
 4. Calendar read path (built): calendar task per account (`calendar/task.rs`, only if switched on; every 10 minutes, on wake and on a network change) → `calendar/sync.rs` refresh → provider client (Google, Graph or CalDAV) → window replaced in the calendar tables, guarded by the round's account identity → events `calendar-changed` and `calendar-status` → `commands/calendar.rs` `list_calendars` / `list_events` / `get_event` → `db/calendar.rs` → calendar views. Access tokens only via `sessions::calendar_secret`, which requires Calendar on, cached in `calendar::Runtime`. Descriptions reach the interface only through `get_event` (mail sanitiser) and are shown through the reading pane's `useCleanHtml` and MailBody.
    The mail path is not touched by it.
 5. Calendar writes: `commands/calendar.rs` → `calendar/write.rs` → the provider (`google/write.rs`, `graph_calendar/write.rs`, `caldav_write.rs`); the cache is written only after the provider accepts, then the calendar is refreshed and `calendar-changed` sent. Reminders: `calendar/task.rs` reads `db::reminder_rows` and shows the notice locally (`calendar/reminders.rs`), with no request.
+
+## Ask Hanko
+
+[AskPanel](../src/features/ask/AskPanel.tsx) shows progress for a question managed by
+[assistant.ts](../src/state/assistant.ts). The chat opts into persistence through `ai_ask`.
+Closing the panel keeps the run alive. The header shows activity without showing the question.
+
+![Ask Hanko stages and the encrypted checkpoint used to resume a batch](assets/ask-hanko.svg)
+
+### One attempt
+
+1. [question.rs](../src-tauri/src/ai/question.rs) builds the scope and masks the question.
+   The open thread restricts the visible message IDs. The two report tools and remote search
+   are available only in the all-mail scope.
+2. [agent.rs](../src-tauri/src/ai/agent.rs) drives Rig’s `AgentRun` through up to 12 planning
+   rounds per attempt. Reading batches and retries can add model requests. [Line](../src-tauri/src/ai/run.rs)
+   handles request review, history and cancellation.
+3. [plan.rs](../src-tauri/src/ai/tools/plan.rs) derives Find, Read, Check and Answer from the
+   work in progress. Checking a gap can send the reader back to an earlier stage.
+   Local queries see the restricted, read-only [mail window](../src-tauri/src/db/window.rs).
+   Remote search can fetch missing text from the user's mail server.
+4. [Collect](../src-tauri/src/ai/tools/collect.rs) stores checked fields in local tables for SQL.
+   The same IDs and fields can reuse a completed collection within the question. Remote search
+   invalidates that lookup. The two report tools calculate and format their own final answers.
+
+### Context and recovery
+
+[Compaction](../src-tauri/src/ai/agent/compact.rs) estimates the input budget from explicit
+window hints in the model name, a conservative fallback and any smaller limit reported by the
+server. It reserves room for output and accounts for instructions and tool definitions.
+When history grows, the engine keeps the goal and a [bounded summary](../src-tauri/src/ai/tools/resume.rs)
+of progress, gaps, table schemas and recent results. Verified rows and numeric evidence stay
+available locally even when their original text leaves the prompt.
+
+[Checkpoint writes](../src-tauri/src/ai/tools/checkpoint.rs) store the scope, work, request
+tally and reader position in the encrypted `ask_checkpoints` table
+([migration 20](../src-tauri/migrations/0020_ask_checkpoints.sql)). The UI receives the saved
+count after the write succeeds. [Storage](../src-tauri/src/db/checkpoints.rs) keeps the latest
+four questions, rejects checkpoints older than seven days and removes expired rows on listing.
+
+On startup, `ai_paused` lists previews. **Resume** claims the checkpoint under a new run token,
+checks the scope, model, sharing rules and message identities, refreshes masking and starts
+with fresh review decisions. The reader continues from the saved position. A failed batch
+can resume at half size. [Automatic retries](../src-tauri/src/ai/agent/retry.rs) are bounded
+and cancellable. Completion, Stop and discard remove the checkpoint. Clearing chat or removing
+an account clears saved questions. [Request history](../PRIVACY.md) is separate.
+
+### Financial tools
+
+| Tool | Model task | Local checks |
+| --- | --- | --- |
+| [`recurring_costs`](../src-tauri/src/ai/tools/recurring.rs) | Group receipts and notices, select price positions | Validate the price and billing interval, use the latest plan status, recheck unresolved messages once across batches and link remaining gaps. Sum by currency. |
+| [`financial_report`](../src-tauri/src/ai/tools/financial.rs) | Classify documents by flow and category, identify dates and amounts | Check evidence and period, [reconcile copies and payments](../src-tauri/src/ai/tools/financial/reconcile.rs), report gross amounts and stated tax. [Scanned pages](../src-tauri/src/ai/tools/financial/scans.rs) require separate approval and confirmation. |
 
 ## Invariants (each enforced somewhere — name where)
 - Mail scope strings — tests in `src-tauri/src/oauth/mod.rs`.

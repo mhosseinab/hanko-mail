@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HankoMail — email with an AI you choose</title>
-<meta name="description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite, summarise and translate mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
+<meta name="description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Ask questions across accounts, check receipts and resume interrupted work with a model you choose. Your mail stays encrypted on your computer.">
 <link rel="icon" href="assets/hankomail-logo.png">
 <link rel="canonical" href="https://mhosseinab.github.io/hanko-mail/">
 <meta name="robots" content="index, follow">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="HankoMail">
 <meta property="og:title" content="HankoMail — email with an AI you choose">
-<meta property="og:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite, summarise and translate mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
+<meta property="og:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Ask questions across accounts, check receipts and resume interrupted work with a model you choose. Your mail stays encrypted on your computer.">
 <meta property="og:url" content="https://mhosseinab.github.io/hanko-mail/">
 <meta property="og:image" content="https://mhosseinab.github.io/hanko-mail/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -20,7 +20,7 @@
 <meta property="og:image:alt" content="HankoMail: email with an AI you choose, shown beside the app inbox">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="HankoMail — email with an AI you choose">
-<meta name="twitter:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Draft, rewrite, summarise and translate mail with a local model or any AI provider. Your mail stays encrypted on your computer.">
+<meta name="twitter:description" content="Open-source desktop email for Gmail, Outlook and IMAP on Linux, Windows and macOS. Ask questions across accounts, check receipts and resume interrupted work with a model you choose. Your mail stays encrypted on your computer.">
 <meta name="twitter:image" content="https://mhosseinab.github.io/hanko-mail/assets/og.png">
 <link rel="apple-touch-icon" href="assets/hankomail-logo.png">
 <meta name="keywords" content="email client, desktop email, AI email, local LLM, Ollama, open source, Gmail client, Outlook client, IMAP, Linux email client, privacy">
@@ -113,6 +113,19 @@ h2{font-size:clamp(2rem,4vw,48px);line-height:1.3;letter-spacing:-.05em;color:va
 .cells p{margin-top:8px;font-size:15px;line-height:1.5;color:var(--muted)}
 .more{display:inline-block;margin-top:16px;color:var(--blue);font-weight:500;font-size:15px;text-decoration:none;white-space:pre}
 .more:hover{text-decoration:underline}
+.ask-example{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(24px,6vw,88px);margin-top:40px;padding:32px 0;border-block:1px solid var(--line)}
+.ask-example h3{font-size:clamp(24px,2.4vw,32px);line-height:1.25;color:var(--paper);letter-spacing:-.03em;margin:12px 0}
+.ask-example .more{white-space:normal}
+.ask-status{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:clamp(16px,3vw,32px)}
+.ask-status p,.ask-status ol{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.ask-status ol{padding:0;list-style:none;font:14px var(--mono);color:#b5b1a9}
+.ask-status ol li + li:before{content:"→";color:var(--muted);margin-right:clamp(6px,1vw,16px)}
+.ask-status strong{color:var(--blue)}
+.ask-status p{margin-top:24px;color:var(--paper);font-weight:600}
+.ask-status .track{height:6px;background:var(--line);border-radius:6px;margin:12px 0}
+.ask-status .track:before{content:"";display:block;width:30%;height:100%;border-radius:6px;background:var(--blue)}
+.ask-status small{color:var(--green);font:13px var(--mono)}
+@media(max-width:850px){.ask-example{grid-template-columns:1fr}}
 
 /* Google access details, kept for Google's review of the sign-in */
 .access{max-width:760px;margin-top:40px;font-size:15px;color:var(--muted)}
@@ -229,9 +242,23 @@ footer a{text-decoration:none}footer a:hover{color:var(--paper)}
 <section class="group" id="ai">
   <div class="wrap">
     <span class="eyebrow">AI</span>
-    <h2>Write less. Say it right.</h2>
-    <p class="intro">An assistant for the mail you write and the mail you read. It works only when you ask, on the text you point at.</p>
-    <div class="cells"><div><h3>Write</h3><p>Type the gist. Get a complete reply in the thread’s context.</p></div><div><h3>Rewrite</h3><p>Select a passage and say what to change. Preview it in your draft, then keep it or try again.</p></div><div><h3>Summarise</h3><p>A long thread becomes a few lines, including anything you’re expected to do.</p></div><div><h3>Translate</h3><p>Read any message in your language, with its layout kept. Links and pictures stay on your computer.</p></div><div><h3>Auto-Drafts</h3><p>A reply is waiting in your drafts before you open the thread. Nothing goes out until you send it.</p></div><div><h3>Ask Hanko</h3><p>Ask your mailbox a question. Tools on your computer find the answer.</p></div><div><h3>Your model, your call</h3><p>Ollama, LM Studio, OpenAI, OpenRouter or any compatible API. Switch any time.</p></div><div><h3>Off until you say so</h3><p>AI stays off until you turn it on. No subscription, no relay.</p></div></div>
+    <h2>Ask your mail. Write a reply.</h2>
+    <p class="intro">Choose your own model. Ask Hanko about the conversation in front of you or search across all the accounts you allow.</p>
+    <div class="ask-example">
+      <div>
+        <span class="eyebrow">Ask Hanko · Example</span>
+        <h3>“How much do I pay for subscriptions each month?”</h3>
+        <p>Follow the search, work in your inbox while it runs, then open the receipts behind each subtotal. If you quit partway through, choose <strong>Resume</strong> when you return.</p>
+        <a class="more" href="how-ai-works.html#ask">Under the hood of Ask Hanko →</a>
+      </div>
+      <div class="ask-status">
+        <ol aria-label="Example question progress"><li>Find</li><li aria-current="step"><strong>Read</strong></li><li>Check</li><li>Answer</li></ol>
+        <p>48 of 160 messages <strong>30%</strong></p>
+        <div class="track" aria-hidden="true"></div>
+        <small>Saved through message 48</small>
+      </div>
+    </div>
+    <div class="cells"><div><h3>Write</h3><p>Type the gist. Get a complete reply in the thread’s context.</p></div><div><h3>Rewrite</h3><p>Select a passage and say what to change. Preview it in your draft, then keep it or try again.</p></div><div><h3>Summarise</h3><p>A long thread becomes a few lines, including anything you’re expected to do.</p></div><div><h3>Translate</h3><p>Read any message in your language, with its layout kept. Links and pictures stay on your computer.</p></div><div><h3>Auto-Drafts</h3><p>A reply is waiting in your drafts before you open the thread. Nothing goes out until you send it.</p></div><div><h3>Financial reports</h3><p>Group income, expenses and stated tax by period and currency. Choose payment dates or invoice dates.</p></div><div><h3>Your model, your call</h3><p>Ollama, LM Studio, OpenAI, OpenRouter or any compatible API. Switch any time.</p></div><div><h3>Off until you say so</h3><p>AI stays off until you turn it on. No subscription, no relay.</p></div></div>
     <a class="more" href="how-ai-works.html">Explore the AI  →</a>
   </div>
 </section>
@@ -247,8 +274,8 @@ footer a{text-decoration:none}footer a:hover{color:var(--paper)}
   <div class="wrap">
     <span class="eyebrow">Privacy</span>
     <h2>Keep your mail yours.</h2>
-    <p class="intro">The model gets what it needs to help, and nothing it could use to know who you are.</p>
-    <div class="cells"><div><h3>Masked before sending</h3><p>Names, email addresses and phone numbers become placeholders before a request leaves.</p></div><div><h3>Card numbers stay put</h3><p>Bank account and card numbers are masked too.</p></div><div><h3>Never sent</h3><p>One-time codes and encrypted mail never go to a model.</p></div><div><h3>Never-send list</h3><p>Add anyone or anything you want kept out. It stays out.</p></div><div><h3>Keys in your keychain</h3><p>API keys live in your system keychain, not in a file.</p></div><div><h3>Images stay hidden</h3><p>Remote images stay off until you choose. Trackers can’t tell you opened it.</p></div></div>
+    <p class="intro">HankoMail masks personal details in text on your computer. You can review each request before it goes to your model.</p>
+    <div class="cells"><div><h3>Masked before sending</h3><p>Known names, email addresses and phone numbers become placeholders in text.</p></div><div><h3>Review scanned pages</h3><p>HankoMail masks bank and card numbers in text. Scanned pages are unmasked and need separate approval.</p></div><div><h3>Never sent</h3><p>One-time codes and encrypted mail never go to a model.</p></div><div><h3>Never-send list</h3><p>Add anyone or anything you want kept out. It stays out.</p></div><div><h3>Keys in your keychain</h3><p>API keys live in your system keychain, not in a file.</p></div><div><h3>Images stay hidden</h3><p>Remote images stay off until you choose. Trackers can’t tell you opened it.</p></div></div>
     <a class="more" href="how-ai-works.html">How the AI works  →</a>
   </div>
 </section>

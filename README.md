@@ -51,17 +51,33 @@ The macOS app is signed. The Windows installer from the release is not yet, so S
 
 Point it at a model you run or pay for yourself. It can draft replies from a few words, rewrite a selection, summarise long threads, and translate a message into your language with its formatting kept.
 
-Before anything is sent, the names of people who write to you, email addresses, phone numbers and card numbers are replaced with placeholders, and you can see the exact request. One-time codes, encrypted mail and anything on your never-send list are never sent. Requests go only to the endpoint you set.
+Before sending text, HankoMail replaces known names, email addresses, phone numbers and card numbers with placeholders. You can review each request. One-time codes, encrypted mail and anything on your never-send list stay out. Requests go only to the endpoint you set. Scanned pages need separate approval because images can show unmasked details.
 
 <p align="center">
   <img src="design/figma/rewrite.png" width="720" alt="Composer showing an AI-suggested rewrite">
 </p>
 
-Ask Hanko answers questions from your whole mailbox. The model looks for the answer with tools that run on your computer, and gets only what they found, with email addresses, phone numbers and the names of people who write to you hidden. If you switch it on, a reply can look facts up in your mail in the same way. [How the AI works](https://mhosseinab.github.io/hanko-mail/how-ai-works.html) explains each part.
+## Ask Hanko
+
+Choose **This conversation** for a follow-up about the open thread, or **All allowed mail** to search across accounts. Try “How much do I pay for subscriptions each month?” Open the numbered sources to check the receipts behind the answer.
+
+Follow **Find → Read → Check → Answer** in the panel. **Run in background** lets you get back to your inbox while HankoMail stays open. If a request fails or the app closes, choose **Resume** to continue from the last saved batch. **Stop** discards that progress.
 
 <p align="center">
-  <img src="docs/assets/ask-hanko.svg" width="900" alt="A question goes from you, through masking, to your model, which uses tools on your computer until it can answer">
+  <img src="docs/assets/ask-hanko.svg" width="900" alt="Ask Hanko finds allowed mail, reads masked batches with your model, checks the evidence locally and saves progress between batches.">
 </p>
+
+### How the numbers are checked
+
+The model groups receipts by plan and selects prices found in the mail. HankoMail checks the amounts, looks for later cancellations and adds up confirmed charges on your computer. Each currency has its own subtotal. Annual plans show a monthly equivalent separately. A notice without a price can cancel a plan but cannot add a charge.
+
+<p align="center">
+  <img src="docs/assets/ai-subscriptions.svg" width="900" alt="Example with an €8 monthly plan, a €60 annual plan shown separately as €5 per month, a cancellation and an unresolved receipt.">
+</p>
+
+For the dedicated reports, ask in English with **All allowed mail** selected. For example, try “Show income, expenses and stated tax for Q3 2026 by payment date.” Ask for **invoice date** to include bills when issued. Check any items marked for review before using the totals. Reports reflect the mail available to HankoMail.
+
+[How Ask Hanko works](https://mhosseinab.github.io/hanko-mail/how-ai-works.html#ask) · [What gets saved](PRIVACY.md#the-optional-ai-features) · [Engine and recovery design](docs/ARCHITECTURE.md#ask-hanko)
 
 ## Calendar, beside your mail
 
@@ -100,7 +116,7 @@ Prefer your own app? "Open in Default App" and "Save" are in the viewer. A web p
 
 ## Privacy
 
-HankoMail connects to your mail providers (and their calendar servers, or the one you typed, for accounts where you switch Calendar on) and to nothing else, with two exceptions: things you trigger yourself (loading remote images, signing in, unsubscribing) and an update check (a few times a day) that fetches a public `latest.json` and sends nothing about you. You can turn the update check off in Settings → About. Calendar data never goes to the AI model server. The full list of connections is in [PRIVACY.md](PRIVACY.md).
+HankoMail connects to your mail providers (and their calendar servers, or the one you typed, for accounts where you switch Calendar on) and to nothing else, with two exceptions: things you trigger yourself (loading remote images, signing in, unsubscribing, using your configured AI model) and an update check (a few times a day) that fetches a public `latest.json` and sends nothing about you. You can turn the update check off in Settings → About. Calendar data never goes to the AI model server. The full list of connections is in [PRIVACY.md](PRIVACY.md).
 
 ## Known limitations
 

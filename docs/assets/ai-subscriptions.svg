@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1064" height="472" viewBox="0 0 1064 472" role="img" aria-labelledby="title description">
+  <title id="title">Which subscriptions count toward the monthly subtotal?</title>
+  <desc id="description">Example receipts and notices. Music costs €8 per month. Storage costs €60 per year, shown separately as €5 per month. A later cancellation removes Video. A receipt that still needs review stays out of the subtotal.</desc>
+  <style>
+    text{font:16px system-ui,sans-serif;fill:#ddd9d1}
+    .label,.amount{font:14px 'DM Mono',ui-monospace,'DejaVu Sans Mono',monospace;letter-spacing:1px;fill:#b5b1a9}
+    .title{fill:#f6f3ec;font-weight:650;font-size:19px}
+    .amount{font-size:22px;letter-spacing:0;fill:#f6f3ec}
+    .blue{fill:#76baff}.green{fill:#75dca0}.amber{fill:#f3c987}
+    .rule{stroke:#34322e}.arrow{fill:none;stroke:#929088;stroke-width:1.5}
+  </style>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#f6f3ec" stroke-opacity=".04"/></pattern>
+    <path id="arrow" class="arrow" d="M0 0H38M32 -6L38 0 32 6"/>
+  </defs>
+  <rect width="1064" height="472" rx="12" fill="#0d0c0b"/>
+  <rect width="1064" height="472" rx="12" fill="url(#grid)"/>
+  <text x="32" y="42" class="label">EXAMPLE MAIL</text>
+  <text x="372" y="42" class="label">CHECKED ON YOUR COMPUTER</text>
+  <text x="730" y="42" class="label">REPORT</text>
+  <path class="rule" d="M32 62H1032M32 153H1032M32 244H1032M32 335H1032"/>
+  <g transform="translate(32 98)">
+    <text class="title">Music</text>
+    <text y="28">€8 monthly receipt</text>
+    <use href="#arrow" x="262" y="8"/>
+    <text x="340">Paid price and monthly</text>
+    <text x="340" y="28">interval confirmed</text>
+    <use href="#arrow" x="620" y="8"/>
+    <text x="698" class="amount green">€8.00</text>
+    <text x="698" y="28">Confirmed monthly subtotal</text>
+  </g>
+  <g transform="translate(32 189)">
+    <text class="title">Storage</text>
+    <text y="28">€60 annual receipt</text>
+    <use href="#arrow" x="262" y="8"/>
+    <text x="340">€60 ÷ 12 months</text>
+    <text x="340" y="28">Billed once a year</text>
+    <use href="#arrow" x="620" y="8"/>
+    <text x="698" class="amount blue">€5.00</text>
+    <text x="698" y="28">Separate monthly equivalent</text>
+  </g>
+  <g transform="translate(32 280)">
+    <text class="title">Video</text>
+    <text y="28">€12 receipt, then cancellation</text>
+    <use href="#arrow" x="262" y="8"/>
+    <text x="340">Later notice ends the plan</text>
+    <text x="340" y="28">No new price needed</text>
+    <use href="#arrow" x="620" y="8"/>
+    <text x="698" class="title">Cancelled</text>
+    <text x="698" y="28">Excluded from current costs</text>
+  </g>
+  <g transform="translate(32 371)">
+    <text class="title">Books</text>
+    <text y="28">Conflicting price selections</text>
+    <use href="#arrow" x="262" y="8"/>
+    <text x="340">Rechecked once</text>
+    <text x="340" y="28">Price still unresolved</text>
+    <use href="#arrow" x="620" y="8"/>
+    <text x="698" class="title amber">Needs review</text>
+    <text x="698" y="28">Open the source to check</text>
+  </g>
+  <path class="rule" d="M32 426H1032"/>
+  <text x="32" y="455" class="label amber">PARTIAL SUBTOTAL</text>
+  <text x="228" y="455">Only confirmed monthly charges count. Each currency stays separate.</text>
+</svg>
