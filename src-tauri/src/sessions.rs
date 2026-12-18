@@ -367,7 +367,8 @@ pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result
                 }
                 renewed = true;
             }
-            (Err(LoginFailure::Interrupted), Secret::OAuthToken(_)) if !reconnected => reconnected = true,
+            (Err(LoginFailure::Interrupted | LoginFailure::LookupFailed(_)), Secret::OAuthToken(_))
+                if !reconnected => reconnected = true,
             (Err(failure), _) => return Err(failure.into()),
         }
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;

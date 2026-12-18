@@ -292,7 +292,13 @@ pub fn retry_account(state: State<'_, AppState>, id: i64) {
 /// Remove an account, its local mail and its saved password. Nothing changes on the server.
 #[tauri::command]
 pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<()> {
-    discard_account(&app, &state, id).await
+    crate::sync_loop::stop_account(&state, id).await;
+    crate::extract::backfill::fetching(&state.db, &state.files, &Events::new(&app), id, false).await;
+    let result = discard_account(&app, &state, id).await;
+    if result.is_err() && state.read(move |conn| db::account_exists(conn, id)).await? {
+        spawn_account(app, id);
+    }
+    result
 }
 
 async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<()> {
@@ -309,8 +315,6 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
     }
     // A large mailbox takes a while to delete. It goes in steps on a thread of its own, so the
     // rest of the app keeps answering meanwhile.
-    // Deleting the messages must not read, to a POP3 round still running, as the user
-    // deleting them: with the option off, their server copies stay.
     state.write(move |conn| db::set_delete_from_server(conn, id, false)).await?;
     state
         .write_in_turns(move |db| {
@@ -324,12 +328,6 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
         state.write(move |conn| db::delete_account(conn, id)).await?;
         crate::sessions::forget_tokens(state, &app.state::<crate::calendar::Runtime>(), id);
         forget_password(address).await;
-    }
-    // Its background task notices the account is gone and stops, even from a wait after a failure.
-    for wakes in [&state.wakers, &state.retries] {
-        if let Some(wake) = wakes.lock().unwrap().remove(&id) {
-            wake.notify_one();
-        }
     }
     Events::new(app).mail_changed(id);
     Ok(())

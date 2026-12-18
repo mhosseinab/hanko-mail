@@ -28,6 +28,8 @@ pub struct AppState {
     /// Ends an account's wait after a failed sync: the user asked for another attempt, or
     /// corrected the account. Queued work, such as a saved draft, does not.
     pub(crate) retries: Mutex<HashMap<i64, Arc<Notify>>>,
+    /// Stop the active mail task before its account ID can be reused.
+    pub(crate) sync_stops: Mutex<HashMap<i64, tokio::sync::watch::Sender<()>>>,
     /// Wakes the outbox worker when something is queued.
     pub(crate) outbox_wake: Notify,
     /// True once the tray icon exists, so the window may hide there instead of quitting.
@@ -82,6 +84,7 @@ impl AppState {
             interactive: Default::default(),
             wakers: Default::default(),
             retries: Default::default(),
+            sync_stops: Default::default(),
             outbox_wake: Notify::new(),
             tray: Default::default(),
             close_to_tray: AtomicBool::new(true),
@@ -131,8 +134,7 @@ impl AppState {
 
     /// Like `write`, for work that may take long: it locks the connection for a part at a time.
     pub(crate) async fn write_in_turns<T: Send + 'static>(&self, work: impl FnOnce(&Db) -> Result<T> + Send + 'static) -> Result<T> {
-        let db = self.db.clone();
-        tokio::task::spawn_blocking(move || work(&db)).await?
+        crate::sync::in_turns(&self.db, work).await
     }
 
     /// Watch an in-memory test connection shared by reads and writes. Verify

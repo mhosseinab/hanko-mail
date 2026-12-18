@@ -59,11 +59,11 @@ async fn open(
     settings.check_security().map_err(LoginFailure::Other)?;
     let host = settings.host.as_str();
     let addresses: Vec<_> = tokio::net::lookup_host((host, settings.port))
-        .await.map_err(|_| LoginFailure::Other(unresolvable(host)))?.collect();
+        .await.map_err(|_| LoginFailure::LookupFailed(unresolvable(host)))?.collect();
     // Fails instead of hanging when the connection dies quietly (see network.rs).
     let tcp = match connect_resolved(host, &addresses).await {
         Ok(tcp) => crate::network::Watched::new(tcp),
-        Err(error) if addresses.is_empty() => return Err(LoginFailure::Other(error)),
+        Err(error) if addresses.is_empty() => return Err(LoginFailure::LookupFailed(error)),
         Err(_) => return Err(LoginFailure::Interrupted),
     };
     let trusted = settings.trusted_certificate.as_deref();
@@ -91,6 +91,7 @@ async fn open(
 pub(crate) enum LoginFailure {
     TokenRefused,
     Interrupted,
+    LookupFailed(Error),
     InboxTimeout,
     NoMailbox,
     Other(Error),
@@ -103,7 +104,7 @@ impl From<LoginFailure> for Error {
             LoginFailure::Interrupted => Error("The connection to the mail server was lost during sign-in.".into()),
             LoginFailure::InboxTimeout => Error("Checking access to the inbox timed out. Try again.".into()),
             LoginFailure::NoMailbox => Error("The server authenticated the user but is not connected to a mailbox.".into()),
-            LoginFailure::Other(error) => error,
+            LoginFailure::LookupFailed(error) | LoginFailure::Other(error) => error,
         }
     }
 }
@@ -127,7 +128,7 @@ fn credentials_refused(reply: &str) -> bool {
         return false;
     }
     ["authenticationfailed", "authenticate failed", "authentication failed",
-        "login failed", "invalid credentials", "invalid password"]
+        "login failed", "login incorrect", "invalid credentials", "invalid password", "invalid username or password"]
         .iter().any(|reason| reply.contains(reason))
 }
 
@@ -176,7 +177,7 @@ where
 {
     use LoginFailure::*;
     match attempt().await {
-        Err(TokenRefused | Interrupted | InboxTimeout) if matches!(secret, Secret::OAuthToken(_)) => {
+        Err(TokenRefused | Interrupted | LookupFailed(_) | InboxTimeout) if matches!(secret, Secret::OAuthToken(_)) => {
             tokio::time::sleep(Duration::from_secs(1)).await;
             attempt().await
         }

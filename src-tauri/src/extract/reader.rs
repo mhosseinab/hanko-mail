@@ -85,8 +85,8 @@ impl Reader {
 
     /// Decode the MIME parts and consult the index away from the async executor.
     pub(super) async fn offer_download(self: &Arc<Self>, db: &Db, id: i64, raw: Vec<u8>) -> Result<()> {
-        let (reader, db) = (self.clone(), db.clone());
-        tokio::task::spawn_blocking(move || reader.offer(&db, id, &raw)).await?
+        let reader = self.clone();
+        crate::sync::in_turns(db, move |db| reader.offer(db, id, &raw)).await
     }
 
     /// Reads what is put into the queue, for as long as the app runs.
@@ -185,13 +185,13 @@ impl Reader {
             let Some(id) = next.pop() else {
                 return Ok(());
             };
-            let (db, reader) = (db.clone(), self.clone());
-            tokio::task::spawn_blocking(move || -> Result<()> {
-                if let Some(raw) = db::pop3_original(&db, id)? {
-                    reader.offer(&db, id, &raw)?;
+            let reader = self.clone();
+            crate::sync::in_turns(db, move |db| {
+                if let Some(raw) = db::pop3_original(db, id)? {
+                    reader.offer(db, id, &raw)?;
                 }
                 Ok(())
-            }).await??;
+            }).await?;
         }
     }
 

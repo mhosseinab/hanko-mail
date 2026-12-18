@@ -62,7 +62,8 @@ fn report(
 /// Runs work that takes the database many times on a thread made for waiting.
 pub(crate) async fn in_turns<T: Send + 'static>(db: &Db, work: impl FnOnce(&Db) -> Result<T> + Send + 'static) -> Result<T> {
     let db = db.clone();
-    tokio::task::spawn_blocking(move || work(&db)).await?
+    let active = crate::sync_loop::ACTIVE_SYNC.try_with(Clone::clone).ok();
+    tokio::task::spawn_blocking(move || { let _active = active; work(&db) }).await?
 }
 
 /// Pass 1: folders, then every folder's headers and flags.

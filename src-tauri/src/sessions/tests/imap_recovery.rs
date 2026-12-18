@@ -141,3 +141,60 @@ async fn browser_retries_a_disconnect_during_inbox_verification() {
         tokio::join!(client, server);
     }).await.unwrap();
 }
+
+#[tokio::test(start_paused = true)]
+async fn lookup_failure_retries_once_for_oauth_only_and_keeps_the_diagnostic() {
+    use tokio::time::Instant;
+    let (_, mut settings) = local_imap().await;
+    // An embedded NUL makes lookup_host fail locally, without a DNS request.
+    settings.host = "mail\0.invalid".into();
+    settings.security = Security::Tls;
+    let diagnostic = "could not be looked up";
+
+    let started = Instant::now();
+    let password = imap::connect(&settings, "example").await.err().unwrap();
+    assert!(password.0.contains(diagnostic));
+    assert_eq!(started.elapsed().as_secs(), 0);
+
+    let started = Instant::now();
+    let browser = crate::signin::open_mailbox(Provider::Microsoft, &settings, "example", &settings.username).await;
+    assert!(browser.err().unwrap().0.contains(diagnostic));
+    assert_eq!(started.elapsed().as_secs(), 1, "one browser retry");
+
+    let state = cached_mailbox(settings);
+    let started = Instant::now();
+    let account = connect_account(&state, 1).await.err().unwrap();
+    assert!(account.0.contains(diagnostic));
+    assert_eq!(started.elapsed().as_secs(), 1, "one account retry");
+    assert!(token_in(&state.tokens).is_some());
+}
+
+#[tokio::test]
+async fn plain_credential_refusals_reject_the_password() {
+    let _one = crate::network::tests::SERIAL.lock().await;
+    for reply in ["NO Invalid username or password", "NO LOGIN incorrect"] {
+        let (listener, settings) = local_imap().await;
+        tokio::spawn(async move { answer_login(listener.accept().await.unwrap().0, Some(reply)).await });
+        let error = imap::connect(&settings, "example").await.err().unwrap();
+        assert!(error.0.contains("did not accept the sign-in"), "{reply}");
+    }
+}
+
+#[tokio::test]
+async fn plain_credential_refusals_reject_the_token_unless_the_server_is_unavailable() {
+    let _one = crate::network::tests::SERIAL.lock().await;
+    let secret = Secret::OAuthToken("example".into());
+    for (reply, refused) in [
+        ("NO LOGIN incorrect", true),
+        ("NO Invalid username or password", true),
+        ("NO [UNAVAILABLE] LOGIN incorrect", false),
+        ("NO Invalid username or password, try again later", false),
+    ] {
+        let (listener, settings) = local_imap().await;
+        tokio::spawn(async move { answer_login(listener.accept().await.unwrap().0, Some(reply)).await });
+        let failure = imap::connect_once(&settings, &secret).await.err().unwrap();
+        assert!(matches!((failure, refused),
+            (imap::LoginFailure::TokenRefused, true) | (imap::LoginFailure::Other(_), false)
+        ), "{reply}");
+    }
+}
