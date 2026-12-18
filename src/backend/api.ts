@@ -191,7 +191,7 @@ export interface AiApi {
   /** Sends one short question that holds no mail, to check the server, the key and the model. */
   aiTest(): Promise<string>;
   /** Answers a question from the mail, all of it or one message's conversation. With requests reviewed, each waits for `aiAllow`. */
-  aiAsk(question: string, messageId: number | null, earlier: AiEarlier[], token: string, hear: AiHear): Promise<AiAnswer>;
+  aiAsk(question: string, messageId: number | null, earlier: AiEarlier[], token: string, hear: AiHear, resume?: string): Promise<AiAnswer>;
   aiScanDecide(token: string, number: number, approve: boolean): Promise<void>;
   aiAllow(token: string, upTo?: number): Promise<void>;
   /** What a request would send. Sends nothing. */

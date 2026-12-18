@@ -73,7 +73,9 @@ export async function reviewed(token: string, number: number, hear: AiHear, show
 export const ended = (token: string) => (waiting.delete(token), allowed.delete(token));
 
 export const ask: AskApi = {
-  aiAsk: async (question, messageId, earlier, token, hear) => {
+  aiAsk: async (question, messageId, earlier, token, hear, resume) => {
+    // The sample model has no long-running collections or saved progress.
+    if (resume) throw new Error("This progress is no longer available. Try again to start over.");
     const { words, allowed: read, leftOut } = search(question, messageId);
     let text = [...earlier.map((e) => `Asked before: ${e.question}`), `The question: ${question}`].join("\n");
     let requestId = 0;

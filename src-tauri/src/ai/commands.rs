@@ -109,11 +109,20 @@ pub async fn ai_ask(
     message_id: Option<i64>,
     earlier: Vec<Earlier>,
     token: String,
-) -> Result<Answer> {
+    resume: Option<String>,
+) -> std::result::Result<Answer, serde_json::Value> {
     let events = Events::new(&app);
     let tell = telling(&events);
-    let line = Line::open(&state, state.ai_calls.start(Some(token))).await?.telling(&tell);
-    question::answer(&line, Question { question, message_id, earlier }, &events).await
+    let stop = state.ai_calls.start(Some(token.clone()));
+    let line = Line::open(&state, stop).await.map_err(|e| serde_json::Value::String(e.0))?.telling(&tell);
+    let asked = Question { question, message_id, earlier };
+    question::ask(&line, asked, &events, resume).await.map_err(|error| {
+        if state.ai_calls.paused.contains(&token) {
+            serde_json::json!({ "message": error.0, "resumable": true })
+        } else {
+            serde_json::Value::String(error.0)
+        }
+    })
 }
 
 /// Let the requests of a question go, up to the one with this number; without one, all of them.
@@ -128,7 +137,7 @@ pub fn ai_scan_decide(state: State<'_, AppState>, token: String, number: i64, ap
     state.ai_calls.decide_scan(&token, number, approve);
 }
 
-/// End the request that was started with this token. One that has already ended is left alone.
+/// End the request that was started with this token. Discard any saved progress too.
 #[tauri::command]
 pub fn ai_stop(state: State<'_, AppState>, token: String) {
     state.ai_calls.stop(&token);

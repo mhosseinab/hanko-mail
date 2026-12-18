@@ -1,8 +1,8 @@
 // Ask Hanko and the conversation summary: AI reading mail for the
 // reader, each answer with its sources. Stop ends the request; a reply that still comes is dropped.
-import { errorText } from "../backend";
+import { backend, errorText } from "../backend";
 import { citations } from "../lib/question";
-import type { AiAnswer } from "../types";
+import type { AiAnswer, AiEarlier } from "../types";
 import { NOT_STARTED, newRun, runQuestion, stopRun, type Progressing, type Run } from "./question";
 import { load } from "./cache";
 import { composerReply } from "./quote";
@@ -14,6 +14,8 @@ export interface Turn extends Progressing {
   question: string;
   /** The message whose conversation was asked about; null: all allowed mail. Stays when another message is opened. */
   messageId: number | null;
+  /** An interrupted run must use the earlier questions and source ids it originally saw. */
+  checkpoint?: { token: string; earlier: AiEarlier[] };
 }
 
 interface SummaryState {
@@ -32,6 +34,8 @@ export interface AssistantSlice {
   askHanko: (question: string) => Promise<void>;
   /** Asks a question again. Its answer stays until there is a new one. */
   reask: (turnId: number) => Promise<void>;
+  /** Continue interrupted work using the original question and scope. */
+  resumeHanko: (turnId: number) => Promise<void>;
   /** Asks it again from the messages its answer came from, when the model ran out of requests. */
   keepGoing: (turnId: number) => Promise<void>;
   /** Ends the question that runs. It goes, or back to the answer it had. */
@@ -48,9 +52,13 @@ export interface AssistantSlice {
 
 /** How many earlier questions go along, with the messages they were answered from, so "and from Theo?" is understood. */
 const EARLIER = 4;
+type Attempt = "restart" | "continue" | "resume";
 let turnSeq = 0;
 
 const selectTurn = (id: number) => (s: AssistantSlice) => s.chat.find((t) => t.id === id);
+const discard = ({ checkpoint }: Turn) => {
+  if (checkpoint) void backend.aiStop(checkpoint.token).catch(() => undefined);
+};
 
 /** The chat with one turn changed; unchanged when that turn is gone. */
 const withTurn = (id: number, patch: Partial<Turn>) => (s: AssistantSlice) => ({ chat: s.chat.map((t) => (t.id === id ? { ...t, ...patch } : t)) });
@@ -77,24 +85,31 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
       drop(id);
     }
   };
-  const start = async (turn: Turn, before?: Turn, onward = false) => {
+  const start = async (turn: Turn, attempt?: Attempt) => {
     const run = newRun();
     const { id, question, messageId } = turn;
-    runs.set(id, { run, before });
+    const saved = attempt === "resume" ? turn.checkpoint : undefined;
+    // Both restarting and resuming consume the old checkpoint, even if stopped later.
+    const before = turn.checkpoint ? { ...turn, checkpoint: undefined, steps: [] } : turn;
+    runs.set(id, { run, before: attempt ? before : undefined });
     const current = () => runs.get(id)?.run === run;
     const { chat } = get();
-    const earlier = chat.slice(0, chat.findIndex((t) => t.id === id) + Number(onward)).slice(-EARLIER).map((t) => ({ question: t.question, sources: t.result?.sources.map((m) => m.id) ?? [] }));
-    const shown = await runQuestion(get, run, { question, messageId, earlier }, (patch) => current() && set(withTurn(id, patch)));
+    const end = chat.findIndex((t) => t.id === id) + Number(attempt === "continue");
+    const earlier = saved?.earlier ?? chat.slice(0, end).slice(-EARLIER).map((t) => ({ question: t.question, sources: t.result?.sources.map((m) => m.id) ?? [] }));
+    const report = (patch: Partial<Turn>) => { if (current()) set(withTurn(id, patch)); };
+    const paused = (failed: string) => report({ busy: false, live: null, failed, checkpoint: { token: run.token, earlier } });
+    const shown = await runQuestion(get, run, { question, messageId, earlier, paused, resume: saved?.token, steps: saved && turn.steps }, report);
     if (!current()) return;
     if (shown) runs.delete(id);
     else drop(id);
   };
-  const again = async (id: number, onward = false) => {
+  const again = async (id: number, attempt: Attempt) => {
     const before = selectTurn(id)(get());
-    if (!before || before.busy) return;
+    if (!before || before.busy || (attempt === "resume" && !before.checkpoint)) return;
     stopAsking();
-    set(withTurn(id, { busy: true, steps: [], live: null, failed: null }));
-    await start(before, before, onward);
+    if (attempt !== "resume") discard(before);
+    set(withTurn(id, { busy: true, steps: attempt === "resume" ? before.steps : [], live: null, failed: null, checkpoint: undefined }));
+    await start(before, attempt);
   };
 
   return {
@@ -117,13 +132,15 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
     await start(turn);
   },
 
-  reask: (id) => again(id),
-  keepGoing: (id) => again(id, true),
+  reask: (id) => again(id, "restart"),
+  resumeHanko: (id) => again(id, "resume"),
+  keepGoing: (id) => again(id, "continue"),
 
   stopHanko: stopAsking,
 
   clearChat: () => {
     stopAsking();
+    get().chat.forEach(discard);
     allChosen = false;
     set({ chat: [], askScope: scope() });
   },

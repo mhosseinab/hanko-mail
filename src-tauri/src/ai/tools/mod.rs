@@ -9,6 +9,7 @@ mod financial;
 mod financial_tests;
 mod open;
 mod recurring;
+mod resume;
 mod remote;
 mod sql;
 mod skill;
@@ -43,7 +44,12 @@ pub(super) struct Desk {
     pub(super) mask: Mask,
     /// The messages that matched and were left out, because they may not be sent.
     pub(super) held: HashSet<i64>,
-    /// Everything the tools gave back, as the model read it.
+    /// Only masked excerpts are retained for the model. Check figures and
+    /// source ids against complete results before their text is evicted.
+    pub(super) evidence: super::figures::Evidence,
+    pub(super) read: HashSet<i64>,
+    last_sql: String,
+    smaller: usize,
     pub(super) said: String,
     /// The parts of attached files that were opened, by their message.
     pub(super) opened: HashMap<i64, HashSet<i64>>,
@@ -57,6 +63,10 @@ pub(super) struct Desk {
     pub(super) uncollected: HashSet<i64>,
     /// What was collected for the question.
     tables: Vec<Table>,
+    /// Only interactive questions can pause instead of returning partial results.
+    pub(super) can_pause: bool,
+    pending: Option<resume::Pending>,
+    allowed: HashSet<i64>,
     /// What the model does now.
     step: Step,
 }
@@ -132,17 +142,23 @@ impl<'l> Tools<'l> {
         let opens = (name == "open").then(|| (inputs["message"].as_i64().unwrap_or_default(), inputs["part"].as_i64()));
         let lookup = matches!(name.as_str(), "sql" | "open" | "collect" | RECURRING | FINANCIAL);
         let done = match name.as_str() {
-            FINANCIAL => financial::run(self, inputs).await,
+            FINANCIAL => Box::pin(financial::run(self, inputs)).await,
             RECURRING => recurring::run(self, inputs).await,
             "collect" => collect::run(self, inputs).await,
             "remote_search" => remote::run(self, inputs).await,
             _ => self.look(move |window, mask, files| run(window, mask, files, &name, inputs)).await,
         };
+        self.finish(done, lookup, opens)
+    }
+
+    fn finish(&self, done: Result<String>, lookup: bool, opens: Option<(i64, Option<i64>)>) -> Result<String> {
+        if self.desk().pending.is_some() {
+            return done;
+        }
         if let Ok(said) = &done {
             let mut desk = self.desk();
             desk.looked |= lookup;
-            desk.said += said;
-            desk.said.push('\n');
+            desk.remember(said, opens.map(|(id, _)| id));
             if let Some((message, Some(part))) = opens {
                 desk.opened.entry(message).or_default().insert(part);
             }
@@ -176,7 +192,11 @@ fn look<T>(conn: &Connection, desk: &mut Desk, read: impl FnOnce(&Window, &mut M
     let files = settings::ai_files_on(conn)?;
     let window = Window::open(conn, never_send(conn)?, files, desk.within.clone(), &desk.tables)?;
     let done = read(&window, &mut desk.mask, files);
-    desk.held.extend(window.met().held);
+    let met = window.met();
+    desk.held.extend(met.held);
+    if desk.can_pause {
+        desk.allowed.extend(met.allowed);
+    }
     done.map_err(|error| Error(desk.mask.hide(&error.0)))
 }
 

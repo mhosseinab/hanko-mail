@@ -110,6 +110,10 @@ impl<'a> Line<'a> {
         self.sent.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(super) fn restore(&self, previous: Tally) {
+        *self.sent() = previous;
+    }
+
     pub(super) fn tally(&self) -> Tally {
         *self.sent()
     }

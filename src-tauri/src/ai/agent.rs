@@ -2,6 +2,9 @@
 //! a model calls tools until it has an answer. Every request of the loop leaves through `Line`,
 //! which lists it and can stop it.
 
+mod compact;
+pub(super) use compact::{context_error, excerpt, Memory};
+
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -31,8 +34,6 @@ pub(super) const STEPS: usize = 12;
 const LAST: &str = "This is the last request: you cannot call a tool any more. Answer the question now, in the language it was asked in, from what you have found above, and say what is still open.";
 /// Ends an older message the model opened, which goes along shortened.
 const SHORTENED: &str = "(Shortened: open it again to read all of it.)";
-/// How much of an older opened message goes along.
-const KEPT: usize = 1200;
 const UNREADABLE: &str = "The model server's answer could not be read.";
 
 /// Lets the model work until it answers. `call` runs a tool by its name; its error goes back to
@@ -42,19 +43,20 @@ pub(super) async fn work<F: std::future::Future<Output = Result<String>>>(
     task: Task<'_>,
     call: impl FnMut(String, Value) -> F,
 ) -> Result<String> {
-    Ok(work_checked(line, task, |_| None, call).await?.text)
+    Ok(work_remembering(line, task, |_| None, call, None).await?.text)
 }
 
 /// Like `work`, and gives an answer back once when `check` objects to it. The first answer holds
 /// when the model has no second one.
-pub(super) async fn work_checked<F: std::future::Future<Output = Result<String>>>(
+pub(super) async fn work_remembering<F: std::future::Future<Output = Result<String>>>(
     line: &Line<'_>,
     mut task: Task<'_>,
     check: impl Fn(&str) -> Option<String>,
     mut call: impl FnMut(String, Value) -> F,
+    memory: Option<Memory<'_>>,
 ) -> Result<Worked> {
     let tools = std::mem::take(&mut task.tools).into_iter().map(definition).collect::<Result<Vec<_>>>()?;
-    let mut asking = Asking { line, task, tools, step: 0 };
+    let mut asking = Asking { line, task, tools, step: 0, budget: compact::BUDGET, memory };
     let (text, said) = asking.until_answered(AgentRun::new(asking.task.question), &mut call).await?;
     let Some(objection) = check(&text).filter(|_| asking.step < STEPS) else {
         return Ok(Worked { text, cut: asking.step == STEPS });
@@ -63,6 +65,7 @@ pub(super) async fn work_checked<F: std::future::Future<Output = Result<String>>
     let cut = asking.step == STEPS;
     match second {
         Ok((text, _)) => Ok(Worked { text, cut }),
+        Err(error) if error.0.starts_with(super::resume::INTERRUPTED) => Err(error),
         // Unless the user stopped it.
         Err(_) => line.stop.or(std::future::ready(Ok(Worked { text, cut }))).await,
     }
@@ -74,6 +77,8 @@ struct Asking<'a, 't> {
     task: Task<'t>,
     tools: Vec<ToolDefinition>,
     step: usize,
+    budget: usize,
+    memory: Option<Memory<'t>>,
 }
 
 impl Asking<'_, '_> {
@@ -108,6 +113,7 @@ impl Asking<'_, '_> {
                                 }
                                 let done = match result {
                                     Ok(text) => ToolResult::success(ToolOutput::text(text)),
+                                    Err(error) if error.0.starts_with(super::resume::INTERRUPTED) => return Err(error),
                                     Err(error) => ToolResult::failed(ToolExecutionError::new(ToolErrorKind::Other, error.0)),
                                 };
                                 wanted.answer(done)
@@ -130,28 +136,43 @@ impl Asking<'_, '_> {
 
     /// One request of the loop.
     async fn ask(&mut self, prompt: Arc<Message>, history: Vec<Arc<Message>>) -> Result<ModelTurn> {
-        let Asking { line, task, tools, step } = self;
+        let Asking { line, task, tools, step, budget, memory } = self;
         let history = shortened(history, has_results(&prompt));
-        let mut sent = history.iter().chain([&prompt]).map(|message| said(message)).collect::<Vec<_>>().join("\n\n");
+        let parts = history.iter().chain([&prompt]).flat_map(|message| parts(message)).collect::<Vec<_>>();
+        let compactable = task.kind == "ask" && !tools.is_empty() && !history.is_empty();
         *step += 1;
-        let request = if *step == STEPS && !tools.is_empty() {
-            sent = format!("{sent}\n\n{LAST}");
-            CompletionRequest::new(sent.clone())
-        } else {
-            CompletionRequest::new(prompt).messages(history).tools(tools.clone())
-        };
-        // Chosen so, the model thinks out its plan at the first request and not at each one after;
-        // a request without tools, such as a translation, has no plan to think out.
-        let quiet = line.only_to_plan && (*step > 1 || tools.is_empty());
-        let config = Config { server: line.config.server.clone(), model: line.config.model.clone(), on: line.config.on, no_thinking: line.config.no_thinking || quiet };
-        let request = request.preamble(task.instruction.to_string());
-        if let Some(hidden) = task.review {
-            line.review(task.instruction, &sent, hidden()).await?;
-        }
         let round = *step;
-        let response = match task.live {
-            Some(live) => line.send(task.kind, task.subject, &sent, streamed(&config, line.key.as_deref(), request, |thought, text| live(round, thought, text))).await?,
-            None => line.send(task.kind, task.subject, &sent, complete(&config, line.key.as_deref(), request)).await?,
+        let quiet = line.only_to_plan && (round > 1 || tools.is_empty());
+        let config = Config { server: line.config.server.clone(), model: line.config.model.clone(), on: line.config.on, no_thinking: line.config.no_thinking || quiet };
+        let mut retried = false;
+        let response = loop {
+            let short = if compactable { compact::with_memory(&parts, *budget, *memory) } else { None };
+            let compacted = short.is_some();
+            let mut sent = short.unwrap_or_else(|| parts.join("\n\n"));
+            let smaller = compact::RETRY.min(sent.len().saturating_sub(task.question.len()) / 3);
+            // Flatten the view only. Rig keeps the real calls paired with their results.
+            let request = if round == STEPS && !tools.is_empty() {
+                sent = format!("{sent}\n\n{LAST}");
+                CompletionRequest::new(sent.clone())
+            } else if compacted {
+                CompletionRequest::new(sent.clone()).tools(tools.clone())
+            } else {
+                CompletionRequest::new(prompt.clone()).messages(history.clone()).tools(tools.clone())
+            }.preamble(task.instruction.to_string());
+            if let Some(hidden) = task.review {
+                line.review(task.instruction, &sent, hidden()).await?;
+            }
+            let result = match task.live {
+                Some(live) => line.send(task.kind, task.subject, &sent, streamed(&config, line.key.as_deref(), request, |thought, text| live(round, thought, text))).await,
+                None => line.send(task.kind, task.subject, &sent, complete(&config, line.key.as_deref(), request)).await,
+            };
+            match result {
+                Err(error) if compactable && !retried && smaller >= 256 && context_error(&error) => {
+                    *budget = smaller;
+                    retried = true;
+                }
+                other => break other?,
+            }
         };
         let names: BTreeSet<String> = tools.iter().map(|tool| tool.name.to_string()).collect();
         let policy = TurnPolicy::new(names, None, None).map_err(|error| unusable(&error))?;
@@ -171,8 +192,8 @@ fn shortened(history: Vec<Arc<Message>>, prompt_has_results: bool) -> Vec<Arc<Me
             let content = content.iter().map(|part| match part {
                 UserContent::ToolResult(result) if result.name.as_str() == "open" => {
                     let text: String = result.content.iter().map(|part| part.to_text("(image)")).collect();
-                    match text.char_indices().nth(KEPT) {
-                        Some((cut, _)) => UserContent::ToolResult(rig_core::message::ToolResult { content: vec![rig_core::message::ToolResultContent::text(format!("{}\n{SHORTENED}", &text[..cut]))], ..result.clone() }),
+                    match compact::older_message(&text, SHORTENED) {
+                        Some(text) => UserContent::ToolResult(rig_core::message::ToolResult { content: vec![rig_core::message::ToolResultContent::text(text)], ..result.clone() }),
                         None => part.clone(),
                     }
                 }
@@ -195,26 +216,18 @@ fn definition(tool: Tool) -> Result<ToolDefinition> {
 }
 
 /// A message as the list of requests shows it.
-fn said(message: &Message) -> String {
-    let parts: Vec<String> = match message {
+fn parts(message: &Message) -> Vec<String> {
+    match message {
         Message::System { content } => vec![content.clone()],
-        Message::User { content } => content
-            .iter()
-            .flat_map(|part| match part {
-                UserContent::ToolResult(result) => result.content.iter().map(|part| part.to_text("(image)")).collect(),
-                part => part.as_text().map(|text| vec![text.to_string()]).unwrap_or_default(),
-            })
-            .collect(),
-        Message::Assistant(message) => message
-            .content
-            .iter()
-            .filter_map(|part| match part {
-                AssistantContent::ToolCall(call) => Some(format!("{} {}", call.function.name, Value::from(call.function.arguments.clone()))),
-                part => part.as_text().map(str::to_string),
-            })
-            .collect(),
-    };
-    parts.join("\n\n")
+        Message::User { content } => content.iter().flat_map(|part| match part {
+            UserContent::ToolResult(result) => result.content.iter().map(|part| part.to_text("(image)")).collect(),
+            part => part.as_text().map(|text| vec![text.to_string()]).unwrap_or_default(),
+        }).collect(),
+        Message::Assistant(message) => message.content.iter().filter_map(|part| match part {
+            AssistantContent::ToolCall(call) => Some(format!("{} {}", call.function.name, Value::from(call.function.arguments.clone()))),
+            part => part.as_text().map(str::to_string),
+        }).collect(),
+    }
 }
 
 fn unfinished(error: PromptError) -> Error {
@@ -369,14 +382,8 @@ fn failed(error: ProviderError) -> Failed {
             _ => Failed { left: true, error: Error(UNREADABLE.into()) },
         };
     };
-    let what = match status.as_u16() {
-        401 | 403 => "The model server refused the key.".to_string(),
-        404 => "The model server does not know this address or this model.".to_string(),
-        _ => format!("The model server answered {status}."),
-    };
     let body = error.provider_response_json().ok().flatten().unwrap_or_default();
-    let said: String = body["error"]["message"].as_str().unwrap_or_default().chars().filter(|c| !c.is_control()).take(200).collect();
-    let error = Error(if said.is_empty() { what } else { format!("{what} It said: {said}") });
+    let error = compact::refusal(status.as_u16(), &status.to_string(), body);
     Failed { error, left: true }
 }
 
@@ -396,6 +403,15 @@ mod tests {
     use super::*;
     use serde_json::json;
     use crate::state::AppState;
+
+    async fn work_checked<F: std::future::Future<Output = Result<String>>>(
+        line: &Line<'_>,
+        task: Task<'_>,
+        check: impl Fn(&str) -> Option<String>,
+        call: impl FnMut(String, Value) -> F,
+    ) -> Result<Worked> {
+        work_remembering(line, task, check, call, None).await
+    }
 
     fn state() -> AppState {
         AppState::new(super::super::evaluation::empty())
@@ -821,5 +837,89 @@ mod tests {
             assert_eq!(complete(&config, None, request()).await.ok().unwrap().text(), "yes");
         }
         assert_eq!(server.await.unwrap(), 1);
+    }
+
+    async fn large_history(state: &AppState, refuses: Option<&'static str>) -> (Result<String>, Got, Vec<usize>) {
+        let (server, got) = model(move |n, _| match n {
+            0 => Says::Calls("lookup", json!({ "at": 1 })),
+            1 => Says::Calls("lookup", json!({ "at": 2 })),
+            2 if refuses.is_some() => Says::Refuses(refuses.unwrap()),
+            3 if refuses == Some("context_length_exceeded") => Says::Refuses("context_length_exceeded"),
+            _ => Says::Text("EUR 88 [32].".into()),
+        }).await;
+        let tool = Tool { name: "lookup", about: "Looks.".into(), inputs: json!({ "type": "object" }) };
+        let task = Task { kind: "ask", subject: "subject", instruction: "instruction", question: "My question in full?",
+            tools: vec![tool], review: None, live: Some(&|_, _, _| {}) };
+        let mut calls = Vec::new();
+        let done = work(&line(state, &server, "t"), task, |_, args| {
+            let at = args["at"].as_u64().unwrap() as usize;
+            calls.push(at);
+            async move {
+                Ok(if at == 1 { "The table collected_1 (message, amount) has 160 rows.".to_string() }
+                    else { format!("From [32] [EMAIL_1] EUR 88\n{}\nOnly rows 1 to 25 of 160 fit.", "بررسی ".repeat(6000)) })
+            }
+        }).await;
+        (done, got, calls)
+    }
+
+    #[tokio::test]
+    async fn compact_history_preserves_evidence_and_recovers_without_repeating_tools() {
+        let state = state();
+        let (done, got, calls) = large_history(&state, Some("This model's maximum context length is 4096 tokens")).await;
+        assert_eq!(calls, [1, 2]);
+        assert_eq!(done.unwrap(), "EUR 88 [32].");
+        let bodies = got.bodies.lock().unwrap();
+        assert_eq!(bodies.len(), 4);
+        for body in &bodies[2..] {
+            let text = body["messages"].to_string();
+            assert!(text.len() < 26000, "oversized history of {} bytes", text.len());
+            for keep in ["My question in full?", "collected_1", "[32] [EMAIL_1] EUR 88", "of 160 fit.", "hortened"] {
+                assert!(text.contains(keep), "missing {keep}");
+            }
+            assert_eq!(body["tools"][0]["function"]["name"], "lookup");
+        }
+        assert!(bodies[3].to_string().len() < bodies[2].to_string().len() / 2);
+        assert_eq!(listed(&state).len(), 4);
+    }
+
+    #[tokio::test]
+    async fn compact_history_retries_an_overflow_only_once_and_no_other_failure() {
+        for (error, expected) in [("context_length_exceeded", 4), ("rate limit reached", 3)] {
+            let (done, got, calls) = large_history(&state(), Some(error)).await;
+            assert!(done.unwrap_err().0.contains(error));
+            assert_eq!(got.texts().len(), expected);
+            assert_eq!(calls, [1, 2]);
+        }
+    }
+
+    #[tokio::test]
+    async fn compact_history_never_cuts_a_tool_free_extraction_request() {
+        let state = state();
+        let (server, got) = model(|_, _| Says::Refuses("context_length_exceeded")).await;
+        let question = "one document ".repeat(3000);
+        let task = Task { kind: "ask", subject: "subject", instruction: "instruction", question: &question,
+            tools: Vec::new(), review: None, live: None };
+        assert!(ask_once(&line(&state, &server, "t"), task).await.is_err());
+        assert_eq!(got.texts(), [question]);
+    }
+
+    #[tokio::test]
+    async fn compact_history_does_not_swallow_interrupted_tools_even_during_repair() {
+        let state = state();
+        for repair in [false, true] {
+            let (server, got) = model(move |n, _| match (n, repair) {
+                (0, true) => Says::Text("Draft".into()),
+                (0, false) | (1, true) => Says::Calls("collect", json!({})),
+                _ => Says::Text("Unexpected".into()),
+            }).await;
+            let tool = Tool { name: "collect", about: "Collects.".into(), inputs: json!({ "type": "object" }) };
+            let task = Task { kind: "ask", subject: "subject", instruction: "instruction", question: "Question?",
+                tools: vec![tool], review: None, live: None };
+            let interrupted = super::super::resume::INTERRUPTED;
+            let result = work_checked(&line(&state, &server, "t"), task, |_| Some("Check again".into()),
+                |_, _| async { Err(Error(format!("{interrupted}offline"))) }).await;
+            assert_eq!(result.err().unwrap().0, format!("{interrupted}offline"));
+            assert_eq!(got.texts().len(), if repair { 2 } else { 1 });
+        }
     }
 }

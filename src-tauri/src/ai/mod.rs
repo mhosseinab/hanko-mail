@@ -27,6 +27,7 @@ mod memory;
 mod prompts;
 mod question;
 mod reasoning;
+mod resume;
 mod run;
 mod service;
 mod skeleton;

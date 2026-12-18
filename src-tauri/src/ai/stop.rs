@@ -10,7 +10,10 @@ use crate::error::{Error, Result};
 
 /// The requests that can be stopped, by token.
 #[derive(Default)]
-pub struct Calls(Mutex<HashMap<String, watch::Sender<Said>>>);
+pub struct Calls {
+    active: Mutex<HashMap<String, watch::Sender<Said>>>,
+    pub(super) paused: super::resume::Shelf,
+}
 
 #[derive(Clone, Copy, Default)]
 struct Said {
@@ -31,7 +34,7 @@ pub(super) struct Stop<'a> {
 
 impl Calls {
     fn open(&self) -> std::sync::MutexGuard<'_, HashMap<String, watch::Sender<Said>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.active.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn start(&self, token: Option<String>) -> Stop<'_> {
@@ -51,6 +54,7 @@ impl Calls {
 
     /// End what runs under this token. A token nothing runs under is left alone.
     pub(super) fn stop(&self, token: &str) {
+        self.paused.discard(token);
         if let Some(call) = self.open().get(token) {
             call.send_modify(|said| said.stopped = true);
         }

@@ -9,12 +9,27 @@ use super::amount::{amounts_in, amounts_written, read_plain, Decimal};
 use super::cite::without_ids;
 
 /// The figures of an answer, as it writes them, that nothing in `read` gives.
-pub(super) fn unproven(answer: &str, read: &str) -> Vec<String> {
+#[cfg(test)]
+fn unproven(answer: &str, read: &str) -> Vec<String> {
+    unsupported(answer, read, &Default::default())
+}
+
+/// Exact evidence survives eviction of the text that supplied it.
+#[derive(Default)]
+pub(super) struct Evidence(std::collections::HashSet<Decimal>);
+
+impl Evidence {
+    pub(super) fn add(&mut self, text: &str) {
+        self.0.extend(text.lines().flat_map(in_line));
+    }
+}
+
+pub(super) fn unsupported(answer: &str, given: &str, evidence: &Evidence) -> Vec<String> {
     static LISTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?m)^\s*[0-9]{1,2}[.)]\s").expect("a pattern that is tested"));
-    let proven: Vec<Decimal> = read.lines().flat_map(in_line).collect();
+    let proven: Vec<Decimal> = given.lines().flat_map(in_line).collect();
     let mut unproven: Vec<String> = Vec::new();
     for (written, figure) in amounts_written(&LISTED.replace_all(&without_ids(answer), "")) {
-        if !unproven.contains(&written) && !proven.iter().any(|exact| figure.rounds(*exact)) {
+        if !unproven.contains(&written) && !proven.iter().chain(&evidence.0).any(|exact| figure.rounds(*exact)) {
             unproven.push(written);
         }
     }

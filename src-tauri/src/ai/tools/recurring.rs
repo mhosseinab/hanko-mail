@@ -134,35 +134,84 @@ Use ignore for unrelated mail, marketing, reminders, variable or one-time purcha
 
 pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     let search: Search = read(inputs)?;
-    let (receipts, mut partial) = tools.look(move |window, mask, _| scan(window, mask, search)).await?;
-    let mut entries = BTreeMap::new();
-    let mut pending: Vec<_> = receipts.iter().collect();
-    // Check clear recurring evidence first so a crowded mailbox cannot bury it.
-    pending.sort_by_key(|r| !r.strong);
-    let mut retry = Vec::new();
-    let total = pending.len() as i64;
-    let mut at = 0;
-    for _ in 0..BATCHES {
-        if at == pending.len() {
-            break;
+    let (receipts, partial) = tools.look(move |window, mask, _| scan(window, mask, search)).await?;
+    Progress::new(receipts, partial).finish(tools).await
+}
+
+pub(super) struct Progress {
+    receipts: Vec<Receipt>,
+    entries: BTreeMap<i64, Entry>,
+    order: Vec<usize>,
+    at: usize,
+    retry: Vec<usize>,
+    retrying: bool,
+    partial: bool,
+    limit: usize,
+}
+
+impl Progress {
+    fn new(receipts: Vec<Receipt>, partial: bool) -> Self {
+        // Keep the original search limit even when a small model needs more requests.
+        let mut order = (0..receipts.len()).collect::<Vec<_>>();
+        order.sort_by_key(|&i| !receipts[i].strong);
+        let all = order.iter().map(|&i| &receipts[i]).collect::<Vec<_>>();
+        let mut end = 0;
+        for _ in 0..BATCHES {
+            end += batch(&all[end..]).len();
         }
-        tools.step(|step, _| (step.read, step.total) = (at as i64, total));
-        let next = batch(&pending[at..]);
-        let answer = select(tools, next).await?;
-        retry.extend(apply(&answer, next, &mut entries));
-        at += next.len();
+        order.truncate(end);
+        Self { receipts, partial, order, entries: BTreeMap::new(), at: 0, retry: Vec::new(), retrying: false, limit: 16 }
     }
-    tools.step(|step, _| step.read = at as i64);
-    // One bounded retry, confined to skipped receipts and invalid choices.
-    if !retry.is_empty() {
-        let next = batch(&retry);
-        let answer = select(tools, next).await?;
-        partial |= !apply(&answer, next, &mut entries).is_empty() || next.len() != retry.len();
+
+    async fn read(&mut self, tools: &Tools<'_>) -> Result<()> {
+        while self.at < self.order.len() {
+            if !self.retrying {
+                tools.step(|step, _| (step.read, step.total) = (self.at as i64, self.receipts.len() as i64));
+            }
+            let indices = &self.order[self.at..self.order.len().min(self.at + self.limit)];
+            let pending = indices.iter().map(|&i| &self.receipts[i]).collect::<Vec<_>>();
+            let next = batch(&pending);
+            let answer = match select(tools, next).await {
+                Err(error) if next.len() > 1 && crate::ai::agent::context_error(&error) => {
+                    self.limit = next.len() / 2;
+                    continue;
+                }
+                result => result?,
+            };
+            let missing = apply(&answer, next, &mut self.entries);
+            if self.retrying {
+                self.partial |= !missing.is_empty();
+            } else {
+                self.retry.extend(indices[..next.len()].iter().copied().filter(|&i| missing.iter().any(|r| r.id == self.receipts[i].id)));
+            }
+            self.at += next.len();
+        }
+        Ok(())
     }
-    if partial || at != receipts.len() {
-        tools.desk().incomplete.insert(Vec::new(), "Some receipts were missing, unreadable or could not be verified. These subtotals may be incomplete.");
+
+    pub(super) async fn finish(mut self, tools: &Tools<'_>) -> Result<String> {
+        if let Err(error) = self.read(tools).await {
+            return Err(tools.pause(super::resume::Pending::Receipts(self), error));
+        }
+        if !self.retrying {
+            tools.step(|step, _| step.read = self.at as i64);
+            self.partial |= self.at != self.receipts.len();
+            // One logical batch of skipped receipts and invalid choices.
+            let retry = self.retry.iter().map(|&i| &self.receipts[i]).collect::<Vec<_>>();
+            let count = batch(&retry).len();
+            self.partial |= count != retry.len();
+            self.order = self.retry[..count].to_vec();
+            self.retrying = true;
+            self.at = 0;
+            if let Err(error) = self.read(tools).await {
+                return Err(tools.pause(super::resume::Pending::Receipts(self), error));
+            }
+        }
+        if self.partial {
+            tools.desk().incomplete.insert(Vec::new(), "Some receipts were missing, unreadable or could not be verified. These subtotals may be incomplete.");
+        }
+        Ok(report(latest(&self.receipts, self.entries)))
     }
-    Ok(report(latest(&receipts, entries)))
 }
 
 /// Compare in original date order, independent of how the model grouped batches.

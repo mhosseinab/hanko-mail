@@ -5,12 +5,13 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::Connection;
 use serde::Deserialize;
 
-use super::agent::{work_checked, Task, Worked, STEPS};
+use super::agent::{work_remembering, Memory, Task, Worked, STEPS};
 use super::answer::{Answer, Cited, Live, Told};
 use super::cite::numbered;
-use super::figures::unproven;
+use super::figures::unsupported;
 use super::html::{formatted, plain};
 use super::prompts::ABOUT_THE_MAIL;
+use super::resume::{Scope, INTERRUPTED};
 use super::run::Line;
 use super::tools::{offered, Desk, Tools};
 use crate::db::{self, Turns};
@@ -24,14 +25,14 @@ const EARLIER: usize = 4;
 const CHARS_PER_EARLIER: usize = 300;
 
 /// An earlier question of the same chat, with the messages its answer came from.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Deserialize, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiEarlier"))]
 pub struct Earlier {
     pub question: String,
     pub sources: Vec<i64>,
 }
 
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub(super) struct Question {
     pub(super) question: String,
     /// The message whose conversation the question is about. None for all mail.
@@ -97,38 +98,79 @@ fn cited(conn: &Connection, id: i64, opened: &HashMap<i64, HashSet<i64>>) -> Res
     Ok(Some(Cited { message, file, page }))
 }
 
-/// The answer to a question. `notifier` is told of the mail that is fetched for it.
+#[cfg(test)]
 pub(super) async fn answer(line: &Line<'_>, asked: Question, notifier: &dyn Notifier) -> Result<Answer> {
+    ask(line, asked, notifier, None).await
+}
+
+/// Each attempt has a fresh line and review decisions, even for an existing question.
+pub(super) async fn ask(line: &Line<'_>, asked: Question, notifier: &dyn Notifier, resume: Option<String>) -> Result<Answer> {
     let about = asked.message_id;
     let settings = line.state.read(move |conn| {
         let within = about.map(|id| db::thread_messages(conn, id)).transpose()?;
         let within = within.map(|messages| messages.iter().map(|message| message.id).collect::<Vec<_>>());
-        Ok((settings::ai_files_on(conn)?, settings::ai_review_on(conn)?, within))
+        Ok((settings::ai_files_on(conn)?, settings::ai_review_on(conn)?, within, super::prompts::never_send(conn)?))
     });
-    let (files, review, within) = settings.await?;
+    let (files, review, within, never) = settings.await?;
     if within.as_ref().is_some_and(Vec::is_empty) {
         return Err(Error("This conversation is no longer there.".into()));
     }
-    let mut mask = line.look_for_model(known).await?;
-    let question = worded(&asked, within.as_deref(), &mut mask);
-    let (subject, instruction) = (listed(&asked.question), instruction());
-    let mut can = offered(files);
+    let scope = Scope { asked, within, files, never, server: line.config.server.clone(), model: line.config.model.clone() };
+    let shelf = &line.state.ai_calls.paused;
+    let mut desk = match resume.as_deref() {
+        Some(token) => {
+            let names = line.look_for_model(|db| db.turn(db::known_names)).await?;
+            let mut desk = shelf.take(token, &scope, line)?;
+            desk.mask.add_names(names);
+            desk
+        }
+        None => Desk::new(line.look_for_model(known).await?, scope.within.clone()),
+    };
+    desk.can_pause = true;
+    let question = worded(&scope.asked, scope.within.as_deref(), &mut desk.mask);
+    let subject = listed(&scope.asked.question);
+    let tools = Tools::new(line, &subject, desk, notifier, review);
+    if resume.is_some() {
+        tools.recheck().await?;
+    }
+    let result = Box::pin(finish(line, &tools, &scope, &subject, question, resume.is_some())).await;
+    if let Err(error) = result {
+        line.stop.or(std::future::ready(Ok(()))).await?;
+        if error.0 != "Stopped." {
+            let mut desk = std::mem::take(&mut *tools.desk());
+            if super::agent::context_error(&error) { desk.reduce_memory() }
+            shelf.save(line, scope, desk);
+        }
+        return Err(Error(error.0.strip_prefix(INTERRUPTED).unwrap_or(&error.0).into()));
+    }
+    result
+}
+
+async fn finish(line: &Line<'_>, tools: &Tools<'_>, scope: &Scope, subject: &str, question: String, resumed: bool) -> Result<Answer> {
+    let instruction = instruction();
+    let mut can = offered(scope.files);
     // What the mail servers find is not in the conversation.
-    can.retain(|tool| within.is_none() || !matches!(tool.name, "remote_search" | super::tools::RECURRING | super::tools::FINANCIAL));
-    let tools = Tools::new(line, &subject, Desk::new(mask, within), notifier, review);
+    can.retain(|tool| scope.within.is_none() || !matches!(tool.name, "remote_search" | super::tools::RECURRING | super::tools::FINANCIAL));
     let hiding = || tools.hidden();
     let live = |round: usize, thought: &str, text: &str| {
         let show = |said: &str| tools.desk().mask.show(&numbered(said, |_| false).0);
         line.tell(Told::Live(Live { token: line.stop.token.clone(), round: round as i64, thought: show(thought), text: show(&words(text)) }));
     };
-    let task = Task { kind: "ask", subject: &subject, instruction: &instruction, question: &question, tools: can, review: review.then_some(&hiding), live: Some(&live) };
     // What the person says themselves needs no proof, nor does the day.
     let given = format!("{question}\n{}\n", chrono::Local::now().format("%Y-%m-%d"));
-    let wrong = |said: &str| unproven(&words(said), &format!("{given}{}", tools.desk().said));
+    let wrong = |said: &str| unsupported(&words(said), &given, &tools.desk().evidence);
     let check = |said: &str| objection(&wrong(said), !tools.desk().uncollected.is_empty());
-    let said = work_checked(line, task, check, |name, inputs| tools.call(name, inputs)).await?;
+    let said = if let Some(text) = Box::pin(tools.resume()).await? {
+        Worked { text, cut: false }
+    } else {
+        let recall = || tools.desk().summary();
+        let memory = Memory { goal: &question, recall: &recall };
+        let prompt = if resumed { format!("{question}\n\n{}", recall()) } else { question.clone() };
+        let task = Task { kind: "ask", subject, instruction: &instruction, question: &prompt, tools: can, review: tools.review.then_some(&hiding), live: Some(&live) };
+        work_remembering(line, task, check, |name, inputs| Box::pin(tools.call(name, inputs)), Some(memory)).await?
+    };
     let unproven = wrong(&said.text);
-    Ok(Answer { unproven, ..with_sources(line, &tools, &said).await? })
+    Ok(Answer { unproven, ..with_sources(line, tools, &said).await? })
 }
 
 /// A single opportunity to repair incomplete totals and unsupported figures.
@@ -153,7 +195,7 @@ async fn with_sources(line: &Line<'_>, tools: &Tools<'_>, said: &Worked) -> Resu
     let Worked { text: said, cut } = said;
     let (incomplete, left_out, read, opened) = {
         let desk = tools.desk();
-        let read: HashSet<i64> = desk.said.split(|c: char| !c.is_ascii_digit()).filter_map(|id| id.parse().ok()).collect();
+        let read = desk.read.clone();
         (desk.incomplete(), desk.held.len() as i64, read, desk.opened.clone())
     };
     // Only what came back from a tool can be a source, and only while it is there.

@@ -84,6 +84,8 @@ pub struct Table {
 /// The mail that queries came across.
 #[derive(Debug, Default, Clone)]
 pub struct Met {
+    /// Previously visible messages must still be allowed when resuming a question.
+    pub allowed: HashSet<i64>,
     /// The messages that matched and were left out, because they may not be sent.
     pub held: HashSet<i64>,
     /// Who the others are from and to, as names to hide.
@@ -137,6 +139,7 @@ impl<'c> Window<'c> {
             let may = may_go(row, server, &never)?;
             let mut met = met.lock().unwrap();
             if may {
+                met.allowed.insert(row.get(0)?);
                 met.people.insert(format!("{}, {}, {}", text(row, 7)?, text(row, 8)?, text(row, 9)?));
                 met.addresses.insert(text(row, 2)?);
             } else {

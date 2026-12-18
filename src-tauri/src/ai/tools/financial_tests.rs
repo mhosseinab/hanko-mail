@@ -9,7 +9,7 @@ use crate::db;
 use crate::state::AppState;
 use crate::sync::Silent;
 
-fn records() -> AppState {
+pub(super) fn records() -> AppState {
     let conn = empty();
     for (id, day, body) in [
         (1, "2026-07-02", "Invoice A-101. Invoice date 2026-06-30. Paid on 2026-07-01. Total EUR 120.00. VAT EUR 20.00."),
