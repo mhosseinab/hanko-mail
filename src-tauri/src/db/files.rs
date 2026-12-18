@@ -85,6 +85,11 @@ pub fn classify_files(conn: &mut Connection, limit: u32) -> Result<usize> {
     Ok(files.len())
 }
 
+/// Files can also belong to local mail with no IMAP location.
+pub(crate) fn message_account(conn: &Connection, message_id: i64) -> Result<Option<i64>> {
+    Ok(conn.query_row("SELECT account_id FROM messages WHERE id = ?1", [message_id], |r| r.get(0)).optional()?)
+}
+
 /// The files of a message that are still to be read.
 pub fn waiting_files(conn: &Connection, message_id: i64) -> Result<Vec<AttachedFile>> {
     files_with_status(conn, message_id, "waiting")
@@ -116,8 +121,24 @@ fn files_with_status(conn: &Connection, message_id: i64, wanted: &str) -> Result
 /// False when the file is no longer there as it was read: its id may have been given to another
 /// one meanwhile.
 pub fn save_file_text<'a>(db: impl Into<Turns<'a>>, file: &AttachedFile, read: &FileText) -> Result<bool> {
-    let db = db.into();
-    while db.turn(|conn| forget_text(conn, file))? > 0 {}
+    save_file_text_if_current(db.into(), file, read, |_| Ok(true))
+}
+
+/// Each turn releases the writer, so check again before every deletion and insertion.
+pub(crate) fn save_file_text_if_current(
+    db: Turns<'_>, file: &AttachedFile, read: &FileText, current: impl Fn(&Connection) -> Result<bool>,
+) -> Result<bool> {
+    loop {
+        let removed = db.turn(|conn| {
+            if !current(conn)? { return Ok(None) }
+            forget_text(conn, file).map(Some)
+        })?;
+        match removed {
+            None => return Ok(false),
+            Some(0) => break,
+            Some(_) => continue,
+        }
+    }
     let pieces = pieces(read);
     let (mut rest, mut before) = (&pieces[..], None);
     while !rest.is_empty() {
@@ -127,7 +148,10 @@ pub fn save_file_text<'a>(db: impl Into<Turns<'a>>, file: &AttachedFile, read: &
             size <= STORED
         });
         let (now, later) = rest.split_at(fit.count().max(1));
-        let Some(last) = db.turn(|conn| add_text(conn, file, before, now, later.is_empty().then_some(read.status)))? else {
+        let Some(last) = db.turn(|conn| {
+            if !current(conn)? { return Ok(None) }
+            add_text(conn, file, before, now, later.is_empty().then_some(read.status))
+        })? else {
             return Ok(false);
         };
         before = Some(last);

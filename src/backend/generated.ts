@@ -637,7 +637,7 @@ export type Progress = { accountId: number,
 /**
  * "folders", "headers", "bodies", "idle" or "error".
  */
-phase: "folders" | "headers" | "bodies" | "idle" | "error", done: number, total: number, message: string, };
+phase: "folders" | "headers" | "bodies" | "idle" | "error", done: number, total: number, message: string, signInGeneration?: number, };
 
 /**
  * A mail provider with its own browser sign-in.
@@ -738,6 +738,24 @@ export type ServerSettings = { host: string, port: number, security: Security, u
 trustedCertificate?: string, };
 
 export type SignatureDefaults = { accountId: number, newId: number | null, replyId: number | null, };
+
+export type SignedInAccount = { signInGeneration?: number, id: number, address: string, 
+/**
+ * What the app calls the account; recipients see `display_name` instead.
+ */
+name: string, displayName: string, kind: "gmail" | "outlook" | "imap" | "pop3", 
+/**
+ * The mail server whose sender checks this account trusts; None until enough mail has been seen.
+ */
+authServer: string | null, 
+/**
+ * True when the account signs in in the browser, so its address and servers are the provider's.
+ */
+oauth: boolean, 
+/**
+ * The servers it uses, as the form that edits it shows them.
+ */
+imap: ServerSettings | null, smtp: ServerSettings | null, };
 
 export type SuggestionsProgress = { done: number, total: number, };
 

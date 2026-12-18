@@ -4,14 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tauri::{AppHandle, Manager};
-use tokio::sync::Notify;
+use tokio::sync::{watch, Notify};
 
 use crate::error::Result;
 use crate::events::Events;
 use crate::extract::backfill;
 use crate::imap::Session;
 use crate::model::*;
-use crate::sessions::{account_secret, connect_account};
+use crate::sessions::{account_guard, account_secret, connect_account};
 use crate::state::AppState;
 use crate::{db, network, settings, sync};
 
@@ -135,6 +135,7 @@ fn idle(notifier: &Events, account_id: i64) {
         Progress {
             account_id,
             phase: "idle".into(),
+            sign_in_generation: None,
             done: 0,
             total: 0,
             message: String::new(),
@@ -175,27 +176,56 @@ pub(crate) fn retry_now(state: &AppState, account_id: i64) {
     wake_account(state, account_id);
 }
 
-pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
+tokio::task_local! {
+    // A blocking database job can outlive the async worker that started it.
+    // Its copy of the receiver keeps removal waiting until the job finishes.
+    pub(crate) static ACTIVE_SYNC: watch::Receiver<()>;
+}
+
+fn account_worker<F: std::future::Future<Output = ()>>(
+    state: &AppState, account_id: i64, run: impl FnOnce(Arc<Notify>, Arc<Notify>) -> F,
+) -> impl std::future::Future<Output = ()> {
     let wake = Arc::new(Notify::new());
     let retry = Arc::new(Notify::new());
-    app.state::<AppState>()
-        .wakers
-        .lock()
-        .unwrap()
-        .insert(account_id, wake.clone());
-    app.state::<AppState>()
-        .retries
-        .lock()
-        .unwrap()
-        .insert(account_id, retry.clone());
-    tauri::async_runtime::spawn(async move {
+    state.wakers.lock().unwrap().insert(account_id, wake.clone());
+    state.retries.lock().unwrap().insert(account_id, retry.clone());
+    let (stop, mut stopped) = watch::channel(());
+    state.sync_stops.lock().unwrap().insert(account_id, stop);
+    ACTIVE_SYNC.scope(stopped.clone(), async move {
+        tokio::select! {
+            biased;
+            _ = stopped.changed() => {}
+            _ = run(wake, retry) => {}
+        }
+    })
+}
+
+/// Dropping the active connection also ends IDLE, polling and retry waits.
+/// Do not interrupt a keyring save or let a pending write reach a replacement account.
+pub(crate) async fn stop_account(state: &AppState, id: i64) {
+    let _saving = state.credentials.lock().await;
+    state.wakers.lock().unwrap().remove(&id);
+    state.retries.lock().unwrap().remove(&id);
+    let stop = state.sync_stops.lock().unwrap().remove(&id);
+    if let Some(stop) = stop {
+        let _ = stop.send(());
+        stop.closed().await;
+    }
+}
+
+pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
+    let handle = app.clone();
+    let state = handle.state::<AppState>();
+    let task = account_worker(&state, account_id, move |wake, retry| async move {
+        let state = app.state::<AppState>();
+        let check_account = account_guard(&state, account_id);
         let mut failures = 0u32;
         loop {
-            let state = app.state::<AppState>();
-            if !state.read(move |conn| db::account_exists(conn, account_id)).await.unwrap_or(false) {
+            if check_account().is_err() || !state.read(move |conn| db::account_exists(conn, account_id)).await.unwrap_or(false) {
                 return; // the account was removed
             }
             let opened = network::generation();
+            let sign_in = state.sign_in_generation(account_id);
             let pop3 = state
                 .read(move |conn| db::account_settings(conn, account_id))
                 .await
@@ -206,10 +236,10 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
                 sync_loop(&app, account_id, &wake, &mut failures).await
             };
             if let Err(e) = ended {
-                let state = app.state::<AppState>();
+                if check_account().is_err() { return; }
                 backfill::fetching(&state.db, &state.files, &Events::new(&app), account_id, false).await;
-                // The network changed under this connection: connect again at once.
-                if network::generation() != opened {
+                // Discard failures from a superseded connection or browser sign-in.
+                if network::generation() != opened || state.sign_in_generation(account_id) != sign_in {
                     failures = 0;
                     continue;
                 }
@@ -219,6 +249,7 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
                     Events::new(&app).sync_progress(Progress {
                         account_id,
                         phase: "error".into(),
+                        sign_in_generation: Some(sign_in),
                         done: 0,
                         total: 0,
                         message: e.0,
@@ -234,6 +265,7 @@ pub(crate) fn spawn_account(app: AppHandle, account_id: i64) {
             }
         }
     });
+    tauri::async_runtime::spawn(task);
 }
 
 pub(crate) fn wake_account(state: &AppState, account_id: i64) {
@@ -260,6 +292,47 @@ pub(crate) fn wake_later(app: &AppHandle, account_ids: Vec<i64>, after: Duration
 mod tests {
     use super::retry_delay;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn removal_stops_an_idle_worker_before_it_can_run_another_round() {
+        let state = super::AppState::new(crate::store::open_in_memory().unwrap());
+        let (ready, idle) = tokio::sync::oneshot::channel();
+        let task = super::account_worker(&state, 1, |wake, _| async move {
+            ready.send(()).unwrap();
+            wake.notified().await;
+            panic!("a removed account started another sync round");
+        });
+        let worker = tokio::spawn(task);
+        idle.await.unwrap();
+        super::stop_account(&state, 1).await;
+        worker.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn removal_waits_for_an_in_flight_sync_write_before_reusing_the_id() {
+        let state = super::AppState::new(crate::store::open_in_memory().unwrap());
+        let db = state.db.clone();
+        let (started, writing) = tokio::sync::oneshot::channel();
+        let (release, wait) = std::sync::mpsc::channel();
+        let mut worker = tokio::spawn(super::account_worker(&state, 1, |_, _| async move {
+            crate::sync::in_turns(&db, move |_| {
+                started.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(())
+            }).await.unwrap();
+            panic!("an old worker resumed after account removal");
+        }));
+        writing.await.unwrap();
+        let stop = super::stop_account(&state, 1);
+        tokio::pin!(stop);
+        tokio::select! {
+            biased;
+            _ = &mut stop => panic!("account ID was released before the write finished"),
+            done = &mut worker => done.unwrap(),
+        }
+        release.send(()).unwrap();
+        stop.await;
+    }
 
     #[test]
     fn failed_syncs_wait_longer_each_time() {

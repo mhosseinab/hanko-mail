@@ -124,7 +124,7 @@ async fn rounds(db: &Db, session: &mut Session, account_id: i64, reader: &Arc<Re
         }
         fetching(db, reader, notifier, account_id, true).await;
         match fetch(session, &message, &mut selected).await? {
-            Fetched::Message(raw) => reader.offer_download(db, message.message_id, raw).await?,
+            Fetched::Message(raw) => reader.offer_download(db, message.message_id, raw, None).await?,
             // Moved or deleted meanwhile: the next look at the folders tells.
             Fetched::Gone => return Ok(true),
             Fetched::Refused(answer) => {
@@ -234,18 +234,26 @@ pub async fn for_report(state: &crate::state::AppState, id: i64) -> Result<bool>
         state.files.wait_for_message(id).await;
         return Ok(true);
     }
-    let Some((account, message)) = state.write(move |conn| requested(conn, id)).await? else { return Ok(false) };
+    let renewals = state.renewals.clone();
+    let Some((owner, message)) = state.write(move |conn| {
+        Ok(requested(conn, id)?.map(|(account, message)| (crate::sessions::AccountOwner::new(&renewals, account), message)))
+    }).await? else { return Ok(false) };
+    let account = owner.id;
     let mut session = crate::sessions::take_session(state, account).await?;
+    owner.check()?;
     let result = fetch(&mut session, &message, &mut String::new()).await?;
     crate::sessions::return_session(state, account, session).await;
     match result {
         Fetched::Message(raw) => {
-            state.files.offer_download(&state.db, id, raw).await?;
+            state.files.offer_download(&state.db, id, raw, Some(owner)).await?;
             state.files.wait_for_message(id).await;
             Ok(true)
         }
         Fetched::Refused(answer) => {
-            state.write(move |conn| refused(conn, account, id, &answer)).await?;
+            state.write(move |conn| {
+                owner.check_message(conn, id)?;
+                refused(conn, account, id, &answer)
+            }).await?;
             Ok(false)
         }
         Fetched::Gone => Ok(false),

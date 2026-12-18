@@ -5,15 +5,13 @@
 
 use std::{
     collections::HashMap,
-    fmt::Debug,
     sync::Mutex,
     time::{Duration, Instant},
 };
-use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::oneshot;
 
 use crate::error::{Error, Result};
-use crate::imap::{self, Session};
+use crate::imap::{self, LoginFailure, Session};
 use crate::model::{
     Account, AccountSettings, ImapSettings, Provider, Secret, Security, ServerSettings,
 };
@@ -50,17 +48,6 @@ pub(crate) fn signed_in_mailbox(
             Ok((typed.to_string(), user.to_string()))
         }
     }
-}
-
-/// Some providers accept AUTHENTICATE before reporting that no mailbox is available.
-/// Prove read-only mailbox access before saving the account or its refresh token.
-pub async fn check_mailbox<T: AsyncRead + AsyncWrite + Unpin + Debug + Send>(
-    session: &mut async_imap::Session<T>,
-) -> Result<()> {
-    tokio::time::timeout(Duration::from_secs(20), session.examine("INBOX"))
-        .await
-        .map_err(|_| Error("Checking access to the inbox timed out. Try again.".into()))??;
-    Ok(())
 }
 
 /// True when the name Microsoft signed the user in with shows that the mailbox is not the
@@ -109,17 +96,10 @@ pub(crate) fn sign_in_target(
     typed: bool,
     user: &str,
 ) -> Result<Option<i64>> {
-    let Some(account) = accounts
-        .iter()
-        .find(|a| a.address.eq_ignore_ascii_case(address))
-    else {
+    let Some(account) = accounts.iter().find(|a| a.address.eq_ignore_ascii_case(address)) else {
         return Ok(None);
     };
-    let login = account
-        .imap
-        .as_ref()
-        .map(|s| s.username.as_str())
-        .unwrap_or("");
+    let login = account.imap.as_ref().map_or("", |s| s.username.as_str());
     if !typed || !account.oauth {
         return Err(Error("That account is already added.".into()));
     }
@@ -129,6 +109,16 @@ pub(crate) fn sign_in_target(
         )));
     }
     Ok(Some(account.id))
+}
+
+fn target_before_save(
+    accounts: &[Account], address: &str, typed: bool, user: &str, reconnect_id: Option<i64>,
+) -> Result<Option<i64>> {
+    let target = sign_in_target(accounts, address, typed, user)?;
+    if reconnect_id.is_some() && target != reconnect_id {
+        return Err(Error("This account was removed. Nothing was changed.".into()));
+    }
+    Ok(target)
 }
 
 /// The incoming and outgoing servers a provider's accounts use, logged in as `user`.
@@ -152,6 +142,19 @@ pub(crate) fn provider_servers(provider: Provider, user: &str) -> (ServerSetting
     }
 }
 
+async fn verify_inbox(
+    session: &mut async_imap::Session<impl imap::IoStream>,
+) -> std::result::Result<(), LoginFailure> {
+    use async_imap::error::Error as ImapError;
+    // examine() can return a partial mailbox on EOF. Require the tagged OK.
+    let check = session.run_command_and_check_ok("EXAMINE \"INBOX\"");
+    match tokio::time::timeout(Duration::from_secs(20), check).await {
+        Err(_) => Err(LoginFailure::InboxTimeout),
+        Ok(Err(ImapError::No(reply))) if reply.contains("not connected") => Err(LoginFailure::NoMailbox),
+        Ok(result) => result.map_err(LoginFailure::from),
+    }
+}
+
 /// Open the mailbox with the new access token, which proves access before anything is saved.
 pub(crate) async fn open_mailbox(
     provider: Provider,
@@ -159,18 +162,16 @@ pub(crate) async fn open_mailbox(
     access_token: &str,
     user: &str,
 ) -> Result<Session> {
-    let connect = async {
-        let mut session =
-            imap::connect_with(imap, &Secret::OAuthToken(access_token.to_string())).await?;
-        check_mailbox(&mut session).await?;
-        Ok::<_, Error>(session)
-    };
-    connect.await.map_err(|e| match provider {
-        Provider::Microsoft if e.0.contains("not connected") => Error(format!(
-            "Microsoft signed you in as {user}, but its mail server would not open a mailbox for that name. The account may have no Outlook mailbox, or IMAP may be switched off in Outlook's settings. ({})",
-            e.0
+    let secret = Secret::OAuthToken(access_token.to_string());
+    imap::retry_login(&secret, || async {
+        let mut session = imap::connect_once(imap, &secret).await?;
+        verify_inbox(&mut session).await?;
+        Ok(session)
+    }).await.map_err(|failure| match failure {
+        LoginFailure::NoMailbox if provider == Provider::Microsoft => Error(format!(
+            "Microsoft signed you in as {user}, but its mail server would not open a mailbox for that name. The account may have no Outlook mailbox, or IMAP may be switched off in Outlook's settings."
         )),
-        _ => e,
+        _ => failure.into(),
     })
 }
 
@@ -198,7 +199,7 @@ pub(crate) async fn save_oauth_account(
 /// access tokens of the added account it reconnects. True when it reconnected.
 pub(crate) async fn save_signed_in(
     state: &AppState,
-    typed: bool,
+    (typed, reconnect_id): (bool, Option<i64>),
     address: String,
     display_name: Option<String>,
     tokens: crate::oauth::Tokens,
@@ -208,7 +209,7 @@ pub(crate) async fn save_signed_in(
     // Looked up only now: the account may have been added or removed during the browser wait.
     let accounts = state.read(db::list_accounts).await?;
     let user = settings.imap.as_ref().map_or("", |s| s.username.as_str());
-    let target = sign_in_target(&accounts, &address, typed, user)?;
+    let target = target_before_save(&accounts, &address, typed, user, reconnect_id)?;
     let (account, reconnect) = match accounts.into_iter().find(|a| Some(a.id) == target) {
         Some(mut account) => {
             save_password(account.address.clone(), refresh).await?;
@@ -217,6 +218,7 @@ pub(crate) async fn save_signed_in(
                 .or_else(|| tokens.signed_in_name())
                 .unwrap_or_default();
             let id = account.id;
+            state.cache_browser_sign_in(id, tokens);
             if state.write(move |conn| db::fill_sender_name(conn, id, &name)).await? {
                 account = state
                     .read(db::list_accounts)
@@ -233,6 +235,7 @@ pub(crate) async fn save_signed_in(
                 .filter(|n| !n.is_empty());
             let name = name.or_else(|| tokens.signed_in_name()).unwrap_or_default();
             let id = save_oauth_account(state, &address, &name, &settings, refresh).await?;
+            state.cache_browser_sign_in(id, tokens);
             let account = Account {
                 id,
                 name: db::default_account_name(settings.kind(), &address, &name),
@@ -247,12 +250,6 @@ pub(crate) async fn save_signed_in(
             (account, false)
         }
     };
-    let expires = crate::now() + tokens.expires_in;
-    state
-        .tokens
-        .lock()
-        .unwrap()
-        .insert(account.id, (tokens.access_token, expires));
     Ok((account, reconnect))
 }
 
@@ -406,6 +403,10 @@ impl Drop for Attempt<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn check_mailbox(session: &mut async_imap::Session<impl imap::IoStream>) -> Result<()> {
+        verify_inbox(session).await.map_err(Error::from)
+    }
 
     async fn mailbox_server(
         reply: Option<&'static str>,
@@ -694,6 +695,16 @@ mod tests {
             imap: Some(imap),
             smtp: Some(smtp),
         }
+    }
+
+    #[test]
+    fn late_browser_reconnect_cannot_create_or_retarget_an_account() {
+        let address = "katy@outlook.com";
+        let target = |accounts: &[Account]| target_before_save(accounts, address, true, address, Some(7));
+        assert_eq!(target(&[added(7, address, address, true)]).unwrap(), Some(7));
+        assert!(target(&[]).is_err(), "a reconnect would recreate a removed account");
+        assert!(target(&[added(8, address, address, true)]).is_err());
+        assert_eq!(target_before_save(&[], address, true, address, None).unwrap(), None);
     }
 
     #[test]

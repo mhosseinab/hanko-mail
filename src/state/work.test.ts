@@ -64,3 +64,150 @@ it("follows whether a change is still being stored", () => {
 it("reply suggestions being written are background work", () => {
   expect(backgroundWork({ accounts: [], progress: {}, filesProgress: null, saving: false, removing: [], suggestionsProgress: { done: 1, total: 3 } })).toEqual([{ kind: "suggesting", account: null, done: 1, total: 3 }]);
 });
+
+it("replaces only the reconnected account's old warning while sync starts", async () => {
+  const store = createAppStore();
+  const warning = { ...sync(2, "error"), message: "Sign in again." };
+  store.setState({ accounts, progress: { 1: sync(1, "error"), 2: warning }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockRejectedValueOnce("Cancelled.").mockResolvedValue(accounts[1]);
+  await store.getState().reconnectAccount(2);
+  expect(store.getState().progress[2]).toBe(warning);
+  await store.getState().reconnectAccount(2);
+  expect(store.getState().progress).toEqual({ 1: sync(1, "error"), 2: sync(2, "folders") });
+});
+
+it("keeps a sync update that arrives before the browser sign-in returns", async () => {
+  const store = createAppStore();
+  store.setState({ accounts, progress: { 2: sync(2, "error") }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(accounts[1]);
+  const reconnect = store.getState().reconnectAccount(2);
+  store.getState().setProgress(sync(2, "headers", 3, 10));
+  await reconnect;
+  expect(store.getState().progress[2]).toEqual(sync(2, "headers", 3, 10));
+});
+
+it("clears a repeated sign-in warning from retries while the browser was open", async () => {
+  const store = createAppStore();
+  const warning = { ...sync(2, "error"), message: "Sign in again." };
+  store.setState({ accounts, progress: { 2: warning }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(accounts[1]);
+  const reconnect = store.getState().reconnectAccount(2);
+  store.getState().setProgress({ ...warning });
+  await reconnect;
+  expect(store.getState().progress[2]).toEqual(sync(2, "folders"));
+});
+
+it("preserves a different sync failure received during reconnect", async () => {
+  const store = createAppStore();
+  const warning = { ...sync(2, "error"), message: "Sign in again." };
+  store.setState({ accounts, progress: { 2: warning }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(accounts[1]);
+  const reconnect = store.getState().reconnectAccount(2);
+  const failure = { ...warning, message: "The server closed the connection." };
+  store.getState().setProgress(failure);
+  await reconnect;
+  expect(store.getState().progress[2]).toBe(failure);
+});
+
+it("discards differently worded and delayed failures from the previous sign-in", async () => {
+  const store = createAppStore();
+  const old = { ...sync(2, "error"), message: "Sign in again.", signInGeneration: 3 };
+  store.setState({ accounts, progress: { 2: old }, refresh: async () => {} });
+  const signedIn = { ...accounts[1], signInGeneration: 4 };
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(signedIn);
+  const reconnect = store.getState().reconnectAccount(2);
+  store.getState().setProgress({ ...old, message: "Microsoft no longer accepts the saved sign-in." });
+  await reconnect;
+  expect(store.getState().progress[2].phase).toBe("folders");
+  store.getState().setProgress(sync(2, "headers", 3, 10));
+  store.getState().setProgress(old);
+  expect(store.getState().progress[2].phase).toBe("headers");
+});
+
+it("keeps a genuine new failure even when its text matches the old warning", async () => {
+  const store = createAppStore();
+  const old = { ...sync(2, "error"), message: "Sign in again.", signInGeneration: 3 };
+  store.setState({ accounts, progress: { 2: old }, refresh: async () => {} });
+  const signedIn = { ...accounts[1], signInGeneration: 4 };
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(signedIn);
+  const reconnect = store.getState().reconnectAccount(2);
+  const current = { ...old, signInGeneration: 4 };
+  store.getState().setProgress(current);
+  await reconnect;
+  expect(store.getState().progress[2]).toBe(current);
+});
+
+const mailbox: Account = {
+  id: 2, name: "Work", address: "work@outlook.com", displayName: "Person", kind: "outlook", oauth: true,
+  imap: { host: "imap.example.com", port: 993, security: "tls", username: "person@example.com" }, smtp: null, authServer: null,
+};
+
+it("reconnects the requested account even if its display name changes while signing in", async () => {
+  const store = createAppStore();
+  store.setState({ accounts: [mailbox], progress: { 2: sync(2, "error") }, refresh: async () => {} });
+  const signIn = vi.spyOn(backend, "oauthSignIn").mockResolvedValue({ ...mailbox, signInGeneration: 4 });
+  const reconnect = store.getState().reconnectAccount(2);
+  store.setState({ accounts: [{ ...mailbox, displayName: "New name" }] });
+  await reconnect;
+  expect(signIn).toHaveBeenCalledWith("microsoft", mailbox.address, mailbox.displayName, expect.any(String), 2);
+  expect(store.getState().progress[2]).toMatchObject({ phase: "folders", signInGeneration: 4 });
+});
+
+it.each([
+  { ...mailbox, id: 3 },
+  { ...mailbox, address: "other@outlook.com" },
+  { ...mailbox, kind: "gmail" as const },
+  { ...mailbox, oauth: false },
+  { ...mailbox, imap: { ...mailbox.imap!, username: "other@example.com" } },
+])("ignores a reconnect result for a different account (%#)", async (other) => {
+  const store = createAppStore();
+  const warning = sync(2, "error");
+  store.setState({ accounts: [mailbox], progress: { 2: warning }, refresh: vi.fn() });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue({ ...other, signInGeneration: 4 });
+  await store.getState().reconnectAccount(2);
+  expect(store.getState().progress).toEqual({ 2: warning });
+  expect(store.getState().refresh).not.toHaveBeenCalled();
+});
+
+it("does not restore progress after an account is removed during reconnect", async () => {
+  const store = createAppStore();
+  store.setState({ accounts: [mailbox], progress: { 2: sync(2, "error") }, refresh: vi.fn() });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue({ ...mailbox, signInGeneration: 4 });
+  const reconnect = store.getState().reconnectAccount(2);
+  store.setState({ accounts: [], progress: {} });
+  await reconnect;
+  expect(store.getState().progress).toEqual({});
+  expect(store.getState().refresh).not.toHaveBeenCalled();
+});
+
+it("keeps a replacement account's own sync progress when an earlier reconnect finishes", async () => {
+  const store = createAppStore();
+  store.setState({ accounts: [mailbox], refresh: vi.fn() });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue({ ...mailbox, signInGeneration: 4 });
+  const reconnect = store.getState().reconnectAccount(2);
+  const current = { ...sync(2, "headers", 3, 10), signInGeneration: 1 };
+  store.setState({ accounts: [{ ...mailbox, address: "new@outlook.com" }], progress: { 2: current } });
+  await reconnect;
+  expect(store.getState().progress[2]).toBe(current);
+  expect(store.getState().refresh).not.toHaveBeenCalled();
+});
+
+it("ignores a reconnect failure after the account is removed", async () => {
+  const store = createAppStore();
+  store.setState({ accounts: [mailbox] });
+  vi.spyOn(backend, "oauthSignIn").mockRejectedValue("Account removed.");
+  const reconnect = store.getState().reconnectAccount(2);
+  store.setState({ accounts: [] });
+  await reconnect;
+  expect(store.getState().toast).toBeNull();
+});
+
+it("keeps progress cleared while removal is refreshing the account list", async () => {
+  const store = createAppStore();
+  store.setState({ accounts: [mailbox], progress: { 2: sync(2, "error") }, refresh: vi.fn() });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue({ ...mailbox, signInGeneration: 4 });
+  const reconnect = store.getState().reconnectAccount(2);
+  store.setState({ removing: [2], progress: {} });
+  await reconnect;
+  expect(store.getState().progress).toEqual({});
+});

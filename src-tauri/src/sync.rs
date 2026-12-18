@@ -11,6 +11,7 @@ use crate::error::{Error, Result};
 use crate::imap::{self, Session};
 use crate::model::{FilesProgress, Progress};
 use crate::parse;
+use crate::sessions::AccountOwner;
 
 /// How the sync engine reports to the outside (the UI in the app, nothing in tests).
 pub trait Notifier: Send + Sync {
@@ -51,6 +52,7 @@ fn report(
 ) {
     notifier.progress(Progress {
         account_id,
+        sign_in_generation: None,
         phase: phase.into(),
         done,
         total,
@@ -61,7 +63,8 @@ fn report(
 /// Runs work that takes the database many times on a thread made for waiting.
 pub(crate) async fn in_turns<T: Send + 'static>(db: &Db, work: impl FnOnce(&Db) -> Result<T> + Send + 'static) -> Result<T> {
     let db = db.clone();
-    tokio::task::spawn_blocking(move || work(&db)).await?
+    let active = crate::sync_loop::ACTIVE_SYNC.try_with(Clone::clone).ok();
+    tokio::task::spawn_blocking(move || { let _active = active; work(&db) }).await?
 }
 
 /// Pass 1: folders, then every folder's headers and flags.
@@ -369,22 +372,17 @@ pub async fn run_ops(db: &Db, session: &mut Session, account_id: i64) -> Result<
 }
 
 /// Download and store the bodies of the given (message id, uid) pairs in one folder.
-pub async fn fetch_bodies(
-    db: &Db,
-    session: &mut Session,
-    folder_path: &str,
-    items: &[(i64, u32)],
-    notifier: &dyn Notifier,
-) -> Result<()> {
+pub async fn fetch_bodies(db: &Db, session: &mut Session, folder_path: &str, items: &[(i64, u32)], notifier: &dyn Notifier) -> Result<()> {
     session.select(folder_path).await?;
-    fetch_selected(db, session, items, notifier).await
+    fetch_selected(db, session, items, notifier, None).await
 }
 
-/// The caller has selected the folder and holds the session across batches.
-pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, items: &[(i64, u32)], notifier: &dyn Notifier) -> Result<()> {
+/// Removal waits for background sync. Interactive downloads must check their owner at each write.
+pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, items: &[(i64, u32)], notifier: &dyn Notifier, owner: Option<&AccountOwner>) -> Result<()> {
     let uids: Vec<u32> = items.iter().map(|i| i.1).collect();
     let fetches = imap::fetch(session, &imap::uid_set(&uids), "(UID BODY.PEEK[])").await?;
     let wanted = items.to_vec();
+    let owner = owner.cloned();
     let reader = notifier.file_reader();
     in_turns(db, move |db| {
         let raw: HashMap<_, _> = fetches.iter().filter_map(|f| Some((f.uid?, f.body()?))).collect();
@@ -396,12 +394,13 @@ pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, items: &[(i64
                 // A foreground request may have beaten this batch to the same
                 // message. Replacing it would discard already indexed files.
                 let mut conn = db::lock(db);
+                if let Some(owner) = &owner { owner.check_message(&conn, id)?; }
                 if db::has_body(&conn, id)? { continue }
                 db::save_body(&mut conn, id, &body)?;
             }
             if let (Some(reader), Some(bytes)) = (&reader, bytes) {
                 // A failed handoff leaves the files pending and keeps the mail.
-                let _ = reader.offer(db, id, bytes);
+                let _ = reader.offer_for(db, id, bytes, owner.as_ref());
             }
         }
         Ok(())
@@ -414,14 +413,19 @@ pub async fn ensure_body(db: &Db, session: &mut Session, message_id: i64) -> Res
 }
 
 pub async fn ensure_body_and_tell(db: &Db, session: &mut Session, message_id: i64, notifier: &dyn Notifier) -> Result<()> {
+    ensure_body_for(db, session, message_id, notifier, None).await
+}
+
+pub(crate) async fn ensure_body_for(db: &Db, session: &mut Session, message_id: i64, notifier: &dyn Notifier, owner: Option<&AccountOwner>) -> Result<()> {
     let location = in_turns(db, move |db| {
         let conn = db::lock(db);
         if db::has_body(&conn, message_id)? { return Ok(None) }
-        db::location(&conn, message_id)?.map(Some)
-            .ok_or(Error("This message is no longer on the server.".into()))
+        db::location(&conn, message_id)?.map(Some).ok_or(Error("This message is no longer on the server.".into()))
     }).await?;
     let Some(location) = location else { return Ok(()) };
-    fetch_bodies(db, session, &location.folder_path, &[(message_id, location.uid)], notifier).await
+    if let Some(owner) = owner { owner.check_account(location.account_id)?; }
+    session.select(&location.folder_path).await?;
+    fetch_selected(db, session, &[(message_id, location.uid)], notifier, owner).await
 }
 
 /// Pass 2: download up to `limit` missing bodies, newest first.
@@ -451,7 +455,7 @@ pub async fn sync_bodies(
         let Some(items) = by_folder.remove(path.as_str()) else { continue };
         session.select(path).await?;
         for chunk in items.chunks(BODY_CHUNK) {
-            fetch_selected(db, session, chunk, notifier).await?;
+            fetch_selected(db, session, chunk, notifier, None).await?;
             unreported += chunk.len();
             if unreported < BODY_CHUNK && !by_folder.is_empty() { continue }
             have += unreported as u32;

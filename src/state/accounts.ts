@@ -1,6 +1,7 @@
 // Accounts, their folders and sync progress.
 import { backend, errorText } from "../backend";
 import type { Account, AccountUpdate, Draft, Folder, Label, Pop3Settings, Progress, StoredDraft } from "../types";
+import { needsSignIn } from "../lib/signIn";
 import type { Slice } from "./types";
 
 /** Folder id that stands for the inboxes of every account together. */
@@ -156,16 +157,40 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
     }
   },
   reconnectAccount: async (id) => {
-    const a = get().accounts.find((x) => x.id === id);
-    if (!a) return;
+    const account = get().accounts.find((a) => a.id === id);
+    if (!account || get().removing.includes(id)) return;
+    // The account may have been removed or replaced while the browser was open.
+    const sameMailbox = (other: Account) => other.id === id && other.kind === account.kind && other.oauth === account.oauth
+      && other.address?.toLowerCase() === account.address?.toLowerCase()
+      && other.imap?.username.toLowerCase() === account.imap?.username.toLowerCase();
+    const stillPresent = () => !get().removing.includes(id) && get().accounts.some(sameMailbox);
+    const previous = get().progress[id];
     try {
-      await backend.oauthSignIn(a.kind === "gmail" ? "google" : "microsoft", a.address, a.displayName, `reconnect-${id}-${Date.now()}`);
+      const provider = account.kind === "gmail" ? "google" : "microsoft";
+      const signedIn = await backend.oauthSignIn(provider, account.address, account.displayName, `reconnect-${id}-${Date.now()}`, id);
+      if (!stillPresent() || !sameMailbox(signedIn)) return;
+      const { signInGeneration } = signedIn;
+      // Sync may have already reported progress or a new error before the command returned.
+      const current = get().progress[id];
+      const superseded = signInGeneration !== undefined
+        ? (current?.signInGeneration ?? -1) < signInGeneration
+        : previous?.phase === "error" && current?.phase === "error"
+          && (current === previous || needsSignIn(current.message));
+      if (superseded) {
+        get().setProgress({ accountId: id, phase: "folders", done: 0, total: 0, message: "", signInGeneration });
+      }
       await get().refresh();
     } catch (e) {
-      get().showToast(errorText(e));
+      if (stillPresent()) get().showToast(errorText(e));
     }
   },
-  setProgress: (p) => set((s) => ({ progress: { ...s.progress, [p.accountId]: p } })),
+  setProgress: (p) => set((s) => {
+    const generation = s.progress[p.accountId]?.signInGeneration;
+    if (generation !== undefined && p.signInGeneration !== undefined && p.signInGeneration < generation) return s;
+    // A local "Sync now" update must preserve the current sign-in generation.
+    const next = generation !== undefined && p.signInGeneration === undefined ? { ...p, signInGeneration: generation } : p;
+    return { progress: { ...s.progress, [p.accountId]: next } };
+  }),
 
   toggleFavorite: async (folder) => {
     const favorite = !folder.favorite;

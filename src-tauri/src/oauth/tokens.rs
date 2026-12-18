@@ -167,6 +167,10 @@ async fn send(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Resul
     }
 }
 
+pub(crate) fn lost_sign_in(provider: Provider) -> String {
+    format!("{} no longer accepts the saved sign-in for this account. Remove the account and add it again.", provider.name())
+}
+
 pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpose: Purpose) -> Result<Tokens> {
     check_token_endpoint(config)?;
     let mut form = form.to_vec();
@@ -196,7 +200,7 @@ pub(super) async fn token_request(config: &Config, form: &[(&str, &str)], purpos
             if purpose == Purpose::Calendar {
                 return Err(Error(CALENDAR_NOT_GRANTED.into()));
             }
-            return Err(Error(format!("{name} no longer accepts the saved sign-in for this account. Remove the account and add it again.")));
+            return Err(Error(lost_sign_in(config.provider)));
         }
         // Never expose arbitrary provider response bodies: they can contain credentials or PII.
         return Err(Error(format!("{name} refused the sign-in ({status}). Check the app's sign-in settings and try again.")));

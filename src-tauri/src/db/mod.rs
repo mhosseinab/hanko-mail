@@ -67,6 +67,7 @@ pub use categories::{
 pub use contacts::{remember_contact, suggest_contacts};
 pub use file_search::{file_page, FilePage};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
+pub(crate) use files::{message_account, save_file_text_if_current};
 pub use files::{
     classify_files, count_try, file_budget, files_progress, files_to_fetch, forget_try, give_up_files, kept_files_to_read,
     pending_pdf, save_file_text, scanned_files, spend, stop_for_day, stopped_on, waiting_files, AttachedFile, FileRange, Remote, LIMIT_REACHED,
@@ -97,6 +98,7 @@ pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
+pub(crate) use pop3::store_sent_copy_if_current;
 pub use pop3::{
     add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,

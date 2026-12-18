@@ -28,6 +28,8 @@ pub struct AppState {
     /// Ends an account's wait after a failed sync: the user asked for another attempt, or
     /// corrected the account. Queued work, such as a saved draft, does not.
     pub(crate) retries: Mutex<HashMap<i64, Arc<Notify>>>,
+    /// Stop the active mail task before its account ID can be reused.
+    pub(crate) sync_stops: Mutex<HashMap<i64, tokio::sync::watch::Sender<()>>>,
     /// Wakes the outbox worker when something is queued.
     pub(crate) outbox_wake: Notify,
     /// True once the tray icon exists, so the window may hide there instead of quitting.
@@ -43,11 +45,13 @@ pub struct AppState {
     pub(crate) tokens: Mutex<HashMap<i64, (String, i64)>>,
     /// Microsoft Graph access tokens per Outlook account, for its categories.
     pub(crate) graph_tokens: Mutex<HashMap<i64, (String, i64)>>,
+    /// Which browser sign-in a renewal or a sync attempt started under.
+    pub(crate) sign_in_generations: Mutex<HashMap<i64, u64>>,
     /// The browser sign-in currently owned by an account dialog.
     pub(crate) sign_ins: signin::SignIns,
     /// One renewal at a time per account, so a rotated refresh token is never used twice.
     /// Held across the network request; other accounts renew meanwhile.
-    pub(crate) renewals: Mutex<HashMap<i64, Arc<tokio::sync::Mutex<()>>>>,
+    pub(crate) renewals: crate::sessions::Renewals,
     /// Held briefly while credentials are written, and while an account and its token are
     /// deleted, so a renewal or sign-in cannot put back the credential of a removed account.
     pub(crate) credentials: tokio::sync::Mutex<()>,
@@ -75,6 +79,7 @@ impl AppState {
     }
 
     fn over(db: Db, reader: Db) -> Self {
+        let renewals = crate::sessions::Renewals::default();
         Self {
             db,
             asking: reader.clone(),
@@ -82,6 +87,7 @@ impl AppState {
             interactive: Default::default(),
             wakers: Default::default(),
             retries: Default::default(),
+            sync_stops: Default::default(),
             outbox_wake: Notify::new(),
             tray: Default::default(),
             close_to_tray: AtomicBool::new(true),
@@ -90,15 +96,27 @@ impl AppState {
             downloaded: Default::default(),
             tokens: Default::default(),
             graph_tokens: Default::default(),
+            sign_in_generations: Default::default(),
             sign_ins: Default::default(),
-            renewals: Default::default(),
+            renewals: renewals.clone(),
             credentials: Default::default(),
             ai_calls: Default::default(),
             // Without a path every start fails, and the files stay unread.
-            files: Arc::new(Reader::new(std::env::current_exe().unwrap_or_default(), &[ARGUMENT])),
+            files: Arc::new(Reader::with_renewals(std::env::current_exe().unwrap_or_default(), &[ARGUMENT], renewals)),
             opening: Default::default(),
             viewing: Default::default(),
         }
+    }
+
+    pub(crate) fn sign_in_generation(&self, id: i64) -> u64 {
+        self.sign_in_generations.lock().unwrap().get(&id).copied().unwrap_or_default()
+    }
+
+    /// Called under the credentials lock immediately after saving the browser's refresh token.
+    pub(crate) fn cache_browser_sign_in(&self, id: i64, tokens: crate::oauth::Tokens) {
+        let expires = crate::now() + tokens.expires_in;
+        self.tokens.lock().unwrap().insert(id, (tokens.access_token, expires));
+        *self.sign_in_generations.lock().unwrap().entry(id).or_default() += 1;
     }
 
     /// Reads for the interface, on a thread made for waiting: neither the window nor the threads
@@ -120,8 +138,7 @@ impl AppState {
 
     /// Like `write`, for work that may take long: it locks the connection for a part at a time.
     pub(crate) async fn write_in_turns<T: Send + 'static>(&self, work: impl FnOnce(&Db) -> Result<T> + Send + 'static) -> Result<T> {
-        let db = self.db.clone();
-        tokio::task::spawn_blocking(move || work(&db)).await?
+        crate::sync::in_turns(&self.db, work).await
     }
 
     /// Watch an in-memory test connection shared by reads and writes. Verify

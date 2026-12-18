@@ -10,7 +10,7 @@ use crate::events::Events;
 use crate::imap::Session;
 use crate::model::*;
 use crate::sessions::{
-    forget_password, load_password, oauth_config, return_session, save_password,
+    account_guard, forget_password, load_password, oauth_config, save_password,
 };
 use crate::signin::{
     mailbox_address_known, open_mailbox, provider_servers, save_signed_in, signed_in_mailbox,
@@ -82,6 +82,7 @@ async fn prove_and_save_account(
     if let Some(smtp) = &account.smtp {
         smtp::check(smtp, &smtp::Secret::Password(account.password.clone())).await?;
     }
+    let _saving = state.credentials.lock().await;
     save_password(address.clone(), account.password.clone()).await?;
     let kind = settings.stored_kind();
     let display_name = account.display_name.trim().to_string();
@@ -89,9 +90,10 @@ async fn prove_and_save_account(
     let id = state
         .write(move |conn| db::insert_account(conn, &saved_address, &saved_name, kind, &saved))
         .await?;
-    match session {
-        Some(session) => return_session(state, id, session).await,
-        None => state.write(move |conn| db::add_pop3_folders(conn, id)).await?,
+    if let Some(session) = session {
+        state.interactive.lock().await.insert(id, session);
+    } else {
+        state.write(move |conn| db::add_pop3_folders(conn, id)).await?;
     }
     spawn_account(app, id);
     Ok(Account {
@@ -210,6 +212,7 @@ async fn prove_and_save_update(
     id: i64,
     account: AccountUpdate,
 ) -> Result<Account> {
+    let check_account = account_guard(state, id);
     let (address, saved) = state.read(move |conn| db::account_settings(conn, id)).await?;
     let change = plan_account_change(&saved, &account)?;
     // Only a changed sign-in asks the servers: a change of name alone never touches the keyring.
@@ -236,6 +239,7 @@ async fn prove_and_save_update(
     {
         // Removal waits for this lock too: a removed account's password must not come back.
         let _saving = state.credentials.lock().await;
+        check_account()?;
         if !state.read(move |conn| db::account_exists(conn, id)).await? {
             return Err(Error("This account was removed.".into()));
         }
@@ -246,16 +250,11 @@ async fn prove_and_save_update(
         state
             .write(move |conn| db::update_account(conn, id, &name, settings.stored_kind(), &settings))
             .await?;
+        if let Some(session) = session {
+            state.interactive.lock().await.insert(id, session);
+        }
     }
-    if let Some(session) = session {
-        // Connections opened earlier reach the same mailbox, so they stay. An account that was
-        // failing tries again now, with what was just proved.
-        return_session(state, id, session).await;
-        retry_now(state, id);
-    } else if change.verify && change.settings.pop3.is_some() {
-        // A POP3 account that was failing tries again now, with what was just proved.
-        retry_now(state, id);
-    }
+    if change.verify { retry_now(state, id); }
     Events::new(app).mail_changed(id);
     state.read(db::list_accounts).await?
         .into_iter()
@@ -292,7 +291,13 @@ pub fn retry_account(state: State<'_, AppState>, id: i64) {
 /// Remove an account, its local mail and its saved password. Nothing changes on the server.
 #[tauri::command]
 pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<()> {
-    discard_account(&app, &state, id).await
+    crate::sync_loop::stop_account(&state, id).await;
+    crate::extract::backfill::fetching(&state.db, &state.files, &Events::new(&app), id, false).await;
+    let result = discard_account(&app, &state, id).await;
+    if result.is_err() && state.read(move |conn| db::account_exists(conn, id)).await? {
+        spawn_account(app, id);
+    }
+    result
 }
 
 async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<()> {
@@ -309,8 +314,6 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
         }
     }
     // Delete a large mailbox in steps to keep the app responsive.
-    // Deleting the messages must not read, to a POP3 round still running, as the user
-    // deleting them: with the option off, their server copies stay.
     state.write(move |conn| db::set_delete_from_server(conn, id, false)).await?;
     state
         .write_in_turns(move |db| {
@@ -322,20 +325,24 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
     {
         let _removing = state.credentials.lock().await;
         state.write(move |conn| db::delete_account(conn, id)).await?;
-        crate::sessions::forget_tokens(state, &app.state::<crate::calendar::Runtime>(), id);
+        crate::sessions::retire_account(state, &app.state::<crate::calendar::Runtime>(), id).await;
         forget_password(address).await;
-    }
-    // Its background task notices the account is gone and stops, even from a wait after a failure.
-    for wakes in [&state.wakers, &state.retries] {
-        if let Some(wake) = wakes.lock().unwrap().remove(&id) {
-            wake.notify_one();
-        }
     }
     Events::new(app).mail_changed(id);
     Ok(())
 }
 
 // ---------- browser sign-in ----------
+
+#[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts"))]
+#[serde(rename_all = "camelCase")]
+pub struct SignedInAccount {
+    #[serde(flatten)]
+    account: Account,
+    #[cfg_attr(test, ts(optional))]
+    sign_in_generation: Option<u64>,
+}
 
 /// Sign in to Gmail or Outlook in the system browser and add the account. A new account
 /// gives no address or name: both come from the provider. A reconnect gives its own.
@@ -347,8 +354,9 @@ pub async fn oauth_sign_in(
     address: Option<String>,
     display_name: Option<String>,
     request_id: String,
-) -> Result<Account> {
-    sign_in_and_save(app, &state, provider, address, display_name, request_id).await
+    reconnect_id: Option<i64>,
+) -> Result<SignedInAccount> {
+    sign_in_and_save(app, &state, provider, address, display_name, request_id, reconnect_id).await
 }
 
 async fn sign_in_and_save(
@@ -358,7 +366,9 @@ async fn sign_in_and_save(
     address: Option<String>,
     display_name: Option<String>,
     request_id: String,
-) -> Result<Account> {
+    reconnect_id: Option<i64>,
+) -> Result<SignedInAccount> {
+    let original = reconnect_id.map(|id| account_guard(state, id));
     let typed = address.map(|a| a.trim().to_lowercase());
     if let Some(typed) = &typed {
         if !typed.contains('@') || typed.chars().any(|c| c.is_whitespace() || c.is_control()) {
@@ -380,27 +390,21 @@ async fn sign_in_and_save(
         _ = attempt.cancelled() => return Err(Error("Sign-in was cancelled.".into())),
         guard = state.credentials.lock() => guard,
     };
+    if let Some(check) = original { check()?; }
     attempt.start_saving()?;
-    let saved = save_signed_in(
-        state,
-        typed.is_some(),
-        address,
-        display_name,
-        tokens,
-        refresh,
-        settings,
-    );
-    let (account, reconnect) = saved.await?;
+    let (account, reconnect) = save_signed_in(
+        state, (typed.is_some(), reconnect_id), address, display_name, tokens, refresh, settings,
+    ).await?;
     let id = account.id;
-    drop(_saving);
-    return_session(state, id, session).await;
+    let generation = state.sign_in_generation(id);
+    state.interactive.lock().await.insert(id, session);
     // A reconnected account's loop is still waiting out its failure: wake it, do not start another.
     if reconnect {
         retry_now(state, id)
     } else {
         spawn_account(app, id)
     }
-    Ok(account)
+    Ok(SignedInAccount { account, sign_in_generation: Some(generation) })
 }
 
 /// The browser half of a sign-in: open the provider's page, wait for the code, trade it for
