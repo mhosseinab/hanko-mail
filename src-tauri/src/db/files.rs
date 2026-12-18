@@ -41,7 +41,7 @@ const BY_DATE: &str = "FROM messages m INDEXED BY messages_by_date
 /// Dates in Unix seconds: the first one, and the first one after the range.
 pub type FileRange = (i64, i64);
 
-/// A file whose text is still to be read.
+/// An attachment and its place in the original message.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AttachedFile {
     pub id: i64,
@@ -87,6 +87,14 @@ pub fn classify_files(conn: &mut Connection, limit: u32) -> Result<usize> {
 
 /// The files of a message that are still to be read.
 pub fn waiting_files(conn: &Connection, message_id: i64) -> Result<Vec<AttachedFile>> {
+    files_with_status(conn, message_id, "waiting")
+}
+
+pub fn scanned_files(conn: &Connection, message_id: i64) -> Result<Vec<AttachedFile>> {
+    files_with_status(conn, message_id, "scan")
+}
+
+fn files_with_status(conn: &Connection, message_id: i64, wanted: &str) -> Result<Vec<AttachedFile>> {
     let mut stmt = conn.prepare_cached(
         "SELECT id, name, mime_type, size, coalesce(text_status, '') FROM attachments WHERE message_id = ?1 ORDER BY id",
     )?;
@@ -97,7 +105,7 @@ pub fn waiting_files(conn: &Connection, message_id: i64) -> Result<Vec<AttachedF
     let mut files = Vec::new();
     for (position, row) in rows.enumerate() {
         let (file, status) = row?;
-        if status == "waiting" {
+        if status == wanted {
             files.push(AttachedFile { position, ..file });
         }
     }

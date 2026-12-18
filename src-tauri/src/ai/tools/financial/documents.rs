@@ -28,7 +28,7 @@ impl Documents {
         for status in statuses.split(',').filter(|s| !s.is_empty()) {
             let issue = match status {
                 "read" => { read += 1; continue }
-                "scan" => "Image-only PDFs need manual review",
+                "scan" => super::scans::PENDING,
                 "locked" => "Password-protected PDFs need manual review",
                 "waiting" | "pending" => WAITING,
                 "too-large" => "PDFs over the file size limit",

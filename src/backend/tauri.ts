@@ -155,6 +155,7 @@ export const tauriBackend: Backend = {
   aiSwitchKey: (from, to) => invoke("ai_switch_key", { from, to }),
   aiTest: () => invoke("ai_test"),
   aiAsk: (question, messageId, earlier, token, hear) => hearing(token, hear, () => invoke("ai_ask", { question, messageId, earlier, token })),
+  aiScanDecide: (token, number, approve) => invoke("ai_scan_decide", { token, number, approve }),
   aiAllow: (token, upTo) => invoke("ai_allow", { token, upTo: upTo ?? null }),
   aiPreview: (request) => invoke("ai_preview", { request }),
   aiRun: (request, edited, token, hear) => {

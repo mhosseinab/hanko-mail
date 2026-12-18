@@ -4,6 +4,7 @@
 mod documents;
 mod evidence;
 mod reconcile;
+mod scans;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -148,6 +149,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
             tools.desk().opened.entry(id).or_default().insert(part);
         }
     }
+    scans::read(tools, p, &mut ledger).await?;
     ledger.reconcile();
     tools.step(|step, _| step.read = at as i64);
     if partial || !ledger.review.is_empty() || !ledger.issues.is_empty() {
@@ -195,6 +197,7 @@ struct Ledger {
     transactions: Vec<Transaction>,
     review: BTreeSet<i64>,
     copies: usize,
+    confirmed_scans: BTreeSet<i64>,
     supporting: Vec<Transaction>,
     issues: documents::Issues,
 }
@@ -271,6 +274,9 @@ impl Ledger {
         if !unmatched.is_empty() {
             let other = if p.basis == Basis::Payment { "invoice" } else { "payment" };
             lines.push(format!("Included by the selected date, without a separate matched {other} {}", citations(&unmatched)));
+        }
+        if !self.confirmed_scans.is_empty() {
+            lines.push(format!("AI-read scans you confirmed {}", citations(&self.confirmed_scans)));
         }
         for (reason, ids) in self.issues {
             lines.push(format!("Review · {reason} {}", citations(&ids)));

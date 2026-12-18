@@ -67,7 +67,7 @@ pub use file_search::{file_page, FilePage};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
 pub use files::{
     classify_files, count_try, file_budget, files_progress, files_to_fetch, forget_try, give_up_files, kept_files_to_read,
-    pending_pdf, save_file_text, spend, stop_for_day, stopped_on, waiting_files, AttachedFile, FileRange, Remote, LIMIT_REACHED,
+    pending_pdf, save_file_text, scanned_files, spend, stop_for_day, stopped_on, waiting_files, AttachedFile, FileRange, Remote, LIMIT_REACHED,
     LONGEST_MESSAGE, SERVER_REFUSED,
 };
 pub use folders::{

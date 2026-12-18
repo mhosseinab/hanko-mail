@@ -66,3 +66,31 @@ async fn explains_when_an_invoice_pdf_cannot_be_read_because_attachment_access_i
     assert!(a.incomplete.is_some() && a.text.contains("attachment access is off"), "{}", a.text);
     assert!(!a.text.contains("24.00") && !a.text.contains("private.pdf"));
 }
+
+#[tokio::test]
+async fn an_unsupported_model_keeps_the_report_and_skips_private_scans() {
+    let c = empty();
+    add(&c, Mail { id:1, day:"2026-07-14", body:"Invoice date 2026-07-14. Total EUR 24.00.", thread:"docs",
+        from:LENA, to:"Katy Reid", subject:"Invoice", folder:10 });
+    attach(&c, 1, "scan.pdf", Some(1), "");
+    c.execute_batch("UPDATE attachments SET text_status='scan'").unwrap();
+    db::set_setting(&c, "ai_files", "on").unwrap();
+    let state = AppState::new(c);
+    let (server, got) = model(|n, _| match n {
+        0 => Says::Calls("financial_report", json!({"year":2026,"quarter":3,"basis":"invoice"})),
+        1 => Says::Text(json!({"rows":[
+            {"message":1,"flow":"expense","category":"Office","date":"2026-07-14","gross":"EUR 24.00"}
+        ]}).to_string()),
+        _ => Says::Refuses("text only"),
+    }).await;
+    let tell = |event| if let crate::ai::answer::Told::Review(r) = event {
+        assert_eq!(r.scan.as_ref().unwrap().stage, "probe");
+        state.ai_calls.decide_scan(&r.token, r.number, true);
+    };
+    let line = line(&state, &server, "q").telling(&tell);
+    let q = Question { question:"Q3 2026 report by invoice date".into(), ..Question::default() };
+    let a = answer(&line, q, &Silent).await.unwrap();
+    assert!(a.text.contains("Expenses EUR 24.00") && a.text.contains("scans stayed private"), "{}", a.text);
+    assert!(a.incomplete.is_some());
+    assert_eq!(got.bodies.lock().unwrap().len(), 3);
+}

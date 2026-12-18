@@ -8,8 +8,8 @@ export function ReadFilesDialog() {
   useEffect(() => s.declineReadFiles, []);
   const facts: Fact[] = [
     { icon: "paperclip", text: `Only the parts of a file that fit your question go to ${s.aiStatus?.host || "the AI you connect"}. A document you ask for can go whole.` },
-    { icon: "shield-check", text: "Personal details are masked first. Files of mail you hold back are never sent." },
-    { icon: "search", text: "You see these parts in the preview and in History." },
+    { icon: "shield-check", text: "Personal details in text are masked first. Files of mail you hold back are never sent." },
+    { icon: "search", text: "You can review sent text in History. For financial reports, sending unmasked scans always requires a separate preview and approval." },
   ];
   return (
     <FactsDialog

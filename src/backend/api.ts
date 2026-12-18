@@ -192,7 +192,7 @@ export interface AiApi {
   aiTest(): Promise<string>;
   /** Answers a question from the mail, all of it or one message's conversation. With requests reviewed, each waits for `aiAllow`. */
   aiAsk(question: string, messageId: number | null, earlier: AiEarlier[], token: string, hear: AiHear): Promise<AiAnswer>;
-  /** Lets the requests of a question or a reply go, up to this number; without one, all of them. */
+  aiScanDecide(token: string, number: number, approve: boolean): Promise<void>;
   aiAllow(token: string, upTo?: number): Promise<void>;
   /** What a request would send. Sends nothing. */
   aiPreview(request: AiRequestInput): Promise<AiPreview>;

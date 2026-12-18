@@ -1,11 +1,11 @@
 // AI: requests with an optional preview, the request history, and questions asked of the mail.
 import { backend, errorText } from "../backend";
-import type { AiAnswer, AiPreview, AiRequestInput, AiSent, MessageSummary } from "../types";
+import type { AiAnswer, AiPreview, AiReview, AiRequestInput, AiSent, MessageSummary } from "../types";
 import { NOT_STARTED, REPLY, newRun, review, runQuestion, stopRun, tellTook, type Progressing, type Run } from "./question";
 import type { Slice } from "./types";
 
 /** A request under review. One with `allowRest` follows others of the same question or reply, which can go on without further reviews. */
-type Review = AiPreview & { kind: AiRequestInput["kind"] | "ask"; scope: string; token?: string; allowRest?: () => void; answer: (text: string | null) => void };
+type Review = AiPreview & { scan?: AiReview["scan"]; kind: AiRequestInput["kind"] | "ask"; scope: string; token?: string; allowRest?: () => void; answer: (text: string | null) => void };
 
 export interface AiSlice {
   /** A request waiting for the user to review it: its text, what it is for and how much mail it holds. */

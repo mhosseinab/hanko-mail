@@ -354,6 +354,7 @@ pub fn run() {
             ai::ai_run,
             ai::ai_ask,
             ai::ai_allow,
+            ai::ai_scan_decide,
             ai::ai_stop,
             ai::ai_summary,
             ai::ai_suggestion,
