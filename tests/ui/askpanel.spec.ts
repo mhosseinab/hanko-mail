@@ -3,6 +3,14 @@ import { test, expect, type Page } from "@playwright/test";
 import { ask, calls, open, show, type Win } from "./askpage";
 import { TURNS, type TurnName } from "./askturns";
 
+test("panel: while message details are unavailable the conversation scope is visible and can be changed", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => (window as unknown as Win).hankomail.store.setState({ detail: null, thread: [] }));
+  await expect(ask(page).getByRole("radio", { name: "This conversation", exact: true })).toBeChecked();
+  await ask(page).getByText("All allowed mail", { exact: true }).click();
+  await expect(ask(page).getByRole("textbox", { name: "Ask about your mail…" })).toBeVisible();
+});
+
 test("panel: the scope is this conversation when one is open, and can be all allowed mail", async ({ page }) => {
   await open(page);
   const here = ask(page).getByRole("radio", { name: "This conversation, 3 messages" });
@@ -116,6 +124,14 @@ test("panel: an answer that was cut off says why, and stays", async ({ page }) =
   await expect(ask(page).getByRole("heading", { name: "This answer may not be complete" })).toBeVisible();
   await expect(ask(page).getByText("It stopped after 12 requests.")).toBeVisible();
   await expect(ask(page).getByText(/Theo has approved the release notes/)).toBeVisible();
+});
+
+test("panel: a partial mailbox search can still go on after the request limit", async ({ page }) => {
+  await show(page, ["cut"], ["keepGoing"]);
+  const turn = { ...TURNS.cut, result: { ...TURNS.cut.result, incomplete: "Some folders could not be searched." } };
+  await page.evaluate((t) => (window as unknown as Win).hankomail.store.setState({ chat: [t] }), turn);
+  await expect(ask(page).getByText(/Some folders could not be searched/)).toBeVisible();
+  await expect(ask(page).getByRole("button", { name: "Keep going" })).toBeVisible();
 });
 
 test("panel: an answer that ran out of requests can go on", async ({ page }) => {

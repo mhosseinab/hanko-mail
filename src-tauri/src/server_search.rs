@@ -77,8 +77,10 @@ async fn search_account(
 ) -> Result<()> {
     let mut session = take_session(state, account).await?;
     let folders = state.read(move |conn| db::account_folders(conn, account)).await?;
+    let mut skipped = folders.is_empty();
     for (folder_id, path) in folders {
         if session.select(&path).await.is_err() {
+            skipped = true;
             continue;
         }
         let hits = match ask {
@@ -98,6 +100,9 @@ async fn search_account(
     }
     return_session(state, account, session).await;
     notifier.changed(account);
+    if skipped {
+        return Err(Error("Some folders could not be searched.".into()));
+    }
     Ok(())
 }
 
@@ -268,6 +273,26 @@ pub(crate) mod tests {
 
     async fn texts(state: &AppState) -> i64 {
         state.read(|conn| Ok(conn.query_row("SELECT count(*) FROM bodies WHERE plain LIKE 'Boat % leaves at nine.%'", [], |r| r.get(0))?)).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn all_mail_reports_a_skipped_folder_and_searches_the_next_one() {
+        use tokio::io::AsyncReadExt;
+
+        let state = mailbox(1).await;
+        let (ours, mut theirs) = tokio::io::duplex(2048);
+        theirs.write_all(b"* OK ready\r\nA0001 OK login\r\nA0002 OK noop\r\nA0003 NO unavailable\r\nA0004 OK selected\r\n* SEARCH\r\nA0005 OK done\r\n").await.unwrap();
+        theirs.shutdown().await.unwrap();
+        let mut client = async_imap::Client::new(Box::new(ours) as Box<dyn IoStream>);
+        client.read_response().await.unwrap();
+        let session = client.login("katy", "pass").await.map_err(|(error, _)| error).unwrap();
+        state.interactive.lock().await.insert(1, session);
+        let found = search(&state, &words(&["nine"]), None, &Silent).await.unwrap();
+        assert_eq!(found.failed.len(), 1);
+        let mut commands = String::new();
+        state.interactive.lock().await.clear();
+        theirs.read_to_string(&mut commands).await.unwrap();
+        assert!(commands.contains("UID SEARCH"));
     }
 
     #[tokio::test]

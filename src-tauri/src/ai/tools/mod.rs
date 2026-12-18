@@ -5,11 +5,12 @@
 
 mod collect;
 mod open;
+mod recurring;
 mod remote;
 mod sql;
 mod skill;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rusqlite::{types, Connection};
@@ -28,7 +29,12 @@ use crate::sync::Notifier;
 /// The most letters one call gives back.
 const MOST: usize = 24_000;
 
+pub(super) const RECURRING: &str = "recurring_costs";
+
+pub(super) const WITHOUT_LOOKING: &str = "The model answered without looking at your mail. If it does this every time, it cannot use tools: choose another model in Settings, AI.";
+
 /// What the calls of one question share.
+#[derive(Default)]
 pub(super) struct Desk {
     pub(super) mask: Mask,
     /// The messages that matched and were left out, because they may not be sent.
@@ -39,6 +45,12 @@ pub(super) struct Desk {
     pub(super) opened: HashMap<i64, HashSet<i64>>,
     /// The only messages the question is about. None for all mail.
     within: Option<Vec<i64>>,
+    /// A successful local lookup since the last download.
+    looked: bool,
+    /// Server searches that left gaps, by the words to use for a retry.
+    incomplete: HashMap<Vec<String>, &'static str>,
+    /// Messages still missing usable results from collect, including interrupted batches.
+    pub(super) uncollected: HashSet<i64>,
     /// What was collected for the question.
     tables: Vec<Table>,
     /// What the model does now.
@@ -47,18 +59,27 @@ pub(super) struct Desk {
 
 impl Desk {
     pub(super) fn new(mask: Mask, within: Option<Vec<i64>>) -> Desk {
-        Desk { mask, within, held: HashSet::new(), said: String::new(), opened: HashMap::new(), tables: Vec::new(), step: Step::default() }
+        Desk { mask, within, ..Desk::default() }
     }
 
-    /// Whether the model used a tool at all.
-    pub(super) fn looked(&self) -> bool {
-        self.step.n > 0
+    pub(super) fn incomplete(&self) -> Option<String> {
+        let mut reasons: BTreeSet<_> = self.incomplete.values().copied().collect();
+        if !self.uncollected.is_empty() {
+            reasons.insert("Some messages could not be read in full or had missing or unverified results. Totals may be incomplete.");
+        }
+        if !reasons.is_empty() {
+            return Some(reasons.into_iter().collect::<Vec<_>>().join(" "));
+        }
+        if self.step.n == 0 {
+            return Some(WITHOUT_LOOKING.into());
+        }
+        (!self.looked).then(|| "The model did not successfully check your mail before answering.".into())
     }
 }
 
 /// The tools there are. `files`: whether the text of attached files may be sent.
 pub(super) fn offered(files: bool) -> Vec<Tool> {
-    vec![sql::tool(files), open::tool(files), remote::tool(), collect::tool(), skill::tool()]
+    vec![sql::tool(files), open::tool(files), remote::tool(), collect::tool(), recurring::tool(), skill::tool()]
 }
 
 /// The tools at work on one question.
@@ -102,15 +123,19 @@ impl<'l> Tools<'l> {
             "remote_search" => remote::words(&inputs),
             _ => String::new(),
         };
-        self.step(|step, mask| *step = Step { n: step.n + 1, tool: name.clone(), about: mask.show(&words), ..Step::default() });
+        let tool = if name == RECURRING { "collect".to_string() } else { name.clone() };
+        self.step(|step, mask| *step = Step { n: step.n + 1, tool, about: mask.show(&words), ..Step::default() });
         let opens = (name == "open").then(|| (inputs["message"].as_i64().unwrap_or_default(), inputs["part"].as_i64()));
+        let lookup = matches!(name.as_str(), "sql" | "open" | "collect" | RECURRING);
         let done = match name.as_str() {
+            RECURRING => recurring::run(self, inputs).await,
             "collect" => collect::run(self, inputs).await,
             "remote_search" => remote::run(self, inputs).await,
             _ => self.look(move |window, mask, files| run(window, mask, files, &name, inputs)).await,
         };
         if let Ok(said) = &done {
             let mut desk = self.desk();
+            desk.looked |= lookup;
             desk.said += said;
             desk.said.push('\n');
             if let Some((message, Some(part))) = opens {
