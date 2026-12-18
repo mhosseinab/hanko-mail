@@ -6,6 +6,8 @@ use rusqlite::Connection;
 
 mod accounts;
 mod ai;
+pub(crate) mod checkpoints;
+pub(crate) mod cells;
 mod ask;
 mod calendar;
 mod calendar_accounts;

@@ -95,6 +95,10 @@ impl Events {
         let _ = self.0.emit("files-progress", progress);
     }
 
+    pub fn update_progress(&self, percent: u8) {
+        let _ = self.0.emit("update-progress", percent);
+    }
+
     pub fn update_available(&self, found: &Option<updates::Available>) {
         let _ = self.0.emit("update-available", found);
     }

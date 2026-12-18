@@ -39,6 +39,8 @@ pub struct AppState {
     pub(crate) tray_hint_shown: AtomicBool,
     /// A newer version, once the daily check has found one.
     pub(crate) update: Mutex<Option<updates::Available>>,
+    /// Verified update bytes stay in this process until the interface has saved all drafts.
+    pub(crate) downloaded: tokio::sync::Mutex<Option<(tauri_plugin_updater::Update, Vec<u8>)>>,
     /// OAuth access tokens per account, with their expiry (Unix seconds).
     pub(crate) tokens: Mutex<HashMap<i64, (String, i64)>>,
     /// Microsoft Graph access tokens per Outlook account, for its categories.
@@ -90,6 +92,7 @@ impl AppState {
             close_to_tray: AtomicBool::new(true),
             tray_hint_shown: Default::default(),
             update: Default::default(),
+            downloaded: Default::default(),
             tokens: Default::default(),
             graph_tokens: Default::default(),
             sign_in_generations: Default::default(),

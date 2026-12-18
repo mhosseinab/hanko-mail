@@ -303,6 +303,7 @@ pub async fn remove_account(app: AppHandle, state: State<'_, AppState>, id: i64)
 async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<()> {
     let (address, _, _) = state.read(move |conn| db::account_identity(conn, id)).await?;
     let (_, settings) = state.read(move |conn| db::account_settings(conn, id)).await?;
+    let _removing_mail = state.ai_calls.removing_account();
     state.interactive.lock().await.remove(&id);
     // A Google account's refresh token stays valid at Google until it is revoked. Ask
     // Google to cancel it before the keyring copy goes; a failure does not stop the removal.
@@ -312,8 +313,7 @@ async fn discard_account(app: &AppHandle, state: &AppState, id: i64) -> Result<(
             let _ = oauth::revoke(provider, &token).await;
         }
     }
-    // A large mailbox takes a while to delete. It goes in steps on a thread of its own, so the
-    // rest of the app keeps answering meanwhile.
+    // Delete a large mailbox in steps to keep the app responsive.
     state.write(move |conn| db::set_delete_from_server(conn, id, false)).await?;
     state
         .write_in_turns(move |db| {

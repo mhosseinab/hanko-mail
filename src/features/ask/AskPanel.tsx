@@ -26,6 +26,7 @@ import { nowText } from "./TurnWork";
 function progress(turn: Turn | undefined): string {
   if (!turn) return "";
   if (turn.busy) return nowText(turn);
+  if (turn.checkpoint) return "Paused. You can resume this question.";
   return turn.failed ? "No answer this time" : "Finished";
 }
 
@@ -37,7 +38,7 @@ export function AskPanel() {
   const count = s.detail ? Math.max(1, s.thread.length) : 0;
   const here = s.askScope === "conversation";
   const ready = aiOn(s.settings, "ask");
-  const last = s.chat.at(-1);
+  const last = s.chat.find(t => t.busy) ?? s.chat.find(t => t.id === s.lastAsked) ?? s.chat.at(-1);
   useEffect(() => {
     latest.current?.scrollIntoView?.({ block: "start" });
   }, [last?.id, last?.busy]);

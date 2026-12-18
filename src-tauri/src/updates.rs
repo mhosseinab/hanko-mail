@@ -69,6 +69,18 @@ pub fn how(package: &str) -> &'static str {
     }
 }
 
+pub fn method() -> &'static str {
+    let package = package_kind();
+    if checks_for_updates(&package) { how(&package) } else { "store" }
+}
+
+/// A recheck must still offer the version the user saw, from this project's release.
+pub fn allowed_download(offered: &str, version: &str, url: &str) -> bool {
+    offered == version && numbers(version).is_some() && url.starts_with(&format!(
+        "https://github.com/mhosseinab/hanko-mail/releases/download/v{version}/"
+    ))
+}
+
 /// Read the version file. The text comes from the internet, so it is cut to what is shown.
 fn read(body: &str, current: &str, package: &str) -> Option<Available> {
     let manifest: Manifest = serde_json::from_str(body).ok()?;
@@ -206,6 +218,15 @@ mod tests {
     }
 
     #[test]
+    fn download_requires_the_offered_version_and_our_github_release() {
+        let url = "https://github.com/mhosseinab/hanko-mail/releases/download/v1.2.3/setup.exe";
+        assert!(allowed_download("1.2.3", "1.2.3", url));
+        assert!(!allowed_download("1.2.4", "1.2.3", url));
+        assert!(!allowed_download("1.2.3", "1.2.3", &url.replace("github.com", "example.org")));
+        assert!(!allowed_download("1.2.3", "1.2.3", &url.replace("v1.2.3", "v1.2.2")));
+    }
+
+    #[test]
     fn compares_versions_by_number() {
         assert!(newer("0.1.4", "0.1.3"));
         assert!(newer("0.2.0", "0.1.99"));
@@ -291,8 +312,16 @@ mod tests {
             .json()
             .await
             .unwrap();
+        let platforms = manifest["platforms"].as_object().unwrap();
+        for os in ["linux", "windows", "darwin"] {
+            for arch in ["x86_64", "aarch64"] {
+                let target = format!("{os}-{arch}");
+                assert!(platforms.contains_key(&target), "missing {target}");
+            }
+        }
+        assert_eq!(platforms["darwin-x86_64"], platforms["darwin-aarch64"], "one universal Mac update");
         let mut checked = std::collections::BTreeSet::new();
-        for (platform, entry) in manifest["platforms"].as_object().unwrap() {
+        for (platform, entry) in platforms {
             let url = entry["url"].as_str().unwrap();
             assert!(
                 url.starts_with("https://github.com/mhosseinab/hanko-mail/releases/download/"),
@@ -325,8 +354,8 @@ mod tests {
         }
         assert_eq!(
             checked.len(),
-            3,
-            "AppImage, Windows installer, macOS archive"
+            5,
+            "two AppImages, two Windows installers and one universal macOS archive"
         );
     }
 

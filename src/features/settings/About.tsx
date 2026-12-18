@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Card } from "../../patterns/Card";
 import { SettingsPage } from "../../patterns/SettingsPage";
 import { useApp } from "../../state";
-import { Banner } from "../../ui/Banner";
+import { UpdateNotice } from "./UpdateNotice";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
 import { Text } from "../../ui/Text";
@@ -15,20 +15,25 @@ export function About() {
   const s = useApp();
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => void s.appInfo().then(setInfo), []);
+  const method = info?.updateMethod ?? s.update?.how;
   return (
     <SettingsPage title="About HankoMail" subtitle="Free and open source, under the GPL-3.0-or-later licence.">
-      {s.update && (
-        <Banner tone="info" title={`HankoMail ${s.update.version} is available`} text="It installs in the background and starts the next time you open HankoMail." action={{ label: "Install update", onClick: () => void s.installUpdate() }} />
-      )}
+      <UpdateNotice about />
       <Card caption="This copy">
         <SettingRow title="Version" description={info ? info.version : "The browser preview with sample mail"}>
-          {/* The automatic check is one of the two requests HankoMail makes for itself: it can be switched off. */}
-          <span className="flex items-center gap-2">
-            <Checkbox label="Check automatically" checked={s.settings.update_check !== "off"} onChange={(on) => void s.setSetting("update_check", on ? "on" : "off")} />
-            <Text variant="small" tone="secondary">Automatically</Text>
-          </span>
-          <Button onClick={() => void s.checkUpdate()}>Check for updates</Button>
+          {method === "store" ? <Text tone="secondary">Updated by Microsoft Store</Text> : <>
+            <span className="flex items-center gap-2">
+              <Checkbox label="Check automatically" checked={s.settings.update_check !== "off"} onChange={(on) => void s.setSetting("update_check", on ? "on" : "off")} />
+              <Text variant="small" tone="secondary">Automatically</Text>
+            </span>
+            <Button onClick={() => void s.checkUpdate()}>Check for updates</Button>
+          </>}
         </SettingRow>
+        {method === "install" && s.settings.update_check !== "off" && (
+          <SettingRow title="Download updates automatically" description="Keep the signed update ready until you quit. You choose when to restart.">
+            <Checkbox label="Download updates automatically" checked={s.settings.update_download === "on"} onChange={(on) => void s.setSetting("update_download", on ? "on" : "off")} />
+          </SettingRow>
+        )}
         <SettingRow title="Database" description={info ? `Schema ${info.schemaVersion}${info.cipher ? ` · ${info.cipher}` : ""}` : "Shown in the desktop app."} />
         <SettingRow title="What’s new" description="See what changed in this version.">
           <Button onClick={() => void s.showWhatsNew()}>Show</Button>

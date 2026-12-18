@@ -32,6 +32,7 @@ import { createSendTo } from "./sendTo";
 import { createToday } from "./today";
 import { createSuggestions } from "./suggestions";
 import type { AppState } from "./types";
+import { createUpdates } from "./updates";
 import { createUi } from "./ui";
 import { createWork } from "./work";
 
@@ -65,6 +66,7 @@ export const createAppStore = () =>
     ...createSendTo(...a),
     ...createToday(...a),
     ...createSuggestions(...a),
+    ...createUpdates(...a),
     ...createUi(...a),
     ...createWork(...a),
     ...createCalendar(...a),
@@ -79,7 +81,8 @@ export { ALL_INBOXES, OUTBOX, VIEWS, allInboxes, currentFolder, selectAccounts, 
 export { drawnRows, KIND_VIEWS, kindsShown, kindView, otherTab, placeInGroup, senderMail } from "./listOrder";
 export { PAGE, selectDetail, selectItems, selectPinned, selectThread } from "./mail";
 export { selectMessageId, selectSelected } from "./selection";
-export { SAVE_DELAY_MS, selectDraft, selectDrafts } from "./compose";
+export { SAVE_DELAY_MS } from "./draftSaves";
+export { selectDraft, selectDrafts } from "./compose";
 export { selectOutbox } from "./outbox";
 export { noFilters, selectFilters, selectQuery } from "./search";
 export { selectAnswer, selectSendPreview } from "./ai";

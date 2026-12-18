@@ -127,6 +127,8 @@ token: string,
  */
 round: number, thought: string, text: string, };
 
+export type AiPaused = { token: string, question: string, messageId: number | null, earlier: Array<AiEarlier>, step: AiStep, };
+
 export type AiPreview = { host: string, 
 /**
  * The fixed instruction that goes with every request of this kind.
@@ -258,11 +260,11 @@ read: number, total: number,
 /**
  * What it found, in a few words, once it is done: how many rows a search gave. None for others.
  */
-found?: string, done: boolean, };
+found?: string, done: boolean, saved?: number, status?: string, phase?: string, };
 
 export type AiSuggestion = { html: string, requestId: number, };
 
-export type AppInfo = { version: string, schemaVersion: number, 
+export type AppInfo = { version: string, schemaVersion: number, updateMethod: string, 
 /**
  * Where the mail database is kept.
  */

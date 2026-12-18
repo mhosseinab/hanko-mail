@@ -1,20 +1,17 @@
 // Preferences as stored, the desktop's font and the update found by the daily check.
 import { backend, errorText } from "../backend";
-import type { UpdateAvailable } from "../backend";
 import { useTwelveHourClock } from "../lib/dates";
 import { senderList, toggleSender } from "../lib/senders";
 import type { Rule, SavedSignature, SignatureDefaults } from "../types";
 import type { Slice } from "./types";
 
-const KEYS = ["theme", "density", "body_days", "files_older", "files_older_from", "files_older_to", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "remote_images", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_providers", "ai_provider", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_files", "ai_look_up", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations", "mark_read", "notify_for", "priority_senders", "group_by_sender", "screen_new_senders", "ai_auto_drafts", "send_to_places", "kind_views", "other_kinds", "closed_kinds", "today_plan"];
+const KEYS = ["theme", "density", "body_days", "files_older", "files_older_from", "files_older_to", "notifications", "undo_seconds", "google_client_id", "google_client_secret", "microsoft_client_id", "block_trackers", "phishing_warnings", "brand_logos", "close_to_tray", "start_at_login", "focused_inbox", "image_senders", "remote_images", "blocked_senders", "font", "text_size", "time_format", "onboarded", "update_check", "update_download", "thread_collapsed", "seen_version", "ai_consent", "ai_memory", "ai_server", "ai_model", "ai_providers", "ai_provider", "ai_summaries", "ai_write", "ai_write_open", "ai_ask", "ai_files", "ai_look_up", "ai_preview", "ai_timing", "ai_thinking", "ai_never_send", "list_density", "reading_pane", "pinned_top", "conversations", "mark_read", "notify_for", "priority_senders", "group_by_sender", "screen_new_senders", "ai_auto_drafts", "send_to_places", "kind_views", "other_kinds", "closed_kinds", "today_plan"];
 
 export interface SettingsSlice {
   /** User preferences, as stored (all strings). */
   settings: Record<string, string>;
   /** The desktop's own font, read once at start. */
   systemFont: { family: string; light: boolean };
-  /** A newer version of HankoMail, when the daily check found one. */
-  update: UpdateAvailable | null;
   loadPreferences: () => Promise<void>;
   /** Resolves with whether it was stored; if not, the old value is back and a toast says why. Refuses what needs the user's agreement first: see `askReadFiles`. */
   setSetting: (key: string, value: string) => Promise<boolean>;
@@ -39,7 +36,6 @@ export const selectSetting = (key: string) => (s: SettingsSlice) => s.settings[k
 export const createSettings: Slice<SettingsSlice> = (set, get) => ({
   settings: {},
   systemFont: { family: "", light: false },
-  update: null,
 
   loadPreferences: async () => {
     const [signatures, signatureDefaults, values] = await Promise.all([backend.listSignatures(), backend.signatureDefaults(), Promise.all(KEYS.map((k) => backend.getSetting(k)))]);
@@ -105,6 +101,7 @@ export const createSettings: Slice<SettingsSlice> = (set, get) => ({
       get().showToast(errorText(e));
       return false;
     }
+    if (key === "update_download" || key === "update_check") void get().prepareUpdate();
     if (key === "time_format") useTwelveHourClock(value === "12");
     // These change what the list shows: read it again so every row is redrawn. Priority senders' mail is always Focused.
     if (key === "focused_inbox" || key === "time_format" || key === "priority_senders") await get().reloadList(true);

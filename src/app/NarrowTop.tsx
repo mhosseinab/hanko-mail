@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { AskButton } from "../features/ask/AskButton";
 import { WorkSign } from "../features/folders/WorkSign";
 import { currentFolder, useApp } from "../state";
 import { Avatar } from "../ui/Avatar";
@@ -19,6 +20,7 @@ export function NarrowTop({ canAsk, typed, onTyped, onSubmit, onEscape, onFolder
         <h1 className="m-0 flex min-w-0 flex-1">
           <Text variant="subject" truncate>{title}</Text>
         </h1>
+        {canAsk && <AskButton activityOnly onClick={() => useApp.getState().toggleAsk()} />}
         <WorkSign />
         <Avatar initials={initials} size={32} label="Account" onClick={() => setDialog("settings", "accounts")} />
       </div>

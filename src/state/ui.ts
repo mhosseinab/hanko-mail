@@ -1,6 +1,6 @@
 // What is on screen around the mail: dialogs, settings page, toasts, welcome, What's new; and start-up.
 import type { AppInfo } from "../backend/api";
-import { backend, errorText } from "../backend";
+import { backend } from "../backend";
 import { latestVersion, whatsNew, type WhatsNew } from "../lib/whatsNew";
 import type { Account } from "../types";
 import type { SettingsPage, Slice, Toast } from "./types";
@@ -76,9 +76,6 @@ export interface UiSlice {
   /** About · What's new: the changes of the running version, again. */
   showWhatsNew: () => Promise<void>;
   appInfo: () => Promise<AppInfo | null>;
-  /** Check for a newer version now; the answer comes as a toast and as `update`. */
-  checkUpdate: () => Promise<void>;
-  installUpdate: () => Promise<void>;
 }
 
 export const selectToast = (s: UiSlice) => s.toast;
@@ -117,7 +114,7 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     });
     backend.onSaving((saving) => set({ saving }));
     backend.onProgress((p) => get().setProgress(p));
-    backend.onUpdate((update) => set({ update }));
+    backend.onUpdate(get().receiveUpdate);
     backend.onFilesProgress((filesProgress) => set({ filesProgress }));
     backend.onSuggestionsProgress((p) => get().setSuggestionsProgress(p));
     backend.onSendFailed((f) => {
@@ -135,7 +132,7 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     get().listen();
     window.addEventListener("online", () => (set({ online: true }), get().syncNow()));
     window.addEventListener("offline", () => set({ online: false }));
-    void backend.updateStatus().then((update) => set({ update })).catch(() => {});
+    void backend.updateStatus().then(get().receiveUpdate).catch(() => {});
     void get().loadFilesProgress();
     const info = backend.appInfo().catch((e) => (console.error("app_info failed", e), null));
     void info.then((i) => i && set({ systemFont: { family: i.systemFont, light: i.systemFontLight } }));
@@ -144,6 +141,8 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     // In the browser preview, "?welcome" shows the welcome screens although the sample has accounts.
     const firstStart = (get().accounts.length === 0 && get().settings.onboarded !== "yes") || (!backend.real && location.search.includes("welcome"));
     set({ ready: true, welcome: firstStart });
+    void get().prepareUpdate();
+    if (!firstStart) void get().restoreHanko();
     // An installation with accounts never sees the welcome screen. Record it as done: the usage count waits for that.
     if (!firstStart && get().settings.onboarded !== "yes") void get().setSetting("onboarded", "yes");
     // After an update, say what is new. The preview has no version: add ?whatsnew to see it.
@@ -215,22 +214,6 @@ export const createUi: Slice<UiSlice> = (set, get) => ({
     else get().showToast("No notes for this version.");
   },
   appInfo: () => backend.appInfo().catch(() => null),
-  checkUpdate: async () => {
-    try {
-      const update = await backend.checkUpdate();
-      set({ update });
-      get().showToast(update ? `HankoMail ${update.version} is available.` : "This is the newest version.");
-    } catch (e) {
-      get().showToast(errorText(e));
-    }
-  },
-  installUpdate: async () => {
-    try {
-      await backend.installUpdate();
-    } catch (e) {
-      get().showToast(errorText(e));
-    }
-  },
   dismissWhatsNew: () => {
     const news = get().whatsNew;
     set({ whatsNew: null });

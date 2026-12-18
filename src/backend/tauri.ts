@@ -141,7 +141,15 @@ export const tauriBackend: Backend = {
 
   updateStatus: () => invoke("update_status"),
   checkUpdate: () => invoke("check_update"),
-  installUpdate: () => invoke("install_update"),
+  downloadUpdate: async (version, progress) => {
+    const off = await listen<number>("update-progress", (e) => progress(e.payload));
+    try {
+      await invoke("download_update", { version });
+    } finally {
+      off();
+    }
+  },
+  installUpdate: (version) => change("install_update", { version }),
   onUpdate: (listener) => subscribe("update-available", listener),
   onNoticeOpened: (listener) => subscribe("notice-opened", listener),
   markReady: () => invoke("mark_ready"),
@@ -154,7 +162,8 @@ export const tauriBackend: Backend = {
   aiSetProviderKey: (id, key) => invoke("ai_set_provider_key", { id, key }),
   aiSwitchKey: (from, to) => invoke("ai_switch_key", { from, to }),
   aiTest: () => invoke("ai_test"),
-  aiAsk: (question, messageId, earlier, token, hear) => hearing(token, hear, () => invoke("ai_ask", { question, messageId, earlier, token })),
+  aiPaused: () => invoke("ai_paused"),
+  aiAsk: (question, messageId, earlier, token, hear, resume, persist = false) => hearing(token, hear, () => invoke("ai_ask", { question, messageId, earlier, token, resume: resume ?? null, persist })),
   aiScanDecide: (token, number, approve) => invoke("ai_scan_decide", { token, number, approve }),
   aiAllow: (token, upTo) => invoke("ai_allow", { token, upTo: upTo ?? null }),
   aiPreview: (request) => invoke("ai_preview", { request }),
