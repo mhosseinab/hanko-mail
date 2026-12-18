@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.0
+
+- Today plans your day: it fits work sessions into the free time between meetings, picks up drafts you left, tracks replies you are waiting for and tasks that are blocked, and keeps meeting notes with their event. It works without AI; with AI on, it can suggest priorities that cite their mail, and an optional daily briefing. Today now shows at once and loads mail and meetings in the background.
+- Ask Hanko can check what your subscriptions cost, and match invoices, receipts and payments in financial reports. An invoice that matches more than one payment stays out of the totals, and a skipped document says why. Scanned invoices are read only with your approval, and their figures are confirmed before they count.
+- Today and search work before AI is set up, and Ask Hanko offers help connecting a model server.
+- A translated message can be translated again, into the same language or another one.
+- Mail stays responsive during a sync, and mail that is already on this computer is not downloaded again.
+
 ## 0.10.0
 
 - Today: one page with what needs you. Your move lists mail from people that nobody has answered yet, Their move lists your reminders, and every deadline and meeting is there; a meeting opens in the calendar.
