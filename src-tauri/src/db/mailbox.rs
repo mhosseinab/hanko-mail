@@ -203,7 +203,12 @@ pub fn missing_bodies<'a>(
                   ORDER BY p.date DESC, p.id"
             ))?;
             for row in stmt.query_map(page, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {
-                missing.push(row?);
+                // Multiple labels can point to one message. Its folder rows
+                // are adjacent, and one UID suffices to fetch the body.
+                let body = row?;
+                if missing.last().is_none_or(|(id, _, _)| *id != body.0) {
+                    missing.push(body);
+                }
             }
             // Where the next part starts; nothing when this was the last.
             let mut stmt = conn.prepare_cached(&format!("SELECT date, id FROM ({PAGE}) LIMIT 1 OFFSET ?5 - 1"))?;

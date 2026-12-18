@@ -37,9 +37,13 @@ pub struct Header {
 ///   (the server that made them, then only the checks present);
 /// - how to unsubscribe, as JSON (`model::Unsubscribe`), or empty when the message offers none.
 pub fn header_info(raw: &[u8]) -> (String, String) {
-    let Some(msg) = MessageParser::default().parse(raw) else {
+    let Some(msg) = MessageParser::default().parse_headers(raw) else {
         return Default::default();
     };
+    checks(&msg)
+}
+
+fn checks(msg: &Message<'_>) -> (String, String) {
     let named = |name: &'static str| {
         msg.headers_raw()
             .filter(move |(n, _)| n.eq_ignore_ascii_case(name))
@@ -274,13 +278,13 @@ pub fn sender_confirmed(auth: &str, server: Option<&str>) -> bool {
 }
 
 pub fn parse_header(raw: &[u8]) -> Header {
-    let Some(msg) = MessageParser::default().parse(raw) else {
+    let Some(msg) = MessageParser::default().parse_headers(raw) else {
         return Header {
             focused: true,
             ..Header::default()
         };
     };
-    let (auth, unsubscribe) = header_info(raw);
+    let (auth, unsubscribe) = checks(&msg);
     let from = msg.from().and_then(|a| a.first());
     let from_address = from
         .and_then(|a| a.address())
@@ -494,8 +498,17 @@ pub fn attached_files(raw: &[u8], wanted: impl Fn(usize, &AttachmentMeta) -> boo
 
 /// The `index`-th file of a message as (file name, content type, bytes), for sending it on.
 pub fn attachment_part(raw: &[u8], index: usize) -> Option<(String, String, Vec<u8>)> {
+    attachment_parts(raw, &[index])?.pop()
+}
+
+/// Decode the original once even when forwarding several files.
+pub fn attachment_parts(raw: &[u8], indexes: &[usize]) -> Option<Vec<(String, String, Vec<u8>)>> {
     let msg = MessageParser::default().parse(raw)?;
-    let part = *files(&msg, shown_html(&msg).as_deref()).get(index)?;
+    let parts = files(&msg, shown_html(&msg).as_deref());
+    indexes.iter().map(|&index| Some(file_data(parts.get(index)?))).collect()
+}
+
+fn file_data(part: &MessagePart<'_>) -> (String, String, Vec<u8>) {
     let name = part.attachment_name().unwrap_or("attachment").to_string();
     let mime_type = match part.content_type() {
         Some(kind) => match kind.subtype() {
@@ -504,7 +517,7 @@ pub fn attachment_part(raw: &[u8], index: usize) -> Option<(String, String, Vec<
         },
         None => "application/octet-stream".to_string(),
     };
-    Some((name, mime_type, part.contents().to_vec()))
+    (name, mime_type, part.contents().to_vec())
 }
 
 #[cfg(test)]
@@ -519,6 +532,13 @@ mod tests {
 --x\r\nContent-Type: image/jpeg; name=\"photo.jpg\"\r\nContent-Disposition: attachment; filename=\"photo.jpg\"\r\nContent-ID: <f_photo>\r\nContent-Transfer-Encoding: base64\r\n\r\n/9j/\r\n\
 --x\r\nContent-Type: application/pdf; name=\"report.pdf\"\r\nContent-Disposition: attachment; filename=\"report.pdf\"\r\nContent-ID: <f_report>\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQ=\r\n\
 --x--\r\n";
+
+    #[test]
+    fn forwarding_multiple_attachments_keeps_the_chosen_order_and_rejects_bad_indexes() {
+        let picked = super::attachment_parts(WITH_CONTENT_IDS, &[1, 0, 1]).unwrap();
+        assert_eq!(picked.iter().map(|p| p.0.as_str()).collect::<Vec<_>>(), ["report.pdf", "photo.jpg", "report.pdf"]);
+        assert!(super::attachment_parts(WITH_CONTENT_IDS, &[1, 9]).is_none());
+    }
 
     #[test]
     fn a_file_with_a_content_id_is_still_an_attachment() {
@@ -817,5 +837,21 @@ List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\nSubject: Deals\r\n\r\nHi";
         let clean = sanitize_html(html);
         assert!(!clean.contains("Paket"), "{clean}");
         assert!(clean.contains("Hello"));
+    }
+}
+
+#[cfg(test)]
+mod throughput_tests {
+    use super::*;
+
+    #[test]
+    fn header_lookup_ignores_nested_mail_and_keeps_sender_checks() {
+        let raw = b"From: a@example.com\r\nSubject: Envelope\r\nMessage-ID: <a@example.com>\r\nAuthentication-Results: mx.example.com; spf=pass smtp.mailfrom=a@example.com\r\nList-Unsubscribe: <mailto:off@example.com>\r\nContent-Type: multipart/mixed; boundary=a\r\n\r\n--a\r\nContent-Type: message/rfc822\r\n\r\nSubject: Inside\r\n\r\nBody\r\n--a--\r\n";
+        let header = parse_header(raw);
+        assert!(header.maybe_attachment && !header.focused);
+        assert_eq!(header.subject, "Envelope");
+        assert_eq!(header.message_id.as_deref(), Some("a@example.com"));
+        assert!(header.auth.contains("spf=pass") && header.unsubscribe.contains("off@example.com"));
+        assert_eq!(header_info(raw), (header.auth, header.unsubscribe));
     }
 }

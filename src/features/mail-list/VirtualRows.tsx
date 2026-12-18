@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type UIEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react";
 
 // Draws only the rows in view (plus a few), so a folder of 50,000 messages keeps a small document.
 // Every row has a known height; the scroll area is the sum of them.
@@ -24,14 +24,17 @@ export function VirtualRows({ items, onNearEnd, label, scrollTo }: { items: Virt
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const offsets: number[] = [];
-  let total = 0;
-  for (const it of items) {
-    offsets.push(total);
-    total += it.height;
-  }
-  const target = scrollTo ? items.findIndex((it) => it.key === scrollTo.key) : -1;
-  const targetTop = target >= 0 ? offsets[target] : null;
+  // The last offset is the bottom edge. A scroll changes only the visible interval.
+  const offsets = useMemo(() => {
+    const tops = [0];
+    for (const item of items) tops.push(tops[tops.length - 1] + item.height);
+    return tops;
+  }, [items]);
+  const total = offsets[items.length];
+  const targetTop = useMemo(() => {
+    const target = scrollTo ? items.findIndex((it) => it.key === scrollTo.key) : -1;
+    return target >= 0 ? offsets[target] : null;
+  }, [items, offsets, scrollTo]);
   useLayoutEffect(() => {
     if (box.current && targetTop !== null) box.current.scrollTop = targetTop;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- scroll once per jump, not on every layout
@@ -52,7 +55,12 @@ export function VirtualRows({ items, onNearEnd, label, scrollTo }: { items: Virt
   const from = view.top - OVERSCAN;
   const to = view.top + view.height + OVERSCAN;
   let first = 0;
-  while (first < items.length && offsets[first] + items[first].height < from) first++;
+  let end = items.length;
+  while (first < end) {
+    const mid = Math.floor((first + end) / 2);
+    if (offsets[mid + 1] < from) first = mid + 1;
+    else end = mid;
+  }
   let last = first;
   while (last < items.length && offsets[last] < to) last++;
   const onScroll = (e: UIEvent<HTMLDivElement>) => {

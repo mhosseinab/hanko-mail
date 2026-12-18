@@ -97,8 +97,21 @@ pub(crate) fn decode_image(data_url: &str) -> Result<(String, Vec<u8>)> {
 pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, follow_up: Option<i64>) -> Result<i64> {
     let account_id = draft.account_id;
     let (address, display_name, _) = state.read(move |conn| db::account_identity(conn, account_id)).await?;
+    let files = picked_files(&state, &draft.attachments).await?;
+    let original = match &draft.forwarded {
+        Some(forward) if !forward.indexes.is_empty() => Some(fetch_raw(&state, forward.message_id).await?),
+        _ => None,
+    };
+    let (to, subject, send_at) = (draft.to.clone(), draft.subject.clone(), draft.send_at);
+    let built = tokio::task::spawn_blocking(move || build(draft, address, display_name, files, original)).await??;
+    let id = state.write(move |conn| queue(conn, account_id, &built, &to, &subject, send_at, follow_up)).await?;
+    state.outbox_wake.notify_one();
+    Ok(id)
+}
+
+async fn picked_files(state: &AppState, paths: &[String]) -> Result<Vec<smtp::FilePart>> {
     let mut files = Vec::new();
-    for path in &draft.attachments {
+    for path in paths {
         let chosen = path.clone();
         if !state.read(move |conn| db::was_picked(conn, &chosen)).await? {
             return Err(Error(format!(
@@ -119,20 +132,17 @@ pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, foll
             data,
         });
     }
-    // Forwarding: the original's attachments are read from the stored message, not from disk.
-    if let Some(forwarded) = &draft.forwarded {
-        if !forwarded.indexes.is_empty() {
-            let raw = fetch_raw(&state, forwarded.message_id).await?;
-            for index in &forwarded.indexes {
-                let (name, mime_type, data) = parse::attachment_part(&raw, *index).ok_or(Error(
-                    "An attachment of the forwarded message could not be read.".into(),
-                ))?;
-                files.push(smtp::FilePart {
-                    name,
-                    mime_type,
-                    data,
-                });
-            }
+    Ok(files)
+}
+
+/// Forwarding, decoding inline images and encoding the outgoing MIME body
+/// can each process many megabytes. Keep them off the async runtime.
+fn build(draft: OutgoingDraft, address: String, display_name: String, mut files: Vec<smtp::FilePart>, original: Option<Vec<u8>>) -> Result<smtp::Built> {
+    if let (Some(raw), Some(forward)) = (original, draft.forwarded) {
+        let parts = parse::attachment_parts(&raw, &forward.indexes)
+            .ok_or(Error("An attachment of the forwarded message could not be read.".into()))?;
+        for (name, mime_type, data) in parts {
+            files.push(smtp::FilePart { name, mime_type, data });
         }
     }
     let mut inline = Vec::new();
@@ -144,30 +154,27 @@ pub async fn send_message(state: State<'_, AppState>, draft: OutgoingDraft, foll
             data,
         });
     }
-    let built = smtp::build(&smtp::Outgoing {
+    smtp::build(&smtp::Outgoing {
         from_name: display_name,
         from_address: address,
-        to: draft.to.clone(),
+        to: draft.to,
         cc: draft.cc,
         bcc: draft.bcc,
-        subject: draft.subject.clone(),
+        subject: draft.subject,
         html: draft.html,
         in_reply_to: draft.in_reply_to,
         references: draft.references,
         files,
         inline,
         ..Default::default()
-    })?;
-    let id = state.write(move |conn| queue(conn, account_id, &built, &draft.to, &draft.subject, draft.send_at, follow_up)).await?;
-    state.outbox_wake.notify_one();
-    Ok(id)
+    })
 }
 
 /// Queue a message and, in the same write, the "remind me if no reply" set on it: the worker may
 /// send it the moment it is queued.
 fn queue(conn: &mut rusqlite::Connection, account: i64, built: &smtp::Built, to: &str, subject: &str, send_at: i64, follow_up: Option<i64>) -> Result<i64> {
     let id = db::queue_outgoing(conn, account, &built.raw, &built.mail_from, &built.recipients, to, subject, send_at)?;
-    if let (Some(at), Some(message_id)) = (follow_up, parse::parse_header(&built.raw).message_id) {
+    if let Some((at, message_id)) = follow_up.and_then(|at| parse::parse_header(&built.raw).message_id.map(|id| (at, id))) {
         db::set_follow_up(conn, account, &message_id, subject, Some(at))?;
     }
     Ok(id)

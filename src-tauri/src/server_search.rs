@@ -12,7 +12,7 @@ use crate::imap::Session;
 mod outlook;
 use crate::sessions::{return_session, take_session};
 use crate::state::AppState;
-use crate::sync::{fetch_bodies, Notifier};
+use crate::sync::{fetch_selected, Notifier};
 
 /// How many messages are fetched at once, and how many times for each folder.
 const AT_ONCE: usize = 20;
@@ -75,31 +75,46 @@ async fn search_account(
     fetched: &mut HashSet<i64>,
     left: &mut HashSet<i64>,
 ) -> Result<()> {
-    let mut session = take_session(state, account).await?;
     let folders = state.read(move |conn| db::account_folders(conn, account)).await?;
     let mut skipped = folders.is_empty();
+    let before = fetched.len();
+    let mut active = None;
     for (folder_id, path) in folders {
+        // Graph has done the search. Only open IMAP for folders where
+        // there are actually messages to download.
+        let (criteria, mut missing) = match ask {
+            Ask::Ids(ids) => {
+                let ids: Vec<String> = ids.iter().cloned().collect();
+                let missing = state.read(move |conn| {
+                    let hits = db::uids_with_message_ids(conn, folder_id, &ids)?;
+                    db::without_body(conn, folder_id, &hits)
+                }).await?;
+                if missing.is_empty() { continue }
+                (None, missing)
+            }
+            Ask::Imap(criteria) => (Some(criteria), Vec::new()),
+        };
+        let session = match &mut active {
+            Some(session) => session,
+            None => active.insert(take_session(state, account).await?),
+        };
         if session.select(&path).await.is_err() {
             skipped = true;
             continue;
         }
-        let hits = match ask {
-            Ask::Imap(criteria) => uid_search(&mut session, criteria).await?,
-            Ask::Ids(ids) => {
-                let ids: Vec<String> = ids.iter().cloned().collect();
-                state.read(move |conn| db::uids_with_message_ids(conn, folder_id, &ids)).await?
-            }
-        };
-        let missing = state.read(move |conn| db::without_body(conn, folder_id, &hits)).await?;
+        if let Some(criteria) = criteria {
+            let hits = uid_search(session, criteria).await?;
+            missing = state.read(move |conn| db::without_body(conn, folder_id, &hits)).await?;
+        }
         let (now, later) = missing.split_at(missing.len().min(AT_ONCE * TIMES));
         for chunk in now.chunks(AT_ONCE) {
-            fetch_bodies(&state.db, &mut session, &path, chunk, notifier).await?;
+            fetch_selected(&state.db, session, chunk, notifier).await?;
             fetched.extend(chunk.iter().map(|(id, _)| *id));
         }
         left.extend(later.iter().map(|(id, _)| *id));
     }
-    return_session(state, account, session).await;
-    notifier.changed(account);
+    if let Some(session) = active { return_session(state, account, session).await; }
+    if fetched.len() > before { notifier.changed(account); }
     if skipped {
         return Err(Error("Some folders could not be searched.".into()));
     }
@@ -409,5 +424,52 @@ pub(crate) mod tests {
         session.select("INBOX").await.unwrap();
         let flags = crate::imap::fetch(&mut session, &uid.to_string(), "(UID FLAGS)").await.unwrap();
         assert!(crate::imap::flags_of(&flags[0]).0, "it was marked as read");
+    }
+}
+
+#[cfg(test)]
+mod body_request_tests {
+    use super::*;
+    use super::tests::{mailbox, server};
+    use crate::sync::Silent;
+
+    #[tokio::test]
+    async fn keep_the_folder_selected_after_search_and_across_body_batches() {
+        let state = mailbox(45).await;
+        let (session, heard) = server(2..=45).await;
+        state.interactive.lock().await.insert(1, session);
+        let found = search(&state, &["nine".into()], Some(1), &Silent).await.unwrap();
+        assert_eq!(found, Found { fetched: 44, ..Found::default() });
+        let commands = heard.lock().unwrap();
+        let count = |prefix| commands.iter().filter(|cmd| cmd.starts_with(prefix)).count();
+        assert_eq!((count("SELECT "), count("UID SEARCH "), count("UID FETCH ")), (2, 2, 3));
+    }
+
+    #[tokio::test]
+    async fn outlook_search_does_not_select_folders_without_missing_matches() {
+        let state = mailbox(3).await;
+        state.conn().execute_batch("UPDATE messages SET message_id = 'm' || id || '@x.example'").unwrap();
+        let (session, heard) = server(1..=3).await;
+        state.interactive.lock().await.insert(1, session);
+        let found = Ask::Ids(HashSet::from(["m2@x.example".into()]));
+        let (mut fetched, mut left) = (HashSet::new(), HashSet::new());
+        search_account(&state, &found, 1, &Silent, &mut fetched, &mut left).await.unwrap();
+        assert_eq!(fetched, HashSet::from([2]));
+        assert_eq!(heard.lock().unwrap().iter().filter(|s| s.starts_with("SELECT ")).count(), 1);
+    }
+
+    #[tokio::test]
+    async fn graph_matches_already_on_disk_leave_imap_idle() {
+        let state = mailbox(3).await;
+        state.conn().execute_batch("UPDATE messages SET message_id = 'm' || id || '@x.example'").unwrap();
+        db::save_body(&mut state.conn(), 2, &crate::parse::Body::default()).unwrap();
+        let (session, heard) = server(1..=3).await;
+        state.interactive.lock().await.insert(1, session);
+        let before = heard.lock().unwrap().len();
+        let found = Ask::Ids(HashSet::from(["m2@x.example".into()]));
+        let (mut fetched, mut left) = (HashSet::new(), HashSet::new());
+        search_account(&state, &found, 1, &Silent, &mut fetched, &mut left).await.unwrap();
+        assert!(fetched.is_empty());
+        assert_eq!(heard.lock().unwrap().len() - before, 0);
     }
 }

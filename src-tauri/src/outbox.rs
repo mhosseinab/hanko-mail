@@ -36,7 +36,7 @@ async fn save_sent_copy(state: &AppState, account_id: i64, path: &str, raw: &[u8
 
 /// Sends one queued message. The answer is a problem with the copy in Sent, if there
 /// was one: by then the message itself has gone out.
-async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> {
+async fn deliver(state: &AppState, item: &mut db::Queued) -> Result<Option<String>> {
     let (_, settings, secret) = account_secret(state, item.account_id).await?;
     let smtp_settings = settings
         .smtp
@@ -52,6 +52,10 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
     .await?;
 
     // From here on the message is sent; problems below must not cause a second send.
+    after_delivery(state, item, &settings).await
+}
+
+async fn after_delivery(state: &AppState, item: &mut db::Queued, settings: &crate::model::AccountSettings) -> Result<Option<String>> {
     let (account_id, recipients) = (item.account_id, item.recipients.clone());
     let remembering = state.write(move |conn| {
         for recipient in &recipients {
@@ -62,10 +66,14 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
         Ok(())
     });
     let _ = remembering.await;
-    let sent = state.read(move |conn| db::folder_by_role(conn, account_id, "sent")).await?;
+    let sent = match state.read(move |conn| db::folder_by_role(conn, account_id, "sent")).await {
+        Ok(folder) => folder,
+        Err(e) => return Ok(Some(e.0)),
+    };
     // POP3 has no server folders: the copy is kept here.
     if let (Some((folder, _)), true) = (&sent, settings.pop3.is_some()) {
-        let kept = db::store_sent_copy(&state.db, item.account_id, *folder, &item.raw, now());
+        let (folder, raw) = (*folder, std::mem::take(&mut item.raw));
+        let kept = state.write_in_turns(move |db| db::store_sent_copy(db, account_id, folder, &raw, now())).await;
         return Ok(kept.err().map(|e| e.0));
     }
     // Gmail and Outlook file their own copy of sent mail; adding one would duplicate it.
@@ -81,6 +89,7 @@ async fn deliver(state: &AppState, item: &db::Queued) -> Result<Option<String>> 
 /// Notices for follow-up reminders and deadlines, as the notification settings allow: the
 /// subject when details may show, otherwise `plain`.
 async fn announce(app: &AppHandle, state: &AppState, fired: Vec<(i64, String)>, title: &str, plain: &str) {
+    if fired.is_empty() { return; }
     let (on, details) = state.read(|conn| Ok((crate::settings::notifications_on(conn)?, crate::settings::notify_details_on(conn)?))).await.unwrap_or((false, false));
     for (account, subject) in fired {
         if on {
@@ -112,8 +121,8 @@ pub async fn outbox_worker(app: AppHandle) {
             Ok(due) => due,
             Err(_) => continue,
         };
-        for item in due {
-            match deliver(&state, &item).await {
+        for mut item in due {
+            match deliver(&state, &mut item).await {
                 Ok(copy_problem) => {
                     if let Some(error) = copy_problem {
                         eprintln!("Sent, but no copy was saved in Sent: {error}");
@@ -146,5 +155,22 @@ pub async fn outbox_worker(app: AppHandle) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_broken_sent_folder_must_not_retry_smtp() {
+        let state = AppState::new(crate::store::open_in_memory().unwrap());
+        state.conn().execute("ALTER TABLE folders RENAME TO unavailable", []).unwrap();
+        let mut item = db::Queued {
+            id: 1, account_id: 1, raw: Vec::new(), mail_from: String::new(),
+            recipients: Vec::new(), to_list: String::new(), subject: String::new(), attempts: 0,
+        };
+        let outcome = after_delivery(&state, &mut item, &Default::default()).await;
+        assert!(matches!(outcome, Ok(Some(_))), "copy failure was treated as a send failure");
     }
 }

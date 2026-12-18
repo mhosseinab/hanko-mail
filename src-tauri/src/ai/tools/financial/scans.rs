@@ -79,8 +79,10 @@ fn unread() -> crate::error::Error { crate::error::Error(UNREAD.into()) }
 async fn render(tools: &Tools<'_>, file: &AttachedFile) -> Result<Vec<String>> {
     let state = tools.line.state;
     let raw = crate::attachments::fetch_raw(state, file.message_id).await?;
-    let (_, bytes) = crate::parse::attached_files(&raw, |pos, meta| file.matches(pos, meta))
-        .pop().ok_or_else(unread)?;
+    let file = file.clone();
+    let (_, bytes) = tokio::task::spawn_blocking(move || {
+        crate::parse::attached_files(&raw, |pos, meta| file.matches(pos, meta)).pop()
+    }).await?.ok_or_else(unread)?;
     let bytes = Arc::new(bytes);
     let mut pages = Vec::new();
     let mut size = 0;

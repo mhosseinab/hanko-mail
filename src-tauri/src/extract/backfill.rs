@@ -1,6 +1,7 @@
 //! Older mail is downloaded again for its attached files, when the user asked for that: one message
 //! at a time, newest first, between the rounds of an account's sync and over its connection.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
@@ -11,7 +12,7 @@ use crate::error::Result;
 use crate::imap::{self, Fetched, Session};
 use crate::model::FilesProgress;
 use crate::settings;
-use crate::sync::Notifier;
+use crate::sync::{in_turns, Notifier};
 
 /// What an account may download again in one day.
 pub const DAILY_BYTES: i64 = 500 * 1024 * 1024;
@@ -60,14 +61,15 @@ pub fn progress<'a>(db: impl Into<Turns<'a>>, reader: &Reader) -> Result<FilesPr
     Ok(FilesProgress { state, read, total, reason: reason.map(str::to_string) })
 }
 
-pub fn tell(db: &Db, reader: &Reader, notifier: &dyn Notifier) {
-    if let Ok(progress) = progress(db, reader) {
+async fn tell(db: &Db, reader: &Arc<Reader>, notifier: &dyn Notifier) {
+    let reader = reader.clone();
+    if let Ok(progress) = in_turns(db, move |db| progress(db, &reader)).await {
         notifier.files(progress);
     }
 }
 
 /// Marks that an account's older mail is being downloaded, or no longer is.
-pub fn fetching(db: &Db, reader: &Reader, notifier: &dyn Notifier, account_id: i64, on: bool) {
+pub async fn fetching(db: &Db, reader: &Arc<Reader>, notifier: &dyn Notifier, account_id: i64, on: bool) {
     {
         let mut accounts = reader.fetching.lock().unwrap();
         if accounts.contains(&account_id) == on {
@@ -78,20 +80,20 @@ pub fn fetching(db: &Db, reader: &Reader, notifier: &dyn Notifier, account_id: i
             accounts.push(account_id);
         }
     }
-    tell(db, reader, notifier);
+    tell(db, reader, notifier).await;
 }
 
 /// Downloads messages for up to a minute. True when there is more to do once the account has
 /// looked for new mail. An error means that the connection was lost.
-pub async fn fetch_older(db: &Db, session: &mut Session, account_id: i64, reader: &Reader, notifier: &dyn Notifier) -> Result<bool> {
+pub async fn fetch_older(db: &Db, session: &mut Session, account_id: i64, reader: &Arc<Reader>, notifier: &dyn Notifier) -> Result<bool> {
     let more = rounds(db, session, account_id, reader, notifier).await;
     if !matches!(more, Ok(true)) {
-        fetching(db, reader, notifier, account_id, false);
+        fetching(db, reader, notifier, account_id, false).await;
     }
     more
 }
 
-async fn rounds(db: &Db, session: &mut Session, account_id: i64, reader: &Reader, notifier: &dyn Notifier) -> Result<bool> {
+async fn rounds(db: &Db, session: &mut Session, account_id: i64, reader: &Arc<Reader>, notifier: &dyn Notifier) -> Result<bool> {
     let started = Instant::now();
     let (mut told, mut pause) = (started, TELL_EVERY);
     let mut selected = String::new();
@@ -114,41 +116,50 @@ async fn rounds(db: &Db, session: &mut Session, account_id: i64, reader: &Reader
         let Some(message) = ahead.messages.pop() else {
             return Ok(false);
         };
-        {
-            let conn = db::lock(db);
-            // Gone, or read since it was looked up.
-            if db::waiting_files(&conn, message.message_id)?.is_empty() {
-                continue;
-            }
-            if !db::spend(&conn, account_id, &today(), message.size, DAILY_BYTES)? {
-                return Ok(false);
-            }
-            if !db::count_try(&conn, message.message_id)? {
-                continue;
-            }
+        let id = message.message_id;
+        match prepare(db, account_id, id, message.size).await? {
+            Attempt::Skip => continue,
+            Attempt::Stop => return Ok(false),
+            Attempt::Download => {}
         }
-        fetching(db, reader, notifier, account_id, true);
+        fetching(db, reader, notifier, account_id, true).await;
         match fetch(session, &message, &mut selected).await? {
-            Fetched::Message(raw) => reader.offer(db, message.message_id, &raw)?,
+            Fetched::Message(raw) => reader.offer_download(db, message.message_id, raw).await?,
             // Moved or deleted meanwhile: the next look at the folders tells.
             Fetched::Gone => return Ok(true),
             Fetched::Refused(answer) => {
-                refused(&db::lock(db), account_id, message.message_id, &answer)?;
+                in_turns(db, move |db| refused(&db::lock(db), account_id, id, &answer)).await?;
                 return Ok(false);
             }
         }
         if told.elapsed() >= pause {
             let counting = Instant::now();
-            tell(db, reader, notifier);
+            tell(db, reader, notifier).await;
             told = Instant::now();
             // Counting takes longer in a large mailbox, and is done less often there.
             pause = TELL_EVERY.max(counting.elapsed() * 20);
         }
         // Something the user did goes to the server first.
-        if !db::due_ops(&db::lock(db), account_id, crate::now())?.is_empty() {
+        if in_turns(db, move |db| Ok(!db::due_ops(&db::lock(db), account_id, crate::now())?.is_empty())).await? {
             return Ok(true);
         }
     }
+}
+
+enum Attempt { Skip, Stop, Download }
+
+async fn prepare(db: &Db, account: i64, id: i64, size: i64) -> Result<Attempt> {
+    in_turns(db, move |db| {
+        let conn = db::lock(db);
+        // Gone, or read since it was looked up.
+        if db::waiting_files(&conn, id)?.is_empty() {
+            return Ok(Attempt::Skip);
+        }
+        if !db::spend(&conn, account, &today(), size, DAILY_BYTES)? {
+            return Ok(Attempt::Stop);
+        }
+        Ok(if db::count_try(&conn, id)? { Attempt::Download } else { Attempt::Skip })
+    }).await
 }
 
 /// Nothing more is asked of a server that refused, until tomorrow.
@@ -173,14 +184,12 @@ struct Ahead {
 impl Ahead {
     /// True when there is a message the user still wants.
     async fn look(&mut self, db: &Db, account_id: i64) -> Result<bool> {
-        let wanted = wanted(&db::lock(db))?;
+        let wanted = in_turns(db, |db| wanted(&db::lock(db))).await?;
         if self.messages.is_empty() || self.wanted != Some(wanted) {
             let Some(range) = range(wanted) else {
                 return Ok(false);
             };
-            let db = db.clone();
-            let find = move || db::files_to_fetch(&db, account_id, range, &[], TOGETHER);
-            self.messages = tokio::task::spawn_blocking(find).await??;
+            self.messages = in_turns(db, move |db| db::files_to_fetch(db, account_id, range, &[], TOGETHER)).await?;
             self.messages.reverse();
             self.wanted = Some(wanted);
         }
@@ -222,7 +231,7 @@ fn requested(conn: &Connection, id: i64) -> Result<Option<(i64, Remote)>> {
 /// Use the same limits, server refusal handling and isolated reader as sync.
 pub async fn for_report(state: &crate::state::AppState, id: i64) -> Result<bool> {
     if state.files.held().contains(&id) {
-        state.files.quiet().await;
+        state.files.wait_for_message(id).await;
         return Ok(true);
     }
     let Some((account, message)) = state.write(move |conn| requested(conn, id)).await? else { return Ok(false) };
@@ -231,8 +240,8 @@ pub async fn for_report(state: &crate::state::AppState, id: i64) -> Result<bool>
     crate::sessions::return_session(state, account, session).await;
     match result {
         Fetched::Message(raw) => {
-            state.files.offer(&state.db, id, &raw)?;
-            state.files.quiet().await;
+            state.files.offer_download(&state.db, id, raw).await?;
+            state.files.wait_for_message(id).await;
             Ok(true)
         }
         Fetched::Refused(answer) => {
@@ -269,5 +278,19 @@ mod requested_tests {
         assert_eq!(db::file_budget(&c, 1, &today()).unwrap().0, 5000);
         db::stop_for_day(&c, 1, &today(), db::LIMIT_REACHED).unwrap();
         assert!(requested(&c, 1).unwrap().is_none());
+    }
+}
+
+#[cfg(test)]
+mod responsiveness {
+    use super::*;
+
+    #[tokio::test]
+    async fn backfill_yields_before_checking_the_date_range() {
+        let state = crate::state::AppState::new(crate::store::open_in_memory().unwrap());
+        let mut ahead = Ahead::default();
+        let verify = crate::state::AppState::check_background_sql(&state.db);
+        assert!(!ahead.look(&state.db, 1).await.unwrap());
+        verify();
     }
 }

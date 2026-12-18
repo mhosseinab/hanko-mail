@@ -57,16 +57,16 @@ impl NewHeaders {
     /// `note`, with Gatekeeper's choice kept by the transaction that stores the message: mail
     /// stored before a sync is cut short still waits in the Screener.
     pub(crate) fn note_stored(&mut self, conn: &rusqlite::Connection, id: i64, header: Header, unread: bool) -> Result<()> {
-        let before = self.announce.screened.len();
-        self.note(id, header, unread);
-        if self.announce.screened.len() > before {
+        if self.note(id, header, unread) {
             db::set_screened(conn, &[id])?;
         }
         Ok(())
     }
 
     /// Note a stored message: Junk for a blocked sender, otherwise rules and the notice.
-    pub(crate) fn note(&mut self, id: i64, header: Header, unread: bool) {
+    /// Returns whether this message needs marking for the Screener.
+    pub(crate) fn note(&mut self, id: i64, header: Header, unread: bool) -> bool {
+        let before = self.announce.screened.len();
         // Mail from a blocked sender goes to Junk: no notification, no rules.
         if self.is_inbox && self.had_mail && crate::blocked::is_blocked(&self.blocked, &header.from_address) {
             self.to_junk.push(id);
@@ -82,16 +82,24 @@ impl NewHeaders {
             }
             self.to_rule.push((id, header));
         }
+        self.announce.screened.len() > before
+    }
+
+    /// Keep rules and suggestion writes on a blocking worker, returning only
+    /// what the borrowed notifier needs once the changes are visible.
+    pub(crate) async fn finish(self, db: &Db, rules: Vec<crate::rules::Rule>, notifier: &dyn Notifier) -> Result<()> {
+        let account = self.account_id;
+        let arrived = crate::sync::in_turns(db, move |db| {
+            apply_rules(db, &rules, &self)?;
+            Ok(self.arrived)
+        }).await?;
+        announce(account, &arrived, notifier);
+        Ok(())
     }
 }
 
-/// Junk moves, rules and the new-mail notice for what the headers brought in.
-pub(crate) fn finish_new_headers(
-    db: &Db,
-    rules: &[crate::rules::Rule],
-    run: &NewHeaders,
-    notifier: &dyn Notifier,
-) -> Result<()> {
+/// Junk moves, rules and suggestions for what the headers brought in.
+fn apply_rules(db: &Db, rules: &[crate::rules::Rule], run: &NewHeaders) -> Result<()> {
     let account_id = run.account_id;
     for id in &run.to_junk {
         // No undo window: nobody is watching. An account without a Junk folder keeps the message.
@@ -114,11 +122,14 @@ pub(crate) fn finish_new_headers(
     }
     // Auto-Drafts: new inbox mail that is not screened waits for a suggested reply, while that is on.
     crate::ai::queue_suggestions(&db::lock(db), &run.announce.announced, chrono::Utc::now().timestamp())?;
-    if let Some(&(open, ..)) = run.arrived.first() {
-        let mail: Vec<(String, String)> = run.arrived.iter().map(|(_, from, subject)| (from.clone(), subject.clone())).collect();
+    Ok(())
+}
+
+fn announce(account_id: i64, arrived: &[(i64, String, String)], notifier: &dyn Notifier) {
+    if let Some(&(open, ..)) = arrived.first() {
+        let mail: Vec<(String, String)> = arrived.iter().map(|(_, from, subject)| (from.clone(), subject.clone())).collect();
         notifier.new_mail_opening(account_id, &mail, open);
     }
-    Ok(())
 }
 
 /// Gatekeeper's allowed people and the accounts' own addresses, while it is on.
@@ -214,6 +225,12 @@ pub(crate) fn inbox_filters(db: &Db, is_inbox: bool) -> Result<InboxFilters> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn finish_new_headers(db: &Db, rules: &[crate::rules::Rule], run: &NewHeaders, notifier: &dyn Notifier) -> Result<()> {
+        apply_rules(db, rules, run)?;
+        announce(run.account_id, &run.arrived, notifier);
+        Ok(())
+    }
 
     fn notice(notify_for: Option<&str>, focused_inbox: bool, priority: &[&str]) -> Announce {
         Announce {

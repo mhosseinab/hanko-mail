@@ -1,7 +1,7 @@
 //! Talking to an IMAP server: connecting, listing folders, fetching.
 
 use std::fmt::Debug;
-use std::net::IpAddr;
+use std::net::SocketAddr;
 use std::time::Duration;
 
 use async_imap::types::{Fetch, Flag, NameAttribute};
@@ -43,21 +43,21 @@ fn unresolvable(host: &str) -> Error {
     Error(format!("{} could not be looked up. Check the incoming server in Settings, Accounts, and that this computer is online.", host.trim()))
 }
 
+/// Keep the resolver's ordering and fallbacks without resolving the host again.
+async fn connect_resolved(host: &str, addresses: &[SocketAddr]) -> Result<TcpStream> {
+    if addresses.is_empty() {
+        return Err(unresolvable(host));
+    }
+    Ok(TcpStream::connect(addresses).await?)
+}
+
 async fn open(settings: &ImapSettings, secret: &Secret) -> Result<Session> {
     settings.check_security()?;
-    // An address needs no lookup; a name is looked up once here, so a typo is told apart
-    // from a server that refused the connection.
-    if settings.host.trim().parse::<IpAddr>().is_err()
-        && tokio::net::lookup_host((settings.host.as_str(), settings.port))
-            .await
-            .is_err()
-    {
-        return Err(unresolvable(&settings.host));
-    }
+    let host = settings.host.as_str();
+    let addresses: Vec<_> = tokio::net::lookup_host((host, settings.port))
+        .await.map_err(|_| unresolvable(host))?.collect();
     // Fails instead of hanging when the connection dies quietly (see network.rs).
-    let tcp = crate::network::Watched::new(
-        TcpStream::connect((settings.host.as_str(), settings.port)).await?,
-    );
+    let tcp = crate::network::Watched::new(connect_resolved(host, &addresses).await?);
     let client = greeted_client(settings, tcp).await?;
     sign_in(settings, secret, client).await
 }
@@ -442,5 +442,20 @@ mod tests {
         let mut out = vec![folder("Archive", "Archive", "archive")];
         add_all_mail(&mut out, Some("[Gmail]/All Mail"));
         assert_eq!(out.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod address_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn uses_the_resolved_addresses_without_looking_up_the_name_again() {
+        let local = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = local.local_addr().unwrap();
+        let host = "mail.invalid";
+        let stream = connect_resolved(host, &[address]).await.unwrap();
+        assert_eq!(stream.peer_addr().unwrap(), address);
+        assert!(connect_resolved(host, &[]).await.unwrap_err().0.contains("mail.invalid could not be looked up"));
     }
 }

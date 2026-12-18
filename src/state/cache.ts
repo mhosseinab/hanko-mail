@@ -11,9 +11,10 @@ interface Opened {
 
 export const opened = new Map<number, Opened>();
 const loading = new Map<number, Promise<Opened>>();
-/** Prefetching runs one message at a time, so it never competes with a click. */
-let prefetching: Promise<unknown> = Promise.resolve();
-let prefetchRound = 0;
+/** Each getMessage can need a download. Keep only the next few likely reads. */
+export const PREFETCH_LIMIT = 3;
+let pending: number[] = [];
+let prefetching = false;
 
 /** A message and its conversation, read once. */
 export function load(id: number): Promise<Opened> {
@@ -33,9 +34,19 @@ export function load(id: number): Promise<Opened> {
 
 /** Get messages ready in advance, so they open at once when clicked. A newer call replaces an older one. */
 export function prefetch(ids: number[]) {
-  const round = ++prefetchRound;
-  for (const id of ids) {
-    if (opened.has(id)) continue;
-    prefetching = prefetching.then(() => (round === prefetchRound && !opened.has(id) ? load(id).catch(() => undefined) : undefined));
+  pending = ids.slice(0, PREFETCH_LIMIT);
+  if (!pending.length || prefetching) return;
+  prefetching = true;
+  queueMicrotask(next);
+}
+
+function next() {
+  const id = pending.shift();
+  if (id === undefined) {
+    prefetching = false;
+    return;
   }
+  if (opened.has(id)) return next();
+  // One background request at a time. A failed read is retried when the user opens it.
+  void load(id).then(next, next);
 }
