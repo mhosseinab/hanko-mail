@@ -1,6 +1,9 @@
 //! Current subscription costs. A model groups receipts and picks price positions.
 //! Only the computer reads amounts, chooses the latest entry and adds them up.
 
+mod report;
+
+use report::report;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::LazyLock;
 
@@ -120,7 +123,11 @@ fn scan(window: &Window, mask: &mut Mask, search: Search) -> Result<(Vec<Receipt
         if age > 45 && monthly && !status && !annual {
             continue;
         }
-        let sent = json!({"id":id, "date":day.to_string(), "account":hidden[0], "prices":choices, "excerpt":excerpt}).to_string();
+        let mut input = json!({"id":id, "date":day.to_string(), "account":hidden[0], "prices":choices, "excerpt":excerpt});
+        if prices.is_empty() {
+            input["allowed_kinds"] = json!(["cancelled", "trial", "copy"]);
+        }
+        let sent = input.to_string();
         receipts.push(Receipt { id, age, account: hidden[0].clone(), strong, monthly, annual, prices, sent });
     }
     Ok((receipts, partial))
@@ -132,6 +139,7 @@ Cover every input id exactly once. Use the exact id beside each excerpt. Keep di
 monthly or annual: actual paid fixed subscription with explicit billing interval. A footer about how to cancel does not cancel a plan.
 possible: payment to a subscription service like streaming with no explicit period. No shops, variable usage bills, domain purchases, instalments or one-off charges.
 cancelled: ended, refunded or auto-renewal stopped, even if access remains. trial: free now or future charge. copy: duplicate payment processor receipt. Omit price for these three kinds.
+When prices is empty, the message is a status notice. Only use its allowed_kinds, without price. If it confirms a cancellation, identify the cancelled plan. Ignore unrelated expirations and instructions about how to cancel. If you see evidence of a payment without an amount, leave the ID unresolved for review.
 Use ignore for unrelated mail, marketing, reminders, variable or one-time purchases. Do not ignore a real subscription receipt just because it is old."#;
 
 pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
@@ -148,6 +156,8 @@ pub(super) struct Progress {
     at: usize,
     retry: Vec<usize>,
     retrying: bool,
+    #[serde(default)]
+    review: Vec<i64>,
     partial: bool,
     pub(super) limit: usize,
 }
@@ -161,7 +171,7 @@ impl Progress {
         let mut end = 0;
         for _ in 0..BATCHES { end += batch(&all[end..]).len() }
         order.truncate(end);
-        Self { receipts, partial, order, entries: BTreeMap::new(), at: 0, retry: Vec::new(), retrying: false, limit: 16 }
+        Self { receipts, partial, order, entries: BTreeMap::new(), at: 0, retry: Vec::new(), retrying: false, review: Vec::new(), limit: 16 }
     }
 
     async fn read(&mut self, tools: &Tools<'_>) -> Result<()> {
@@ -172,7 +182,7 @@ impl Progress {
             let indices = &self.order[self.at..self.order.len().min(self.at + self.limit)];
             let pending = indices.iter().map(|&i| &self.receipts[i]).collect::<Vec<_>>();
             let next = batch(&pending);
-            let missing = match select(tools, next).await {
+            let missing = match select(tools, next, self.retrying).await {
                 Err(error) if next.len() > 1 && crate::ai::agent::context_error(&error) => {
                     self.limit = tools.smaller_batch(next.len());
                     continue;
@@ -184,7 +194,7 @@ impl Progress {
                 result => apply(&result?, next, &mut self.entries),
             };
             if self.retrying {
-                self.partial |= !missing.is_empty();
+                self.review.extend(missing.iter().map(|r| r.id));
             } else {
                 self.retry.extend(indices[..next.len()].iter().copied().filter(|&i| missing.iter().any(|r| r.id == self.receipts[i].id)));
             }
@@ -203,21 +213,17 @@ impl Progress {
             tools.step(|step, _| step.read = self.at as i64);
             tools.checking();
             self.partial |= self.at != self.receipts.len();
-            // One logical batch of skipped receipts and invalid choices.
-            let retry = self.retry.iter().map(|&i| &self.receipts[i]).collect::<Vec<_>>();
-            let count = batch(&retry).len();
-            self.partial |= count != retry.len();
-            self.order = self.retry[..count].to_vec();
+            // Each unresolved receipt gets one more chance, across as many
+            // model-sized batches as needed. Verified receipts stay out of it.
+            self.order = std::mem::take(&mut self.retry);
             self.retrying = true;
             self.at = 0;
             if let Err(error) = self.read(tools).await {
                 return Err(tools.pause(super::resume::Pending::Receipts(self), error));
             }
         }
-        if self.partial {
-            tools.desk().incomplete.insert(Vec::new(), "Some receipts were missing, unreadable or could not be verified. These subtotals may be incomplete.".into());
-        }
-        Ok(report(latest(&self.receipts, self.entries)))
+        let review = self.coverage(tools);
+        Ok(report(latest(&self.receipts, self.entries)) + &review)
     }
 }
 
@@ -256,9 +262,12 @@ fn batch<'a>(pending: &'a [&Receipt]) -> &'a [&'a Receipt] {
     pending
 }
 
-async fn select(tools: &Tools<'_>, batch: &[&Receipt]) -> Result<String> {
+async fn select(tools: &Tools<'_>, batch: &[&Receipt], retrying: bool) -> Result<String> {
     let hiding = || tools.hidden();
-    let instruction = format!("{RULES}\nToday is {}.\n{ABOUT_THE_MAIL}", Local::now().date_naive());
+    let check = if retrying {
+        "Recheck these unresolved messages independently. Verify each price index against that message's own prices. With no prices, never return monthly, annual or possible. Use ignore for an unrelated notice, even if it mentions a subscription."
+    } else { "" };
+    let instruction = format!("{RULES}\n{check}\nToday is {}.\n{ABOUT_THE_MAIL}", Local::now().date_naive());
     let question = batch.iter().map(|r| r.sent.as_str()).collect::<Vec<_>>().join("\n");
     if batch.len() > 1 && !tools.fits(&instruction, &question) {
         return Err(crate::error::Error("context_length_exceeded".into()));
@@ -359,44 +368,6 @@ fn money((currency, cents): Price) -> String {
     format!("{currency} {}.{:02}", cents / 100, cents % 100)
 }
 
-fn report(plans: Vec<Entry>) -> String {
-    let mut lines = Vec::new();
-    for (kind, title) in [
-        (Kind::Monthly, "Confirmed monthly"),
-        (Kind::Annual, "Annual plans"),
-        (Kind::Possible, "Possible subscriptions, frequency unverified"),
-    ] {
-        let mut totals: BTreeMap<&str, i128> = BTreeMap::new();
-        let mut items = Vec::new();
-        for entry in plans.iter().filter(|e| e.kind == kind) {
-            let Some(price) = entry.price else { continue };
-            if kind != Kind::Possible {
-                *totals.entry(price.0).or_default() += i128::from(price.1);
-            }
-            let shown = if entry.ambiguous { "amount unclear".into() } else { money(price) };
-            items.push(format!("• {}  {shown} [{}]", entry.plan, entry.id));
-        }
-        if items.is_empty() {
-            if kind == Kind::Monthly {
-                lines.push("No confirmed monthly subtotal.".into());
-            }
-            continue;
-        }
-        let sums = totals.into_iter().map(|(currency, cents)| {
-            let cents = if kind == Kind::Annual { (cents + 6) / 12 } else { cents };
-            format!("{currency} {}.{:02}", cents / 100, cents % 100)
-        }).collect::<Vec<_>>().join(", ");
-        let heading = match kind {
-            Kind::Annual => format!("{title} (equivalent to {sums} per month)"),
-            Kind::Possible => format!("{title} (excluded)"),
-            _ => format!("{title} subtotal  {sums}"),
-        };
-        lines.push(format!("{heading}\n{}", items.join("\n")));
-    }
-    lines.push("Based on 13 months of locally available mail across all allowed accounts. Monthly payments must be from the last 45 days. Trials, cancellations and variable charges are excluded.".into());
-    lines.join("\n\n")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,3 +434,6 @@ mod payment_evidence {
         assert!(text.contains("Confirmed monthly subtotal  EUR 4.00"), "{text}");
     }
 }
+
+#[cfg(test)]
+mod coverage_tests;
