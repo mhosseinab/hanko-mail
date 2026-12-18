@@ -9,13 +9,10 @@ import { SIGNATURE_CID, hasPicture, signatureHtml } from "../lib/signature";
 import type { Draft, SavedSignature, SignatureDefaults, StoredDraft } from "../types";
 import { currentFolder } from "./accounts";
 import { composerReply, escapeHtml, forwardedText, prefixed } from "./quote";
+import { createDraftSaves, type DraftSaves } from "./draftSaves";
 import { nowSeconds, type Slice } from "./types";
 
-/** How long the writer pauses before the draft is saved. */
-export const SAVE_DELAY_MS = 1000;
-let saveTimer: ReturnType<typeof setTimeout> | undefined;
-
-export interface ComposeSlice {
+export interface ComposeSlice extends DraftSaves {
   /** The open draft, or null when the composer is closed. */
   draft: Draft | null;
   /** Counts drafts put into the composer, so its editor starts afresh for each. */
@@ -41,8 +38,6 @@ export interface ComposeSlice {
   closeCompose: () => void;
   /** Keep a draft on this computer. Returns its id. */
   saveDraft: (draft: Draft) => Promise<number>;
-  /** Note a change to the open draft; it is saved once the writer pauses for SAVE_DELAY_MS. */
-  touchDraft: (draft: Draft) => void;
   deleteDraft: (id: number) => Promise<void>;
   /** Show a draft in the composer, without putting the cursor in it. */
   openDraft: (id: number) => void;
@@ -62,7 +57,8 @@ export interface ComposeSlice {
 export const selectDraft = (s: ComposeSlice) => s.draft;
 export const selectDrafts = (s: ComposeSlice) => s.drafts;
 
-export const createCompose: Slice<ComposeSlice> = (set, get) => ({
+export const createCompose: Slice<ComposeSlice> = (set, get, api) => ({
+  ...createDraftSaves(set, get, api),
   draft: null,
   composeSeq: 0,
   composeFocus: true,
@@ -131,19 +127,6 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
     return saved;
   },
 
-  touchDraft: (draft) => {
-    set({ draft, draftSaved: false });
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      const latest = get().draft;
-      if (!latest) return;
-      void get()
-        .saveDraft(latest)
-        .then((id) => set((s) => ({ draftSaved: true, draft: s.draft && { ...s.draft, id } })))
-        .catch((e) => console.error("save_draft failed", e));
-    }, SAVE_DELAY_MS);
-  },
-
   deleteDraft: async (id) => {
     set((s) => ({ drafts: s.drafts.filter((d) => d.id !== id) }));
     await backend.deleteDraft(id);
@@ -185,6 +168,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
 
   discardOpen: async () => {
     const d = get().draft;
+    get().forgetPending(get().composeSeq);
     set({ draft: null, draftSaved: true });
     if (d?.id !== undefined) await get().deleteDraft(d.id);
     if (d) get().showToast("Draft discarded", { label: "Undo", run: () => void get().saveDraft({ ...d, id: undefined }).then((id) => get().openDraft(id)) });
@@ -194,6 +178,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
   pickFiles: () => backend.pickFiles(),
 
   send: async (draft, signature, sendAt, followUpAt = draft.followUpAt) => {
+    const seq = get().composeSeq;
     const delay = Number(get().settings.undo_seconds ?? "10");
     const at = sendAt ?? nowSeconds() + delay;
     // A signature picture travels inside the message, so it shows without "load images".
@@ -220,7 +205,8 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
       inlineImages: [...images, ...(picture ? [{ cid: SIGNATURE_CID, dataUrl: signature.image }] : [])],
       sendAt: at,
     }, followUpAt);
-    set({ draft: null });
+    get().forgetPending(seq);
+    if (get().composeSeq === seq) set({ draft: null });
     linkPlanDraft(get(), id, draft.id);
     if (draft.id !== undefined) await get().deleteDraft(draft.id);
     // Keep the text until the message has left, so Edit in the Outbox can bring it back unchanged.

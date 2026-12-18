@@ -229,8 +229,8 @@ export interface SystemApi {
   updateStatus(): Promise<UpdateAvailable | null>;
   /** Checks now; null when this version is the newest. */
   checkUpdate(): Promise<UpdateAvailable | null>;
-  /** Downloads and installs the update, then restarts HankoMail. */
-  installUpdate(): Promise<void>;
+  downloadUpdate(version: string, progress: (percent: number) => void): Promise<void>;
+  installUpdate(version: string): Promise<void>;
   onUpdate(listener: (update: UpdateAvailable | null) => void): Unsubscribe;
   /** Tells the engine the first message list is on screen (used only for start-up timing). */
   markReady(): Promise<void>;

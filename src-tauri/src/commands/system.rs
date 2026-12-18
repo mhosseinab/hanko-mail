@@ -17,6 +17,7 @@ use crate::{app, now, settings, store, updates};
 pub struct AppInfo {
     version: String,
     schema_version: i64,
+    update_method: &'static str,
     /// Where the mail database is kept.
     data_dir: String,
     /// The SQLCipher version encrypting the database.
@@ -35,6 +36,7 @@ pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppI
         Ok(AppInfo {
             version: app.package_info().version.to_string(),
             schema_version: store::schema_version(conn)?,
+            update_method: updates::method(),
             data_dir: data_dir.unwrap_or_default(),
             cipher: conn.query_row("PRAGMA cipher_version", [], |r| r.get(0)).unwrap_or_default(),
             system_font,
@@ -141,29 +143,66 @@ pub async fn check_update(app: AppHandle) -> Result<Option<updates::Available>> 
     find_update(&app).await
 }
 
-/// Download the newer version, check its signature, install it and start it.
-/// Only for installations the app updates itself (AppImage, Windows, macOS).
-#[tauri::command]
-pub async fn install_update(app: AppHandle) -> Result<()> {
-    use tauri_plugin_updater::UpdaterExt;
-    if updates::how(&updates::package_kind()) != "install" {
-        return Err(Error(
-            "This copy of HankoMail cannot update itself: download the new version from the releases page.".into(),
-        ));
+fn can_install(app: &AppHandle, version: &str) -> Result<()> {
+    if updates::how(&updates::package_kind()) != "install"
+        || !update_status(app.state()).is_some_and(|u| u.version == version)
+    {
+        return Err(Error("This update is unavailable. Check for updates again.".into()));
     }
-    let failed =
-        |e: tauri_plugin_updater::Error| Error(format!("The update could not be installed: {e}"));
-    let update = app
-        .updater()
-        .map_err(failed)?
-        .check()
-        .await
-        .map_err(failed)?
+    Ok(())
+}
+
+async fn offered_update(app: &AppHandle, version: &str) -> Result<tauri_plugin_updater::Update> {
+    use tauri_plugin_updater::UpdaterExt;
+    let failed = |e| Error(format!("Couldn’t check for the update: {e}"));
+    let mut update = app.updater_builder()
+        .timeout(std::time::Duration::from_secs(15))
+        .build().map_err(failed)?
+        .check().await.map_err(failed)?
         .ok_or(Error("You already have the newest version.".into()))?;
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(failed)?;
+    if !updates::allowed_download(version, &update.version, update.download_url.as_str()) {
+        return Err(Error("The release changed. Check for updates again.".into()));
+    }
+    update.timeout = Some(std::time::Duration::from_secs(600));
+    Ok(update)
+}
+
+/// Tauri verifies the signature before returning the bytes. Keep them out of the webview.
+#[tauri::command]
+pub async fn download_update(app: AppHandle, version: String) -> Result<()> {
+    can_install(&app, &version)?;
+    let state = app.state::<AppState>();
+    let mut staged = state.downloaded.lock().await;
+    if staged.as_ref().is_some_and(|(u, _)| u.version == version) {
+        return Ok(());
+    }
+    *staged = None;
+    let update = offered_update(&app, &version).await?;
+    let events = Events::new(&app);
+    let (mut received, mut last) = (0_u64, 0);
+    let bytes = update.download(|size, total| {
+        received += size as u64;
+        if let Some(total) = total.filter(|n| *n > 0) {
+            let percent = (received * 100 / total).min(100) as u8;
+            if percent > last {
+                events.update_progress(percent);
+                last = percent;
+            }
+        }
+    }, || {}).await.map_err(|_| Error("Couldn’t download or verify the update. Try again.".into()))?;
+    *staged = Some((update, bytes));
+    Ok(())
+}
+
+/// Only called after draft storage succeeds. Windows can exit inside install().
+#[tauri::command]
+pub async fn install_update(app: AppHandle, version: String) -> Result<()> {
+    can_install(&app, &version)?;
+    let state = app.state::<AppState>();
+    let (update, bytes) = state.downloaded.lock().await.take()
+        .filter(|(u, _)| u.version == version)
+        .ok_or(Error("Download the update again before installing.".into()))?;
+    update.install(bytes).map_err(|e| Error(format!("The update could not be installed: {e}")))?;
     app.restart()
 }
 

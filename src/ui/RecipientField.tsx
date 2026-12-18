@@ -97,7 +97,7 @@ export function RecipientField({ label, entries, onChange, suggest, chip, split,
             } else setTyped(v);
           }}
           onKeyDown={onKey}
-          onBlur={() => typed.trim() && !found.length && add(split(typed))}
+          onBlur={() => typed.trim() && add(split(typed))}
           className="h-7 min-w-[120px] flex-1 bg-transparent text-ui text-primary outline-none"
         />
       </div>

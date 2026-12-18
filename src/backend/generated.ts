@@ -262,7 +262,7 @@ found?: string, done: boolean, };
 
 export type AiSuggestion = { html: string, requestId: number, };
 
-export type AppInfo = { version: string, schemaVersion: number, 
+export type AppInfo = { version: string, schemaVersion: number, updateMethod: string, 
 /**
  * Where the mail database is kept.
  */

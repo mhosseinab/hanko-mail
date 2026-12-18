@@ -43,7 +43,13 @@ macOS 11+, universal binary; tested on Intel with macOS 14.
 
 Open `HankoMail_<version>_universal.dmg` from the [latest release](https://github.com/mhosseinab/hanko-mail/releases/latest) and drag HankoMail to Applications. The app is signed, so it opens without a warning.
 
-Windows and macOS builds update themselves.
+## Updating HankoMail
+
+Windows installations from GitHub, macOS and Linux AppImage show a notice when a release is available. Choose **Update and restart** to download and verify it. You can keep writing during the download. HankoMail saves drafts before restarting and stays open if saving fails. Find your saved mail in Drafts.
+
+**Later** hides the notice for this version until you quit. You can still update under **Settings → About HankoMail**. Turn on **Download updates automatically** there to have updates ready in memory. HankoMail waits for you to choose when to restart.
+
+The Microsoft Store handles Store copies. For other Linux packages, use the installation method above.
 
 ## Uninstalling (Linux)
 

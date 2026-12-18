@@ -18,12 +18,12 @@ HankoMail keeps your mail on your computer. The mail app has no HankoMail accoun
 | Send to | Only when you pick a place from a message's menu and press Send, after seeing exactly what goes: the subject, the sender and the date, and the text only if you switch it on | The https address you added under **Settings → Mail → Send to** |
 | Opening a link | When you click one | Your browser opens it |
 | Looking for a new version | A few times a day, unless switched off | GitHub (this project's releases) |
-| Installing an update | Only when you click "Install and restart" (AppImage, Windows, macOS) | GitHub (this project's releases) |
+| Downloading an update | When you click "Update and restart" or turn on "Download updates automatically" (AppImage, direct Windows installer, macOS) | GitHub (this project's releases) |
 | A summary, a translation, a draft, a rewrite, an answer, a scan you approve or a suggested reply from a model | Only if you entered a model server in **Settings → AI**: when you ask for one, and, only if you switch on Suggested replies, in the background as new mail arrives, while the preview of requests is off | The model server you entered; if you saved several, only the one in use |
 
 Nothing else. No usage counting, no analytics library, no crash reporter.
 
-**Looking for a new version** downloads one small public file, `latest.json`, that says which version is the newest. The request carries nothing about you or your computer: no identifier, not even the version you have. Switch it off with **Settings → About HankoMail → Check automatically**. An update the app installs itself must carry a signature made with the HankoMail update key, or it is refused.
+**Looking for a new version** downloads one small public file, `latest.json`, that says which version is the newest. The request carries nothing about you or your computer: no identifier, not even the version you have. Switch it off with **Settings → About HankoMail → Check automatically**. Automatic downloads are off by default. A download requests the package for your operating system and processor from GitHub. HankoMail checks its signature against the HankoMail update key and keeps it in memory until you install it or quit. Only "Update and restart" authorizes installation.
 
 **Calendar** is off for every account until you switch it on in Settings → Accounts. For a mail account with a password, unless you typed a server, HankoMail first asks your mail domain at `/.well-known/caldav` where its calendar server is, without your password. It sends the account's password only to that server or to the one you typed, and only after the server's certificate is accepted. Reminders are made on your computer from the calendars it has stored: they make no request.
 

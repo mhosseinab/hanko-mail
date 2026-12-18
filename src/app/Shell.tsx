@@ -12,6 +12,7 @@ import { ConfirmDialog } from "../features/actions/ConfirmDialog";
 import { SourceDialog } from "../features/reading/SourceDialog";
 import { SendToDialog } from "../features/sendto/SendToDialog";
 import { RequestReview } from "../features/ai/RequestReview";
+import { RestartDialog, UpdateNotice } from "../features/settings/UpdateNotice";
 import { WhatsNewDialog } from "../features/settings/WhatsNewDialog";
 import { ShortcutList } from "../features/shortcuts/ShortcutList";
 import { CalendarNav } from "../features/calendar/CalendarNav";
@@ -57,6 +58,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const setQuery = useApp((s) => s.setQuery);
   const askOpen = useApp((s) => s.askOpen);
   const settingsOpen = useApp((s) => s.dialog === "settings");
+  const about = useApp((s) => s.dialog === "settings" && s.settingsPage === "about");
   const calendar = useApp((s) => s.view === "calendar");
   const today = useApp((s) => s.view !== "calendar" && s.folderId === -13);
   const setupOpen = useApp((s) => s.dialog === "add-account" || s.welcome);
@@ -137,6 +139,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     <SendToDialog />
     <RequestReview />
     <WhatsNewDialog />
+    <RestartDialog />
     {/* The calendar draws its own; in the mail, the Up next bar and the Calendar tab open it. */}
     {!calendar && <EventDialog />}
     <ShortcutList open={shortcuts} onClose={() => setShortcuts(false)} bindings={compact ? KEYMAP.filter((b) => !VIEW_KEYS.includes(b.action)) : KEYMAP} mac={isMac()} />
@@ -154,8 +157,8 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
       </div>
     ) : (
     <Workspace
-      header={
-        compact ? (
+      header={<>
+        {compact ? (
           narrowList || narrowCalendar ? <NarrowTop canAsk={aiAsk} typed={typed} onTyped={setTyped} onSubmit={submit} onEscape={() => (setTyped(""), setQuery(""))} onFolders={() => setFoldersOpen(true)} initials={initialsOf(accounts[0]?.displayName ?? "")} /> : null
         ) : (
         <AppHeader
@@ -175,8 +178,9 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
           viewSwitch={layout === "two" && <ViewSwitch view={calendar ? "calendar" : "mail"} onChange={setView} inline onNewEvent={calendar ? undefined : () => useApp.getState().openNewEvent()} />}
           work={!wide && <WorkSign size={40} />}
         />
-        )
-      }
+        )}
+        {!about && <UpdateNotice />}
+      </>}
       foldersOpen={compact && foldersOpen}
       onFoldersClose={() => setFoldersOpen(false)}
       folders={settingsOpen && panes.settingsNav ? panes.settingsNav : calendar ? <CalendarNav /> : panes.folders}
