@@ -15,7 +15,7 @@ fn unproven(answer: &str, read: &str) -> Vec<String> {
 }
 
 /// Exact evidence survives eviction of the text that supplied it.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Evidence(std::collections::HashSet<Decimal>);
 
 impl Evidence {

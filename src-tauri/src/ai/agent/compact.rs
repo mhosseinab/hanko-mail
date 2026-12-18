@@ -12,6 +12,62 @@ const NOTE: &str = "Shortened history. The following tool calls and results are 
 const GAP: &str = "\n[… shortened …]\n";
 const SEPARATOR: usize = 4; // Two escaped newlines.
 
+/// Model names can explicitly indicate a window, such as "local-8k" or
+/// "local-ctx-4096". Avoid guessing a provider's actual deployment from
+/// its family. An unknown window keeps the existing 24 kB working target.
+fn window(model: &str) -> usize {
+    let model = model.to_ascii_lowercase();
+    let mut explicit = false;
+    for part in model.split(|c: char| !c.is_ascii_alphanumeric()).filter(|s| !s.is_empty()) {
+        if let Some(size) = part.strip_suffix('k').and_then(|n| n.parse::<usize>().ok()).filter(|n| (1..=512).contains(n)) {
+            return size * 1024;
+        }
+        if explicit {
+            if let Some(size) = part.parse::<usize>().ok().filter(|n| (1024..=1_048_576).contains(n)) {
+                return size;
+            }
+        }
+        explicit = matches!(part, "ctx" | "context" | "window");
+    }
+    20_480
+}
+
+/// Estimate two UTF-8 bytes per input token. Leave a quarter of the window
+/// for generation and 512 bytes for message framing. Provider refusals still
+/// trigger a smaller attempt because tokenization varies across models.
+fn input_budget(model: &str, instruction: &str, reported: Option<usize>) -> usize {
+    let estimate = window(model);
+    let bytes = (estimate.min(reported.unwrap_or(estimate)) * 3 / 4) * 2;
+    bytes.saturating_sub(512 + width(instruction)).max(512)
+}
+
+impl super::Line<'_> {
+    pub(in crate::ai) fn input_budget(&self, instruction: &str) -> usize {
+        input_budget(&self.config.model, instruction, self.tally().reported_window)
+    }
+}
+
+/// A provider can report both a limit and the number of tokens requested.
+/// Read only the explicit limit. It can tighten the estimate, never raise it.
+pub(in crate::ai) fn reported_window(error: &Error) -> Option<usize> {
+    if !context_error(error) { return None }
+    let lower = error.0.to_ascii_lowercase();
+    ["maximum context length is ", "maximum context length of ", "context window of ", "maximum context length: "].iter().find_map(|prefix| {
+        let after = lower.split_once(prefix)?.1.trim_start();
+        let digits = after.split_whitespace().next()?;
+        let limit = digits.replace(',', "").parse().ok()?;
+        ((1024..=1_048_576).contains(&limit) && after[digits.len()..].trim_start().starts_with("token")).then_some(limit)
+    })
+}
+
+pub(super) fn history_budget(line: &super::Line<'_>, task: &super::Task<'_>) -> usize {
+    let tools: usize = task.tools.iter().map(|tool| {
+        96 + tool.name.len() + width(&tool.about) + tool.inputs.to_string().len()
+    }).sum();
+    let overhead = width(task.question) + tools;
+    line.input_budget(task.instruction).saturating_sub(overhead).clamp(768, BUDGET)
+}
+
 /// Count the serialized text without allocating a second copy of long mail.
 fn cost(byte: u8) -> usize {
     match byte {
@@ -136,6 +192,15 @@ pub(super) fn refusal(status: u16, label: &str, body: Value) -> Error {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn budget_uses_explicit_context_hints_and_preserves_a_small_floor() {
+        let input_budget = |model: &str, instructions: &str| super::input_budget(model, instructions, None);
+        assert_eq!(input_budget("local-ctx-4096", ""), input_budget("local:4K", ""));
+        assert!(input_budget("test-8k", "") > input_budget("test-4k", ""));
+        assert_eq!(input_budget("local-1k", &"long".repeat(900)), 512);
+        assert_eq!(input_budget("model-2026-03", ""), input_budget("model", ""));
+    }
 
     #[test]
     fn a_new_memory_replaces_the_resumed_snapshot_instead_of_stacking_it() {

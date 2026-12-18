@@ -3,7 +3,8 @@
 //! which lists it and can stop it.
 
 mod compact;
-pub(super) use compact::{context_error, excerpt, Memory};
+mod retry;
+pub(super) use compact::{context_error, excerpt, reported_window, Memory};
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
@@ -27,7 +28,7 @@ use super::run::Line;
 use super::service::{endpoint, Config, Failed};
 use crate::error::{Error, Result};
 
-/// The most requests one question takes.
+/// The most planning rounds one question takes.
 pub(super) const STEPS: usize = 12;
 /// Ends the last of them. It has no tools, and the calls so far are plain text in it: some servers
 /// let a model call a tool although the request forbids it, and others refuse calls without tools.
@@ -55,8 +56,9 @@ pub(super) async fn work_remembering<F: std::future::Future<Output = Result<Stri
     mut call: impl FnMut(String, Value) -> F,
     memory: Option<Memory<'_>>,
 ) -> Result<Worked> {
+    let budget = compact::history_budget(line, &task);
     let tools = std::mem::take(&mut task.tools).into_iter().map(definition).collect::<Result<Vec<_>>>()?;
-    let mut asking = Asking { line, task, tools, step: 0, budget: compact::BUDGET, memory };
+    let mut asking = Asking { line, task, tools, step: 0, budget, memory };
     let (text, said) = asking.until_answered(AgentRun::new(asking.task.question), &mut call).await?;
     let Some(objection) = check(&text).filter(|_| asking.step < STEPS) else {
         return Ok(Worked { text, cut: asking.step == STEPS });
@@ -142,12 +144,14 @@ impl Asking<'_, '_> {
         let compactable = task.kind == "ask" && !tools.is_empty() && !history.is_empty();
         *step += 1;
         let round = *step;
-        let quiet = line.only_to_plan && (round > 1 || tools.is_empty());
-        let config = Config { server: line.config.server.clone(), model: line.config.model.clone(), on: line.config.on, no_thinking: line.config.no_thinking || quiet };
+        let quiet = line.config.no_thinking || (line.only_to_plan && (round > 1 || tools.is_empty()));
+        let config = Config { server: line.config.server.clone(), model: line.config.model.clone(), no_thinking: quiet, on: line.config.on };
         let mut retried = false;
+        let mut retry = retry::Backoff::default();
         let response = loop {
             let short = if compactable { compact::with_memory(&parts, *budget, *memory) } else { None };
             let compacted = short.is_some();
+            if compacted { line.status("Using a shorter history…") }
             let mut sent = short.unwrap_or_else(|| parts.join("\n\n"));
             let smaller = compact::RETRY.min(sent.len().saturating_sub(task.question.len()) / 3);
             // Flatten the view only. Rig keeps the real calls paired with their results.
@@ -162,11 +166,10 @@ impl Asking<'_, '_> {
             if let Some(hidden) = task.review {
                 line.review(task.instruction, &sent, hidden()).await?;
             }
-            let result = match task.live {
-                Some(live) => line.send(task.kind, task.subject, &sent, streamed(&config, line.key.as_deref(), request, |thought, text| live(round, thought, text))).await,
-                None => line.send(task.kind, task.subject, &sent, complete(&config, line.key.as_deref(), request)).await,
-            };
-            match result {
+            let live = task.live.map(|tell| move |thought: &str, text: &str| tell(round, thought, text));
+            let send = attempt(Duration::from_secs(120), &config, line.key.as_deref(), request, live.as_ref(), &mut retry);
+            match line.send(task.kind, task.subject, &sent, send).await {
+                Err(_) if task.kind == "ask" && retry.wait(line).await? => continue,
                 Err(error) if compactable && !retried && smaller >= 256 && context_error(&error) => {
                     *budget = smaller;
                     retried = true;
@@ -244,7 +247,8 @@ fn unusable(error: &dyn std::fmt::Display) -> Error {
 /// One request that holds no mail, so it is not listed, and its answer.
 pub(super) async fn chat(config: &Config, key: Option<&str>, system: &str, user: &str) -> Result<String> {
     let request = CompletionRequest::new(user).preamble(system.to_string());
-    let response = complete(config, key, request).await.map_err(|failed| failed.error)?;
+    let mut retry = retry::Backoff::default();
+    let response = attempt(Duration::from_secs(120), config, key, request, None::<&fn(&str, &str)>, &mut retry).await.map_err(|failed| failed.error)?;
     let text: String = response.choice.iter().filter_map(AssistantContent::as_text).collect();
     match text.trim() {
         "" => Err(Error(UNREADABLE.into())),
@@ -271,34 +275,30 @@ pub(super) async fn images(line: &Line<'_>, subject: &str, prompt: &str, picture
     Ok(reply.choice.iter().filter_map(AssistantContent::as_text).collect())
 }
 
-/// One request and its answer.
-async fn complete(config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<CompletionResponse, Failed> {
-    complete_within(Duration::from_secs(120), config, key, request).await
-}
-
-async fn complete_within(time: Duration, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<CompletionResponse, Failed> {
+/// A single transport attempt. Refusals of thinking options use their own
+/// fallback. Other retries return to ask() for a fresh listing and preview.
+async fn attempt(
+    time: Duration, config: &Config, key: Option<&str>, request: CompletionRequest,
+    live: Option<&impl Fn(&str, &str)>, retry: &mut retry::Backoff,
+) -> std::result::Result<CompletionResponse, Failed> {
     loop {
-        let (model, sent, way) = connected(time, false, config, key, request.clone())?;
-        match model.call(sent).await {
+        let (model, sent, way) = connected(time, live.is_some(), config, key, request.clone())?;
+        let done = match live {
+            Some(tell) => stream_once(model, sent, tell).await,
+            None => model.call(sent).await,
+        };
+        match done {
             Err(error) if refused(config, way, &error) => continue,
-            done => return done.map_err(failed),
-        }
-    }
-}
-
-/// One request whose answer is told to `live`, thought and text so far, while it comes: at most
-/// about every tenth of a second, and once more whole at the end.
-async fn streamed(config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
-    streamed_within(Duration::from_secs(120), config, key, request, live).await
-}
-
-async fn streamed_within(silence: Duration, config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
-    loop {
-        // A stream is cut off only when it goes silent: a long answer keeps coming for longer than that.
-        let (model, sent, way) = connected(silence, true, config, key, request.clone())?;
-        match stream_once(model, sent, &live).await {
-            Err(error) if refused(config, way, &error) => continue,
-            done => return done.map_err(failed),
+            Err(error) => {
+                if let Some(status) = error.provider_response_status() {
+                    let after = error.provider_response_headers().and_then(|h| h.get("retry-after")).map(|v| v.to_str().unwrap_or(""));
+                    retry.schedule(Some(status.as_u16()), after, error.provider_response_body().unwrap_or_default());
+                } else if let ProviderError::Http(why) = &error {
+                    if caused(&**why, reqwest::Error::is_connect) && retry::transient_connection(&**why) { retry.schedule(None, None, "") }
+                }
+                return Err(failed(error));
+            }
+            Ok(response) => return Ok(response),
         }
     }
 }
@@ -375,21 +375,21 @@ fn connected(time: Duration, stream: bool, config: &Config, key: Option<&str>, r
 fn failed(error: ProviderError) -> Failed {
     let Some(status) = error.provider_response_status().filter(|status| !status.is_success()) else {
         return match &error {
-            ProviderError::Http(why) if caused(&**why, reqwest::Error::is_timeout) => {
-                Failed { left: !never_left(&**why), error: Error("The model server took too long to answer.".into()) }
+            ProviderError::Http(why) => {
+                let left = !caused(&**why, |error| error.is_connect() || error.is_builder());
+                let message = if caused(&**why, reqwest::Error::is_timeout) {
+                    "The model server took too long to answer.".into()
+                } else {
+                    format!("Could not reach the model server: {why}")
+                };
+                Failed { left, error: Error(message) }
             }
-            ProviderError::Http(why) => Failed { left: !never_left(&**why), error: Error(format!("Could not reach the model server: {why}")) },
             _ => Failed { left: true, error: Error(UNREADABLE.into()) },
         };
     };
     let body = error.provider_response_json().ok().flatten().unwrap_or_default();
     let error = compact::refusal(status.as_u16(), &status.to_string(), body);
     Failed { error, left: true }
-}
-
-/// True when no connection was made, so nothing left this computer.
-fn never_left(error: &(dyn std::error::Error + 'static)) -> bool {
-    caused(error, |error| error.is_connect() || error.is_builder())
 }
 
 /// True when the connection's own error, somewhere below this one, is of that kind.
@@ -403,6 +403,22 @@ mod tests {
     use super::*;
     use serde_json::json;
     use crate::state::AppState;
+
+    async fn complete(config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<CompletionResponse, Failed> {
+        complete_within(Duration::from_secs(120), config, key, request).await
+    }
+
+    async fn complete_within(time: Duration, config: &Config, key: Option<&str>, request: CompletionRequest) -> std::result::Result<CompletionResponse, Failed> {
+        attempt(time, config, key, request, None::<&fn(&str, &str)>, &mut retry::Backoff::default()).await
+    }
+
+    async fn streamed(config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
+        streamed_within(Duration::from_secs(120), config, key, request, live).await
+    }
+
+    async fn streamed_within(silence: Duration, config: &Config, key: Option<&str>, request: CompletionRequest, live: impl Fn(&str, &str)) -> std::result::Result<CompletionResponse, Failed> {
+        attempt(silence, config, key, request, Some(&live), &mut retry::Backoff::default()).await
+    }
 
     async fn work_checked<F: std::future::Future<Output = Result<String>>>(
         line: &Line<'_>,
@@ -921,5 +937,71 @@ mod tests {
             assert_eq!(result.err().unwrap().0, format!("{interrupted}offline"));
             assert_eq!(got.texts().len(), if repair { 2 } else { 1 });
         }
+    }
+
+    async fn busy_server(status: &'static str) -> String {
+        use tokio::io::AsyncWriteExt;
+        let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/v1", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            for code in [status, "200 OK"] {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                crate::ai::fake_model::read(&mut socket).await;
+                let body = if code == "200 OK" {
+                    r#"{"choices":[{"message":{"content":"yes"},"finish_reason":"stop"}]}"#
+                } else {
+                    r#"{"error":{"message":"Temporary overload"}}"#
+                };
+                let head = format!("HTTP/1.1 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+                socket.write_all((head + body).as_bytes()).await.unwrap();
+            }
+        });
+        address
+    }
+
+    #[tokio::test]
+    async fn recovery_retries_the_failed_extraction_with_a_fresh_preview() {
+        let state = state();
+        let server = busy_server("429 Too Many Requests").await;
+        let reviews = std::sync::Mutex::new(Vec::new());
+        let tell = |event| if let crate::ai::answer::Told::Review(r) = event {
+            reviews.lock().unwrap().push(r.text);
+            state.ai_calls.allow(&r.token, Some(r.number));
+        };
+        let task = Task { kind: "ask", subject: "batch", instruction: "instruction", question: "Masked [EMAIL_1]",
+            tools: Vec::new(), review: Some(&Vec::new), live: None };
+        let result = ask_once(&line(&state, &server, "q").telling(&tell), task).await;
+        assert_eq!(result.unwrap(), "yes");
+        assert_eq!(*reviews.lock().unwrap(), ["Masked [EMAIL_1]", "Masked [EMAIL_1]"]);
+        assert_eq!(listed(&state).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn recovery_accounts_for_small_windows_and_tool_definitions_before_sending() {
+        let state = state();
+        let (server, got) = model(|n, _| if n == 0 { Says::Calls("look", json!({})) } else { Says::Text("done".into()) }).await;
+        let mut line = line(&state, &server, "q");
+        line.config.model = "local-4k".into();
+        let tool = Tool { name: "look", about: "spec".repeat(300), inputs: json!({"type":"object"}) };
+        let task = Task { kind: "ask", subject: "subject", instruction: &"rules ".repeat(100), question: "Original question",
+            tools: vec![tool], review: None, live: None };
+        work(&line, task, |_, _| async { Ok("text".repeat(2200)) }).await.unwrap();
+        let bodies = got.bodies.lock().unwrap();
+        assert_eq!(bodies.len(), 2);
+        let sent = bodies[1].to_string();
+        assert!(sent.contains("Original question") && sent.contains("Shortened history"));
+        assert!(sent.len() < 6144, "expected room for the reply, sent {} bytes", sent.len());
+    }
+
+    #[tokio::test]
+    async fn recovery_leaves_long_retry_after_for_manual_resume() {
+        let state = state();
+        let server = busy_server("503 Service Unavailable\r\nRetry-After: 120").await;
+        let task = Task { kind: "ask", subject: "batch", instruction: "instruction", question: "Masked [EMAIL_1]",
+            tools: Vec::new(), review: None, live: None };
+        let result = ask_once(&line(&state, &server, "q"), task).await;
+        assert!(result.unwrap_err().0.contains("503"));
+        assert_eq!(listed(&state).len(), 1);
     }
 }

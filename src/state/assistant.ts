@@ -2,6 +2,7 @@
 // reader, each answer with its sources. Stop ends the request; a reply that still comes is dropped.
 import { backend, errorText } from "../backend";
 import { citations } from "../lib/question";
+import { aiOn } from "../lib/ai";
 import type { AiAnswer, AiEarlier } from "../types";
 import { NOT_STARTED, newRun, runQuestion, stopRun, type Progressing, type Run } from "./question";
 import { load } from "./cache";
@@ -14,6 +15,7 @@ export interface Turn extends Progressing {
   question: string;
   /** The message whose conversation was asked about; null: all allowed mail. Stays when another message is opened. */
   messageId: number | null;
+  startedAt?: number;
   /** An interrupted run must use the earlier questions and source ids it originally saw. */
   checkpoint?: { token: string; earlier: AiEarlier[] };
 }
@@ -27,6 +29,7 @@ interface SummaryState {
 export interface AssistantSlice {
   /** The questions asked in Ask Hanko and their answers, oldest first. */
   chat: Turn[];
+  lastAsked?: number;
   /** What a question is about: the open conversation (whenever a message is open), or all allowed mail. */
   askScope: "conversation" | "all";
   /** "all" holds while other messages are opened, until it is changed back or the chat is cleared. */
@@ -36,6 +39,8 @@ export interface AssistantSlice {
   reask: (turnId: number) => Promise<void>;
   /** Continue interrupted work using the original question and scope. */
   resumeHanko: (turnId: number) => Promise<void>;
+  restoreHanko: () => Promise<void>;
+  discardHanko: (turnId: number) => Promise<void>;
   /** Asks it again from the messages its answer came from, when the model ran out of requests. */
   keepGoing: (turnId: number) => Promise<void>;
   /** Ends the question that runs. It goes, or back to the answer it had. */
@@ -67,6 +72,12 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
   /** The questions on their way. One asked again has an earlier state to go back to. */
   const runs = new Map<number, { run: Run; before?: Turn }>();
   let allChosen = false;
+  let cleared = 0;
+  const notify = (text: string) => {
+    if (!get().askOpen && aiOn(get().settings, "ask")) {
+      get().showToast(text, { label: "Open Ask Hanko", run: () => set({ askOpen: true }) });
+    }
+  };
   // A sender group uses its first message's id for navigation, with no conversation open.
   const scope = () => (get().messageId === null || get().senderGroup !== null || allChosen ? "all" : "conversation");
   api.subscribe((s, old) => {
@@ -91,24 +102,26 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
     const saved = attempt === "resume" ? turn.checkpoint : undefined;
     // Both restarting and resuming consume the old checkpoint, even if stopped later.
     const before = turn.checkpoint ? { ...turn, checkpoint: undefined, steps: [] } : turn;
-    runs.set(id, { run, before: attempt ? before : undefined });
+    runs.set(id, { run, before: attempt && (before.result || before.failed) ? before : undefined });
     const current = () => runs.get(id)?.run === run;
     const { chat } = get();
     const end = chat.findIndex((t) => t.id === id) + Number(attempt === "continue");
-    const earlier = saved?.earlier ?? chat.slice(0, end).slice(-EARLIER).map((t) => ({ question: t.question, sources: t.result?.sources.map((m) => m.id) ?? [] }));
+    const earlier = turn.checkpoint?.earlier ?? chat.slice(0, end).filter(t => !t.checkpoint).slice(-EARLIER).map((t) => ({ question: t.question, sources: t.result?.sources.map((m) => m.id) ?? [] }));
     const report = (patch: Partial<Turn>) => { if (current()) set(withTurn(id, patch)); };
     const paused = (failed: string) => report({ busy: false, live: null, failed, checkpoint: { token: run.token, earlier } });
     const shown = await runQuestion(get, run, { question, messageId, earlier, paused, resume: saved?.token, steps: saved && turn.steps }, report);
     if (!current()) return;
-    if (shown) runs.delete(id);
-    else drop(id);
+    if (!shown) return drop(id);
+    runs.delete(id);
+    const completed = selectTurn(id)(get());
+    notify(completed?.checkpoint ? "Ask Hanko paused." : completed?.failed ? "Ask Hanko couldn’t finish." : "Your answer is ready.");
   };
   const again = async (id: number, attempt: Attempt) => {
     const before = selectTurn(id)(get());
-    if (!before || before.busy || (attempt === "resume" && !before.checkpoint)) return;
-    stopAsking();
+    if (!before || runs.size || before.busy || (attempt === "resume" && !before.checkpoint)) return;
     if (attempt !== "resume") discard(before);
-    set(withTurn(id, { busy: true, steps: attempt === "resume" ? before.steps : [], live: null, failed: null, checkpoint: undefined }));
+    const begin = withTurn(id, { busy: true, startedAt: performance.now(), steps: attempt === "resume" ? before.steps : [], live: null, failed: null, checkpoint: undefined });
+    set(s => ({ ...begin(s), lastAsked: id }));
     await start(before, attempt);
   };
 
@@ -116,6 +129,40 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
   chat: [],
   askScope: "all",
   summaries: {},
+
+  restoreHanko: async () => {
+    const generation = cleared;
+    try {
+      const saved = await backend.aiPaused();
+      const seen = new Set(get().chat.map(t => t.checkpoint?.token));
+      const turns: Turn[] = [];
+      for (const { token, earlier, question, messageId, step } of saved) {
+        if (generation !== cleared) {
+          await backend.aiStop(token);
+        } else if (!seen.has(token)) {
+          seen.add(token);
+          turns.push({ ...NOT_STARTED, id: ++turnSeq, question, messageId, busy: false, checkpoint: { token, earlier }, steps: step.n ? [step] : [] });
+        }
+      }
+      if (turns.length) {
+        set(s => ({ chat: [...turns, ...s.chat] }));
+        notify(turns.length === 1 ? "You can resume a saved question." : `You can resume ${turns.length} saved questions.`);
+      }
+    } catch (e) {
+      get().showToast(errorText(e));
+    }
+  },
+
+  discardHanko: async (id) => {
+    const turn = selectTurn(id)(get());
+    if (!turn?.checkpoint) return;
+    try {
+      await backend.aiStop(turn.checkpoint.token);
+      set(s => ({ chat: s.chat.filter(t => t.checkpoint !== turn.checkpoint) }));
+    } catch (e) {
+      get().showToast(errorText(e));
+    }
+  },
 
   setAskScope: (wanted) => {
     allChosen = wanted === "all" && get().messageId !== null;
@@ -127,8 +174,8 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
     if (!asked) return;
     stopAsking();
     const { chat, askScope } = get();
-    const turn: Turn = { ...NOT_STARTED, id: ++turnSeq, question: asked, messageId: askScope === "conversation" ? get().messageId : null };
-    set({ chat: [...chat, turn] });
+    const turn: Turn = { ...NOT_STARTED, startedAt: performance.now(), id: ++turnSeq, question: asked, messageId: askScope === "conversation" ? get().messageId : null };
+    set({ chat: [...chat, turn], lastAsked: turn.id });
     await start(turn);
   },
 
@@ -139,10 +186,11 @@ export const createAssistant: Slice<AssistantSlice> = (set, get, api) => {
   stopHanko: stopAsking,
 
   clearChat: () => {
+    cleared++;
     stopAsking();
     get().chat.forEach(discard);
     allChosen = false;
-    set({ chat: [], askScope: scope() });
+    set({ chat: [], askScope: scope(), lastAsked: undefined });
   },
 
   draftFromAnswer: async (id) => {

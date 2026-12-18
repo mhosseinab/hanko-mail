@@ -353,6 +353,7 @@ pub fn run() {
             ai::ai_preview,
             ai::ai_run,
             ai::ai_ask,
+            ai::ai_paused,
             ai::ai_allow,
             ai::ai_scan_decide,
             ai::ai_stop,

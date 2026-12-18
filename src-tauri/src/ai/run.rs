@@ -28,6 +28,8 @@ pub(super) struct Line<'a> {
     pub(super) config: Config,
     pub(super) key: Option<String>,
     sent: Mutex<Tally>,
+    pub(super) persist: bool,
+    progress: Mutex<Option<super::Step>>,
     /// How many requests the user was to look at.
     reviews: AtomicI64,
     tell: Option<&'a (dyn Fn(Told) + Sync)>,
@@ -36,17 +38,18 @@ pub(super) struct Line<'a> {
 }
 
 /// What a call has sent so far.
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Tally {
     pub(super) requests: i64,
     /// The latest entry in the list of requests.
     pub(super) request_id: i64,
     pub(super) took_ms: i64,
+    pub(super) reported_window: Option<usize>,
 }
 
 impl<'a> Line<'a> {
     pub(super) fn new(state: &'a AppState, stop: Stop<'a>, config: Config, key: Option<String>) -> Self {
-        Line { state, stop, config, key, sent: Mutex::default(), reviews: AtomicI64::new(0), tell: None, only_to_plan: false }
+        Line { state, stop, config, key, sent: Mutex::default(), persist: false, progress: Mutex::default(), reviews: AtomicI64::new(0), tell: None, only_to_plan: false }
     }
 
     /// The same line, whose steps and requests are told to `tell`.
@@ -59,7 +62,21 @@ impl<'a> Line<'a> {
         Line { only_to_plan: true, ..self }
     }
 
+    pub(super) fn persisting(self, persist: bool) -> Self {
+        Self { persist, ..self }
+    }
+
+    pub(super) fn status(&self, text: &str) {
+        let latest = self.progress.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if let (Some(tell), Some(step)) = (self.tell, latest) {
+            tell(Told::Step(super::Step { status: Some(text.into()), ..step }));
+        }
+    }
+
     pub(super) fn tell(&self, told: Told) {
+        if let Told::Step(step) = &told {
+            *self.progress.lock().unwrap_or_else(PoisonError::into_inner) = Some(step.clone());
+        }
         if let Some(tell) = self.tell { tell(told) }
     }
 
@@ -157,6 +174,10 @@ impl<'a> Line<'a> {
         if !failed.left {
             self.state.write(move |conn| db::unlist_ai_request(conn, request_id)).await?;
             *self.sent() = before;
+        }
+        if let Some(window) = super::agent::reported_window(&failed.error) {
+            let mut tally = self.sent();
+            tally.reported_window = Some(tally.reported_window.unwrap_or(window).min(window));
         }
         Err(failed.error)
     }

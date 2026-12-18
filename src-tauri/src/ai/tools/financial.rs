@@ -35,7 +35,7 @@ pub(super) fn tool() -> Tool {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Basis {
     Payment,
@@ -60,7 +60,7 @@ struct Request {
     basis: Basis,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Period {
     start: NaiveDate,
     end: NaiveDate,
@@ -88,6 +88,7 @@ fn period(inputs: Value) -> Result<Period> {
 
 const WORDS: &str = "invoice* OR receipt* OR payment* OR paid OR refund* OR credit* OR VAT OR tax OR payout* OR rechnung* OR zahlung* OR bezahlt OR quittung* OR erstatt* OR gutschrift* OR mwst OR umsatzsteuer";
 const LIMIT: usize = 240;
+type Currency = &'static str;
 
 /// The envelope date only narrows discovery. A late invoice can still belong to the period.
 fn candidates(window: &Window, mask: &mut Mask, files: bool, p: Period) -> Result<(Vec<i64>, bool)> {
@@ -119,6 +120,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     Progress { ids, partial, p, ledger: Ledger::default(), at: 0, group: 0, batches: VecDeque::new(), limit: collect::BATCH }.finish(tools).await
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Progress {
     ids: Vec<i64>,
     partial: bool,
@@ -127,7 +129,7 @@ pub(super) struct Progress {
     at: usize,
     group: usize,
     batches: VecDeque<collect::Batch>,
-    limit: usize,
+    pub(super) limit: usize,
 }
 
 impl Progress {
@@ -162,12 +164,16 @@ impl Progress {
         let instruction = format!("{EXTRACT}\n{ABOUT_THE_MAIL}");
         let hiding = || tools.hidden();
         while self.at < self.ids.len() {
-            tools.step(|step, _| (step.read, step.total) = (self.at as i64, self.ids.len() as i64));
+            tools.reading(self.at, self.ids.len());
             if self.batches.is_empty() { self.load(tools).await? }
             while let Some(batch) = self.batches.front_mut() {
+                if batch.texts.len() > 1 && batch.texts.len() <= self.limit && !tools.fits(&instruction, &batch.sent) {
+                    self.limit = tools.smaller_batch(batch.texts.len());
+                }
                 if batch.texts.len() > self.limit {
                     let texts = batch.texts.split_off(self.limit);
-                    let offset = batch.sent.match_indices('\n').nth(self.limit - 1).unwrap().0 + 1;
+                    let offset = batch.sent.match_indices('\n').nth(self.limit - 1)
+                        .ok_or_else(|| Error("The document rows could not be separated.".into()))?.0 + 1;
                     let sent = batch.sent.split_off(offset);
                     self.batches.insert(1, collect::Batch { partial: Vec::new(), done: texts.len(), texts, sent });
                     continue;
@@ -175,14 +181,22 @@ impl Progress {
                 let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
                 match ask_once(tools.line, task).await {
                     Err(error) if batch.texts.len() > 1 && crate::ai::agent::context_error(&error) => {
-                        self.limit = batch.texts.len() / 2;
+                        self.limit = tools.smaller_batch(batch.texts.len());
                         continue;
+                    }
+                    Err(error) if crate::ai::agent::context_error(&error) => {
+                        tools.desk().plan.oversized += 1;
+                        self.ledger.review.insert(batch.texts[0].0);
                     }
                     result => self.ledger.add(self.p, batch, &result?),
                 }
                 self.batches.pop_front();
+                if !self.batches.is_empty() {
+                    tools.checkpoint(Some(super::checkpoint::Cursor::Report(self)), self.at as i64).await?;
+                }
             }
             self.at += self.group;
+            tools.checkpoint(Some(super::checkpoint::Cursor::Report(self)), self.at as i64).await?;
         }
         Ok(())
     }
@@ -191,17 +205,18 @@ impl Progress {
         if let Err(error) = self.read(tools).await {
             return Err(tools.pause(super::resume::Pending::Report(self), error));
         }
+        tools.checking();
         scans::read(tools, self.p, &mut self.ledger).await?;
         self.ledger.reconcile();
         tools.step(|step, _| step.read = self.at as i64);
         if self.partial || !self.ledger.review.is_empty() || !self.ledger.issues.is_empty() {
-            tools.desk().incomplete.insert(Vec::new(), "Some documents were missing, exceeded the search limit or need review. Report totals are partial.");
+            tools.desk().incomplete.insert(Vec::new(), "Some documents were missing, exceeded the search limit or need review. Report totals are partial.".into());
         }
         Ok(self.ledger.report(self.p))
     }
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 enum Flow {
     Income,
@@ -221,12 +236,14 @@ struct Row {
     reference: Option<String>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Transaction {
     id: i64,
     date: NaiveDate,
     flow: Flow,
     category: String,
-    currency: &'static str,
+    #[serde(deserialize_with = "super::saved::currency")]
+    currency: Currency,
     gross: i64,
     tax: Option<i64>,
     references: BTreeSet<String>,
@@ -235,7 +252,7 @@ struct Transaction {
     conflict: bool,
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Ledger {
     transactions: Vec<Transaction>,
     review: BTreeSet<i64>,
@@ -250,7 +267,7 @@ impl Ledger {
         let mut pending: BTreeSet<_> = batch.texts.iter().map(|(id, _)| *id).collect();
         let reason = "Documents the model could not verify";
         let Some(response) = objects(answer).into_iter().find(|o| o.get("rows").is_some_and(Value::is_array)) else {
-            self.issues.entry(reason).or_default().extend(pending);
+            self.issues.entry(reason.into()).or_default().extend(pending);
             return;
         };
         let ids = |key| response.get(key).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_i64).collect::<BTreeSet<_>>();
@@ -275,7 +292,7 @@ impl Ledger {
             }
         }
         if !pending.is_empty() {
-            self.issues.entry(reason).or_default().extend(pending);
+            self.issues.entry(reason.into()).or_default().extend(pending);
         }
     }
 

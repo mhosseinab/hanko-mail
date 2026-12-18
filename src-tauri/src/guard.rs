@@ -292,7 +292,7 @@ fn real_phone(candidate: &str, regions: &[phonenumber::country::Id]) -> bool {
 /// number; and the names the mailbox already knows, searched as whole words. A name nobody
 /// wrote under is not found, and a name that is also a word ("Mark") is hidden wherever it
 /// stands capitalised. Both only change what the model sees: the answer is put back exactly.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Mask {
     /// (placeholder, the text it stands for), in the order found.
     hidden: Vec<(String, String)>,

@@ -3,13 +3,16 @@
 //! only mail that may be sent. Names and other details are hidden in everything a tool gives back,
 //! and put back in what the model asks for.
 
+mod checkpoint;
 mod collect;
 mod financial;
 #[cfg(test)]
-mod financial_tests;
+pub(super) mod financial_tests;
 mod open;
+mod plan;
 mod recurring;
 mod resume;
+mod saved;
 mod remote;
 mod sql;
 mod skill;
@@ -39,7 +42,7 @@ pub(super) const RECURRING: &str = "recurring_costs";
 pub(super) const WITHOUT_LOOKING: &str = "The model answered without looking at your mail. If it does this every time, it cannot use tools: choose another model in Settings, AI.";
 
 /// What the calls of one question share.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Desk {
     pub(super) mask: Mask,
     /// The messages that matched and were left out, because they may not be sent.
@@ -58,7 +61,8 @@ pub(super) struct Desk {
     /// A successful local lookup since the last download.
     looked: bool,
     /// Server searches that left gaps, by the words to use for a retry.
-    incomplete: HashMap<Vec<String>, &'static str>,
+    #[serde(with = "saved::gaps")]
+    incomplete: HashMap<Vec<String>, String>,
     /// Messages still missing usable results from collect, including interrupted batches.
     pub(super) uncollected: HashSet<i64>,
     /// What was collected for the question.
@@ -66,6 +70,7 @@ pub(super) struct Desk {
     /// Only interactive questions can pause instead of returning partial results.
     pub(super) can_pause: bool,
     pending: Option<resume::Pending>,
+    plan: plan::Plan,
     allowed: HashSet<i64>,
     /// What the model does now.
     step: Step,
@@ -77,9 +82,12 @@ impl Desk {
     }
 
     pub(super) fn incomplete(&self) -> Option<String> {
-        let mut reasons: BTreeSet<_> = self.incomplete.values().copied().collect();
+        let mut reasons: BTreeSet<_> = self.incomplete.values().map(String::as_str).collect();
         if !self.uncollected.is_empty() {
             reasons.insert("Some messages could not be read in full or had missing or unverified results. Totals may be incomplete.");
+        }
+        if self.plan.oversized > 0 {
+            reasons.insert("Some individual documents were too large for this model. Totals may be incomplete.");
         }
         if !reasons.is_empty() {
             return Some(reasons.into_iter().collect::<Vec<_>>().join(" "));
@@ -99,6 +107,7 @@ pub(super) fn offered(files: bool) -> Vec<Tool> {
 /// The tools at work on one question.
 pub(super) struct Tools<'l> {
     line: &'l Line<'l>,
+    scope: Option<&'l super::resume::Scope>,
     /// What the list of requests calls the question.
     subject: &'l str,
     /// Told of the mail that is fetched.
@@ -110,7 +119,7 @@ pub(super) struct Tools<'l> {
 
 impl<'l> Tools<'l> {
     pub(super) fn new(line: &'l Line<'l>, subject: &'l str, desk: Desk, notifier: &'l dyn Notifier, review: bool) -> Tools<'l> {
-        Tools { line, subject, notifier, review, desk: Arc::new(Mutex::new(desk)) }
+        Tools { line, subject, notifier, review, scope: None, desk: Arc::new(Mutex::new(desk)) }
     }
 
     pub(super) fn desk(&self) -> MutexGuard<'_, Desk> {
@@ -138,9 +147,11 @@ impl<'l> Tools<'l> {
             _ => String::new(),
         };
         let tool = if matches!(name.as_str(), RECURRING | FINANCIAL) { "collect".to_string() } else { name.clone() };
-        self.step(|step, mask| *step = Step { n: step.n + 1, tool, about: mask.show(&words), ..Step::default() });
+        let phase = Some(self.desk().begin(&tool));
+        self.step(|step, mask| *step = Step { n: step.n + 1, tool, phase, about: mask.show(&words), ..Step::default() });
         let opens = (name == "open").then(|| (inputs["message"].as_i64().unwrap_or_default(), inputs["part"].as_i64()));
         let lookup = matches!(name.as_str(), "sql" | "open" | "collect" | RECURRING | FINANCIAL);
+        let final_answer = matches!(name.as_str(), RECURRING | FINANCIAL);
         let done = match name.as_str() {
             FINANCIAL => Box::pin(financial::run(self, inputs)).await,
             RECURRING => recurring::run(self, inputs).await,
@@ -148,7 +159,11 @@ impl<'l> Tools<'l> {
             "remote_search" => remote::run(self, inputs).await,
             _ => self.look(move |window, mask, files| run(window, mask, files, &name, inputs)).await,
         };
-        self.finish(done, lookup, opens)
+        let result = self.finish(done, lookup, opens);
+        if result.is_ok() && !final_answer {
+            self.save_step().await.map_err(|e| Error(format!("{}{}", super::resume::INTERRUPTED, e.0)))?;
+        }
+        result
     }
 
     fn finish(&self, done: Result<String>, lookup: bool, opens: Option<(i64, Option<i64>)>) -> Result<String> {
@@ -171,6 +186,7 @@ impl<'l> Tools<'l> {
                 ("sql", Ok(said)) => Some(sql::found(said)),
                 _ => None,
             };
+            step.status = None;
             step.done = true;
         });
         done

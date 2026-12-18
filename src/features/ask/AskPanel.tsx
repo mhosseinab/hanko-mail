@@ -38,7 +38,7 @@ export function AskPanel() {
   const count = s.detail ? Math.max(1, s.thread.length) : 0;
   const here = s.askScope === "conversation";
   const ready = aiOn(s.settings, "ask");
-  const last = s.chat.at(-1);
+  const last = s.chat.find(t => t.busy) ?? s.chat.find(t => t.id === s.lastAsked) ?? s.chat.at(-1);
   useEffect(() => {
     latest.current?.scrollIntoView?.({ block: "start" });
   }, [last?.id, last?.busy]);

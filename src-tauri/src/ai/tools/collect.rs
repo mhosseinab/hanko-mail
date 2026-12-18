@@ -65,14 +65,14 @@ struct Inputs {
     fields: Vec<Field>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 struct Field {
     name: String,
     about: String,
     kind: Kind,
 }
 
-#[derive(Deserialize, Clone, Copy, PartialEq)]
+#[derive(Deserialize, Clone, Copy, PartialEq, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Text,
@@ -81,6 +81,7 @@ enum Kind {
 }
 
 /// Some messages as they go to the model.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Batch {
     /// Text missing or cut short before extraction.
     pub(super) partial: Vec<i64>,
@@ -93,8 +94,9 @@ pub(super) struct Batch {
 }
 
 /// What was found so far.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Found {
+    #[serde(with = "crate::db::cells")]
     rows: Vec<Vec<types::Value>>,
     /// The messages that gave a row.
     from: HashSet<i64>,
@@ -113,16 +115,24 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     if ids.is_empty() {
         return Ok("No message matches the query, so there is nothing to collect.".into());
     }
+    let signature = serde_json::to_string(&(&ids, &fields))?;
+    let previous = tools.desk().plan.completed.get(&signature).cloned();
+    if let Some(said) = previous {
+        tools.line.status("Reusing verified results…");
+        return Ok(said);
+    }
     tools.desk().uncollected.extend(&ids);
-    Progress { ids, fields, found: Found::default(), at: 0, limit: BATCH }.finish(tools).await
+    Progress { ids, fields, signature, found: Found::default(), at: 0, limit: BATCH }.finish(tools).await
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Progress {
     ids: Vec<i64>,
     fields: Vec<Field>,
+    signature: String,
     found: Found,
     at: usize,
-    limit: usize,
+    pub(super) limit: usize,
 }
 
 impl Progress {
@@ -130,16 +140,24 @@ impl Progress {
         let instruction = instruction(&self.fields);
         let hiding = || tools.hidden();
         while self.at < self.ids.len() {
-            tools.step(|step, _| (step.read, step.total) = (self.at as i64, self.ids.len() as i64));
+            tools.reading(self.at, self.ids.len());
             let next = self.ids[self.at..self.ids.len().min(self.at + self.limit)].to_vec();
             let (batch, shortened, without_text) = tools.look(move |window, mask, files| batch(window, mask, files, &next)).await?;
             if !batch.texts.is_empty() {
+                if batch.done > 1 && !tools.fits(&instruction, &batch.sent) {
+                    self.limit = tools.smaller_batch(batch.done);
+                    continue;
+                }
                 let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &batch.sent, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
                 match ask_once(tools.line, task).await {
                     Ok(answer) => self.found.add(&answer, &batch, &self.fields, &tools.desk().mask),
                     Err(error) if batch.done > 1 && crate::ai::agent::context_error(&error) => {
-                        self.limit = batch.done / 2;
+                        self.limit = tools.smaller_batch(batch.done);
                         continue;
+                    }
+                    Err(error) if crate::ai::agent::context_error(&error) => {
+                        tools.desk().plan.oversized += 1;
+                        self.found.partial.extend(batch.texts.iter().map(|(id, _)| *id));
                     }
                     Err(error) => return Err(error),
                 }
@@ -148,6 +166,7 @@ impl Progress {
             self.found.without_text += without_text;
             self.found.partial.extend(batch.partial);
             self.at += batch.done;
+            tools.checkpoint(Some(super::checkpoint::Cursor::Collection(self)), self.at as i64).await?;
         }
         Ok(())
     }
@@ -159,8 +178,9 @@ impl Progress {
             Err(error) if self.found.rows.is_empty() => return Err(error),
             Err(error) => Some(error.0),
         };
-        let Self { at, ids, fields, found, .. } = self;
+        let Self { at, ids, fields, found, signature, .. } = self;
         tools.step(|step, _| (step.read, step.total) = (at as i64, ids.len() as i64));
+        tools.checking();
         let mut desk = tools.desk();
         for id in found.from.difference(&found.partial) {
             desk.uncollected.remove(id);
@@ -168,6 +188,9 @@ impl Progress {
         let columns: Vec<String> = std::iter::once("message".to_string()).chain(fields.into_iter().map(|field| field.name)).collect();
         let name = format!("collected_{}", desk.tables.len() + 1);
         let said = found.told(&name, &columns, ids.len(), stopped);
+        if found.from.len() == ids.len() && found.partial.is_empty() {
+            desk.plan.completed.insert(signature, said.clone());
+        }
         if !found.rows.is_empty() {
             desk.tables.push(Table { name, columns, rows: found.rows });
         }

@@ -28,6 +28,8 @@ mod prompts;
 mod question;
 mod reasoning;
 mod resume;
+#[cfg(test)]
+mod restart_tests;
 mod run;
 mod service;
 mod skeleton;

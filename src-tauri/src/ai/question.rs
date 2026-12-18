@@ -25,14 +25,14 @@ const EARLIER: usize = 4;
 const CHARS_PER_EARLIER: usize = 300;
 
 /// An earlier question of the same chat, with the messages its answer came from.
-#[derive(Debug, Default, Deserialize, PartialEq)]
+#[derive(Debug, Default, Deserialize, serde::Serialize, Clone, PartialEq)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(export, export_to = "generated.ts", rename = "AiEarlier"))]
 pub struct Earlier {
     pub question: String,
     pub sources: Vec<i64>,
 }
 
-#[derive(Default, PartialEq)]
+#[derive(Default, PartialEq, Deserialize, serde::Serialize)]
 pub(super) struct Question {
     pub(super) question: String,
     /// The message whose conversation the question is about. None for all mail.
@@ -105,6 +105,14 @@ pub(super) async fn answer(line: &Line<'_>, asked: Question, notifier: &dyn Noti
 
 /// Each attempt has a fresh line and review decisions, even for an existing question.
 pub(super) async fn ask(line: &Line<'_>, asked: Question, notifier: &dyn Notifier, resume: Option<String>) -> Result<Answer> {
+    let result = run(line, asked, notifier, resume).await;
+    if line.persist && !line.state.ai_calls.paused.contains(&line.stop.token) {
+        super::resume::discard(line.state, line.stop.token.clone()).await?;
+    }
+    result
+}
+
+async fn run(line: &Line<'_>, asked: Question, notifier: &dyn Notifier, resume: Option<String>) -> Result<Answer> {
     let about = asked.message_id;
     let settings = line.state.read(move |conn| {
         let within = about.map(|id| db::thread_messages(conn, id)).transpose()?;
@@ -120,7 +128,7 @@ pub(super) async fn ask(line: &Line<'_>, asked: Question, notifier: &dyn Notifie
     let mut desk = match resume.as_deref() {
         Some(token) => {
             let names = line.look_for_model(|db| db.turn(db::known_names)).await?;
-            let mut desk = shelf.take(token, &scope, line)?;
+            let mut desk = Desk::recover(line, token, &scope).await?;
             desk.mask.add_names(names);
             desk
         }
@@ -129,7 +137,7 @@ pub(super) async fn ask(line: &Line<'_>, asked: Question, notifier: &dyn Notifie
     desk.can_pause = true;
     let question = worded(&scope.asked, scope.within.as_deref(), &mut desk.mask);
     let subject = listed(&scope.asked.question);
-    let tools = Tools::new(line, &subject, desk, notifier, review);
+    let tools = Tools::new(line, &subject, desk, notifier, review).saving(&scope);
     if resume.is_some() {
         tools.recheck().await?;
     }
@@ -137,9 +145,11 @@ pub(super) async fn ask(line: &Line<'_>, asked: Question, notifier: &dyn Notifie
     if let Err(error) = result {
         line.stop.or(std::future::ready(Ok(()))).await?;
         if error.0 != "Stopped." {
-            let mut desk = std::mem::take(&mut *tools.desk());
-            if super::agent::context_error(&error) { desk.reduce_memory() }
-            shelf.save(line, scope, desk);
+            if super::agent::context_error(&error) { tools.desk().reduce_memory() }
+            let saved = tools.save_step().await;
+            let desk = std::mem::take(&mut *tools.desk());
+            shelf.save(line, scope, desk, line.persist && saved.is_ok());
+            saved?;
         }
         return Err(Error(error.0.strip_prefix(INTERRUPTED).unwrap_or(&error.0).into()));
     }
@@ -169,6 +179,7 @@ async fn finish(line: &Line<'_>, tools: &Tools<'_>, scope: &Scope, subject: &str
         let task = Task { kind: "ask", subject, instruction: &instruction, question: &prompt, tools: can, review: tools.review.then_some(&hiding), live: Some(&live) };
         work_remembering(line, task, check, |name, inputs| Box::pin(tools.call(name, inputs)), Some(memory)).await?
     };
+    tools.answering();
     let unproven = wrong(&said.text);
     Ok(Answer { unproven, ..with_sources(line, tools, &said).await? })
 }

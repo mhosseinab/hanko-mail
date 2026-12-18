@@ -73,11 +73,12 @@ pub struct Rows {
 }
 
 /// A table beside the mail that queries can read. Its names are trusted.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Table {
     /// Begins with "collected_".
     pub name: String,
     pub columns: Vec<String>,
+    #[serde(with = "super::cells")]
     pub rows: Vec<Vec<Value>>,
 }
 

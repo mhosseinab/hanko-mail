@@ -87,7 +87,7 @@ export async function runQuestion(get: () => AppState, run: Run, asked: Asked, r
     review: (asks: AiReview) => void review(get, run, asks),
   };
   try {
-    const result = await backend.aiAsk(asked.question, asked.messageId, asked.earlier, run.token, hear, asked.resume);
+    const result = await backend.aiAsk(asked.question, asked.messageId, asked.earlier, run.token, hear, asked.resume, !!asked.paused);
     if (run.stopped) return false;
     tellTook(get, result);
     report({ busy: false, result });

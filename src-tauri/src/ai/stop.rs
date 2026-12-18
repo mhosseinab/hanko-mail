@@ -37,6 +37,10 @@ impl Calls {
         self.active.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    pub(super) fn active(&self, token: &str) -> bool {
+        self.open().contains_key(token)
+    }
+
     pub(super) fn start(&self, token: Option<String>) -> Stop<'_> {
         let token = token.unwrap_or_default();
         let said = (!token.is_empty()).then(|| {

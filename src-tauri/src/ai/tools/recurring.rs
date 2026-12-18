@@ -39,6 +39,7 @@ const BATCHES: usize = 12;
 
 type Price = (&'static str, i64);
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Receipt {
     id: i64,
     age: i64,
@@ -46,6 +47,7 @@ struct Receipt {
     strong: bool,
     monthly: bool,
     annual: bool,
+    #[serde(deserialize_with = "super::saved::prices")]
     prices: Vec<Price>,
     sent: String,
 }
@@ -138,6 +140,7 @@ pub(super) async fn run(tools: &Tools<'_>, inputs: Value) -> Result<String> {
     Progress::new(receipts, partial).finish(tools).await
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(super) struct Progress {
     receipts: Vec<Receipt>,
     entries: BTreeMap<i64, Entry>,
@@ -146,7 +149,7 @@ pub(super) struct Progress {
     retry: Vec<usize>,
     retrying: bool,
     partial: bool,
-    limit: usize,
+    pub(super) limit: usize,
 }
 
 impl Progress {
@@ -156,9 +159,7 @@ impl Progress {
         order.sort_by_key(|&i| !receipts[i].strong);
         let all = order.iter().map(|&i| &receipts[i]).collect::<Vec<_>>();
         let mut end = 0;
-        for _ in 0..BATCHES {
-            end += batch(&all[end..]).len();
-        }
+        for _ in 0..BATCHES { end += batch(&all[end..]).len() }
         order.truncate(end);
         Self { receipts, partial, order, entries: BTreeMap::new(), at: 0, retry: Vec::new(), retrying: false, limit: 16 }
     }
@@ -166,25 +167,30 @@ impl Progress {
     async fn read(&mut self, tools: &Tools<'_>) -> Result<()> {
         while self.at < self.order.len() {
             if !self.retrying {
-                tools.step(|step, _| (step.read, step.total) = (self.at as i64, self.receipts.len() as i64));
+                tools.reading(self.at, self.receipts.len());
             }
             let indices = &self.order[self.at..self.order.len().min(self.at + self.limit)];
             let pending = indices.iter().map(|&i| &self.receipts[i]).collect::<Vec<_>>();
             let next = batch(&pending);
-            let answer = match select(tools, next).await {
+            let missing = match select(tools, next).await {
                 Err(error) if next.len() > 1 && crate::ai::agent::context_error(&error) => {
-                    self.limit = next.len() / 2;
+                    self.limit = tools.smaller_batch(next.len());
                     continue;
                 }
-                result => result?,
+                Err(error) if crate::ai::agent::context_error(&error) => {
+                    tools.desk().plan.oversized += 1;
+                    Vec::new()
+                }
+                result => apply(&result?, next, &mut self.entries),
             };
-            let missing = apply(&answer, next, &mut self.entries);
             if self.retrying {
                 self.partial |= !missing.is_empty();
             } else {
                 self.retry.extend(indices[..next.len()].iter().copied().filter(|&i| missing.iter().any(|r| r.id == self.receipts[i].id)));
             }
             self.at += next.len();
+            let read = if self.retrying { tools.desk().step.read } else { self.at as i64 };
+            tools.checkpoint(Some(super::checkpoint::Cursor::Receipts(self)), read).await?;
         }
         Ok(())
     }
@@ -195,6 +201,7 @@ impl Progress {
         }
         if !self.retrying {
             tools.step(|step, _| step.read = self.at as i64);
+            tools.checking();
             self.partial |= self.at != self.receipts.len();
             // One logical batch of skipped receipts and invalid choices.
             let retry = self.retry.iter().map(|&i| &self.receipts[i]).collect::<Vec<_>>();
@@ -208,7 +215,7 @@ impl Progress {
             }
         }
         if self.partial {
-            tools.desk().incomplete.insert(Vec::new(), "Some receipts were missing, unreadable or could not be verified. These subtotals may be incomplete.");
+            tools.desk().incomplete.insert(Vec::new(), "Some receipts were missing, unreadable or could not be verified. These subtotals may be incomplete.".into());
         }
         Ok(report(latest(&self.receipts, self.entries)))
     }
@@ -253,11 +260,14 @@ async fn select(tools: &Tools<'_>, batch: &[&Receipt]) -> Result<String> {
     let hiding = || tools.hidden();
     let instruction = format!("{RULES}\nToday is {}.\n{ABOUT_THE_MAIL}", Local::now().date_naive());
     let question = batch.iter().map(|r| r.sent.as_str()).collect::<Vec<_>>().join("\n");
+    if batch.len() > 1 && !tools.fits(&instruction, &question) {
+        return Err(crate::error::Error("context_length_exceeded".into()));
+    }
     let task = Task { kind: "ask", subject: tools.subject, instruction: &instruction, question: &question, tools: Vec::new(), review: tools.review.then_some(&hiding), live: None };
     ask_once(tools.line, task).await
 }
 
-#[derive(Deserialize, PartialEq, Eq, Clone, Copy)]
+#[derive(Deserialize, PartialEq, Eq, Clone, Copy, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
     Monthly, Annual, Possible, Cancelled, Trial, Copy,
@@ -271,10 +281,12 @@ struct Rule {
     price: Option<usize>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Entry {
     plan: String,
     id: i64,
     kind: Kind,
+    #[serde(deserialize_with = "super::saved::price")]
     price: Option<Price>,
     ambiguous: bool,
 }

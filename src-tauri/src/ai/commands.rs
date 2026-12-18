@@ -110,11 +110,12 @@ pub async fn ai_ask(
     earlier: Vec<Earlier>,
     token: String,
     resume: Option<String>,
+    persist: Option<bool>,
 ) -> std::result::Result<Answer, serde_json::Value> {
     let events = Events::new(&app);
     let tell = telling(&events);
     let stop = state.ai_calls.start(Some(token.clone()));
-    let line = Line::open(&state, stop).await.map_err(|e| serde_json::Value::String(e.0))?.telling(&tell);
+    let line = Line::open(&state, stop).await.map_err(|e| serde_json::Value::String(e.0))?.telling(&tell).persisting(persist.unwrap_or(false));
     let asked = Question { question, message_id, earlier };
     question::ask(&line, asked, &events, resume).await.map_err(|error| {
         if state.ai_calls.paused.contains(&token) {
@@ -139,8 +140,14 @@ pub fn ai_scan_decide(state: State<'_, AppState>, token: String, number: i64, ap
 
 /// End the request that was started with this token. Discard any saved progress too.
 #[tauri::command]
-pub fn ai_stop(state: State<'_, AppState>, token: String) {
+pub async fn ai_stop(state: State<'_, AppState>, token: String) -> Result<()> {
     state.ai_calls.stop(&token);
+    super::resume::discard(&state, token).await
+}
+
+#[tauri::command]
+pub async fn ai_paused(state: State<'_, AppState>) -> Result<Vec<super::resume::Paused>> {
+    super::resume::list(&state).await
 }
 
 /// What a request would send, without sending or listing it.

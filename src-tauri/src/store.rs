@@ -32,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0017_first_import.sql"),
     include_str!("../migrations/0018_message_kind.sql"),
     include_str!("../migrations/0019_hidden_folders.sql"),
+    include_str!("../migrations/0020_ask_checkpoints.sql"),
 ];
 
 const PLAIN_HEADER: &[u8; 16] = b"SQLite format 3\0";
