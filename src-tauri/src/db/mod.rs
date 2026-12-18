@@ -214,6 +214,27 @@ mod tests {
     }
 
     #[test]
+    fn focused_inbox_hides_a_pinned_notice_only_while_snoozed() {
+        let conn = two_accounts();
+        set_setting(&conn, "kind_views", "on").unwrap();
+        set_setting(&conn, "focused_inbox", "on").unwrap();
+        conn.execute(
+            "UPDATE messages SET kind = 'notice', focused = 1, pinned = 1 WHERE id IN (10, 20)",
+            [],
+        ).unwrap();
+        let pinned = || subjects(&list_pinned(&conn, ALL_INBOXES, Some(true)).unwrap());
+        assert_eq!(pinned(), ["inbox 2", "inbox 1"]);
+
+        let now = crate::now();
+        set_snooze(&conn, 20, Some(now + 3600)).unwrap();
+        assert_eq!(list_ids(&conn, ALL_INBOXES, Some(true), None, now).unwrap(), [10]);
+        assert_eq!(pinned(), ["inbox 1"]);
+
+        set_snooze(&conn, 20, Some(now)).unwrap();
+        assert_eq!(pinned(), ["inbox 2", "inbox 1"]);
+    }
+
+    #[test]
     fn set_aside_mail_waits_in_snoozed_and_never_wakes_on_its_own() {
         // The interface's SET_ASIDE: 9999-12-31 23:59:59 UTC.
         const SET_ASIDE: i64 = 253_402_300_799;

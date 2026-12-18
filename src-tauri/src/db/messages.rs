@@ -393,10 +393,12 @@ pub fn list_pinned(
     }
     // Pinned mail is a handful of messages: start from those (a small index) and
     // keep the ones in this folder, instead of walking the whole folder.
-    let mut pinned =
-        conn.prepare_cached("SELECT id FROM messages INDEXED BY messages_pinned WHERE pinned = 1")?;
+    let mut pinned = conn.prepare_cached(
+        "SELECT id FROM messages INDEXED BY messages_pinned
+         WHERE pinned = 1 AND (snoozed_until IS NULL OR snoozed_until <= ?1)",
+    )?;
     let ids: Vec<i64> = pinned
-        .query_map([], |r| r.get(0))?
+        .query_map([crate::now()], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     let sql = format!(
         "{SUMMARY} WHERE m.id = ?3 AND {}{} AND (?2 IS NULL OR (m.focused = 1 OR {FROM_PRIORITY}) = ?2)",
