@@ -79,6 +79,7 @@ impl AppState {
     }
 
     fn over(db: Db, reader: Db) -> Self {
+        let renewals = crate::sessions::Renewals::default();
         Self {
             db,
             asking: reader.clone(),
@@ -97,11 +98,11 @@ impl AppState {
             graph_tokens: Default::default(),
             sign_in_generations: Default::default(),
             sign_ins: Default::default(),
-            renewals: Default::default(),
+            renewals: renewals.clone(),
             credentials: Default::default(),
             ai_calls: Default::default(),
             // Without a path every start fails, and the files stay unread.
-            files: Arc::new(Reader::new(std::env::current_exe().unwrap_or_default(), &[ARGUMENT])),
+            files: Arc::new(Reader::with_renewals(std::env::current_exe().unwrap_or_default(), &[ARGUMENT], renewals)),
             opening: Default::default(),
             viewing: Default::default(),
         }

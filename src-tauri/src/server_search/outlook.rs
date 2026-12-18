@@ -7,21 +7,22 @@ use serde_json::Value;
 
 use crate::error::{send_failed, Error, Result};
 use crate::graph::{header_key, http, ME};
-use crate::sessions::graph_secret;
+use crate::sessions::{graph_secret_for, AccountOwner};
 use crate::state::AppState;
 
 /// Pages of 100: Graph finds 1,000 messages at most.
 const MAX_PAGES: usize = 10;
 
 /// The Message-IDs, without brackets, of the messages in the account that hold all the words.
-pub(crate) async fn message_ids(state: &AppState, account: i64, words: &[String]) -> Result<HashSet<String>> {
-    let token = graph_secret(state, account).await?;
+pub(crate) async fn message_ids(state: &AppState, owner: &AccountOwner, words: &[String]) -> Result<HashSet<String>> {
+    let token = graph_secret_for(state, owner).await?;
     let client = http()?;
     let search = format!("\"{}\"", query(words).replace('"', "\\\""));
     let params = [("$search", search.as_str()), ("$select", "internetMessageId"), ("$top", "100")];
     let mut url = reqwest::Url::parse_with_params(&format!("{ME}/messages"), params).map_err(|e| Error(e.to_string()))?.to_string();
     let mut found = HashSet::new();
     for _ in 0..MAX_PAGES {
+        owner.check()?;
         // The address of the request holds the words: an error leaves it out.
         let response = client.get(&url).bearer_auth(&token).send().await.map_err(|e| send_failed("Outlook", e))?;
         if !response.status().is_success() {

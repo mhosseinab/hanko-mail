@@ -43,20 +43,23 @@ fn over_graph(kind: &str, criteria: &str) -> bool {
 pub(crate) async fn search(state: &AppState, words: &[String], account_id: Option<i64>, notifier: &dyn Notifier) -> Result<Found> {
     let (mut fetched, mut left, mut failed) = (HashSet::new(), HashSet::new(), Vec::new());
     let Some(criteria) = criteria(words)? else { return Ok(Found::default()) };
-    let accounts = state
-        .read(db::list_accounts)
-        .await?
-        .into_iter()
-        .filter(|a| account_id.is_none_or(|id| id == a.id))
-        // A POP3 server cannot search; all of its mail is downloaded already.
-        .filter(|a| a.kind != "pop3");
-    for account in accounts {
+    // Capture every owner with the account list. An earlier search can take
+    // long enough for a later account to be removed and its ID reused.
+    let accounts = {
+        let _reading = state.credentials.lock().await;
+        state.read(db::list_accounts).await?.into_iter()
+            .filter(|a| a.kind != "pop3" && account_id.is_none_or(|id| id == a.id))
+            .map(|a| (AccountOwner::new(&state.renewals, a.id), a))
+            .collect::<Vec<_>>()
+    };
+    for (owner, account) in accounts {
+        if owner.check().is_err() { continue }
         let asked = match over_graph(&account.kind, &criteria) {
-            true => outlook::message_ids(state, account.id, &cleaned(words)).await.map(Ask::Ids),
+            true => outlook::message_ids(state, &owner, &cleaned(words)).await.map(Ask::Ids),
             false => Ok(Ask::Imap(criteria.clone())),
         };
         let searched = match asked {
-            Ok(ask) => search_account(state, &ask, account.id, notifier, &mut fetched, &mut left).await,
+            Ok(ask) => search_mailbox(state, &ask, &owner, notifier, &mut fetched, &mut left).await,
             Err(error) => Err(error),
         };
         if let Err(error) = searched {
@@ -67,15 +70,16 @@ pub(crate) async fn search(state: &AppState, words: &[String], account_id: Optio
 }
 
 /// Searches every folder of one account, and adds the messages to those `fetched` and `left`.
-async fn search_account(
+async fn search_mailbox(
     state: &AppState,
     ask: &Ask,
-    account: i64,
+    owner: &AccountOwner,
     notifier: &dyn Notifier,
     fetched: &mut HashSet<i64>,
     left: &mut HashSet<i64>,
 ) -> Result<()> {
-    let owner = AccountOwner::new(&state.renewals, account);
+    owner.check()?;
+    let account = owner.id;
     let folders = state.read(move |conn| db::account_folders(conn, account)).await?;
     let mut skipped = folders.is_empty();
     let before = fetched.len();
@@ -110,7 +114,7 @@ async fn search_account(
         }
         let (now, later) = missing.split_at(missing.len().min(AT_ONCE * TIMES));
         for chunk in now.chunks(AT_ONCE) {
-            fetch_selected(&state.db, session, chunk, notifier, Some(&owner)).await?;
+            fetch_selected(&state.db, session, chunk, notifier, Some(owner)).await?;
             fetched.extend(chunk.iter().map(|(id, _)| *id));
         }
         left.extend(later.iter().map(|(id, _)| *id));
@@ -175,6 +179,15 @@ async fn uid_search(session: &mut Session, criteria: &str) -> Result<Vec<u32>> {
         }
     }
     Err(Error("The server closed the connection.".into()))
+}
+
+#[cfg(test)]
+async fn search_account(
+    state: &AppState, ask: &Ask, id: i64, notifier: &dyn Notifier,
+    fetched: &mut HashSet<i64>, left: &mut HashSet<i64>,
+) -> Result<()> {
+    let owner = AccountOwner::new(&state.renewals, id);
+    search_mailbox(state, ask, &owner, notifier, fetched, left).await
 }
 
 #[cfg(test)]
@@ -362,6 +375,32 @@ pub(crate) mod tests {
         };
         tokio::join!(download, replace_during_fetch);
         assert!(!db::has_body(&state.conn(), 1).unwrap(), "the old download reached a new message");
+    }
+
+    #[tokio::test]
+    async fn a_search_cannot_start_on_a_replacement_while_another_account_is_busy() {
+        let state = mailbox(1).await;
+        state.conn().execute("UPDATE accounts SET kind='imap' WHERE id=2", []).unwrap();
+        let mut sessions = state.interactive.lock().await;
+        sessions.insert(1, server(1..=1).await.0);
+        let query = words(&["nine"]);
+        let searching = search(&state, &query, None, &Silent);
+        tokio::pin!(searching);
+        tokio::select! {
+            _ = &mut searching => panic!("the first session was still held"),
+            _ = async {
+                while !state.renewals.lock().unwrap().contains_key(&1) { tokio::task::yield_now().await; }
+            } => {}
+        }
+        db::delete_account(&state.conn(), 2).unwrap();
+        state.renewals.lock().unwrap().remove(&2);
+        assert_eq!(db::insert_account(&state.conn(), "new@example.test", "", "imap", &Default::default()).unwrap(), 2);
+        db::upsert_folder(&state.conn(), 2, "INBOX", "Inbox", "inbox").unwrap();
+        let (replacement, heard) = server(1..=1).await;
+        sessions.insert(2, replacement);
+        drop(sessions);
+        searching.await.unwrap();
+        assert!(!heard.lock().unwrap().iter().any(|cmd| cmd.starts_with("UID SEARCH")));
     }
 
     #[tokio::test]

@@ -400,7 +400,7 @@ pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, items: &[(i64
             }
             if let (Some(reader), Some(bytes)) = (&reader, bytes) {
                 // A failed handoff leaves the files pending and keeps the mail.
-                let _ = reader.offer(db, id, bytes);
+                let _ = reader.offer_for(db, id, bytes, owner.as_ref());
             }
         }
         Ok(())
