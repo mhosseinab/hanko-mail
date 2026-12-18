@@ -184,6 +184,19 @@ pub fn location(conn: &Connection, id: i64) -> Result<Option<Location>> {
         .optional()?)
 }
 
+/// Background retries are per message. Opening a message bypasses this delay.
+pub(crate) fn init_body_retries(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch("CREATE TEMP TABLE body_retries(id INTEGER PRIMARY KEY, retry_at INTEGER NOT NULL)")
+}
+
+pub(crate) fn defer_bodies(conn: &Connection, ids: &[i64]) -> Result<()> {
+    let now = crate::now();
+    conn.execute("DELETE FROM body_retries WHERE retry_at<=?1",[now])?;
+    conn.execute("INSERT OR REPLACE INTO body_retries SELECT value,?2 FROM json_each(?1)",
+        params![serde_json::to_string(ids)?,now+120])?;
+    Ok(())
+}
+
 /// Newest messages whose body is not downloaded yet: (message id, folder path, uid).
 pub fn missing_bodies<'a>(
     db: impl Into<Turns<'a>>,
@@ -201,7 +214,9 @@ pub fn missing_bodies<'a>(
             let mut stmt = conn.prepare_cached(&format!(
                 "WITH page AS ({PAGE}) SELECT p.id, f.path, mf.uid FROM page p
                    JOIN message_folders mf ON mf.message_id = p.id JOIN folders f ON f.id = mf.folder_id
-                  WHERE f.missing_from_list=0 AND mf.uid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = p.id)
+                  WHERE f.missing_from_list=0 AND mf.uid IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM body_retries r WHERE r.id=p.id AND r.retry_at>unixepoch())
+                    AND NOT EXISTS (SELECT 1 FROM bodies b WHERE b.message_id = p.id)
                   ORDER BY p.date DESC, p.id"
             ))?;
             for row in stmt.query_map(page, |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))? {

@@ -111,7 +111,7 @@ export const tauriBackend: Backend = {
   saveDraft: (id, accountId, content, messageId) => change("save_draft", { id, accountId, content, messageId }),
   unsubscribe: (id) => invoke("unsubscribe", { id }),
   listDrafts: () => invoke("list_drafts"),
-  deleteDraft: (id) => change("delete_draft", { id }),
+  deleteDraft: (id, mode) => change("delete_draft", { id, mode }),
   suggestContacts: (typed) => invoke("suggest_contacts", { typed }),
   // File dialogs are shown by the engine, which then accepts only what the user chose there.
   pickFiles: () => invoke("pick_attachments"),

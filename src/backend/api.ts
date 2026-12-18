@@ -150,7 +150,7 @@ export interface ComposeApi {
   /** Saves a draft on this computer; `id` is null for a new one. Returns its id. */
   saveDraft(id: number | null, accountId: number, content: string, messageId: string | null): Promise<number>;
   listDrafts(): Promise<LocalDraft[]>;
-  deleteDraft(id: number): Promise<void>;
+  deleteDraft(id: number, mode?: "discard" | "expire"): Promise<void>;
   suggestContacts(typed: string): Promise<Contact[]>;
   /** Lets the user choose files to attach; returns their paths. */
   pickFiles(): Promise<string[]>;

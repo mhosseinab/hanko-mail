@@ -170,8 +170,27 @@ export const createCompose: Slice<ComposeSlice> = (set, get, api) => ({
     const d = get().draft;
     get().forgetPending(get().composeSeq);
     set({ draft: null, draftSaved: true });
-    if (d?.id !== undefined) await get().deleteDraft(d.id);
-    if (d) get().showToast("Draft discarded", { label: "Undo", run: () => void get().saveDraft({ ...d, id: undefined }).then((id) => get().openDraft(id)) });
+    if (!d) return;
+    const id = d.id;
+    const retained = id !== undefined && d.attachments.some(path => path.startsWith("hankomail-draft://"));
+    if (retained) {
+      await backend.deleteDraft(id, "discard");
+      set(s => ({ drafts: s.drafts.filter(item => item.id !== id) }));
+    } else if (id !== undefined) await get().deleteDraft(id);
+    let restoring = false;
+    const undo = () => {
+      restoring = true;
+      void get().saveDraft({ ...d, id: undefined }).then(saved => get().openDraft(saved)).catch(e => get().showToast(errorText(e)));
+    };
+    get().showToast("Draft discarded", { label: "Undo", run: undo });
+    if (retained) {
+      // Hover pauses the notice. Release bytes only when it actually leaves the stack.
+      const stop = api.subscribe(s => {
+        if (s.toasts.some(t => t.action?.run === undo)) return;
+        stop();
+        if (!restoring) void backend.deleteDraft(id, "expire").catch(e => get().showToast(errorText(e)));
+      });
+    }
   },
 
   suggestContacts: (typed) => backend.suggestContacts(typed),

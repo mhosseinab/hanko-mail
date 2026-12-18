@@ -113,24 +113,14 @@ pub(crate) fn delete_checked(conn: &rusqlite::Connection, id: i64, folder: i64, 
 
 /// Take back a move that has not reached the server yet. False when it is too late.
 pub fn undo(db: &Db, op_id: i64) -> Result<bool> {
-    let conn = db::lock(db);
-    let Some(op) = db::get_op(&conn, op_id)? else {
-        return Ok(false);
-    };
-    if op.kind != "move" || op.payload["claimed"] == 1 || !db::remove_op(&conn, op_id)? {
-        return Ok(false);
-    }
-    conn.execute(
+    let mut conn = db::lock(db);
+    let tx = conn.transaction()?;
+    if !db::restore_move(&tx,op_id)? { return Ok(false); }
+    tx.execute(
         "DELETE FROM pending_ops WHERE kind = ?1 AND json_extract(payload, '$.move') = ?2",
         rusqlite::params![db::GRAPH_NOT_JUNK, op_id],
     )?;
-    let field = |key: &str| op.payload[key].as_i64().unwrap_or(0);
-    db::move_local(
-        &conn,
-        field("messageId"),
-        field("srcFolderId"),
-        Some(field("uid") as u32),
-    )?;
+    tx.commit()?;
     Ok(true)
 }
 

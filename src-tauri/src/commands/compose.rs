@@ -66,8 +66,18 @@ pub async fn list_drafts(state: State<'_, AppState>) -> Result<Vec<LocalDraft>> 
 
 /// Delete a draft here and on the server (when it is sent or discarded).
 #[tauri::command]
-pub async fn delete_draft(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<()> {
-    if let Some(account_id) = state.write(move |conn| db::delete_draft(conn, id)).await? {
+pub async fn delete_draft(app: AppHandle, state: State<'_, AppState>, id: i64, mode: Option<String>) -> Result<()> {
+    let wake = state.write(move |conn| match mode.as_deref() {
+        Some("expire") => db::forget_discard(conn,id).map(|_| None),
+        Some("discard") => db::delete_draft(conn,id),
+        None => {
+            let wake = db::delete_draft(conn,id)?;
+            db::forget_discard(conn,id)?;
+            Ok(wake)
+        }
+        _ => Err("Invalid draft action.".into()),
+    }).await?;
+    if let Some(account_id) = wake {
         wake_account(&state, account_id);
         Events::new(&app).mail_changed(account_id);
     }

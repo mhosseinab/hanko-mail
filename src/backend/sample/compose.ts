@@ -92,7 +92,8 @@ export const compose: ComposeApi = {
     return saved.id;
   },
   listDrafts: async () => drafts,
-  deleteDraft: async (id) => {
+  deleteDraft: async (id, mode) => {
+    if (mode === "expire") return; // sample mail has no stored attachment bytes
     drafts = drafts.filter((d) => d.id !== id);
   },
   suggestContacts: async (typed) => {

@@ -113,7 +113,7 @@ export function SearchResults({ reading }: { reading: ReactNode }) {
 
       <AnswerCard />
 
-      {rows.length === 0 ? (
+      {rows.length === 0 && s.listStatus === "pageFailed" ? null : rows.length === 0 ? (
         <div className="flex justify-center pt-12">
           <div className="h-[340px] w-[389px]">
             <EmptyState {...card(STATES.noResults(s.query.trim()), () => void askServer(), asking ? "Searching the server…" : undefined)} />

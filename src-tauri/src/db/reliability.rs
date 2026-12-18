@@ -253,3 +253,35 @@ fn label_undo_merges_against_current_storage() {
     set_categories(&lock(&db),1,&["Work".into(),"Private".into()]).unwrap();
     assert_eq!(patch(false),Some(vec!["Private".to_string()]));
 }
+
+#[test]
+fn safeguard_discard_undo_restores_the_only_attachment() {
+    let c = setup();
+    let built = crate::smtp::build(&crate::smtp::Outgoing {
+        from_address:"a@example.test".into(), to:"b@example.test".into(),
+        files:vec![crate::smtp::FilePart {
+            name:"document.txt".into(), mime_type:"text/plain".into(), data:b"abc".to_vec()
+        }], ..Default::default()
+    }).unwrap();
+    let (job,id) = queue_editable(&c,1,&built,"","",10,None,r#"{"attachments":["/gone/document.txt"]}"#).unwrap();
+    assert!(restore_outgoing(&c,job,id).unwrap());
+    let content = draft(&c,id).unwrap().unwrap().1;
+    let json: serde_json::Value = serde_json::from_str(&content).unwrap();
+    let path = json["attachments"][0].as_str().unwrap();
+    delete_draft(&c,id).unwrap();
+    assert!(list_drafts(&c).unwrap().is_empty());
+    assert!(draft_file(&c,path).is_err());
+    let new = save_draft(&c,None,1,&content,"new",2).unwrap();
+    assert_eq!(draft_file(&c,path).unwrap().data,b"abc");
+    assert_eq!(c.query_row("SELECT draft_id FROM draft_files",[],|r|r.get::<_,i64>(0)).unwrap(),new);
+}
+
+#[test]
+fn safeguard_quarantined_folder_cannot_shadow_current_sent_mail() {
+    let c = setup();
+    let active = upsert_folder(&c,1,"Sent Items","Sent Items","sent").unwrap();
+    quarantine_missing(&c,1,&[1,2,active]).unwrap();
+    assert_eq!(folder_by_role(&c,1,"sent").unwrap().unwrap().0,active);
+    assert_eq!(folder_by_name(&c,1,"sent").unwrap(),Some(active));
+    assert!(location(&c,3).unwrap().is_some());
+}

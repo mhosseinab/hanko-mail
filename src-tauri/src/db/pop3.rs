@@ -40,6 +40,27 @@ pub(crate) fn active_uids(conn: &Connection, account_id: i64) -> Result<HashSet<
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+// A lost QUIT reply leaves the UIDL ambiguous until we fetch it again.
+// Keep this state on disk before sending QUIT, including across crashes.
+const UNCERTAIN: i64 = 2;
+
+pub(crate) fn set_quitting(conn: &Connection, account: i64, uids: &[String], pending: bool) -> Result<()> {
+    crate::store::durable(conn, |conn| {
+        let tx = conn.unchecked_transaction()?;
+        for uid in uids {
+            tx.execute("UPDATE pop3_messages SET on_server=?3 WHERE account_id=?1 AND uid=?2",
+                params![account,uid,if pending { UNCERTAIN } else { 1 }])?;
+        }
+        Ok(tx.commit()?)
+    })
+}
+
+pub(crate) fn uncertain_deletions(conn: &Connection, account: i64) -> Result<Vec<(String,Option<i64>)>> {
+    let mut stmt = conn.prepare("SELECT uid,message_id FROM pop3_messages WHERE account_id=?1 AND on_server=?2")?;
+    let rows = stmt.query_map(params![account,UNCERTAIN], |r| Ok((r.get(0)?,r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 // Spaces cannot occur in a server UIDL. Keep the original under a local key.
 fn retire_collision(conn: &Connection, account: i64, uid: &str) -> Result<()> {
     conn.execute("UPDATE pop3_messages SET uid='local retired ' || message_id

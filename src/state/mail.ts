@@ -102,7 +102,10 @@ export const createMail: Slice<MailSlice> = (set, get) => {
       if (answered) return set({ listStatus: "ready", items: answered, pinned: [], hasMore: false });
       if (query.trim()) {
         await search(request, keepLength ? get().items.length : 0).catch(e => {
-          if (request === listRequest) { set({ listStatus: "failed" }); get().showToast(errorText(e)); }
+          if (request !== listRequest) return;
+          // Retry rebuilds the entire prefix, even if a revision changed mid-refresh.
+          set({ listStatus: "pageFailed", hasMore: true, ...(!keepLength && { items: [], pinned: [] }) });
+          get().showToast(errorText(e));
         });
         return;
       }
@@ -236,7 +239,7 @@ export const createMail: Slice<MailSlice> = (set, get) => {
 
     patchMessage: (id, change) => {
       const apply = <T extends MessageSummary>(m: T): T => (m.id === id ? { ...m, ...change } : m);
-      set((s) => ({ items: s.items.map(apply), pinned: s.pinned.map(apply), detail: s.detail && apply(s.detail) }));
+      set((s) => ({ groupMail: {}, items: s.items.map(apply), pinned: s.pinned.map(apply), detail: s.detail && apply(s.detail) }));
     },
 
     visibleMessages: () => drawnRows(get()).map((r) => r.message),

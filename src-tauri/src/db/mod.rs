@@ -66,7 +66,9 @@ pub use categories::{
 };
 pub use contacts::{remember_contact, suggest_contacts};
 pub use file_search::{file_page, FilePage};
-pub(crate) use drafts::{draft_owner,draft_file,STORED_FILE};
+#[cfg(test)]
+pub(crate) use drafts::draft_owner;
+pub(crate) use drafts::{init_discard_buffer,forget_discard,upload_current,upload_owner,draft_file,STORED_FILE};
 pub use drafts::{delete_draft, draft, list_drafts, queue_draft_upload, save_draft};
 pub(crate) use files::{message_account, save_file_text_if_current};
 pub use files::{
@@ -74,13 +76,14 @@ pub use files::{
     pending_pdf, save_file_text, scanned_files, spend, stop_for_day, stopped_on, waiting_files, AttachedFile, FileRange, Remote, LIMIT_REACHED,
     LONGEST_MESSAGE, SERVER_REFUSED,
 };
-pub(crate) use folders::confirm_omissions;
+pub(crate) use folders::quarantine_missing;
 pub use folders::{
     account_folders, create_label, delete_folder_messages, folder_by_name, folder_by_role,
     folder_imported, folder_path, folder_uid_validity, hide_folder, keep_only_folders, save_folders, list_folders, list_labels,
     mark_folder_read, rename_label, set_favorite, set_folder_imported, set_folder_uid_validity, set_label_colour,
     upsert_folder,
 };
+pub(crate) use mailbox::{init_body_retries, defer_bodies};
 pub use mailbox::{
     bind_moved, body_counts, delete_uids, store_server_flags, ServerFlags, drop_stale_placeholders, has_body, insert_message,
     local_uids, location, missing_bodies, save_body, write_body, unsubscribe_info, uids_with_message_ids, without_body, NewMessage,
@@ -92,6 +95,7 @@ pub use messages::{
     set_sender_focus, set_snooze, thread_messages, update_flags, wake_snoozed, Sort, SortBy, ALL_ARCHIVE,
     ALL_DRAFTS, ALL_FLAGGED, ALL_DUE, ALL_FOLLOW_UP, ALL_SCREENER, ALL_INBOXES, ALL_NEWSLETTERS, ALL_NOTICES, ALL_PRIORITY, ALL_SENT, ALL_SNOOZED, ALL_TRASH,
 };
+pub(crate) use ops::restore_move;
 pub use ops::{
     GRAPH_NOT_JUNK,
     delete_rule, due_ops, enqueue_op, fail_op, get_op, list_rules, pending_move_uids, remove_op,
@@ -106,7 +110,7 @@ pub use outbox::{
     due_outgoing, fail_outgoing, list_outbox, queue_outgoing, remove_outgoing, send_outgoing_now, take_back_outgoing,
     Queued,
 };
-pub(crate) use pop3::{active_uids, store_sent_copy_if_current};
+pub(crate) use pop3::{active_uids, uncertain_deletions, set_quitting, store_sent_copy_if_current};
 pub use pop3::{
     add_pop3_folders, first_round_done, known_pop3_uids, leave_on_server, mark_first_round_done, mark_off_server, pop3_original, server_deletions, store_pop3_download,
     store_sent_copy,

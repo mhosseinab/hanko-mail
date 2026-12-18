@@ -101,7 +101,11 @@ export const createSenderGroups: Slice<SenderGroupsSlice> = (set, get) => {
       const row = drawn(key);
       if (!row?.group) return [];
       const s = get();
-      const ids = s.groupMail[row.group] ?? row.ids;
+      const excluded = new Set(s.settings.pinned_top === "off" ? [] : s.pinned.map(m => m.id));
+      if (s.label) for (const m of s.items) {
+        if (!m.categories.includes(s.label)) excluded.add(m.id);
+      }
+      const ids = (s.groupMail[row.group] ?? row.ids).filter(id => !excluded.has(id));
       if (!kindsShown(s)) return ids;
       const kind = s.kinds[row.message.id];
       if (!kind || row.ids.some(id => !s.kinds[id])) return [];

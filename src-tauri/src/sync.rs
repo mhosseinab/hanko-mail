@@ -79,8 +79,7 @@ pub async fn sync_headers(
     let folders = in_turns(db, move |db| {
         let remote = remote.iter().map(|f| (f.path.as_str(), f.name.as_str(), f.role));
         let (folders, kept) = db::save_folders(&db::lock(db), account_id, remote)?;
-        let kept = db::confirm_omissions(&db::lock(db),account_id,kept)?;
-        db::keep_only_folders(db, account_id, &kept)?;
+        db::quarantine_missing(&db::lock(db),account_id,&kept)?;
         Ok(folders)
     }).await?;
     notifier.changed(account_id);
@@ -289,6 +288,15 @@ pub async fn fetch_bodies(db: &Db, session: &mut Session, folder_path: &str, ite
 
 /// Removal waits for background sync. Interactive downloads must check their owner at each write.
 pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, selected: (&str, Option<u32>), items: &[(i64, u32)], notifier: &dyn Notifier, owner: Option<&AccountOwner>) -> Result<()> {
+    let missing = download_selected(db, session, selected, items, notifier, owner).await?;
+    if !missing.is_empty() { return Err("Some message bodies were missing. Sync will retry.".into()); }
+    Ok(())
+}
+
+async fn download_selected(
+    db: &Db, session: &mut Session, selected: (&str, Option<u32>), items: &[(i64, u32)],
+    notifier: &dyn Notifier, owner: Option<&AccountOwner>,
+) -> Result<Vec<i64>> {
     let uids: Vec<u32> = items.iter().map(|i| i.1).collect();
     let fetches = imap::fetch(session, &imap::uid_set(&uids), "(UID BODY.PEEK[])").await?;
     let wanted = items.to_vec();
@@ -297,9 +305,9 @@ pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, selected: (&s
     let reader = notifier.file_reader();
     in_turns(db, move |db| {
         let raw: HashMap<_, _> = fetches.iter().filter_map(|f| Some((f.uid?, f.body()?))).collect();
-        let incomplete = wanted.iter().any(|(_, uid)| !raw.contains_key(uid));
+        let mut missing = Vec::new();
         for (id, uid) in wanted {
-            let Some(bytes) = raw.get(&uid).copied() else { continue };
+            let Some(bytes) = raw.get(&uid).copied() else { missing.push(id); continue };
             let body = parse::parse_body(bytes);
             {
                 // A foreground request may have beaten this batch to the same
@@ -318,8 +326,7 @@ pub(crate) async fn fetch_selected(db: &Db, session: &mut Session, selected: (&s
                 let _ = reader.offer_for(db, id, bytes, owner.as_ref());
             }
         }
-        if incomplete { return Err("Some message bodies were missing. Sync will retry.".into()); }
-        Ok(())
+        Ok(missing)
     }).await
 }
 
@@ -377,11 +384,14 @@ pub async fn sync_bodies(
             Err(e) => { result = result.and(Err(e.into())); continue; }
         };
         for chunk in items.chunks(BODY_CHUNK) {
-            if let Err(e) = fetch_selected(db, session, (path,selected.uid_validity), chunk, notifier, None).await {
-                result = result.and(Err(e));
-                continue;
+            let missing = match download_selected(db, session, (path,selected.uid_validity), chunk, notifier, None).await {
+                Ok(missing) => missing,
+                Err(e) => { result = result.and(Err(e)); continue; }
+            };
+            unreported += chunk.len() - missing.len();
+            if !missing.is_empty() {
+                in_turns(db, move |db| db::defer_bodies(&db::lock(db),&missing)).await?;
             }
-            unreported += chunk.len();
             if unreported < BODY_CHUNK && !by_folder.is_empty() { continue }
             have += unreported as u32;
             unreported = 0;

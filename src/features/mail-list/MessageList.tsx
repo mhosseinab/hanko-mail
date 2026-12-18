@@ -97,7 +97,11 @@ function Mail({ hoverId }: { hoverId?: number }) {
   // A row drags, prefetches and opens its menu on the messages it stands for, or on all ticked ones;
   // pointing at a sender group's row reads all of its mail, for a drag.
   const wrap = (m: MessageSummary, ids: () => number[], menuIds: () => Promise<number[]>, row: ReactNode, group?: string) => (
-    <div draggable onDragStart={(ev) => ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(s.selected.length > 1 && selected.has(m.id) ? s.selected : ids()))} onMouseEnter={() => (s.prefetch(m.id), group && void s.groupIds(group))} onContextMenu={(ev) => (ev.preventDefault(), void menuIds().then((x) => setRowMenu({ m, ids: x, group, x: ev.clientX, y: ev.clientY })))}>
+    <div draggable onDragStart={(ev) => {
+      const multi = s.selected.length > 1 && selected.has(m.id);
+      ev.dataTransfer.setData("application/x-hankomail-ids", JSON.stringify(multi ? s.selected : ids()));
+      if (group && !multi) ev.dataTransfer.setData("application/x-hankomail-group", group);
+    }} onMouseEnter={() => (s.prefetch(m.id), group && void s.groupIds(group))} onContextMenu={(ev) => (ev.preventDefault(), void menuIds().then((x) => setRowMenu({ m, ids: x, group, x: ev.clientX, y: ev.clientY })))}>
       {row}
     </div>
   );

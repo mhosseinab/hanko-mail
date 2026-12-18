@@ -13,9 +13,19 @@ use crate::smtp;
 
 /// The draft as a complete message, with the Drafts folder it belongs in.
 /// None when the draft is gone or the account has no Drafts folder.
-fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, String, Vec<u8>)>> {
+type Prepared = (String, String, String, Vec<u8>);
+
+#[cfg(test)]
+fn build(db: &Db, draft_id: i64) -> Result<Option<Prepared>> {
+    prepare(db,draft_id,None)
+}
+
+fn prepare(db: &Db, draft_id: i64, queued: Option<(i64,i64)>) -> Result<Option<Prepared>> {
     let (owner, content, message_id, path, address, name) = {
         let conn = db::lock(db);
+        if let Some((op,account)) = queued {
+            if !db::upload_current(&conn,op,account,draft_id)? { return Ok(None); }
+        }
         let Some((account_id, content, Some(message_id))) = db::draft(&conn, draft_id)? else {
             return Ok(None);
         };
@@ -23,7 +33,7 @@ fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, String, Vec<u
             return Ok(None);
         };
         let (address, name, _) = db::account_identity(&conn, account_id)?;
-        (db::draft_owner(&conn,draft_id)?.ok_or(crate::error::Error("Unverified draft.".into()))?, content, message_id, path, address, name)
+        (db::upload_owner(&conn,draft_id)?, content, message_id, path, address, name)
     };
     let draft: DraftContent = serde_json::from_str(&content)?;
     // A replacement may retire the only remote copy of a missing attachment.
@@ -73,11 +83,20 @@ fn build(db: &Db, draft_id: i64) -> Result<Option<(String, String, String, Vec<u
 }
 
 /// Put the current version of a draft in the server's Drafts folder and remove older copies.
+#[cfg(test)]
 pub async fn upload(db: &Db, session: &mut Session, draft_id: i64) -> Result<()> {
-    let Some((path, message_id, owner, raw)) = crate::sync::in_turns(db, move |db| build(db, draft_id)).await? else {
+    upload_queued(db,session,draft_id,0,0).await
+}
+
+pub(crate) async fn upload_queued(db: &Db, session: &mut Session, draft_id: i64, op: i64, account: i64) -> Result<()> {
+    let Some((path, message_id, owner, raw)) = crate::sync::in_turns(db, move |db| prepare(db, draft_id, Some((op,account)))).await? else {
         return Ok(());
     };
     let before = session.select(&path).await?;
+    // Selecting can take long enough for an edit, discard or account switch.
+    if !crate::sync::in_turns(db, move |db| {
+        db::upload_current(&db::lock(db),op,account,draft_id)
+    }).await? { return Ok(()); }
     session
         .append(&path, Some("(\\Draft \\Seen)"), None, &raw)
         .await?;
@@ -148,4 +167,18 @@ pub(crate) fn marker(raw: &[u8]) -> Option<String> {
     let msg = mail_parser::MessageParser::default().parse_headers(raw)?;
     let value = msg.header("X-HankoMail-Draft")?.as_text()?.trim();
     (value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit())).then(|| value.to_owned())
+}
+
+#[cfg(test)]
+#[test]
+fn safeguard_legacy_pending_draft_can_upload_without_claiming_old_copies() {
+    let c = crate::store::open_in_memory().unwrap();
+    c.execute_batch("INSERT INTO accounts(id,address,kind) VALUES(1,'a@example.test','imap');
+        INSERT INTO folders(id,account_id,path,name,role) VALUES(1,1,'Drafts','Drafts','drafts');
+        INSERT INTO drafts(id,account_id,content,message_id,updated_at) VALUES(1,1,'{}','old@example.test',1);").unwrap();
+    db::queue_draft_upload(&c,1,1,0).unwrap();
+    let db = std::sync::Arc::new(std::sync::Mutex::new(c));
+    let (_,_,owner,raw) = build(&db,1).unwrap().unwrap();
+    assert_eq!(marker(&raw),Some(owner.clone()));
+    assert_eq!(db::draft_owner(&db::lock(&db),1).unwrap(),Some(owner));
 }

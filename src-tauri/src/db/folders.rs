@@ -54,23 +54,15 @@ pub fn hide_folder(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// One successful LIST may still be truncated. Keep the cache until a second
-/// successful listing confirms the omission. Any sighting resets the grace period.
-pub(crate) fn confirm_omissions(conn: &Connection, account: i64, mut kept: Vec<i64>) -> Result<Vec<i64>> {
-    let tx = conn.unchecked_transaction()?;
-    let mut stmt = tx.prepare("SELECT id,missing_from_list FROM folders WHERE account_id=?1")?;
-    let rows = stmt.query_map([account],|r| Ok((r.get::<_,i64>(0)?,r.get::<_,bool>(1)?)))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    drop(stmt);
-    for (id,previous) in rows {
-        let missing = !kept.contains(&id);
-        if missing != previous {
-            tx.execute("UPDATE folders SET missing_from_list=?2 WHERE id=?1",params![id,missing])?;
-            if missing { kept.push(id); }
-        }
-    }
-    tx.commit()?;
-    Ok(kept)
+/// A wildcard LIST can omit the same folder indefinitely. Quarantine its
+/// cached mail until the server lists it again and we can reconcile its UIDs.
+pub(crate) fn quarantine_missing(conn: &Connection, account: i64, listed: &[i64]) -> Result<()> {
+    conn.execute(
+        "UPDATE folders SET missing_from_list=(id NOT IN (SELECT value FROM json_each(?2)))
+         WHERE account_id=?1 AND missing_from_list<>(id NOT IN (SELECT value FROM json_each(?2)))",
+        params![account,serde_json::to_string(listed)?],
+    )?;
+    Ok(())
 }
 
 /// Drop local folders that no longer exist on the server.
@@ -200,7 +192,7 @@ pub fn folder_by_role(
 ) -> Result<Option<(i64, String)>> {
     Ok(conn
         .query_row(
-            "SELECT id, path FROM folders WHERE account_id = ?1 AND role = ?2 ORDER BY id LIMIT 1",
+            "SELECT id, path FROM folders WHERE account_id = ?1 AND role = ?2 ORDER BY missing_from_list, id LIMIT 1",
             params![account_id, role],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
@@ -210,7 +202,7 @@ pub fn folder_by_role(
 pub fn folder_by_name(conn: &Connection, account_id: i64, name: &str) -> Result<Option<i64>> {
     Ok(conn
         .query_row(
-            "SELECT id FROM folders WHERE account_id = ?1 AND (name = ?2 COLLATE NOCASE OR role = lower(?2)) ORDER BY id LIMIT 1",
+            "SELECT id FROM folders WHERE account_id = ?1 AND (name = ?2 COLLATE NOCASE OR role = lower(?2)) ORDER BY missing_from_list, id LIMIT 1",
             params![account_id, name],
             |r| r.get(0),
         )

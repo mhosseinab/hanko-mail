@@ -131,7 +131,9 @@ pub fn open_in_memory() -> Result<Connection> {
 
 fn configure(conn: &mut Connection) -> Result<()> {
     conn.pragma_update(None, "foreign_keys", "ON")?;
-    migrate(conn)
+    migrate(conn)?;
+    crate::db::init_body_retries(conn)?;
+    crate::db::init_discard_buffer(conn)
 }
 
 pub fn schema_version(conn: &Connection) -> Result<i64> {

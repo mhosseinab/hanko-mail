@@ -82,7 +82,9 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
     let listed = pop.list().await?;
     let on_server: HashMap<&str, u32> = listed.iter().map(|l| (l.uid.as_str(), l.number)).collect();
     // Mail removed from the server some other way: never asked about again.
-    let gone: Vec<String> = known.iter().filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
+    let uncertain = in_turns(db, move |db| db::uncertain_deletions(&db::lock(db),account_id)).await?;
+    let uncertain: HashMap<_,_> = uncertain.into_iter().collect();
+    let gone: Vec<String> = known.iter().chain(uncertain.keys()).filter(|uid| !on_server.contains_key(uid.as_str())).cloned().collect();
     in_turns(db, move |db| db::mark_off_server(&db::lock(db), account_id, &gone)).await?;
 
     let (mut problems, mut refused) = (Vec::new(), false);
@@ -97,12 +99,30 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
                 continue;
             }
             Fetched::TooLarge => {
+                if uncertain.contains_key(&l.uid) {
+                    problems.push("Cannot verify a large message after an interrupted deletion.".into());
+                    continue;
+                }
                 let uid = l.uid.clone();
                 in_turns(db, move |db| db::leave_on_server(&db::lock(db), account_id, &uid)).await?;
                 problems.push("A message is too large to download; it stays on the server.".into());
                 continue;
             }
         };
+        if let Some(&id) = uncertain.get(&l.uid) {
+            let uid = l.uid.clone();
+            let original = in_turns(db, move |db| match id {
+                Some(id) => db::pop3_original(db,id),
+                None => Ok(None),
+            }).await?;
+            let same = original.as_ref() == Some(&raw);
+            in_turns(db, move |db| {
+                let c = db::lock(db);
+                if same { db::set_quitting(&c,account_id,&[uid],false) }
+                else { db::mark_off_server(&c,account_id,&[uid]) }
+            }).await?;
+            if same { continue; }
+        }
         store_download(db, run, l.uid.clone(), raw, notifier).await?;
         notifier.changed(account_id);
     }
@@ -110,6 +130,16 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
         in_turns(db, move |db| db::mark_first_round_done(&db::lock(db), account_id)).await?;
     }
 
+    finish_session(db,pop,account_id,delete_from_server,&on_server).await?;
+    match problems.is_empty() {
+        true => Ok(()),
+        false => Err(Error(problems.join(" "))),
+    }
+}
+
+async fn finish_session<S: AsyncRead + AsyncWrite + Unpin>(
+    db: &Db, mut pop: Pop3<S>, account_id: i64, delete_from_server: bool, on_server: &HashMap<&str,u32>,
+) -> Result<()> {
     let mut deleted = Vec::new();
     if delete_from_server {
         // Read first: the database is never held across a wait on the network.
@@ -124,14 +154,16 @@ async fn exchange<S: AsyncRead + AsyncWrite + Unpin>(
             }
         }
     }
-    if !deleted.is_empty() {
-        verify_deletions(db, account_id, &deleted).await?;
-    }
-    pop.quit().await?;
-    in_turns(db, move |db| db::mark_off_server(&db::lock(db), account_id, &deleted)).await?;
-    match problems.is_empty() {
-        true => Ok(()),
-        false => Err(Error(problems.join(" "))),
+    if deleted.is_empty() { return pop.quit().await; }
+    verify_deletions(db, account_id, &deleted).await?;
+    let pending = deleted.clone();
+    in_turns(db, move |db| db::set_quitting(&db::lock(db), account_id,&pending,true)).await?;
+    match pop.quit_reply().await? {
+        None => in_turns(db, move |db| db::mark_off_server(&db::lock(db),account_id,&deleted)).await,
+        Some(reason) => {
+            in_turns(db, move |db| db::set_quitting(&db::lock(db),account_id,&deleted,false)).await?;
+            Err(Error(format!("The mail server said: {reason}")))
+        }
     }
 }
 
@@ -403,5 +435,17 @@ mod tests {
         let verify = crate::state::AppState::check_background_sql(&db);
         sync_round(&db, pop, 1, true, &Silent).await.unwrap();
         verify();
+    }
+
+    #[tokio::test]
+    async fn safeguard_lost_quit_ack_checks_reused_uid_before_deleting() {
+        let db = two_downloaded().await;
+        trash(&db, "B");
+        let list = "+OK\r\n1 a\r\n2 b\r\n.\r\n";
+        let lost = signed_in(vec![("UIDL",list),("DELE 2","+OK\r\n"),("QUIT","")]).await;
+        assert!(sync_round(&db,lost,1,true,&Silent).await.is_err());
+        let again = signed_in(vec![("UIDL",list),("RETR 2",MAIL_C),("QUIT","+OK\r\n")]).await;
+        sync_round(&db,again,1,true,&Silent).await.unwrap();
+        assert_eq!(subjects(&db),["A","C"]);
     }
 }

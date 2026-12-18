@@ -50,7 +50,16 @@ function Drop({ onIds, children }: { onIds: (ids: number[]) => void; children: R
       onDragOver={(e) => e.dataTransfer.types.includes("application/x-hankomail-ids") && e.preventDefault()}
       onDrop={(e) => {
         const ids = dragged(e);
-        if (ids) (e.preventDefault(), onIds(ids));
+        if (!ids) return;
+        e.preventDefault();
+        const key = e.dataTransfer.getData("application/x-hankomail-group");
+        if (!key) return onIds(ids);
+        // Hover data can be stale or incomplete. Validate the group at drop time.
+        void useApp.getState().groupIds(key).then(current => {
+          const visible = new Set(useApp.getState().dragIds(key));
+          const targets = current.filter(id => visible.has(id));
+          if (targets.length) onIds(targets);
+        });
       }}
     >
       {children}

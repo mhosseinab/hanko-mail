@@ -134,6 +134,12 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Pop3<S> {
         self.command("QUIT").await
     }
 
+    /// An explicit refusal and a lost acknowledgement need different recovery.
+    pub(crate) async fn quit_reply(mut self) -> Result<Option<String>> {
+        self.send("QUIT").await?;
+        self.answer().await
+    }
+
     /// Sends one command and reads its status line.
     async fn command(&mut self, line: &str) -> Result<()> {
         self.send(line).await?;

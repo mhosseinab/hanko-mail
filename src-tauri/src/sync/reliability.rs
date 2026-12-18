@@ -292,3 +292,5 @@ async fn draft_cleanup_requires_the_marker_even_on_an_exact_header_hit() {
     assert!(log.iter().any(|cmd| cmd == "UID EXPUNGE 2"));
     assert!(log.iter().all(|cmd| !cmd.starts_with("UID STORE 1")));
 }
+
+mod safeguards;

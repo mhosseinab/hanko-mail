@@ -76,7 +76,7 @@ async fn replay(db: &Db, session: &mut Session, account_id: i64, limit: usize) -
             // Older folder-wide requests have no safe snapshot of the intended UIDs.
             "mark-read" => Ok(()),
             "draft-upload" => {
-                crate::drafts::upload(db, session, op.payload["draftId"].as_i64().unwrap_or(0))
+                crate::drafts::upload_queued(db, session, op.payload["draftId"].as_i64().unwrap_or(0), op.id, account_id)
                     .await
             }
             "draft-delete" => {

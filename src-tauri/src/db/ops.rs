@@ -45,6 +45,27 @@ pub fn due_ops(conn: &Connection, account_id: i64, now: i64) -> Result<Vec<Op>> 
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Restore only the unclaimed placeholder, in the same mailbox generation.
+pub(crate) fn restore_move(conn: &Connection, op: i64) -> Result<bool> {
+    let changed = conn.execute(
+        "UPDATE message_folders AS mf
+         SET folder_id=json_extract(p.payload,'$.srcFolderId'), uid=json_extract(p.payload,'$.uid')
+         FROM pending_ops p
+         JOIN folders src ON src.id=json_extract(p.payload,'$.srcFolderId') AND src.account_id=p.account_id
+         JOIN folders dst ON dst.path=json_extract(p.payload,'$.dstPath') AND dst.account_id=p.account_id
+         JOIN messages m ON m.id=json_extract(p.payload,'$.messageId') AND m.account_id=p.account_id
+         WHERE p.id=?1 AND p.kind='move' AND coalesce(json_extract(p.payload,'$.claimed'),0)=0
+           AND mf.message_id=m.id AND mf.folder_id=dst.id AND mf.uid IS NULL
+           AND src.path=json_extract(p.payload,'$.srcPath')
+           AND src.uid_validity IS json_extract(p.payload,'$.uidValidity')
+           AND json_extract(p.payload,'$.uid') BETWEEN 1 AND 4294967295
+           AND NOT EXISTS (SELECT 1 FROM message_folders used
+               WHERE used.folder_id=src.id AND used.uid=json_extract(p.payload,'$.uid'))",
+        [op],
+    )?;
+    Ok(changed == 1 && remove_op(conn, op)?)
+}
+
 pub fn get_op(conn: &Connection, id: i64) -> Result<Option<Op>> {
     Ok(conn
         .query_row(
