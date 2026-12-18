@@ -29,16 +29,19 @@ export function ProgressCheck({ p, task }: { p: Planner; task: Task }) {
 }
 
 export function focusPlan(p: Planner) {
-  const { open, plan, seconds, day, t } = p;
+  const { ready: open, plan, seconds, day, t } = p;
   const session = plan.session;
   const end = new Date(p.now).setHours(24, 0, 0, 0) / 1000;
   const next = t?.meetings.find(m => m.at > seconds);
-  const limit = t?.unavailable ? end : next?.at ?? end;
-  const available = focusMinutes(seconds, limit, 30, plan.block);
+  const gap = p.free?.gaps.find(g => g.at <= Math.ceil(seconds / 60) * 60);
+  const boundary = p.s.today?.busy.filter(b => b.at > seconds).sort((a,b) => a.at - b.at)[0];
+  const limit = Math.min(end, gap?.end ?? end, boundary ? boundary.at - p.hours.buffer * 60 : end);
+  const block = plan.block && plan.block <= seconds + 300 ? plan.block : undefined;
+  const available = focusMinutes(seconds, limit, 30, block);
   const remaining = session?.queue.flatMap(id => open.filter(a => a.id === id)) ?? [];
   const candidates = remaining.length ? remaining : open;
   const fit = candidates.find(a => (a.minutes || 10) <= available) ?? candidates[0];
-  const minutes = focusMinutes(seconds, limit, fit?.minutes, plan.block);
+  const minutes = focusMinutes(seconds, limit, fit?.minutes, block);
   const start = () => {
     const now = Date.now();
     const duration = Math.min(minutes, Math.floor((limit * 1000 - now) / 60000));
@@ -47,7 +50,7 @@ export function focusPlan(p: Planner) {
       return;
     }
     const queue = [fit, ...candidates.filter(a => a !== fit)].map(a => a.id);
-    void p.save({ session: { queue, minutes: duration, day, until: now + duration * 60000 }, block: undefined });
+    void p.save({ session: { queue, minutes: duration, day, until: now + duration * 60000 }, block: block ? undefined : plan.block });
   };
   return { start, minutes, fit, remaining, next };
 }

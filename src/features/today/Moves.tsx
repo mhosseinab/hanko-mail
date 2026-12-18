@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { businessDate } from "../../lib/todayInsights";
+import { Field } from "../../ui/Field";
 import { actionFor, sourceKey, type Action } from "../../lib/dayPlan";
 import { useApp } from "../../state";
 import { MoveCard } from "../../patterns/MoveCard";
@@ -65,7 +67,7 @@ export function Moves({ p }: { p: Planner }) {
             </div>
           </div>;
         })}
-        {waiting.map(m => <TextButton key={m.id} label={m.subject} onClick={() => show("mail", sourceKey(m))} />)}
+        {waiting.map(m => <TextButton key={m.id} label={[m.subject, p.plan.reminders?.[sourceKey(m)]].filter(Boolean).join(" · ")} onClick={() => show("mail", sourceKey(m))} />)}
         {!count && <Text tone="secondary">No tracked waiting items.</Text>}
         {sent.length > 4 && <TextButton link label={more ? "Show fewer" : `View all ${count}`} onClick={() => toggle(!more)} />}
       </MoveCard>
@@ -78,6 +80,7 @@ export function MailPage({ p }: { p: Planner }) {
   const sent = t!.theirMove.find(x => sourceKey(x) === key);
   const m = sent ?? all.find(x => sourceKey(x) === key);
   const [note, setNote] = useState(plan.notes?.[key] ?? "");
+  const [task, edit] = useState("");
   if (!m) return <TodayPanel title="Manage actions">
     <Text tone="secondary">Use past completions, priorities and dismissals to order requests from each sender on this device.</Text>
     <Button pressed={plan.personalize !== false} onClick={() => void save({ personalize: plan.personalize === false })}>
@@ -95,7 +98,9 @@ export function MailPage({ p }: { p: Planner }) {
     for (const id of Object.keys(actions)) {
       if (actions[id] === "Waiting" && (id === key || t?.covered[id] === key)) actions[id] = "Done";
     }
-    if (await save({ actions })) {
+    const reminders = { ...plan.reminders };
+    for (const id of Object.keys(reminders)) if (actions[id] !== "Waiting") delete reminders[id];
+    if (await save({ actions, reminders })) {
       await s.loadToday();
       show("home");
     }
@@ -119,6 +124,19 @@ export function MailPage({ p }: { p: Planner }) {
       </>}
       {(sent || p.action(m) === "Waiting") && <Button onClick={() => void resolve()}>Resolve</Button>}
     </div>
+    <div className="flex flex-wrap items-center gap-2">
+      <Text variant="small">Check back in</Text>
+      {[1, 3, 5].map(days => <Button key={days} size={28} onClick={async () => {
+        const date = businessDate(p.now, days);
+        if (sent) {
+          await s.setFollowUp(sent.id, new Date(date + "T09:00").getTime() / 1000);
+          await s.loadToday();
+        } else if (!await save({ actions: { ...plan.actions, [key]: "Waiting" }, reminders: { ...plan.reminders, [key]: date } })) return;
+        show("home");
+      }}>{days} business {days === 1 ? "day" : "days"}</Button>)}
+    </div>
+    <Field label="New task from message" value={task} onChange={edit} />
+    <Button disabled={!task.trim()} onClick={() => p.add(task, m, undefined, {}, true)}>Create separate task</Button>
     <TextArea label="Private note" value={note} onChange={setNote} />
     <Button onClick={() => { void save({ notes: { ...plan.notes, [key]: note } }); show("home"); }}>Save note</Button>
   </TodayPanel>;

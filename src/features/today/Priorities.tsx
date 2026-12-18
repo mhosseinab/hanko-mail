@@ -7,7 +7,7 @@ import { AnswerBody } from "../ai/AnswerBody";
 import { cutLine, isEmpty, leftOutLine, sourcesOf } from "../ai/found";
 import type { Planner } from "./usePlan";
 
-export function Priorities({ p }: { p: Planner }) {
+export function Priorities({ p, week, discover }: { p: Planner; week?: boolean; discover?: boolean }) {
   const [answer, setAnswer] = useState<Progressing | null>(null);
   const [briefing, setBriefing] = useState(false);
   const stop = useRef<() => void>(undefined);
@@ -15,12 +15,13 @@ export function Priorities({ p }: { p: Planner }) {
   const ask = (daily: boolean) => {
     setBriefing(daily);
     setAnswer(NOT_STARTED);
-    stop.current = p.s.suggestPriorities(patch => setAnswer(old => patch && old ? { ...old, ...patch } : null), daily);
+    stop.current = p.s.suggestPriorities(patch => setAnswer(old => patch && old ? { ...old, ...patch } : null), week ? "week" : discover ? "discover" : daily);
   };
   if (!answer) return <div>
     <div className="flex flex-wrap gap-2">
+      {discover ? <Button size={32} onClick={() => ask(false)}>Find commitments</Button> : week ? <Button size={32} onClick={() => ask(false)}>Summarize my week</Button> : <>
       <Button size={32} iconStart="sparkles" onClick={() => ask(false)}>Suggest priorities</Button>
-      <Button size={32} onClick={() => ask(true)}>Daily briefing</Button>
+      <Button size={32} onClick={() => ask(true)}>Daily briefing</Button></>}
     </div>
     <Text variant="small" tone="secondary" as="p">Ask Hanko about allowed mail. You choose what to add.</Text>
   </div>;
@@ -31,7 +32,7 @@ export function Priorities({ p }: { p: Planner }) {
   const eligible = new Map(p.yours.map(m => [sourceKey(m), m]));
   for (const task of p.plan.tasks) if (task.source) eligible.delete(task.source);
   const choices = [...new Set(cited)].flatMap(key => eligible.get(key) ?? []).slice(0, 3);
-  const title = briefing ? "Daily briefing" : "Suggested priorities";
+  const title = discover ? "Possible commitments" : week ? "Weekly mail summary" : briefing ? "Daily briefing" : "Suggested priorities";
   return <section aria-label={title} className="flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Text variant="strong">{busy ? "Reviewing allowed mail…" : title}</Text>

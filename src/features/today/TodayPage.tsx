@@ -10,7 +10,10 @@ import { PostmarkStamp } from "../../ui/PostmarkStamp";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
 import { fraction, pinTime, placePins } from "../../lib/dayLine";
-import { sourceKey } from "../../lib/dayPlan";
+import { Toolbar, Views, Week } from "./Views";
+import { Evidence } from "./Evidence";
+import { readingTime } from "../../lib/workHours";
+import { dayKey, sourceKey } from "../../lib/dayPlan";
 import { PlanCard, TaskPage } from "./Tasks";
 import { MailPage, Moves } from "./Moves";
 import { Brief, NextUp, Reading } from "./Context";
@@ -30,13 +33,14 @@ function Agenda({ p }: { p: Planner }) {
   const pins = placed.map((p) => pin(p.pin, p.x, p.lane, p.flip));
   const more = raw.filter((r) => !placed.some((p) => p.pin === r)).sort((a, b) => a.at - b.at).map((r) => pin(r));
   const block = plan.block && plan.block + 900 > seconds ? plan.block : null;
-  const start = Math.ceil(Date.now() / 300000) * 300;
-  const room = !t?.unavailable && !Object.values(s.progress).some(x => x.phase === "error") && !s.todayError && start + 900 <= (p.meeting?.at ?? new Date(now).setHours(24,0,0,0) / 1000);
+  const slot = p.free?.gaps.find(g => Math.ceil(g.at / 300) * 300 + 900 <= g.end);
+  const start = slot && Math.ceil(slot.at / 300) * 300;
+  const room = !!start;
   if (raw.length > 6 && !block && !room) return <DayLine pins={pins} more={more} onWidth={setWidth} now={fraction(now)} nowLabel={`Now ${time(seconds)}`} />;
   return <section aria-label="Your day in mail">
     <TodayPanel compact title="Your day" action={<Text variant="small">Now {time(seconds)}</Text>}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        {(block || room) && <TextButton link label={block ? `${time(block)} · Focus · Remove` : "Add 15 min focus block"} onClick={() => void save({ block: block ? undefined : start })} />}
+        {(block || room) && <TextButton link label={block ? `${time(block)} · Focus · Remove` : start && start > seconds + 300 ? "Add 15 min focus block · " + time(start) : "Add 15 min focus block"} onClick={() => void save({ block: block ? undefined : start })} />}
         {raw.sort((a,b) => a.at - b.at).map(item => <TextButton key={item.key} label={item.label} truncate onClick={item.onClick} />)}
         {!raw.length && <Text tone="secondary">{t?.unavailable ? "Calendar unavailable" : "No meetings or deadlines on the agenda."}</Text>}
       </div>
@@ -47,17 +51,22 @@ function Agenda({ p }: { p: Planner }) {
 function Home({ p }: { p: Planner }) {
   const { s, plan, show, save, now } = p;
   const t = p.t!;
+  const recent = t.meetings.filter(e => e.end <= p.seconds && e.end > p.seconds - 3600 &&
+    !plan.packs?.["event-" + e.id + "-" + p.day]?.reviewed).at(-1);
   const draft = p.drafts.find(d => !p.tasks.some(a => a.draft === d.id));
-  const refs = p.all.filter(m => p.action(m) === "Reference" && (!plan.references?.[sourceKey(m)] || plan.references[sourceKey(m)] === p.day));
-  const reading = plan.reading && new Date(plan.reading);
+  const refs = p.library.filter(m => plan.references?.[sourceKey(m)] === p.day ||
+    (p.all.includes(m) && !plan.references?.[sourceKey(m)] && p.action(m) === "Reference"));
+  const reading = plan.reading && new Date(readingTime(plan.reading, plan.repeat, now)!);
   return <>
-    <Brief p={p} />
+    <Toolbar p={p} />
+    {!plan.scope && <Brief p={p} />}
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.52fr)_minmax(0,1fr)]">
       <PlanCard p={p} />
       <NextUp p={p} />
     </div>
     <Agenda p={p} />
-    {t.meetings.filter(e => e.id !== p.meeting?.id && plan.notes?.[`event-${e.id}-${p.day}`]).map(e =>
+    {recent && <TextButton link truncate label={"After the meeting · " + recent.title} onClick={() => show("prepare", String(recent.id))} />}
+    {t.meetings.filter(e => e.id !== p.meeting?.id && (plan.notes?.[`event-${e.id}-${p.day}`] || plan.packs?.[`event-${e.id}-${p.day}`])).map(e =>
       <TextButton key={e.id} label={`Meeting notes · ${e.title}`} onClick={() => show("prepare", String(e.id))} />)}
     <Moves p={p} />
     {(draft || refs.length > 0) && <TodayPanel title="Useful today" compact>
@@ -70,19 +79,22 @@ function Home({ p }: { p: Planner }) {
       </div>}
       {refs.map(m => <TextButton key={m.id} label={m.subject} onClick={() => show("mail", sourceKey(m))} />)}
     </TodayPanel>}
-    <QuietPile onOpenOther={() => { s.selectFolder(-1); s.setTab("other"); }}>
+    {!plan.scope && <QuietPile onOpenOther={() => { s.selectFolder(-1); s.setTab("other"); }}>
       <PileTile icon="news" count={t.pile.newsletters} label="newsletters" onClick={() => s.selectFolder(-14)} />
       <PileTile icon="receipt" count={t.pile.notices} label="notifications" onClick={() => s.selectFolder(-15)} />
       <PileTile icon="box" count={t.pile.aside} label="set aside" onClick={() => s.selectFolder(-3)} />
       <Button size={32} onClick={() => show("reading")}>Review</Button>
       {!!reading && (reading > now || reading.toDateString() === now.toDateString()) &&
-        <Text tone="brand">{reading <= now ? "Reading time" : `Reading time: ${reading.toDateString() === now.toDateString() ? "today" : "tomorrow"} at 18:00`}</Text>}
-    </QuietPile>
+        <Text tone="brand">{reading <= now ? "Reading time" : `Reading time: ${reading.toDateString() === now.toDateString() ? "today" : dayKey(reading) === dayKey(now, 1) ? "tomorrow" : dayKey(reading)} at ${time(reading.getTime() / 1000)}`}</Text>}
+    </QuietPile>}
   </>;
 }
 
 function Content({ p }: { p: Planner }) {
   switch (p.page) {
+    case "check": return <Evidence p={p} />;
+    case "views": return <Views p={p} />;
+    case "week": return <Week p={p} />;
     case "home": return <Home p={p} />;
     case "changes": return <Brief p={p} />;
     case "prepare": return <NextUp p={p} />;
@@ -97,7 +109,8 @@ export function TodayPage() {
   const p = usePlan();
   const { s, t, now, show } = p;
   const weekday = now.toLocaleDateString("en", { weekday: "long" });
-  const due = t?.theirMove.filter(m => m.dueAt <= p.seconds).length ?? 0;
+  const due = (t?.theirMove.filter(m => m.dueAt <= p.seconds).length ?? 0) +
+    p.waiting.filter(m => (p.plan.reminders?.[sourceKey(m)] ?? "9999") <= p.day).length;
   const remaining = t?.meetings.filter(e => e.end > p.seconds).length ?? 0;
   const failed = Object.values(s.progress).some(x => x.phase === "error");
   return <Surface tone="canvas" scroll>
@@ -118,7 +131,7 @@ export function TodayPage() {
             <CountPill icon="video" label={t.unavailable ? "Calendar unavailable" : `${remaining} meeting${remaining === 1 ? "" : "s"}`} tone="neutral" onClick={() => s.setView("calendar")} />
           </div>}
         </div>
-        {p.page === "home" ? <Button variant="subtle" iconStart="moon" onClick={() => show("review")}>Review day</Button> :
+        {p.page === "home" ? <Button variant={time(p.seconds) >= p.hours.end ? "primary" : "subtle"} iconStart="moon" onClick={() => show("review")}>Review day</Button> :
           <Button iconStart="arrow-left" onClick={() => show("home")}>Back to Today</Button>}
       </div>
       {(s.todayError || failed) && <Text tone="warning">Couldn’t refresh all mail. Today may be out of date.</Text>}

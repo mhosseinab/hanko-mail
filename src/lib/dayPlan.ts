@@ -1,14 +1,17 @@
+import { alertKind, localDay } from "./todayInsights";
+import type { Hours, Repeat } from "./workHours";
 import type { MessageSummary } from "../types";
 
 type Source = Pick<MessageSummary, "accountId" | "id" | "date" | "fromAddress">;
 export const sourceKey = (m: Source) => JSON.stringify([m.accountId, m.id, m.date, m.fromAddress]);
 export const dayKey = (now: Date, offset = 0) => {
   const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+  return localDay(d);
 };
 
 export type Action = "Reply" | "Review" | "Task" | "Reference" | "Check" | "Done" | "Waiting";
 export function actionFor(m: Pick<MessageSummary, "subject" | "preview" | "fromAddress">): Action {
+  if (alertKind(m.subject + " " + m.preview)) return "Task";
   if (/^(no[-_]?reply|notifications?|billing|receipts?|orders?|alerts?)@/i.test(m.fromAddress)
     || /\b(subscription (confirmed|confirmation)|confirm your subscription|unsubscribed|shipping (notice|confirmation|update)|order (confirmed|shipped|delivered)|has shipped|out for delivery|tracking number|your (receipt|monthly receipt|itinerary))\b/i.test(m.subject)) return "Reference";
   const text = m.subject + " " + m.preview;
@@ -18,9 +21,25 @@ export function actionFor(m: Pick<MessageSummary, "subject" | "preview" | "fromA
   return "Check";
 }
 
-export interface Task { id: string; title: string; day: string; done: boolean; keptOn?: string; source?: string; draft?: number; queued?: number; reviewedReply?: number; prioritized?: boolean; minutes?: number; reply?: string; checks?: { label: string; done: boolean }[] }
+export interface Task {
+  project?: string; account?: number; links?: string[]; note?: string;
+  blocked?: { reason: string; review: string; since: number; source?: string };
+  completed?: string; postponed?: number; event?: string;
+  id: string; title: string; day: string; done: boolean; keptOn?: string; source?: string; draft?: number; queued?: number; reviewedReply?: number; prioritized?: boolean; minutes?: number; reply?: string; checks?: { label: string; done: boolean }[] }
 interface Review { at: number; events: Record<number, number>; waiting: string[] }
+export interface Pack {
+  tasks: string[]; mail: string[]; files: { source: string; index: number; name: string }[];
+  project?: string; reviewed?: boolean;
+}
 export interface Plan {
+  hours?: Hours;
+  ignored?: Record<string, boolean>;
+  packs?: Record<string, Pack>;
+  repeat?: Repeat;
+  scope?: string;
+  projects?: string[];
+  reminders?: Record<string, string>;
+
   tasks: Task[];
   actions: Record<string, Action>;
   review?: Review;

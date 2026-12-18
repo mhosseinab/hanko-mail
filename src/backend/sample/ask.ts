@@ -34,7 +34,7 @@ function designed(question: string, messageId: number | null): MessageDetail[] |
 
 /** What the model says about what it has read. */
 function said(question: string, messageId: number | null, read: MessageDetail[]): Pick<AiAnswer, "text" | "sources"> {
-  if (question.includes("daily mail briefing")) {
+  if (/daily mail briefing|weekly mail review|Find explicit promises/.test(question)) {
     const launch = read.find(m => m.subject === "Launch checklist — final review");
     return launch
       ? { text: "Outstanding request\n\nLena needs a review of the checklist and sign-off by Friday at 15:00. [1]\n\nNo confirmed overdue commitment in the messages reviewed.", sources: [sourceOf(launch)] }

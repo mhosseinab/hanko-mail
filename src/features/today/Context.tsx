@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { callLink } from "../../lib/callLink";
-import { changes, sourceKey } from "../../lib/dayPlan";
+import { MeetingLinks } from "./Links";
+import { Field } from "../../ui/Field";
+import { Select } from "../../ui/Select";
+import type { Repeat } from "../../lib/workHours";
+import { changes, dayKey, sourceKey, type Pack } from "../../lib/dayPlan";
 import { TodayPanel } from "../../patterns/TodayPanel";
 import { Button } from "../../ui/Button";
 import { Checkbox } from "../../ui/Checkbox";
@@ -49,14 +53,19 @@ export function NextUp({ p }: { p: Planner }) {
   const guests = preparing ? editor.guests : t.guests;
   const id = "event-" + e?.id + "-" + (preparing ? editor.day : p.day);
   const [note, setNote] = useState(plan.notes?.[id] ?? "");
+  const [pack, update] = useState<Pack>(plan.packs?.[id] ?? { mail: [], tasks: [], files: [], project: p.project });
+  const [action, type] = useState("");
+  const [date, schedule] = useState(p.day);
+  const persist = (reviewed = pack.reviewed) => save({ notes: { ...plan.notes, [id]: note },
+    packs: { ...plan.packs, [id]: { ...pack, project: pack.project?.trim(), reviewed } } });
   if (!e) return <TodayPanel title="Next up" compact>
     <Text>{t.unavailable ? "Calendar unavailable" : "No remaining calendar events."}</Text>
     <Button onClick={() => t.unavailable ? void s.loadToday() : s.setView("calendar")}>{t.unavailable ? "Retry" : "Open calendar"}</Button>
   </TodayPanel>;
   const call = e.end > seconds && callLink(e.video);
-  const suggested = p.all.filter(m => guests.some(g => g.address.toLowerCase() === m.fromAddress.toLowerCase()));
+  const suggested = p.library.filter(m => guests.some(g => g.address.toLowerCase() === m.fromAddress.toLowerCase()));
   const checks = plan.preparation?.[id] ?? [];
-  return <TodayPanel title={preparing ? "Before you join" : "Next up"} compact>
+  return <TodayPanel title={preparing ? e.end <= seconds ? "After the meeting" : "Before you join" : "Next up"} compact>
     <Text variant="subject">{time(e.at)} — {time(e.end)}</Text>
     <Text variant="strong">{e.title}</Text>
     <Text tone="secondary" variant="small">{guests.map(g => g.name || g.address).join(", ") || e.location}</Text>
@@ -74,9 +83,22 @@ export function NextUp({ p }: { p: Planner }) {
           <Text>{label}</Text>
         </div>)}
       {suggested.map(m => <TextButton key={m.id} label={`From an attendee · ${m.subject}`} onClick={() => void s.openFromToday(m.id)} />)}
-      {p.open.map(task => <TextButton key={task.id} label={task.title} onClick={() => show("task", task.id)} />)}
+      <MeetingLinks p={p} pack={pack} update={update} />
+      {p.pool.filter(a => a.event === id).map(task => <TextButton key={task.id} label={task.title} onClick={() => show("task", task.id)} />)}
       <TextArea label="Private preparation notes" value={note} onChange={setNote} />
-      <Button variant="primary" onClick={async () => { if (await save({ notes: { ...plan.notes, [id]: note } })) show("home"); }}>Save preparation</Button>
+      <div><Button variant="primary" onClick={async () => { if (await persist()) show("home"); }}>Save preparation</Button></div>
+      <Text variant="strong">Follow-through</Text>
+      <div className="grid gap-3 md:grid-cols-2">
+        <Field label="Meeting action" value={action} onChange={type} />
+        <Field type="date" label="Next check" value={date} onChange={schedule} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={!date || !action.trim()} onClick={async () => {
+          if (await persist()) p.add(action, undefined, undefined, { event: id, project: pack.project?.trim(), day: date, account: e.accountId, links: pack.mail });
+        }}>Create action</Button>
+        <Button onClick={async () => { if (await persist()) s.compose({ subject: "Follow-up · " + e.title }); }}>Draft follow-up</Button>
+        {e.end <= seconds && <Button onClick={async () => { if (await persist(true)) show("home"); }}>Finish review</Button>}
+      </div>
     </>}
     <div className="mt-auto"><Text variant="small" tone="secondary">{e.end <= seconds ? "Ended" : e.at <= seconds ? "In progress" : `Starts in ${Math.ceil((e.at - seconds) / 60)} min`} · {suggested.length} messages from attendees</Text></div>
   </TodayPanel>;
@@ -85,10 +107,13 @@ export function NextUp({ p }: { p: Planner }) {
 export function Reading({ p }: { p: Planner }) {
   const [kind, pick] = useState<"newsletters" | "notices">("newsletters");
   const { plan, save, s, show, now } = p;
-  const at = new Date(now);
-  at.setHours(18, 0, 0, 0);
+  const [clock, choose] = useState(plan.reading ? time(plan.reading / 1000) : "18:00");
+  const [repeat, setRepeat] = useState<Repeat>(plan.repeat ?? "once");
+  const at = new Date(dayKey(now) + "T" + clock);
   if (at <= now) at.setDate(at.getDate() + 1);
-  const scheduled = !!plan.reading && plan.reading > now.getTime();
+  while (repeat === "weekdays" && at.getDay() % 6 === 0) at.setDate(at.getDate() + 1);
+  const when = dayKey(at) === p.day ? "today" : dayKey(at) === dayKey(now, 1) ? "tomorrow" : dayKey(at);
+  const scheduled = !!plan.reading && ((plan.repeat ?? "once") !== "once" || plan.reading >= now.getTime() || dayKey(new Date(plan.reading)) === p.day);
   return <TodayPanel title="A little reading, on your terms" subtitle="The latest five in each category">
     <div className="flex flex-wrap gap-2">
       <Button pressed={kind === "newsletters"} onClick={() => pick("newsletters")}>Newsletters</Button>
@@ -97,8 +122,15 @@ export function Reading({ p }: { p: Planner }) {
     {p.t!.reading[kind].map(m => <TextButton key={m.id} label={m.subject} onClick={() => void s.openFromToday(m.id)} />)}
     {!p.t!.reading[kind].length && <Text>Nothing here yet.</Text>}
     <Button onClick={() => s.selectFolder(kind === "newsletters" ? -14 : -15)}>View all</Button>
-    <Button onClick={() => { void save({ reading: scheduled ? undefined : at.getTime() }); show("home"); }}>
-      {scheduled ? "Remove reading time" : `Schedule reading · ${at.getDate() === now.getDate() ? "today" : "tomorrow"} at 18:00`}
+    <div className="grid gap-3 md:grid-cols-2">
+      <Field label="Reading hour" type="time" value={clock} onChange={choose} />
+      <Select<Repeat> label="Repeat" value={repeat} onChange={setRepeat} options={[
+        { value: "once", label: "Once" }, { value: "daily", label: "Every day" }, { value: "weekdays", label: "Weekdays" },
+      ]} />
+    </div>
+    <Button disabled={!clock} onClick={() => { void save({ reading: at.getTime(), repeat }); show("home"); }}>
+      {clock ? "Schedule reading · " + when + " at " + clock : "Choose a time"}
     </Button>
+    {scheduled && <Button onClick={() => { void save({ reading: undefined, repeat: undefined }); show("home"); }}>Remove reading time</Button>}
   </TodayPanel>;
 }
