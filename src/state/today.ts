@@ -24,6 +24,8 @@ interface TodayData {
   recent: MessageSummary[];
   linked: MessageSummary[];
   replies: MessageSummary[];
+  covered: Record<string, string>;
+  sentReplies: Record<string, number>;
   draftWarnings: Record<number, string>;
   asOf: number;
   reading: { newsletters: MessageSummary[]; notices: MessageSummary[] };
@@ -33,7 +35,7 @@ interface TodayData {
 }
 
 export interface TodaySlice {
-  suggestPriorities: (report: (patch: Partial<Progressing> | null) => void) => () => void;
+  suggestPriorities: (report: (patch: Partial<Progressing> | null) => void, briefing?: boolean) => () => void;
   replyInSession: (m: MessageSummary, text: string) => Promise<boolean>;
   todayError: boolean;
   today: TodayData | null;
@@ -86,7 +88,7 @@ async function draftWarnings(get: () => AppState) {
 
 // A task can outlive its inbox row. Resolve using local summaries, checking the full
 // identity before offering an old link, since SQLite may reuse a deleted message id.
-async function linkedMail(plan: Plan, yours: MessageSummary[], sent: MessageSummary[]) {
+async function linkedMail(plan: Plan, yours: MessageSummary[], sent: MessageSummary[], folders: AppState["folders"]) {
   const linked: MessageSummary[] = [], replies = new Map<number, MessageSummary>();
   const waiting = new Set(plan.review?.waiting ?? []);
   const keys = new Set([
@@ -94,7 +96,12 @@ async function linkedMail(plan: Plan, yours: MessageSummary[], sent: MessageSumm
     ...Object.keys(plan.actions).filter(k => plan.actions[k] === "Waiting" || plan.references?.[k] === dayKey(new Date())),
     ...waiting,
   ]);
-  for (const m of [...yours, ...sent]) keys.delete(sourceKey(m));
+  const covered: Record<string, string> = {}, sentReplies: Record<string, number> = {};
+  const present = new Set([...yours, ...sent].map(sourceKey));
+  const reminders = new Set(sent.map(sourceKey));
+  const manual = new Set(Object.keys(plan.actions).filter(k => plan.actions[k] === "Waiting"));
+  const active = new Set(plan.tasks.flatMap(a => !a.done && a.source ? [a.source] : []));
+  for (const key of present) if (!manual.has(key) && !active.has(key) && !waiting.has(key)) keys.delete(key);
   for (const key of keys) {
     let id: number;
     try { id = JSON.parse(key)[1]; } catch { continue; }
@@ -102,15 +109,25 @@ async function linkedMail(plan: Plan, yours: MessageSummary[], sent: MessageSumm
     const thread = await backend.threadMessages(id).catch(() => []);
     const original = thread.find(m => sourceKey(m) === key);
     if (!original) continue;
-    linked.push(original);
+    if (!present.has(key)) linked.push(original);
+    const same = thread.filter(m => m.accountId === original.accountId);
+    if (manual.has(key)) {
+      const group = same.map(sourceKey);
+      const primary = group.find(k => reminders.has(k)) ?? group.filter(k => manual.has(k)).sort()[0];
+      if (primary && primary !== key) covered[key] = primary;
+    }
+    for (const m of same) {
+      if (m.date > original.date && folders.some(f => f.id === m.folderId && f.accountId === m.accountId && f.role === "sent"))
+        sentReplies[key] = Math.max(sentReplies[key] ?? 0, m.date);
+    }
     if (waiting.has(key)) {
-      for (const m of thread) {
+      for (const m of same) {
         if (m.date > Math.max(plan.review!.at, original.date) && m.fromAddress.toLowerCase() !== m.accountAddress.toLowerCase())
           replies.set(m.id, m);
       }
     }
   }
-  return { linked, replies: [...replies.values()] };
+  return { linked, covered, sentReplies, replies: [...replies.values()] };
 }
 
 async function gather(get: () => AppState): Promise<TodayData> {
@@ -145,7 +162,7 @@ async function gather(get: () => AppState): Promise<TodayData> {
   const next = meetings.find(e => e.end > asOf);
   const guests = next ? await backend.getEvent(next.id).then(e => e.attendees ?? []).catch(() => []) : [];
   return {
-    ...await linkedMail(plan, yourMove, sent),
+    ...await linkedMail(plan, yourMove, sent, get().folders),
     meetings, guests, asOf, recent, draftWarnings: warnings, unavailable: events === null,
     yourMove, theirMove: theirMove.sort((a,b) => a.dueAt - b.dueAt), due,
     returning: snoozed.filter(m => m.snoozedUntil !== null && !isSetAside(m.snoozedUntil) && m.snoozedUntil < end),
@@ -172,12 +189,17 @@ export const createToday: Slice<TodaySlice> = (set, get) => {
         }
       }
     },
-    suggestPriorities: (report) => {
+    suggestPriorities: (report, briefing) => {
       const { settings } = get();
       if (!aiOn(settings, "ask")) return () => {};
       const run = newRun();
       // Start a fresh question. No chat history, task text, calendar or preparation notes.
-      const question = "Which messages in my recent inbox need my attention first today? " +
+      const since = readPlan(settings.today_plan).review?.at;
+      const question = briefing ? `Give me a short daily mail briefing for ${dayKey(new Date())}. ` +
+        (since ? `What changed since ${new Date(since * 1000).toISOString()}? ` : "What changed in the last day? ") +
+        "Group new replies, outstanding requests and overdue commitments. Check later replies. " +
+        "Cite the message for each fact, use only explicit deadlines and say when evidence is missing."
+        : "Which messages in my recent inbox need my attention first today? " +
         "Rank up to three outstanding requests for a reply, review or decision. Check later replies for work already handled. " +
         "For each, cite the message, give one next step and explain why it matters now. " +
         "Only mention explicit deadlines. If nothing needs action, say so.";

@@ -1,4 +1,5 @@
 // The draft being written, saved drafts, signatures, and sending (the Outbox is in outbox.ts).
+import { linkPlanDraft } from "./planDraft";
 import { backend, errorText } from "../backend";
 import { quotedTail } from "../lib/ai";
 import { longTime } from "../lib/dates";
@@ -220,6 +221,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
       sendAt: at,
     }, followUpAt);
     set({ draft: null });
+    linkPlanDraft(get(), id, draft.id);
     if (draft.id !== undefined) await get().deleteDraft(draft.id);
     // Keep the text until the message has left, so Edit in the Outbox can bring it back unchanged.
     const copy: Draft = { ...draft, id: undefined, outboxId: id };
@@ -229,20 +231,7 @@ export const createCompose: Slice<ComposeSlice> = (set, get) => ({
     void get().loadOutbox();
     const undo = {
       label: sendAt ? "Cancel" : "Undo",
-      run: () =>
-        void backend.cancelSend(id).then((ok) => {
-          if (!ok) return get().showToast("Too late: the message has already been sent.");
-          const kept = get().sending.find((d) => d.outboxId === id);
-          if (kept) {
-            set((s) => ({ sending: s.sending.filter((d) => d !== kept) }));
-            void backend.deleteDraft(kept.id);
-          }
-          // Back to a draft: save it again so it is not lost if the composer is closed.
-          const again: Draft = { ...draft, id: undefined };
-          void get()
-            .saveDraft(again)
-            .then((saved) => set((s) => ({ draft: { ...again, id: saved }, composeSeq: s.composeSeq + 1, draftSaved: true })));
-        }),
+      run: () => void get().undoSend(id, draft),
     };
     get().showToast(sendAt ? `Scheduled for ${longTime(new Date(sendAt * 1000), new Date())}. HankoMail must be running then.` : delay > 0 ? `Sending in ${delay} seconds` : "Sending…", undo, sendAt || delay <= 0 ? undefined : at * 1000);
     return id;

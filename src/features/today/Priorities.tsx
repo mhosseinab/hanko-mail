@@ -9,15 +9,20 @@ import type { Planner } from "./usePlan";
 
 export function Priorities({ p }: { p: Planner }) {
   const [answer, setAnswer] = useState<Progressing | null>(null);
+  const [briefing, setBriefing] = useState(false);
   const stop = useRef<() => void>(undefined);
   useEffect(() => () => stop.current?.(), []);
-  const ask = () => {
+  const ask = (daily: boolean) => {
+    setBriefing(daily);
     setAnswer(NOT_STARTED);
-    stop.current = p.s.suggestPriorities(patch => setAnswer(old => patch && old ? { ...old, ...patch } : null));
+    stop.current = p.s.suggestPriorities(patch => setAnswer(old => patch && old ? { ...old, ...patch } : null), daily);
   };
   if (!answer) return <div>
-    <Button size={32} iconStart="sparkles" onClick={ask}>Suggest priorities</Button>
-    <Text variant="small" tone="secondary" as="p">Ask Hanko to rank requests in allowed mail. You choose what to add.</Text>
+    <div className="flex flex-wrap gap-2">
+      <Button size={32} iconStart="sparkles" onClick={() => ask(false)}>Suggest priorities</Button>
+      <Button size={32} onClick={() => ask(true)}>Daily briefing</Button>
+    </div>
+    <Text variant="small" tone="secondary" as="p">Ask Hanko about allowed mail. You choose what to add.</Text>
   </div>;
 
   const { busy, failed, result } = answer;
@@ -26,9 +31,10 @@ export function Priorities({ p }: { p: Planner }) {
   const eligible = new Map(p.yours.map(m => [sourceKey(m), m]));
   for (const task of p.plan.tasks) if (task.source) eligible.delete(task.source);
   const choices = [...new Set(cited)].flatMap(key => eligible.get(key) ?? []).slice(0, 3);
-  return <section aria-label="Suggested priorities" className="flex min-w-0 flex-col gap-3">
+  const title = briefing ? "Daily briefing" : "Suggested priorities";
+  return <section aria-label={title} className="flex min-w-0 flex-col gap-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <Text variant="strong">{busy ? "Looking for open requests…" : "Suggested priorities"}</Text>
+      <Text variant="strong">{busy ? "Reviewing allowed mail…" : title}</Text>
       <Button size={28} onClick={() => { stop.current?.(); setAnswer(null); }}>{busy ? "Stop" : "Dismiss suggestions"}</Button>
     </div>
     {failed && <Text tone="warning">{failed}</Text>}
@@ -40,6 +46,6 @@ export function Priorities({ p }: { p: Planner }) {
       <Text truncate>{m.subject || "(No subject)"}</Text>
       <Button size={28} onClick={() => p.add(m.subject, m)}>Add to today</Button>
     </div>)}
-    {!busy && <div><Button size={28} onClick={ask}>Ask again</Button></div>}
+    {!busy && <div><Button size={28} onClick={() => ask(briefing)}>Ask again</Button></div>}
   </section>;
 }

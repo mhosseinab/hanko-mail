@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { actionFor, sourceKey, type Action } from "../../lib/dayPlan";
+import { useApp } from "../../state";
 import { MoveCard } from "../../patterns/MoveCard";
 import { TodayPanel } from "../../patterns/TodayPanel";
 import { Button } from "../../ui/Button";
@@ -37,6 +38,7 @@ export function Moves({ p }: { p: Planner }) {
         return <div key={key} className="pb-2">
           <MoveRow initials={initialsOf(name)} name={name} subject={m.subject} meta="" onOpen={() => void s.openFromToday(m.id)}
             end={<Button size={28} onClick={() => action === "Reply" ? void s.openFromToday(m.id, true) : show("mail", key)}>{action === "Check" ? "Open" : action}</Button>} />
+          {p.preference(m) !== 0 && <Text variant="small" tone="secondary">{p.preference(m) > 0 ? "Higher from your past choices" : "Lower from your past choices"}</Text>}
           <div className="pl-12"><TextButton label={p.plan.actions[key] ? "You chose this action" : reasons[action]} onClick={() => show("mail", key)} /></div>
         </div>;
       })}
@@ -77,8 +79,27 @@ export function MailPage({ p }: { p: Planner }) {
   const m = sent ?? all.find(x => sourceKey(x) === key);
   const [note, setNote] = useState(plan.notes?.[key] ?? "");
   if (!m) return <TodayPanel title="Manage actions">
+    <Text tone="secondary">Use past completions, priorities and dismissals to order requests from each sender on this device.</Text>
+    <Button pressed={plan.personalize !== false} onClick={() => void save({ personalize: plan.personalize === false })}>
+      {plan.personalize === false ? "Use personalized order" : "Use newest first"}
+    </Button>
     {all.map(x => <TextButton key={x.id} label={`${p.action(x)} · ${x.subject}`} onClick={() => show("mail", sourceKey(x))} />)}
   </TodayPanel>;
+  const resolve = async () => {
+    if (sent) {
+      await s.setFollowUp(sent.id, null);
+      const current = useApp.getState().followUp;
+      if (current?.id !== sent.id || current.value) return;
+    }
+    const actions = { ...plan.actions };
+    for (const id of Object.keys(actions)) {
+      if (actions[id] === "Waiting" && (id === key || t?.covered[id] === key)) actions[id] = "Done";
+    }
+    if (await save({ actions })) {
+      await s.loadToday();
+      show("home");
+    }
+  };
   const mark = (action: Action) => {
     void save({ actions: { ...plan.actions, [key]: action }, references: { ...plan.references, [key]: action === "Reference" ? p.day : "" } });
     show("home");
@@ -92,11 +113,11 @@ export function MailPage({ p }: { p: Planner }) {
       {!sent && <>
         <Button onClick={() => p.add(m.subject, m)}>Add to today</Button>
         <Button onClick={() => mark("Reference")}>Keep for today</Button>
-        <Button onClick={() => mark("Waiting")}>Track waiting</Button>
+        {p.action(m) !== "Waiting" && <Button onClick={() => mark("Waiting")}>Track waiting</Button>}
         <Button onClick={() => mark("Done")}>No action needed</Button>
         {(["Reply", "Review", "Task"] as const).map(a => <Button key={a} onClick={() => mark(a)}>Mark as {a}</Button>)}
       </>}
-      {sent && <Button onClick={async () => { await s.setFollowUp(m.id, null); await s.loadToday(); show("home"); }}>Resolve</Button>}
+      {(sent || p.action(m) === "Waiting") && <Button onClick={() => void resolve()}>Resolve</Button>}
     </div>
     <TextArea label="Private note" value={note} onChange={setNote} />
     <Button onClick={() => { void save({ notes: { ...plan.notes, [key]: note } }); show("home"); }}>Save note</Button>

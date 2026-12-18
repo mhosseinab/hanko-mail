@@ -9,6 +9,7 @@ import { PlanProgress, TaskCircle } from "../../ui/PlanControls";
 import { TextArea } from "../../ui/TextArea";
 import { Text } from "../../ui/Text";
 import { TextButton } from "../../ui/TextButton";
+import { FirstStep, focusPlan, ProgressCheck } from "./Planning";
 import { Priorities } from "./Priorities";
 import type { Planner } from "./usePlan";
 
@@ -47,14 +48,14 @@ function Session({ p }: { p: Planner }) {
     if (await p.s.replyInSession(mail, task.reply)) await p.change(task, { done: true, reply: "" });
     sending(false);
   };
-  return <TodayPanel title="10-minute session" compact action={<Clock until={session.until} />}>
+  return <TodayPanel title={`${session.minutes ?? 10}-minute session`} compact action={<Clock until={session.until} />}>
     <Text variant="heading">{task.title}</Text>
     {mail && <Text tone="secondary" twoLines>{mail.preview}</Text>}
     <Checks items={task.checks} update={checks => void p.change(task, { checks })} />
     {quick && !busy && <TextArea label={`Reply to ${mail.fromAddress}`} value={task.reply ?? ""} onChange={reply => void p.change(task, { reply })} />}
     {busy && <Text>Queuing reply…</Text>}
     <div className="flex flex-wrap gap-2">
-      {task.draft && <Button onClick={() => p.resume(task.draft!)}>Resume draft</Button>}
+      {task.draft && p.s.drafts.some(d => d.id === task.draft) && <Button onClick={() => p.resume(task.draft!)}>Resume draft</Button>}
       {mail && !quick && <Button onClick={() => void p.s.openFromToday(mail.id)}>Open message</Button>}
       {quick && <Button variant="primary" disabled={busy || !task.reply?.trim()} onClick={() => void send()}>Send &amp; next</Button>}
       <Button variant={quick ? "subtle" : "primary"} disabled={busy} onClick={() => void p.change(task, { done: true })}>{quick ? "No reply needed" : "Done & next"}</Button>
@@ -67,11 +68,25 @@ function Session({ p }: { p: Planner }) {
 
 export function PlanCard({ p }: { p: Planner }) {
   const { tasks, open, show, save, change, s, all } = p;
-  if (p.plan.session) return <Session p={p} />;
-  const start = () => open.length ? void save({ session: { queue: open.map(a => a.id), until: Date.now() + 600000 } }) : show("choose");
-  return <TodayPanel title="Your plan for today" subtitle="A little focus. A clear finish."
-    action={<Button variant="primary" size={32} onClick={start}>Start session</Button>}>
-    {!tasks.length && <Text tone="secondary">Your plan is clear. Choose something below when you’re ready.</Text>}
+  const session = p.plan.session;
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    if (!session || session.until <= Date.now()) return;
+    const timer = setTimeout(() => refresh(n => n + 1), session.until - Date.now() + 1);
+    return () => clearTimeout(timer);
+  }, [session?.until]);
+  if (session && session.until > Date.now() && (!session.day || session.day === p.day)) return <Session p={p} />;
+  const { start, minutes, fit, remaining, next } = focusPlan(p);
+  const subtitle = !open.length ? undefined : !minutes ? "Less than a minute before the next break."
+    : [`${minutes} min focus`, next && `before ${next.title}`, fit !== open[0] && `Start with ${fit?.title}`].filter(Boolean).join(" · ");
+  return <TodayPanel title="Your plan for today" subtitle={subtitle}
+    action={!session && open.length > 0 && <Button variant="primary" size={32} disabled={!minutes} onClick={start}>Start session</Button>}>
+    {session && <div className="flex flex-wrap items-center gap-2">
+      <Text>Session ended · {remaining.length} left</Text>
+      {!!remaining.length && <Button size={32} disabled={!minutes} onClick={start}>Resume session</Button>}
+      <Button size={32} onClick={() => void save({ session: undefined })}>Finish session</Button>
+    </div>}
+    {!tasks.length && <FirstStep p={p} />}
     {tasks.map(a => {
       const m = all.find(x => sourceKey(x) === a.source);
       const draft = s.drafts.find(d => d.id === a.draft);
@@ -80,6 +95,7 @@ export function PlanCard({ p }: { p: Planner }) {
         <div className="flex min-w-0 flex-1 flex-col items-start">
           <TextButton big truncate label={a.title} onClick={() => show("task", a.id)} />
           <Text variant="small" tone="secondary" truncate>{draft ? "Saved draft" : m?.fromName || m?.fromAddress || "Personal task"}{a.minutes ? ` · ${a.minutes} min` : ""}{a.day < p.day && " · Carried over"}</Text>
+          <ProgressCheck p={p} task={a} />
           {draft && p.t?.draftWarnings[draft.id] && <Text tone="warning">{p.t.draftWarnings[draft.id]}</Text>}
         </div>
         {a.done ? <Text tone="success">Done</Text> : draft ? <Button size={28} onClick={() => p.resume(draft.id)}>Resume draft</Button> :
@@ -87,7 +103,7 @@ export function PlanCard({ p }: { p: Planner }) {
       </div>;
     })}
     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-2">
-      <PlanProgress done={tasks.length - open.length} total={tasks.length} />
+      {!!tasks.length && <PlanProgress done={tasks.length - open.length} total={tasks.length} />}
       <TextButton link label="+ Choose a task" onClick={() => show("choose")} />
     </div>
     {aiOn(s.settings, "ask") && <Priorities key={p.day} p={p} />}
@@ -147,7 +163,7 @@ export function TaskPage({ p }: { p: Planner }) {
         });
         if (saved) home();
       }}>Save</Button>
-      {up && <Button onClick={() => void save({ tasks: plan.tasks.map(x => x === up ? a : x === a ? up : x) })}>Move up</Button>}
+      {up && <Button onClick={() => void save({ tasks: plan.tasks.map(x => x === up ? { ...a, prioritized: true } : x === a ? up : x) })}>Move up</Button>}
       <Button onClick={() => { void change(a, { done: !a.done }); home(); }}>{a.done ? "Reopen" : "Mark complete"}</Button>
       <Button onClick={() => { void change(a, { day: "" }); home(); }}>Remove from today</Button>
     </div>
