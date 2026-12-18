@@ -15,6 +15,7 @@ pub use callback::{wait_for_code, Loopback};
 pub use config::Config;
 pub use flow::{authorize_url, challenge_for, random_token};
 pub use tokens::{exchange_code, graph_token, refresh, revoke, xoauth2, Tokens};
+pub(crate) use tokens::lost_sign_in;
 pub use calendar::{calendar_config, calendar_token, exchange_calendar_code, CALENDAR_NOT_GRANTED};
 
 #[cfg(test)]

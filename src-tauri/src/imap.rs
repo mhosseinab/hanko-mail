@@ -33,7 +33,8 @@ struct XOAuth2(String);
 impl async_imap::Authenticator for XOAuth2 {
     type Response = String;
     fn process(&mut self, _challenge: &[u8]) -> String {
-        self.0.clone()
+        // A second challenge reports an error and needs an empty response.
+        std::mem::take(&mut self.0)
     }
 }
 
@@ -51,15 +52,14 @@ async fn connect_resolved(host: &str, addresses: &[SocketAddr]) -> Result<TcpStr
     Ok(TcpStream::connect(addresses).await?)
 }
 
-async fn open(settings: &ImapSettings, secret: &Secret) -> Result<Session> {
+async fn open(settings: &ImapSettings) -> Result<async_imap::Client<Box<dyn IoStream>>> {
     settings.check_security()?;
     let host = settings.host.as_str();
     let addresses: Vec<_> = tokio::net::lookup_host((host, settings.port))
         .await.map_err(|_| unresolvable(host))?.collect();
     // Fails instead of hanging when the connection dies quietly (see network.rs).
     let tcp = crate::network::Watched::new(connect_resolved(host, &addresses).await?);
-    let client = greeted_client(settings, tcp).await?;
-    sign_in(settings, secret, client).await
+    greeted_client(settings, tcp).await
 }
 
 /// The connection with its security applied (TLS, STARTTLS or none) and the server's
@@ -106,28 +106,59 @@ async fn greeted_client(
     Ok(client)
 }
 
-async fn sign_in(
+pub(crate) enum LoginFailure {
+    TokenRefused,
+    Interrupted,
+    Other(Error),
+}
+
+impl From<LoginFailure> for Error {
+    fn from(failure: LoginFailure) -> Self {
+        match failure {
+            LoginFailure::TokenRefused => Error("The mail server could not verify access to the inbox. Check that IMAP is enabled and try again.".into()),
+            LoginFailure::Interrupted => Error("The connection to the mail server was lost during sign-in.".into()),
+            LoginFailure::Other(error) => error,
+        }
+    }
+}
+
+/// A NO can also mean the server is busy. Only a credential refusal warrants
+/// replacing a token or asking for a password. Never echo the server's reply.
+fn login_failure(error: async_imap::error::Error, secret: &Secret) -> LoginFailure {
+    use async_imap::error::Error as ImapError;
+    match error {
+        ImapError::Io(_) | ImapError::ConnectionLost => return LoginFailure::Interrupted,
+        ImapError::No(reply) => {
+            let reply = reply.to_ascii_lowercase();
+            if ["authenticationfailed", "authenticate failed", "authentication failed",
+                "login failed", "invalid credentials", "invalid password"]
+                .iter().any(|reason| reply.contains(reason))
+            {
+                return match secret {
+                    Secret::Password(_) => LoginFailure::Other(Error("The server did not accept the sign-in.".into())),
+                    Secret::OAuthToken(_) => LoginFailure::TokenRefused,
+                };
+            }
+        }
+        _ => {}
+    }
+    LoginFailure::Other(Error("The mail server could not complete sign-in. Try again later.".into()))
+}
+
+pub(crate) async fn connect_once(
     settings: &ImapSettings,
     secret: &Secret,
-    client: async_imap::Client<Box<dyn IoStream>>,
-) -> Result<Session> {
-    match secret {
-        Secret::Password(password) => client
-            .login(&settings.username, password)
-            .await
-            .map_err(|(e, _)| Error(format!("The server did not accept the sign-in: {e}"))),
-        Secret::OAuthToken(token) => client
-            .authenticate(
-                "XOAUTH2",
-                XOAuth2(crate::oauth::xoauth2(&settings.username, token)),
-            )
-            .await
-            .map_err(|(e, _)| {
-                Error(format!(
-                    "The server did not accept the browser sign-in: {e}"
-                ))
-            }),
-    }
+) -> std::result::Result<Session, LoginFailure> {
+    let attempt = async {
+        let client = open(settings).await.map_err(LoginFailure::Other)?;
+        let user = &settings.username;
+        match secret {
+            Secret::Password(password) => client.login(user, password).await,
+            Secret::OAuthToken(token) => client.authenticate("XOAUTH2", XOAuth2(crate::oauth::xoauth2(user, token))).await,
+        }.map_err(|(e, _)| login_failure(e, secret))
+    };
+    tokio::time::timeout(CONNECT_TIMEOUT, attempt).await
+        .map_err(|_| LoginFailure::Other(Error(format!("Connecting to {} timed out.", settings.host))))?
 }
 
 /// Connect and sign in with a password.
@@ -136,9 +167,14 @@ pub async fn connect(settings: &ImapSettings, password: &str) -> Result<Session>
 }
 
 pub async fn connect_with(settings: &ImapSettings, secret: &Secret) -> Result<Session> {
-    match tokio::time::timeout(CONNECT_TIMEOUT, open(settings, secret)).await {
-        Ok(result) => result,
-        Err(_) => Err(Error(format!("Connecting to {} timed out.", settings.host))),
+    // A browser sign-in already has a fresh token. Give the mail server one
+    // more chance to accept it before reporting failure to the dialog.
+    match connect_once(settings, secret).await {
+        Err(LoginFailure::TokenRefused | LoginFailure::Interrupted) if matches!(secret, Secret::OAuthToken(_)) => {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            connect_once(settings, secret).await.map_err(Error::from)
+        }
+        result => result.map_err(Error::from),
     }
 }
 
@@ -349,6 +385,14 @@ pub async fn fetch_message(session: &mut Session, uid: u32) -> Result<Fetched> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imap_recovery_sends_the_token_only_once_per_handshake() {
+        use async_imap::Authenticator;
+        let mut auth = XOAuth2("example".into());
+        assert!(!auth.process(b"").is_empty());
+        assert!(auth.process(br#"{"status":"401"}"#).is_empty());
+    }
 
     #[test]
     fn lists_only_folders_that_hold_mail_with_their_roles() {

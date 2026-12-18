@@ -228,7 +228,13 @@ async fn renew(
     grant: Grant,
 ) -> Result<String> {
     let tokens = match grant {
-        Grant::Mail => oauth::refresh(config, stored).await?,
+        Grant::Mail => oauth::refresh(config, stored).await.map_err(|e| {
+            if e.0 == oauth::lost_sign_in(config.provider) {
+                Error(format!("{} no longer accepts the saved sign-in. Sign in again to sync mail.", config.provider.name()))
+            } else {
+                e
+            }
+        })?,
         Grant::Graph => oauth::graph_token(config, stored).await?,
         Grant::Calendar => oauth::calendar_token(config, stored)
             .await
@@ -310,12 +316,39 @@ pub(crate) fn forget_tokens(state: &AppState, runtime: &crate::calendar::Runtime
     runtime.wake(Some(id));
 }
 
+/// A different connection or a browser reconnect may have replaced this token already.
+fn discard_refused_token(cache: &TokenCache, account_id: i64, refused: &str) {
+    let mut tokens = cache.lock().unwrap();
+    if tokens.get(&account_id).is_some_and(|(current, _)| current == refused) {
+        tokens.remove(&account_id);
+    }
+}
+
 pub(crate) async fn connect_account(state: &AppState, account_id: i64) -> Result<Session> {
-    let (_, settings, secret) = account_secret(state, account_id).await?;
-    let imap = settings
-        .imap
-        .ok_or(Error("This account has no IMAP server.".into()))?;
-    imap::connect_with(&imap, &secret).await
+    use imap::LoginFailure;
+    let mut retried = false;
+    loop {
+        let (_, settings, secret) = account_secret(state, account_id).await?;
+        let imap = settings.imap.ok_or(Error("This account has no IMAP server.".into()))?;
+        let failure = match imap::connect_once(&imap, &secret).await {
+            Ok(session) => return Ok(session),
+            Err(error) => error,
+        };
+        match (&failure, &secret) {
+            (LoginFailure::TokenRefused, Secret::OAuthToken(token)) => {
+                discard_refused_token(&state.tokens, account_id, token);
+            }
+            (LoginFailure::Interrupted, Secret::OAuthToken(_)) => {}
+            _ => return Err(failure.into()),
+        }
+        // Re-read through the account's normal renewal lock. A lost connection
+        // keeps the token. Only an explicit refusal forces renewal.
+        if retried {
+            return Err(failure.into());
+        }
+        retried = true;
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
 }
 
 /// How long a kept connection may take to show that it still works.
@@ -344,6 +377,118 @@ mod tests {
     use crate::server_search::tests::{mailbox, server};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    async fn local_imap() -> (TcpListener, ImapSettings) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let settings = ImapSettings {
+            host: "127.0.0.1".into(),
+            port: listener.local_addr().unwrap().port(),
+            security: Security::None,
+            username: "sam@example.test".into(),
+            trusted_certificate: None,
+        };
+        (listener, settings)
+    }
+
+    /// One connection. No answer simulates a dropped connection during the handshake.
+    async fn answer_login(stream: tokio::net::TcpStream, answer: Option<&str>) {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        let mut server = BufReader::new(stream);
+        server.get_mut().write_all(b"* OK ready\r\n").await.unwrap();
+        let mut line = String::new();
+        server.read_line(&mut line).await.unwrap();
+        let tag = line.split_whitespace().next().unwrap().to_string();
+        if line.contains("AUTHENTICATE XOAUTH2") {
+            server.get_mut().write_all(b"+ \r\n").await.unwrap();
+            line.clear();
+            server.read_line(&mut line).await.unwrap();
+        }
+        let Some(answer) = answer else { return };
+        server.get_mut().write_all(format!("{tag} {answer}\r\n").as_bytes()).await.unwrap();
+        if answer == "OK check inbox" {
+            line.clear();
+            server.read_line(&mut line).await.unwrap();
+            assert!(line.contains(" EXAMINE \"INBOX\""));
+            let tag = line.split_whitespace().next().unwrap();
+            server.get_mut().write_all(format!("{tag} OK inbox opened\r\n").as_bytes()).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_distinguishes_dropped_connections_from_bad_passwords() {
+        for secret in [Secret::Password("example".into()), Secret::OAuthToken("example".into())] {
+            let (listener, settings) = local_imap().await;
+            tokio::spawn(async move { answer_login(listener.accept().await.unwrap().0, None).await });
+            let error = imap::connect_with(&settings, &secret).await.err().unwrap();
+            assert!(!error.0.contains("did not accept"));
+        }
+        let (listener, settings) = local_imap().await;
+        tokio::spawn(async move { answer_login(listener.accept().await.unwrap().0, Some("NO [AUTHENTICATIONFAILED] Invalid credentials")).await });
+        let error = imap::connect(&settings, "example").await.err().unwrap();
+        assert!(error.0.contains("did not accept the sign-in"));
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_checks_the_inbox_after_a_transient_browser_login_failure() {
+        let (listener, settings) = local_imap().await;
+        let server = tokio::spawn(async move {
+            answer_login(listener.accept().await.unwrap().0, Some("NO AUTHENTICATE failed.")).await;
+            answer_login(listener.accept().await.unwrap().0, Some("OK check inbox")).await;
+        });
+        let session = crate::signin::open_mailbox(Provider::Microsoft, &settings, "example", &settings.username).await;
+        assert!(session.is_ok());
+        server.await.unwrap();
+    }
+
+    fn cached_mailbox(imap: ImapSettings) -> AppState {
+        let settings = AccountSettings {
+            imap: Some(imap), oauth: true, provider: Some(Provider::Microsoft), ..Default::default()
+        };
+        let conn = crate::store::open_in_memory().unwrap();
+        db::insert_account(&conn, "sam@example.test", "Sam", settings.stored_kind(), &settings).unwrap();
+        let state = AppState::new(conn);
+        let expires = crate::now() + 3600;
+        state.tokens.lock().unwrap().insert(1, ("old".into(), expires));
+        state
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_uses_the_new_token_if_an_old_login_fails_after_reconnect() {
+        let (listener, imap) = local_imap().await;
+        let state = cached_mailbox(imap);
+        let server = async {
+            let first = listener.accept().await.unwrap().0;
+            state.tokens.lock().unwrap().insert(1, ("new".into(), crate::now() + 3600));
+            answer_login(first, Some("NO AUTHENTICATE failed.")).await;
+            answer_login(listener.accept().await.unwrap().0, Some("OK authenticated")).await;
+        };
+        let client = async { assert!(connect_account(&state, 1).await.is_ok()) };
+        tokio::join!(client, server);
+        assert!(token_in(&state.tokens).as_deref() == Some("new"));
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_keeps_the_token_on_disconnect_and_drops_it_on_refusal() {
+        let (listener, imap) = local_imap().await;
+        let state = cached_mailbox(imap);
+        let server = tokio::spawn(async move {
+            answer_login(listener.accept().await.unwrap().0, None).await;
+            answer_login(listener.accept().await.unwrap().0, Some("NO AUTHENTICATE failed.")).await;
+        });
+        let error = connect_account(&state, 1).await.err().unwrap();
+        server.await.unwrap();
+        assert!(error.0.contains("IMAP") && !error.0.contains("Sign in again"));
+        assert!(token_in(&state.tokens).is_none());
+    }
+
+    #[tokio::test]
+    async fn imap_recovery_a_revoked_mail_grant_only_requires_reconnection() {
+        let state = state_with(Provider::Microsoft);
+        let (url, _) = endpoint("400 Bad Request", serde_json::json!({"error":"invalid_grant"})).await;
+        let error = renew(&state, 1, "sam@example.com", &microsoft(url), "example", &state.tokens, Grant::Mail)
+            .await.unwrap_err();
+        assert!(error.0.contains("Sign in again") && !error.0.contains("Remove the account"));
+    }
 
     #[tokio::test]
     async fn a_kept_connection_that_still_answers_is_used_again() {

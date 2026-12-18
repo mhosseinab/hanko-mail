@@ -158,8 +158,13 @@ export const createAccounts: Slice<AccountsSlice> = (set, get) => ({
   reconnectAccount: async (id) => {
     const a = get().accounts.find((x) => x.id === id);
     if (!a) return;
+    const previous = get().progress[id];
     try {
       await backend.oauthSignIn(a.kind === "gmail" ? "google" : "microsoft", a.address, a.displayName, `reconnect-${id}-${Date.now()}`);
+      // The engine wakes sync before returning, so it may already have reported newer progress.
+      if (previous?.phase === "error" && get().progress[id] === previous) {
+        get().setProgress({ accountId: id, phase: "folders", done: 0, total: 0, message: "" });
+      }
       await get().refresh();
     } catch (e) {
       get().showToast(errorText(e));

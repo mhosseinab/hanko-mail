@@ -64,3 +64,24 @@ it("follows whether a change is still being stored", () => {
 it("reply suggestions being written are background work", () => {
   expect(backgroundWork({ accounts: [], progress: {}, filesProgress: null, saving: false, removing: [], suggestionsProgress: { done: 1, total: 3 } })).toEqual([{ kind: "suggesting", account: null, done: 1, total: 3 }]);
 });
+
+it("replaces only the reconnected account's old warning while sync starts", async () => {
+  const store = createAppStore();
+  const warning = { ...sync(2, "error"), message: "Sign in again." };
+  store.setState({ accounts, progress: { 1: sync(1, "error"), 2: warning }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockRejectedValueOnce("Cancelled.").mockResolvedValue(accounts[1]);
+  await store.getState().reconnectAccount(2);
+  expect(store.getState().progress[2]).toBe(warning);
+  await store.getState().reconnectAccount(2);
+  expect(store.getState().progress).toEqual({ 1: sync(1, "error"), 2: sync(2, "folders") });
+});
+
+it("keeps a sync update that arrives before the browser sign-in returns", async () => {
+  const store = createAppStore();
+  store.setState({ accounts, progress: { 2: sync(2, "error") }, refresh: async () => {} });
+  vi.spyOn(backend, "oauthSignIn").mockResolvedValue(accounts[1]);
+  const reconnect = store.getState().reconnectAccount(2);
+  store.getState().setProgress(sync(2, "headers", 3, 10));
+  await reconnect;
+  expect(store.getState().progress[2]).toEqual(sync(2, "headers", 3, 10));
+});
