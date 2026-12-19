@@ -55,9 +55,13 @@ export function Workspace({ header, folders, foldersLabel = "Folders", list, mai
   const listWidth = showAsk ? "w-[300px]" : "w-[340px]";
   // One pane, or "full window" reading: the open message replaces the list.
   // In two panes Ask Hanko leaves one slot for the list or the open message.
+  // Maximised, Ask Hanko takes the main pane's place: the mail column is the list alone, at its
+  // fixed width. Sized by its content instead, the list's unwrapped rows and the Up next chips
+  // would widen it and leave Ask Hanko less than its normal 340 px on a laptop screen.
+  const askTakesMain = showAsk && !!askWide && !wide;
   const singleMailPane = layout === "one" || (layout === "two" && showAsk && !askWide);
-  const mainOnly = opened && (singleMailPane || position === "full");
-  const listOnly = singleMailPane && !opened;
+  const mainOnly = opened && !askTakesMain && (singleMailPane || position === "full");
+  const listOnly = askTakesMain || (singleMailPane && !opened);
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden">
       {header}
@@ -68,12 +72,12 @@ export function Workspace({ header, folders, foldersLabel = "Folders", list, mai
             <Surface tone="canvas" label={foldersLabel}>{folders}</Surface>
           </div>
         )}
-        <div className={`flex min-w-0 flex-col ${showAsk && askWide && !wide ? "shrink-0" : "flex-1"}`}>
-        {!wide && top && <div className="shrink-0"><Surface tone="canvas">{top}</Surface></div>}
+        <div className={`flex min-w-0 flex-col ${askTakesMain ? `${listWidth} shrink-0` : "flex-1"}`}>
+        {!wide && !askTakesMain && top && <div className="shrink-0"><Surface tone="canvas">{top}</Surface></div>}
         <div className="flex min-h-0 flex-1">
         {wide ? (
           <div className="min-w-0 flex-1"><Surface tone="surface" label={wideLabel}>{wide}</Surface></div>
-        ) : position === "below" && layout !== "one" ? (
+        ) : position === "below" && layout !== "one" && !askTakesMain ? (
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="h-2/5 min-h-0 shrink-0">
               <Surface tone="surface" line="bottom" label="Messages">{list}</Surface>
@@ -83,11 +87,11 @@ export function Workspace({ header, folders, foldersLabel = "Folders", list, mai
         ) : (
           <>
             {!mainOnly && (
-              <div className={listOnly ? "min-w-0 flex-1" : showAsk && askWide ? "min-w-[300px] flex-1" : `${listWidth} shrink-0`}>
+              <div className={listOnly ? "min-w-0 flex-1" : `${listWidth} shrink-0`}>
                 <Surface tone="surface" label="Messages">{list}</Surface>
               </div>
             )}
-            {!listOnly && !(showAsk && askWide) && <div className="min-w-0 flex-1"><Surface tone="surface" label="Reading">{main}</Surface></div>}
+            {!listOnly && <div className="min-w-0 flex-1"><Surface tone="surface" label="Reading">{main}</Surface></div>}
           </>
         )}
         </div>
