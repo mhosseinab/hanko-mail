@@ -14,7 +14,11 @@ export function ShortcutList({ open, onClose, bindings, mac = false }: { open: b
       {shortcutRows(bindings, g).map((r) => (
         <div key={r.label} className="flex h-8 items-center gap-2">
           <span className="min-w-0 flex-1 truncate"><Text>{r.label}</Text></span>
-          {r.keys.map((k) => <Kbd key={k.join("+")} on="surface" keys={mac ? k.map((x) => (x === "Ctrl" ? "⌘" : x)) : k} />)}
+          {r.keys.map((k, i) => [
+            // "or" only where a chord could run into the next keys ("Shift R or A"); single keys stand apart.
+            i > 0 && r.keys.some((x) => x.length > 1) && <Text key={`or${i}`} variant="small" tone="muted">or</Text>,
+            <Kbd key={k.join("+")} on="surface" keys={mac ? k.map((x) => (x === "Ctrl" ? "⌘" : x)) : k} />,
+          ])}
         </div>
       ))}
     </section>

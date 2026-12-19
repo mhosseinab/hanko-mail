@@ -22,6 +22,7 @@ import { UpNextBar } from "../features/calendar/UpNextBar";
 import { TodayPage } from "../features/today/TodayPage";
 import { WorkSign } from "../features/folders/WorkSign";
 import { ListKeys } from "./ListKeys";
+import { AppKeys } from "./AppKeys";
 import { ViewSwitch } from "../patterns/ViewSwitch";
 import { detectPlatform } from "./platform";
 import { WindowControls, type Platform } from "../ui/WindowControls";
@@ -95,9 +96,6 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
     focusSearch,
     shortcuts: () => setShortcuts(true),
     newMessage: () => (useApp.getState().setView("mail"), useApp.getState().compose()),
-    reply: () => useApp.getState().detail && useApp.getState().openReply(false),
-    replyAll: () => useApp.getState().detail && useApp.getState().openReply(true),
-    forward: () => useApp.getState().detail && useApp.getState().forward(),
     checkMail: () => useApp.getState().syncNow(),
     goCalendar: () => useApp.getState().setView("calendar"),
     goToday: () => (useApp.getState().setView("mail"), useApp.getState().selectFolder(-13)),
@@ -139,6 +137,7 @@ export function Shell({ panes = {}, platform }: { panes?: ShellPanes; platform?:
   const submit = (q: string) => (isQuestion(q) && aiAsk ? void useApp.getState().ask(q) : (useApp.getState().setView("mail"), setQuery(q)));
   return (
     <>
+    <AppKeys canAsk={aiAsk} />
     <ConfirmDialog />
     <SourceDialog />
     <SendToDialog />

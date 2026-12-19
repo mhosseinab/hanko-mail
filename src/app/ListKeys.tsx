@@ -22,6 +22,9 @@ export function ListKeys() {
     markRead: () => s.targets().forEach((id) => void s.setFlags(id, { unread: false })),
     undo: () => s.undoLast(),
     selectAll: () => void useApp.getState().selectAllRows(),
+    // The menus belong to the open message's actions.
+    snooze: () => s.messageId !== null && s.setPicker("snooze"),
+    moveTo: () => s.messageId !== null && s.setPicker("move"),
   });
   return null;
 }

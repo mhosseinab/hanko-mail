@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 
 type Scope = "list" | "app" | "composer" | "calendar";
 type Action =
-  | "next" | "previous" | "open" | "closeGroup" | "openGroup" | "archive" | "delete" | "flag" | "markUnread" | "setAside" | "markRead" | "undo" | "selectAll"
+  | "next" | "previous" | "open" | "closeGroup" | "openGroup" | "archive" | "delete" | "flag" | "markUnread" | "setAside" | "markRead" | "undo" | "selectAll" | "snooze" | "moveTo"
   | "newMessage" | "reply" | "replyAll" | "forward" | "search" | "focusSearch" | "checkMail" | "escape" | "shortcuts" | "send"
-  | "goCalendar" | "goToday" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
+  | "settings" | "askHanko" | "goCalendar" | "goToday" | "goMail" | "calendarToday" | "calendarNext" | "calendarPrevious" | "dayView" | "weekView" | "monthView" | "agendaView";
 
 interface Binding {
   action: Action;
@@ -30,25 +30,36 @@ export const KEYMAP: Binding[] = [
   { action: "openGroup", scope: "list", keys: ["→"], label: "Open a sender group", group: "list", row: "Close or open a sender group" },
   { action: "archive", scope: "list", keys: ["Backspace"], label: "Archive", group: "list" },
   { action: "delete", scope: "list", keys: ["Delete"], label: "Delete", group: "list" },
+  { action: "delete", scope: "list", keys: ["#"], label: "Delete", group: "list" },
   { action: "flag", scope: "list", keys: ["Insert"], label: "Flag or remove the flag", group: "list" },
   { action: "markUnread", scope: "list", keys: ["Ctrl", "U"], label: "Mark as unread", group: "list" },
   { action: "markRead", scope: "list", keys: ["Ctrl", "Q"], label: "Mark as read", group: "list" },
   { action: "setAside", scope: "list", keys: ["E"], label: "Set aside", group: "list" },
+  { action: "snooze", scope: "list", keys: ["B"], label: "Snooze", group: "list" },
+  { action: "moveTo", scope: "list", keys: ["Ctrl", "Shift", "V"], label: "Move to a folder", group: "list" },
   { action: "undo", scope: "list", keys: ["Ctrl", "Z"], label: "Undo the last action", group: "list" },
   { action: "selectAll", scope: "list", keys: ["Ctrl", "A"], label: "Select all", group: "list" },
   { action: "newMessage", scope: "app", keys: ["Ctrl", "N"], label: "New message", group: "writing" },
-  { action: "reply", scope: "app", keys: ["Ctrl", "R"], label: "Reply", group: "writing" },
-  { action: "replyAll", scope: "app", keys: ["Ctrl", "Shift", "R"], label: "Reply all", group: "writing" },
+  // Single letters, as in Gmail; Ctrl/⌘+R checks for new mail instead.
+  { action: "reply", scope: "app", keys: ["R"], label: "Reply", group: "writing" },
+  { action: "replyAll", scope: "app", keys: ["Shift", "R"], label: "Reply all", group: "writing" },
+  { action: "replyAll", scope: "app", keys: ["A"], label: "Reply all", group: "writing" },
   { action: "forward", scope: "app", keys: ["Ctrl", "F"], label: "Forward", group: "writing" },
+  { action: "forward", scope: "app", keys: ["F"], label: "Forward", group: "writing" },
   { action: "search", scope: "app", keys: ["Ctrl", "K"], label: "Search", group: "everywhere", row: "Search mail" },
   { action: "focusSearch", scope: "app", keys: ["/"], label: "Search", group: "everywhere", row: "Search mail" },
+  { action: "checkMail", scope: "app", keys: ["Ctrl", "R"], label: "Check for new mail", group: "everywhere" },
   { action: "checkMail", scope: "app", keys: ["F5"], label: "Check for new mail", group: "everywhere" },
+  { action: "settings", scope: "app", keys: ["Ctrl", ","], label: "Settings", group: "everywhere" },
+  { action: "askHanko", scope: "app", keys: ["Ctrl", "J"], label: "Open or close Ask Hanko", group: "everywhere" },
   { action: "escape", scope: "app", keys: ["Esc"], label: "Close a dialog or menu", group: "everywhere" },
   { action: "shortcuts", scope: "app", keys: ["?"], label: "Show this list", group: "everywhere" },
   { action: "send", scope: "composer", keys: ["Ctrl", "Enter"], label: "Send", group: "writing" },
   { action: "goToday", scope: "app", keys: ["G", "T"], label: "Go to Today", group: "everywhere", sequence: true },
   { action: "goCalendar", scope: "app", keys: ["G", "C"], label: "Go to the calendar", group: "everywhere", sequence: true },
   { action: "goMail", scope: "app", keys: ["G", "M"], label: "Go to mail", group: "everywhere", sequence: true },
+  { action: "goMail", scope: "app", keys: ["Ctrl", "1"], label: "Go to mail", group: "everywhere" },
+  { action: "goCalendar", scope: "app", keys: ["Ctrl", "2"], label: "Go to the calendar", group: "everywhere" },
   { action: "calendarToday", scope: "calendar", keys: ["T"], label: "Go to today", group: "calendar" },
   { action: "calendarNext", scope: "calendar", keys: ["J"], label: "Next period", group: "calendar", row: "Next or previous period" },
   { action: "calendarPrevious", scope: "calendar", keys: ["K"], label: "Previous period", group: "calendar", row: "Next or previous period" },
