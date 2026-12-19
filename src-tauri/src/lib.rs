@@ -44,7 +44,7 @@ pub mod updates;
 use db::Db;
 
 pub use app::mark_start;
-pub use sessions::database_key;
+pub use sessions::{database_key, new_database_key};
 #[cfg(test)]
 use sync_loop::RETRY_DELAYS;
 
