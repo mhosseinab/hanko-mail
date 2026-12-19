@@ -57,7 +57,7 @@ test("keys: writing keys open the composer", async ({ page }) => {
   await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { closeCompose: () => void } } } }).hankomail.store.getState().closeCompose());
   await list(page).getByRole("button", { name: /Coffee next week\?/ }).click();
   await page.locator("body").click({ position: { x: 700, y: 900 } });
-  for (const [key, subject] of [["Control+r", "Re: Coffee next week?"], ["Control+Shift+r", "Re: Coffee next week?"], ["Control+f", "Fw: Coffee next week?"]] as const) {
+  for (const [key, subject] of [["r", "Re: Coffee next week?"], ["Shift+R", "Re: Coffee next week?"], ["a", "Re: Coffee next week?"], ["Control+f", "Fw: Coffee next week?"], ["f", "Fw: Coffee next week?"]] as const) {
     await page.keyboard.press(key);
     await expect.poll(async () => (await state(page)).draft?.subject).toBe(subject);
     await page.evaluate(() => (window as unknown as { hankomail: { store: { getState: () => { closeCompose: () => void } } } }).hankomail.store.getState().closeCompose());
