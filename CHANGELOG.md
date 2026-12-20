@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- HankoMail starts on Linux without a system keyring. It used to quit before showing a window; now it opens, keeps nothing after you quit, and says how to keep your mail (start GNOME Keyring or KWallet). If it cannot start for another reason, the window says why.
+- Ctrl+R (⌘R on a Mac) checks for new mail. Reply is now R, Reply all Shift+R or A, and F also forwards. New shortcuts: Ctrl+, for Settings, Ctrl+J for Ask Hanko, Ctrl+1 and Ctrl+2 for mail and the calendar, B to snooze, Ctrl+Shift+V to move to a folder, and # to delete.
+- Maximising Ask Hanko gives it the room of the reading pane on smaller screens too; the message list keeps its width.
+
 ## 0.12.0
 
 - Not junk: in Junk, the More menu can move a message back to the Inbox. Its sender is unblocked, and Outlook is told the message is not junk.
