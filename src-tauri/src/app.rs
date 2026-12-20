@@ -11,7 +11,7 @@ use crate::model::Account;
 use crate::outbox::outbox_worker;
 use crate::state::AppState;
 use crate::sync_loop::spawn_account;
-use crate::{autostart, database_key, db, network, now, settings, store};
+use crate::{autostart, database_key, db, network, new_database_key, now, settings, store};
 
 static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 
@@ -41,6 +41,8 @@ pub fn mark_ready(app: AppHandle) {
 }
 
 const DATABASE: &str = "hankomail.db";
+/// Without a system keyring a first start opens here, on a key kept only in memory (see `open_database`).
+const TEMPORARY: &str = "temporary";
 
 /// The desktop's interface font, from the GNOME setting (also honoured by most GTK desktops).
 /// The setting reads like "Segoe UI Light 11": family, optional style words, size.
@@ -112,6 +114,27 @@ pub(crate) fn show_window(app: &AppHandle) {
     }
 }
 
+/// The window, showing why HankoMail could not start in place of the app.
+fn show_startup_error(app: &AppHandle, reason: &str) {
+    eprintln!("HankoMail could not start: {reason}");
+    show_with_query(app, "startup-error", reason);
+    show_window(app);
+}
+
+/// Loads the interface with what it is to know before it starts (`src/main.tsx` reads it).
+fn show_with_query(app: &AppHandle, name: &str, value: &str) {
+    if let Some(window) = app.get_webview_window("main") {
+        if let Ok(url) = window.url() {
+            let _ = window.navigate(with_query(url, name, value));
+        }
+    }
+}
+
+fn with_query(mut url: tauri::Url, name: &str, value: &str) -> tauri::Url {
+    url.query_pairs_mut().append_pair(name, value);
+    url
+}
+
 /// The icon in the system tray, with a small menu.
 fn add_tray_icon(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
@@ -157,19 +180,28 @@ pub fn builder() -> tauri::Builder<tauri::Wry> {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
-            let dir = prepare_data_dir(app)?;
-            let (state, accounts) = open_database(app, &dir)?;
-            app.manage(state);
-            app.manage(crate::calendar::Runtime::default());
-            show_tray_and_window(app);
-            start_background_tasks(app, accounts);
+            // A start that fails (no system keyring, say) shows why in the window: an error
+            // returned here would end the program before any window appeared.
+            match prepare_data_dir(app).and_then(|dir| open_database(app, &dir)) {
+                Ok((state, accounts, temporary)) => {
+                    app.manage(state);
+                    app.manage(crate::calendar::Runtime::default());
+                    if temporary {
+                        show_with_query(app.handle(), "temporary-session", "1");
+                    }
+                    show_tray_and_window(app);
+                    start_background_tasks(app, accounts);
+                }
+                Err(e) => show_startup_error(app.handle(), &e.to_string()),
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
             // Closing the window keeps HankoMail in the tray, so new mail is still announced.
             let tauri::WindowEvent::CloseRequested { api, .. } = event else { return };
             let app = window.app_handle();
-            let state = app.state::<AppState>();
+            // After a failed start there is no state, and closing the window quits.
+            let Some(state) = app.try_state::<AppState>() else { return };
             if !state.close_to_tray.load(Relaxed) || !state.tray.load(Relaxed) {
                 return;
             }
@@ -197,6 +229,10 @@ pub fn on_run_event(app: &AppHandle, event: tauri::RunEvent) {
         if let Ok(opened) = opened_attachments_dir(app) {
             let _ = std::fs::remove_dir_all(opened);
         }
+        // A temporary session is not kept (its key is gone anyway).
+        if let Ok(dir) = app.path().app_data_dir() {
+            let _ = std::fs::remove_dir_all(dir.join(TEMPORARY));
+        }
     }
 }
 
@@ -208,27 +244,50 @@ fn prepare_data_dir(app: &tauri::App) -> Result<std::path::PathBuf, Box<dyn std:
     if let Ok(opened) = opened_attachments_dir(app.handle()) {
         let _ = std::fs::remove_dir_all(opened);
     }
+    let _ = std::fs::remove_dir_all(dir.join(TEMPORARY));
     Ok(dir)
+}
+
+/// Where the database is and its key; `true` for a temporary session. Without a system keyring
+/// (a minimal desktop, a test sandbox) a first start gets a fresh database whose key is kept only
+/// in memory: nothing is readable after the program ends. A saved database is never set aside.
+fn database_and_key(
+    dir: &std::path::Path,
+    kept_key: Result<String, String>,
+) -> Result<(std::path::PathBuf, String, bool), String> {
+    let saved = dir.join(DATABASE);
+    match kept_key {
+        Ok(key) => Ok((saved, key, false)),
+        Err(e) if !saved.exists() => {
+            eprintln!("Starting a temporary session: {e}");
+            let temporary = dir.join(TEMPORARY);
+            std::fs::create_dir_all(&temporary).map_err(|e| e.to_string())?;
+            Ok((temporary.join(DATABASE), new_database_key()?, true))
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Open the encrypted database and tidy what start-up owes it.
 fn open_database(
     app: &tauri::App,
     dir: &std::path::Path,
-) -> Result<(AppState, Vec<Account>), Box<dyn std::error::Error>> {
+) -> Result<(AppState, Vec<Account>, bool), Box<dyn std::error::Error>> {
     let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
-    let database = dir.join(DATABASE);
-    let key = database_key(&database)?;
+    let (database, key, temporary) = database_and_key(dir, database_key(&dir.join(DATABASE)))?;
     let conn = store::open(&database, &key)?;
     store::move_log_aside(&conn, &database, &key)?;
     // Paths of files once chosen for attaching are a history of the user's files: keep them only while needed.
     let _ = db::forget_old_picks(&conn, now());
     let accounts = db::list_accounts(&conn).map_err(|e| e.0)?;
     // Start at login unless switched off; this also follows the program when it moves.
-    autostart::apply(
-        app.handle(),
-        settings::start_at_login_on(&conn).unwrap_or(true),
-    );
+    // A temporary session would start empty: it leaves the entry as it is.
+    if !temporary {
+        autostart::apply(
+            app.handle(),
+            settings::start_at_login_on(&conn).unwrap_or(true),
+        );
+    }
     let close_to_tray = settings::close_to_tray_on(&conn).unwrap_or(true);
     let tray_hint_shown = settings::tray_hint_shown(&conn).unwrap_or(false);
     let state = AppState {
@@ -237,7 +296,7 @@ fn open_database(
     };
     state.close_to_tray.store(close_to_tray, Relaxed);
     state.tray_hint_shown.store(tray_hint_shown, Relaxed);
-    Ok((state, accounts))
+    Ok((state, accounts, temporary))
 }
 
 fn show_tray_and_window(app: &tauri::App) {
@@ -299,7 +358,57 @@ fn spawn_calendars(app: &tauri::App) {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_desktop_font;
+    use super::{database_and_key, parse_desktop_font, with_query, DATABASE, TEMPORARY};
+
+    #[test]
+    fn a_failed_start_hands_the_interface_its_reason() {
+        let reason = "could not use the system keyring: no secret service & no dbus?";
+        let url = with_query("tauri://localhost/".parse().unwrap(), "startup-error", reason);
+        assert_eq!(url.path(), "/");
+        let pairs: Vec<_> = url.query_pairs().collect();
+        assert_eq!(pairs.len(), 1);
+        assert_eq!(pairs[0].0, "startup-error");
+        assert_eq!(pairs[0].1, reason);
+    }
+
+    /// An empty folder of the test's own.
+    fn folder(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("hankomail-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn without_a_keyring_a_first_start_is_a_temporary_session() {
+        let dir = folder("first");
+        let (path, key, temporary) =
+            database_and_key(dir.as_path(), Err("no secret service".into())).unwrap();
+        assert!(temporary);
+        assert_eq!(path, dir.as_path().join(TEMPORARY).join(DATABASE));
+        assert!(dir.as_path().join(TEMPORARY).is_dir());
+        assert_eq!(key.len(), 64);
+        assert!(key.chars().all(|c| c.is_ascii_hexdigit()));
+        // Each temporary session has a key of its own.
+        let (_, again, _) = database_and_key(dir.as_path(), Err("no secret service".into())).unwrap();
+        assert_ne!(key, again);
+    }
+
+    #[test]
+    fn without_a_keyring_a_saved_database_is_not_set_aside() {
+        let dir = folder("saved");
+        std::fs::write(dir.as_path().join(DATABASE), b"saved").unwrap();
+        let err = database_and_key(dir.as_path(), Err("no secret service".into())).unwrap_err();
+        assert_eq!(err, "no secret service");
+        assert!(!dir.as_path().join(TEMPORARY).exists());
+    }
+
+    #[test]
+    fn with_a_keyring_the_saved_database_opens() {
+        let dir = folder("keyring");
+        let (path, key, temporary) = database_and_key(dir.as_path(), Ok("k".into())).unwrap();
+        assert_eq!((path, key.as_str(), temporary), (dir.as_path().join(DATABASE), "k", false));
+    }
 
     #[test]
     fn reads_the_family_and_weight_of_the_desktop_font() {

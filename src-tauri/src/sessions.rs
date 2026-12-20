@@ -60,14 +60,19 @@ pub fn database_key(database: &std::path::Path) -> std::result::Result<String, S
             database.display()
         )),
         Err(keyring::Error::NoEntry) => {
-            let mut bytes = [0u8; 32];
-            getrandom::fill(&mut bytes).map_err(|e| format!("No random numbers available: {e}"))?;
-            let key: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+            let key = new_database_key()?;
             entry.set_password(&key).map_err(keyring_error)?;
             Ok(key)
         }
         Err(e) => Err(keyring_error(e)),
     }
+}
+
+/// A fresh random key for an encrypted database: 32 bytes, in hex.
+pub fn new_database_key() -> std::result::Result<String, String> {
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).map_err(|e| format!("No random numbers available: {e}"))?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// A client ID built into official packages. Other builds have none, and the user enters their own.
