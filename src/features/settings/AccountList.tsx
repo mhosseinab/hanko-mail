@@ -52,6 +52,8 @@ export function AccountList({ editing, onEdit }: { editing: number | null; onEdi
         {s.accounts.map((a) => {
           const st = statusOf(s, a);
           const gone = s.removing.includes(a.id);
+          // The open form says it itself.
+          const problem = s.progress[a.id]?.phase === "error" && !gone && editing !== a.id ? s.progress[a.id]?.message : null;
           const touch = s.narrow ? { size: 44, wide: true } as const : {};
           return (
             <div key={a.id} className="flex flex-col">
@@ -64,13 +66,15 @@ export function AccountList({ editing, onEdit }: { editing: number | null; onEdi
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => drop(a.id)}
                 aria-label={`${a.name}, ${a.address}`}
-                className={s.narrow ? "flex flex-col items-start gap-3 py-4" : "flex h-[76px] items-center gap-4"}
+                className={s.narrow ? "flex flex-col items-start gap-3 py-4" : "flex min-h-[76px] items-center gap-4 py-3"}
               >
                 <div className={`flex min-w-0 items-center gap-4 ${s.narrow ? "w-full" : "flex-1"}`}>
                   <Avatar initials={(a.kind === "gmail" ? "G" : a.kind === "outlook" ? "M" : a.name[0] ?? "?").toUpperCase()} />
                   <span className="flex min-w-0 flex-1 flex-col gap-1">
                     <Text variant="strong" truncate>{a.name}</Text>
                     <Text tone="secondary" truncate>{`${a.address} · ${providerName(a)}`}</Text>
+                    {/* Why it stopped, so a stuck account is not a mystery. */}
+                    {problem && <Text variant="small" tone="warning" twoLines>{problem}</Text>}
                   </span>
                 </div>
                 <Tag tone={st.tone} busy={st.busy}>{st.text}</Tag>

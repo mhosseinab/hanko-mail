@@ -130,8 +130,12 @@ export function AccountForm({ account: a }: { account: Account }) {
       <div className="flex h-10 items-center gap-3">
         <Button variant="primary" onClick={() => void save()} disabled={busy !== null}>{busy === "save" ? "Saving…" : "Save changes"}</Button>
         <Button onClick={() => (setProblem(null), setBusy("test"), void s.retryAccount(a.id))} disabled={busy !== null}>{busy === "test" ? "Testing…" : "Test connection"}</Button>
+        {/* Whatever went wrong, an account that signs in with the browser can always do so again. */}
+        {fixed && <Button onClick={() => void s.reconnectAccount(a.id)} disabled={busy !== null}>Sign in again</Button>}
         <span className="flex-1" />
-        {problem?.field === "form" ? <Text variant="small" tone="danger">{problem.text}</Text> : <Text variant="small" tone="secondary">Passwords are kept in your system keychain, not in HankoMail’s files.</Text>}
+        {problem?.field === "form" ? <Text variant="small" tone="danger">{problem.text}</Text>
+          : problem === null && progress?.phase === "error" && progress.message ? <Text variant="small" tone="warning" twoLines>{progress.message}</Text>
+          : <Text variant="small" tone="secondary">Passwords are kept in your system keychain, not in HankoMail’s files.</Text>}
       </div>
     </Card>
   );
