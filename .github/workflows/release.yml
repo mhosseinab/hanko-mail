@@ -30,11 +30,14 @@ jobs:
     strategy:
       matrix:
         include:
+          # appimage: the architecture in the AppImage's file name.
           - arch: x86_64
             runner: ubuntu-22.04
+            appimage: amd64
           # An AppImage for Arm can only be built on Arm.
           - arch: aarch64
             runner: ubuntu-22.04-arm
+            appimage: aarch64
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
@@ -80,6 +83,10 @@ jobs:
           HANKOMAIL_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           HANKOMAIL_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           HANKOMAIL_MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
+          # Update information in the AppImage, for AppImageUpdate and similar tools: the
+          # .zsync of the same architecture in the latest release. linuxdeploy's AppImage
+          # plugin, which Tauri runs, embeds it and writes the .zsync into src-tauri/.
+          LDAI_UPDATE_INFORMATION: gh-releases-zsync|${{ github.repository_owner }}|${{ github.event.repository.name }}|latest|hankomail_*_${{ matrix.appimage }}.AppImage.zsync
 
       - name: Collect packages and write SHA256SUMS
         run: |
@@ -88,8 +95,17 @@ jobs:
              src-tauri/target/release/bundle/rpm/*.rpm \
              src-tauri/target/release/bundle/appimage/*.AppImage \
              release/
+          # The .zsync for AppImageUpdate; without it the release still goes out.
+          shopt -s nullglob
+          zsync=(src-tauri/*.AppImage.zsync src-tauri/target/release/bundle/appimage/*.AppImage.zsync)
+          shopt -u nullglob
+          if [ -f "${zsync[0]}" ]; then
+            cp "${zsync[@]}" release/
+          else
+            echo "::warning::no .zsync was written: AppImageUpdate will not find this release"
+          fi
           cd release
-          sha256sum -- *.deb *.rpm *.AppImage > SHA256SUMS.linux-${{ matrix.arch }}
+          sha256sum -- *.deb *.rpm *.AppImage $(ls *.zsync 2>/dev/null) > SHA256SUMS.linux-${{ matrix.arch }}
           cat SHA256SUMS.linux-${{ matrix.arch }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -627,6 +643,9 @@ jobs:
                  release/*.app.tar.gz release/*.sig release/latest.json release/SHA256SUMS \
                  release/Packages release/Packages.gz release/Release release/InRelease \
                  release/Release.gpg release/hankomail.gpg)
+          # The .zsync files for AppImageUpdate, when the build wrote them.
+          zsync=(release/*.AppImage.zsync)
+          if [ -f "${zsync[0]}" ]; then files+=("${zsync[@]}"); fi
           # Safe to run again: a rerun after a failed upload finds the release already there.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" --clobber "${files[@]}"
