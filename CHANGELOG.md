@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.2
+
+- An account that stopped syncing says why in Settings, and can sign in again from there.
+- The Linux AppImage can be updated with AppImageUpdate.
+
 ## 0.12.1
 
 - HankoMail starts on Linux without a system keyring. It used to quit before showing a window; now it opens, keeps nothing after you quit, and says how to keep your mail (start GNOME Keyring or KWallet). If it cannot start for another reason, the window says why.
