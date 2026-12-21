@@ -113,7 +113,10 @@ export function EventDetails({ onClose, full, onExpand }: { onClose: () => void;
   const locale = calendarLocale();
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const hour12 = timeFormat === "12" ? true : timeFormat === "24" ? false : undefined;
-  const call = callLink(event.videoUrl);
+  // A meeting link in the place, as Teams invitations put it, joins like a video link.
+  const placeCall = event.videoUrl ? null : callLink(event.location.trim());
+  const call = callLink(event.videoUrl) ?? placeCall;
+  const place = placeCall ? "" : event.location;
   const video = call?.url ?? null;
   const guests = details?.id === id ? details.attendees : [];
   const short = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short" });
@@ -163,8 +166,8 @@ export function EventDetails({ onClose, full, onExpand }: { onClose: () => void;
             <Text>{when}</Text>
             {(repeats || zoneText) && <Text variant="small" tone="secondary">{[repeats ? "Repeats" : "", zoneText].filter(Boolean).join(" · ")}</Text>}
           </div>
-          {event.location && (
-            <span className="flex min-w-0 items-center gap-1.5"><Icon name="map-pin" size={16} /><Text variant="small" tone="secondary" truncate>{event.location}</Text></span>
+          {place && (
+            <span className="flex min-w-0 items-center gap-1.5"><Icon name="map-pin" size={16} /><Text variant="small" tone="secondary" truncate>{place}</Text></span>
           )}
         </div>
         {meeting}
@@ -213,7 +216,7 @@ export function EventDetails({ onClose, full, onExpand }: { onClose: () => void;
       <div className="flex flex-col gap-1.5">
         <FactRow label="When">{zoneText ? `${when} (${zoneText})` : when}</FactRow>
         {repeats && <FactRow label="Repeats">Part of a series</FactRow>}
-        {event.location && <FactRow label="Where">{event.location}</FactRow>}
+        {place && <FactRow label="Where">{place}</FactRow>}
         {event.reminderMinutes !== null && <FactRow label="Reminder">{reminderText(event.reminderMinutes)}</FactRow>}
       </div>
       {meeting}
